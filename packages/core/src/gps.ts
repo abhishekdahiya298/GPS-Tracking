@@ -74,12 +74,38 @@ export function normalizePosition(raw: TraccarForwardPayload): NormalizedPositio
     speedKph: position.speed !== undefined ? knotsToKph(position.speed) : null,
     headingDeg: position.course ?? null,
     altitudeM: position.altitude ?? null,
-    recordedAt: position.fixTime,
+    recordedAt: correctClock(position.fixTime, serverTimeOf(position)),
     valid: position.valid ?? true,
     ignition: typeof attributes.ignition === "boolean" ? attributes.ignition : null,
     motion: typeof attributes.motion === "boolean" ? attributes.motion : null,
     externalPowerV: externalPowerVolts(attributes)
   };
+}
+
+const serverTimeOf = (p: Record<string, unknown>): Date | null => {
+  const v = p.serverTime;
+  const d = typeof v === "string" || v instanceof Date ? new Date(v) : null;
+  return d && Number.isFinite(d.getTime()) ? d : null;
+};
+
+/** How far ahead of the server a tracker's clock may be before it counts as wrong. */
+export const CLOCK_AHEAD_TOLERANCE_MS = 10 * 60_000;
+
+/**
+ * Some trackers (e.g. the Kingwo NT28E) stamp records in their local zone (China, UTC+8) but
+ * send it as UTC, so every record looks hours in the future. A record can never be newer than
+ * the moment the server received it: when it is more than 10 minutes ahead, the zone offset
+ * (whole hours, rounded up after allowing 5 minutes of clock drift) is taken off, so records the
+ * tracker buffered for up to an hour keep their spacing.
+ */
+export function correctClock(deviceTime: Date, serverTime: Date | null): Date {
+  if (!serverTime) return deviceTime;
+  const ahead = deviceTime.getTime() - serverTime.getTime();
+  if (ahead <= CLOCK_AHEAD_TOLERANCE_MS) return deviceTime;
+  const HOUR = 3_600_000;
+  const offset = Math.ceil((ahead - 5 * 60_000) / HOUR) * HOUR;
+  const fixed = new Date(deviceTime.getTime() - offset);
+  return fixed.getTime() > serverTime.getTime() ? serverTime : fixed;
 }
 
 /**

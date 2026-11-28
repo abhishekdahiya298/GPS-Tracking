@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkConfig, commandPayload, healthChecks, hourlyBuckets, overallVerdict, parseParams, parseReply, toDiagReport, TrackerCommandSchema, type DiagReport } from "./tracker-diagnostics-model";
+import { checkConfig, commandPayload, healthChecks, hourlyBuckets, overallVerdict, parseParams, parseReply, replyKind, standardFile, toDiagReport, TrackerCommandSchema, type DiagReport } from "./tracker-diagnostics-model";
 
 const now = Date.parse("2026-11-26T18:50:00Z");
 const raw = (over: Record<string, unknown> = {}, attrs: Record<string, unknown> = {}) => ({
@@ -80,7 +80,7 @@ describe("health checks", () => {
     expect(by.connection!.level).toBe("ok");
     expect(by.gps!.level).toBe("bad");
     expect(by.gps!.value).toBe("0 satellites");
-    expect(by.gps!.detail).toContain("while the vehicle is moving");
+    expect(by.gps!.detail).toContain("moved or bumped while parked");
     expect(by.gps!.detail).toContain("3 d 19 h");
     expect(by.power!.level).toBe("warn");
     expect(by.battery!.level).toBe("ok");
@@ -94,6 +94,20 @@ describe("health checks", () => {
     expect(checks[0]).toMatchObject({ level: "bad", value: "4 d 0 h ago" });
     expect(checks[1]!.level).toBe("unknown");
     expect(overallVerdict(checks).title).toBe("Needs attention: Connection");
+  });
+
+  it("says 'while driving' only with ignition on or speed", () => {
+    const r = report({ valid: false, latitude: 0, longitude: 0, speed: 30 }, { sat: 0, io69: 2, ignition: true, motion: true });
+    const checks = healthChecks({ ...base, lastSeenAt: "2026-11-26T18:49:03Z", lastFixAt: "2026-11-22T23:00:00Z", reports: [r] });
+    expect(checks.find((c) => c.id === "gps")!.detail).toContain("while driving");
+  });
+
+  it("explains a silent unhooked trailer with a flat battery (TRAILER-205)", () => {
+    const r = report({ deviceTime: "2026-11-26T10:00:00Z", valid: false, latitude: 0, longitude: 0, speed: 0 }, { power: 0, battery: 3.62 });
+    const checks = healthChecks({ ...base, lastSeenAt: "2026-11-26T10:00:00Z", lastFixAt: null, reports: [r], isTrailer: true });
+    expect(checks[0]!.level).toBe("bad");
+    expect(checks[0]!.detail).toContain("3.62 V");
+    expect(checks[0]!.detail).toContain("hooked to a tractor");
   });
 
   it("flags a low internal battery and weak signal", () => {
@@ -139,6 +153,22 @@ describe("settings check (getparam)", () => {
   it("uses the trailer standard for trailers", () => {
     const rows = checkConfig("103:10;10055:30", true)!;
     expect(rows.find((r) => r.id === "103")!.ok).toBe(false);
+  });
+  it("names the config file for the tracker", () => {
+    expect(standardFile("FTM880", false)).toBe("RIO-GPS-FTM880-v2");
+    expect(standardFile("RIO GPS 880", false)).toBe("RIO-GPS-FTM880-v2");
+    expect(standardFile("RIO GPS 164", false)).toBe("RIO-GPS-FTM164-truck-v2");
+    expect(standardFile("FTM164", true)).toBe("RIO-GPS-FTM164-trailer-v2");
+  });
+  it("recognises what a reply answers (real replies)", () => {
+    expect(replyKind("FOTA Pinger triggered ").command).toBe("web_connect");
+    expect(replyKind("Record triggered with high priority").command).toBe("getrecord");
+    expect(replyKind("GPS:0 POWER:1 Sat:0 LAT: 0 LON: 0").command).toBe("getgps");
+    expect(replyKind("Ver:3.7.3 GPS:AG3335A Hw:FTM164").command).toBe("getver");
+    expect(replyKind("RTC:2026-11-27T17:29 Init:2026-11-27T17:17 UpTime:694s").command).toBe("getinfo");
+    expect(replyKind("DI1:0 DI4:0 DI5:0 AIN3:19 DO1:0").command).toBe("getio");
+    expect(replyKind("Param ID:2001 Value:hologram;2004:x").command).toBe("checkconfig");
+    expect(replyKind("something else").command).toBeNull();
   });
   it("is null for replies that aren't settings", () => expect(checkConfig("GPS:1 Sat:10", false)).toBeNull());
   it("maps command ids to what is sent", () => {
