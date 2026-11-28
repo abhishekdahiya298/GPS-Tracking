@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { PlanDto, PlanVisibility } from "@/lib/plans";
+import { FAMILY, FAMILY_ORDER } from "./plans-cards";
 
 type Draft = { locked: Set<Feature>; limits: PlanLimits; visibility: PlanVisibility; priceNote: string; menu: PlanMenu };
 const VIS_LABEL: Record<PlanVisibility, string> = { public: "Public sign-up", offered: "Offered", hidden: "Hidden" };
@@ -30,7 +31,7 @@ const same = (a: Draft, b: Draft) =>
  */
 export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; rules: Record<Feature, FeatureRule> }) {
   const router = useRouter();
-  const shown = plans.filter((p) => p.active);
+  const shown = plans.filter((p) => p.active).sort((a, b) => FAMILY_ORDER.indexOf(a.menu) - FAMILY_ORDER.indexOf(b.menu));
   const initial = useMemo(() => Object.fromEntries(shown.map((p) => [p.id, toDraft(p)])), [shown]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() => Object.fromEntries(shown.map((p) => [p.id, toDraft(p)])));
   const [rules, setRules] = useState(initialRules);
@@ -109,7 +110,10 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
               <th className="sticky left-0 z-10 min-w-[210px] bg-muted/60 px-4 py-2.5 font-semibold">Feature</th>
               <th className="min-w-[160px] px-3 py-2.5 font-semibold">When not in plan</th>
               {shown.map((p) => (
-                <th key={p.id} title={p.visibility === "hidden" ? "Console only: customers never see it" : p.visibility === "public" ? "New sign-ups can start on it" : "Shown to customers on their Plan page"} className={cn("min-w-[130px] px-3 py-2.5 text-center", changedPlans.includes(p) && "bg-primary/10")}>
+                <th key={p.id} title={p.visibility === "hidden" ? "Console only: customers never see it" : p.visibility === "public" ? "New sign-ups can start on it" : "Shown to customers on their Plan page"} className={cn("min-w-[130px] px-3 py-2.5 text-center", changedPlans.includes(p) && "bg-primary/10")} style={{ boxShadow: `inset 0 3px 0 ${FAMILY[drafts[p.id]!.menu].color}`, background: `${FAMILY[drafts[p.id]!.menu].color}0d` }}>
+                  <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: FAMILY[drafts[p.id]!.menu].color }}>
+                    {FAMILY[drafts[p.id]!.menu].title}
+                  </div>
                   <div className="font-bold">{p.name}</div>
                   <Select
                     aria-label={`Who sees ${p.name}`}
@@ -162,7 +166,7 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
                     </td>
                     {shown.map((p) => (
                       <td key={p.id} className="px-3 py-1.5 text-center">
-                        <Checkbox aria-label={`${p.name}: ${FEATURE_LABEL[f]}`} checked={!drafts[p.id]!.locked.has(f)} onChange={() => toggle(p.id, f)} className="size-5" />
+                        <Checkbox aria-label={`${p.name}: ${FEATURE_LABEL[f]}`} checked={!drafts[p.id]!.locked.has(f)} onChange={() => toggle(p.id, f)} className="size-5" style={{ accentColor: FAMILY[drafts[p.id]!.menu].color }} />
                       </td>
                     ))}
                   </tr>
@@ -191,15 +195,15 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
                 </tr>
               ))}
             </FeatureGroup>
-            <FeatureGroup title="Price" span={shown.length + 2} note="copied to each customer">
+            <FeatureGroup title="What customers see as the price" span={shown.length + 2} note="numbers stay in the console; customers see Free or Talk to us">
               <tr className="border-t border-border">
                 <th scope="row" className="sticky left-0 z-10 bg-background px-4 py-2 text-left font-medium">
                   Shown as
                 </th>
-                <td className="px-3 py-1.5 text-xs text-muted-foreground">Empty = prices</td>
+                <td className="px-3 py-1.5 text-xs text-muted-foreground">Empty = Free / Talk to us</td>
                 {shown.map((p) => (
                   <td key={p.id} className="px-3 py-1.5">
-                    <Input aria-label={`${p.name}: price text`} className="h-8 text-center text-xs" maxLength={40} placeholder={priceText(p)} value={drafts[p.id]!.priceNote} onChange={(e) => edit(p.id, (d) => ({ ...d, priceNote: e.target.value }))} />
+                    <Input aria-label={`${p.name}: price text`} className="h-8 text-center text-xs" maxLength={40} placeholder={isFree(p) ? "Free" : "Talk to us"} value={drafts[p.id]!.priceNote} onChange={(e) => edit(p.id, (d) => ({ ...d, priceNote: e.target.value }))} />
                   </td>
                 ))}
               </tr>
@@ -225,7 +229,11 @@ function FeatureGroup({ title, note, span, children }: { title: string; note?: s
   );
 }
 
-function priceText(p: PlanDto): string {
+function isFree(p: PlanDto): boolean {
+  return p.monthlyFeeCents === 0 && p.perTrackerCents === 0 && p.extraLoadCents === 0 && p.perTrailerCents === 0 && p.perDriverCents === 0;
+}
+
+export function priceText(p: PlanDto): string {
   const m = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
   if (p.monthlyFeeCents === 0 && p.perTrackerCents === 0 && p.extraLoadCents === 0) return "$0";
   return [p.monthlyFeeCents > 0 ? `${m(p.monthlyFeeCents)}/mo` : null, p.perTrackerCents > 0 ? `${m(p.perTrackerCents)}/tracker` : null].filter(Boolean).join(" + ") || "—";

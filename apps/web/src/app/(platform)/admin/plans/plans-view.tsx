@@ -1,18 +1,15 @@
 "use client";
-import { Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PageHeader } from "@/components/app/page-header";
-import { StatusBadge } from "@/components/app/status-badge";
 import { Alert } from "@/components/ui/alert";
-import { Button, IconButton } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toaster";
 import { api } from "@/lib/client/api";
-import { MODULE_LABEL, termsSummary } from "@/lib/plan-format";
 import type { PlanDto } from "@/lib/plans";
 import { PLAN_MENU_LABEL, PLAN_MENUS, type Feature, type FeatureRule } from "@rio-gps/core/plan-features";
+import { PlansCards } from "./plans-cards";
 import { PlansMatrix } from "./plans-matrix";
 import { FormDialog, type FieldSpec, type FormValues } from "../_shared/form-dialog";
 
@@ -62,14 +59,14 @@ const body = (v: FormValues, p: PlanDto | null) => ({
 export function PlansView({ plans, rules }: { plans: PlanDto[]; rules: Record<Feature, FeatureRule> }) {
   const router = useRouter();
   const [editing, setEditing] = useState<PlanDto | "new" | null>(null);
-  const [view, setView] = useState<"matrix" | "cards">("matrix");
+  const [view, setView] = useState<"matrix" | "cards">("cards");
   const current = editing === "new" ? null : editing;
 
   return (
     <>
       <PageHeader
         title="Plans"
-        description="Tick what each plan includes and set its limits. New customers get these terms; existing customers keep theirs until you change their plan."
+        description="Three plans, each with a free version: RIO Fleet for carriers, RIO Loads for brokers, RIO Complete for both. Customers never see prices; they ask for an upgrade."
         actions={
           <div className="flex items-center gap-2">
             <div role="tablist" aria-label="View" className="inline-flex rounded-lg bg-white/15 p-0.5">
@@ -95,54 +92,7 @@ export function PlansView({ plans, rules }: { plans: PlanDto[]; rules: Record<Fe
       {view === "matrix" ? (
         <PlansMatrix plans={plans} rules={rules} />
       ) : (
-      <Card>
-        <Table>
-          <THead>
-            <TR>
-              <TH>Plan</TH>
-              <TH>Includes</TH>
-              <TH>Price</TH>
-              <TH className="text-right">Customers</TH>
-              <TH>
-                <span className="sr-only">Actions</span>
-              </TH>
-            </TR>
-          </THead>
-          <TBody>
-            {plans.map((p) => (
-              <TR key={p.id} className={p.active ? undefined : "opacity-60"}>
-                <TD>
-                  <div className="font-medium">{p.name}</div>
-                  {!p.active && <StatusBadge tone="neutral" label="Not offered" className="mt-1" />}
-                  {p.active && p.visibility === "public" && <StatusBadge tone="success" label="Public sign-up" className="mt-1" />}
-                  {p.active && p.visibility === "hidden" && <StatusBadge tone="neutral" label="Console only" className="mt-1" />}
-                </TD>
-                <TD>
-                  <div className="flex flex-wrap gap-1">
-                    {p.modules.map((m) => (
-                      <StatusBadge key={m} tone={m === "gps" ? "info" : "success"} label={MODULE_LABEL[m]} />
-                    ))}
-                    <StatusBadge tone="neutral" label={`${PLAN_MENU_LABEL[p.menu].split(" ")[0]} menu`} />
-                    {p.lockedFeatures.length > 0 && <StatusBadge tone="warning" label={`${p.lockedFeatures.length} locked`} />}
-                    {Object.keys(p.limits).length > 0 && <StatusBadge tone="neutral" label="Limits" />}
-                  </div>
-                </TD>
-                <TD className="text-sm">
-                  {termsSummary(p).map((t) => (
-                    <div key={t}>{t}</div>
-                  ))}
-                </TD>
-                <TD className="text-right tabular-nums">{p.customers}</TD>
-                <TD className="w-0 text-right">
-                  <IconButton label={`Edit ${p.name}`} size="icon-sm" variant="ghost" onClick={() => setEditing(p)}>
-                    <Pencil className="size-4" />
-                  </IconButton>
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
-      </Card>
+        <PlansCards plans={plans} onEdit={(p) => setEditing(p)} />
       )}
       {editing && (
         <FormDialog
