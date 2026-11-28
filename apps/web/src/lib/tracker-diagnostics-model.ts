@@ -8,6 +8,7 @@
  * voltage (V), battery = internal battery (V), rssi = cell signal 0..5, result = command reply.
  */
 import { externalPowerVolts } from "@rio-gps/core/freshness";
+import { correctClock } from "@rio-gps/core/gps";
 import { z } from "zod";
 
 /**
@@ -85,8 +86,10 @@ export function toDiagReport(raw: unknown): DiagReport | null {
   const p = RawPosition.safeParse(raw);
   if (!p.success) return null;
   const d = p.data;
-  const at = d.deviceTime ?? d.fixTime ?? d.serverTime;
-  if (!at) return null;
+  const stamped = d.deviceTime ?? d.fixTime ?? d.serverTime;
+  if (!stamped) return null;
+  // A tracker clock set to another zone makes records look hours in the future (see correctClock).
+  const at = d.serverTime ? correctClock(new Date(stamped), new Date(d.serverTime)).toISOString() : stamped;
   const a = d.attributes ?? {};
   const lat = d.latitude ?? 0;
   const lon = d.longitude ?? 0;

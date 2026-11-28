@@ -7,6 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { imeiForSim, imeiInName, mapHologramState, nameKey, setHologramFetchForTests, syncHologramSims } from "@/lib/hologram";
 import { listSims, setSimCost, SimListQuery } from "@/lib/sims";
+import { clearSimUsageCacheForTests, usageOverview } from "@/lib/sim-usage";
 
 const calls: string[] = [];
 let orgA = "";
@@ -91,5 +92,39 @@ describe("Hologram SIM sync", () => {
     expect(list.items.map((s) => s.iccid)).toEqual(["89464278206255253437"]);
     expect(list.counts.wasted).toBe(300);
     expect((await getDb().select().from(schema.auditLogs).where(eq(schema.auditLogs.action, "sim.synced"))).length).toBe(1);
+  });
+});
+
+describe("Hologram data usage", () => {
+  it("reads daily usage per SIM (all pages), prices it and names the biggest users", async () => {
+    const usageCalls: string[] = [];
+    setHologramFetchForTests((async (url: string) => {
+      usageCalls.push(url);
+      const u = new URL(url);
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } });
+      if (u.pathname.endsWith("/devices")) {
+        return json({ success: true, continues: false, data: [
+          { id: 1, name: "GPS-864361078566115", imei: "864361078566115", links: { cellular: [{ id: 501, sim: "89464278206211323134", state: "LIVE" }] } },
+          { id: 2, name: "GPS-868038076566307", imei: null, links: { cellular: [{ id: 502, sim: "89464278206255253437", state: "LIVE" }] } }
+        ] });
+      }
+      const first = !u.searchParams.get("startat");
+      return json(first
+        ? { success: true, continues: true, lastid: 9, data: [{ linkid: 501, date: "2026-11-27", bytes: 4_000_000, session_count: 30 }, { linkid: 502, date: "2026-11-27", bytes: 1_000_000, session_count: 4 }] }
+        : { success: true, continues: false, data: [{ linkid: 501, date: "2026-11-28", bytes: 2_000_000, session_count: 20 }, { linkid: 999, date: "2026-11-28", bytes: 7, session_count: 1 }] });
+    }) as typeof fetch);
+    clearSimUsageCacheForTests();
+    const o = await usageOverview(new Date("2026-11-28T21:00:00Z"));
+    expect(o.errors).toEqual([]);
+    expect(usageCalls.filter((c) => c.includes("/usage/data/daily"))).toHaveLength(2);
+    expect(usageCalls.find((c) => c.includes("/usage/data/daily") && c.includes("startat=9"))).toBeTruthy();
+    expect(o.byIccid["89464278206211323134"]).toMatchObject({ monthBytes: 6_000_000, todayBytes: 2_000_000, monthCostCents: 118 });
+    expect(o.totals).toMatchObject({ sims: 2, monthBytes: 7_000_000 });
+    expect(o.top[0]).toMatchObject({ iccid: "89464278206211323134", deviceId: trackerA });
+    expect(o.top[0]!.customer).toBe("RIO California Inc");
+    // Cached: a second read doesn't call Hologram again.
+    const before = usageCalls.length;
+    await usageOverview(new Date("2026-11-28T21:05:00Z"));
+    expect(usageCalls.length).toBe(before);
   });
 });

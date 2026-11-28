@@ -40,6 +40,8 @@ import { toast } from "@/components/ui/toaster";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { TrackerDiagnostics } from "@/lib/tracker-diagnostics";
+import { formatBytes } from "@/lib/sim-usage-model";
+import { trackerProfile } from "@/lib/tracker-profiles";
 import {
   agoText,
   checkConfig,
@@ -505,8 +507,8 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
   } | null>(null);
   const [busy, setBusy] = useState<TrackerCommandId | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const supported =
-    data.traccar.protocol === null || data.traccar.protocol === "teltonika";
+  const profile = trackerProfile(data.traccar.protocol, data.tracker.model);
+  const supported = profile.commands;
 
   useEffect(
     () => setReplies((r) => mergeReplies(r, data.replies)),
@@ -604,11 +606,7 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
       <p className="m-0 mt-0.5 text-[13px] text-muted-foreground">
         Sent over its data connection. None of these change its settings. Each one is recorded in Activity.
       </p>
-      {!supported && (
-        <p className="m-0 mt-2 rounded-md bg-muted p-2 text-[13px]">
-          Commands are available for Teltonika trackers only (this one uses {data.traccar.protocol}).
-        </p>
-      )}
+      {!supported && <p className="m-0 mt-2 rounded-md bg-muted p-2 text-[13px]">{profile.note}</p>}
       <h3 className="m-0 mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Questions</h3>
       <div className="mt-1.5 grid gap-2 sm:grid-cols-2">{group("read").map(button)}</div>
       <h3 className="m-0 mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Quick actions</h3>
@@ -633,7 +631,7 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
       ) : (
         <ul className="m-0 mt-2 grid list-none gap-2 p-0">
           {replies.slice(0, 12).map((r) => {
-            const cfg = checkConfig(r.text, isTrailer);
+            const cfg = profile.configCheck ? checkConfig(r.text, isTrailer) : null;
             const kind = replyKind(r.text);
             const title = cfg ? "Settings check" : kind.command ? kind.label : r.command ? (label(r.command) ?? "Reply") : "Reply";
             const older = cfg !== null && r.at !== newestSettingsAt;
@@ -859,8 +857,8 @@ function About({ data }: { data: TrackerDiagnostics }) {
           ],
           ["Customer", t.customer?.name ?? "RIO stock"],
           ["Vehicle", t.vehicle?.name ?? "Not on a vehicle"],
-          ["Model", t.model ?? "—"],
-          ["RIO config", `${standardFile(t.model, t.vehicle?.type === "trailer")}.cfg`],
+          ["Model", `${trackerProfile(data.traccar.protocol, t.model).brand} · ${t.model ?? "—"}`],
+          ...(trackerProfile(data.traccar.protocol, t.model).configCheck ? ([["RIO config", `${standardFile(t.model, t.vehicle?.type === "trailer")}.cfg`]] as [string, ReactNode][]) : []),
           ["Serial", t.serialNumber ?? "—"],
           ["Protocol", data.traccar.protocol ?? "—"],
         ]}
@@ -879,6 +877,12 @@ function About({ data }: { data: TrackerDiagnostics }) {
                 ],
                 ["Status", t.sim.status],
                 ["Plan", t.sim.plan ?? "—"],
+                ...(data.simUsage
+                  ? ([
+                      ["Data this month", `${formatBytes(data.simUsage.monthBytes)} · ${formatBytes(data.simUsage.avgDayBytes)}/day`],
+                      ["Cost this month", `${usd(data.simUsage.monthCostCents)} so far · on pace for ${usd(data.simUsage.projectedMonthCostCents)}`]
+                    ] as [string, ReactNode][])
+                  : []),
                 ["Phone number", t.sim.msisdn ?? "—"],
                 [
                   "Carrier",
@@ -890,9 +894,12 @@ function About({ data }: { data: TrackerDiagnostics }) {
             : [["SIM", "None recorded for this tracker"]]
         }
         footer={
-          <Link href="/admin/sims" className="text-[13px] text-primary">
-            Open SIM cards
-          </Link>
+          <>
+            {data.simUsage && <UsageBars days={data.simUsage.days} />}
+            <Link href="/admin/sims" className="text-[13px] text-primary">
+              Open SIM cards
+            </Link>
+          </>
         }
       />
     </Card>
@@ -1040,5 +1047,24 @@ function RecentReports({ data }: { data: TrackerDiagnostics }) {
         </div>
       )}
     </Card>
+  );
+}
+
+const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+
+/** Data per day over the last 30 days. */
+function UsageBars({ days }: { days: { date: string; bytes: number }[] }) {
+  const max = Math.max(1, ...days.map((d) => d.bytes));
+  return (
+    <div className="mb-1">
+      <div className="flex h-10 items-end gap-px rounded-md bg-muted/50 p-1" role="img" aria-label="Data used per day, last 30 days">
+        {days.map((d) => (
+          <Tooltip key={d.date} side="top" content={<span className="text-xs">{d.date}: {formatBytes(d.bytes)}</span>}>
+            <span className="flex-1 rounded-sm bg-primary/70" style={{ height: `${Math.max(4, (d.bytes / max) * 100)}%`, opacity: d.bytes ? 1 : 0.25 }} />
+          </Tooltip>
+        ))}
+      </div>
+      <p className="m-0 mt-0.5 text-[11px] text-muted-foreground">Data per day, last 30 days</p>
+    </div>
   );
 }

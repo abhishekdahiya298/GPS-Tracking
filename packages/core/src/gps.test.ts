@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isUsableFix, normalizePosition, TraccarForwardPayloadSchema } from "./gps.js";
+import { correctClock, isUsableFix, normalizePosition, TraccarForwardPayloadSchema } from "./gps.js";
 
 /**
  * Shape of a real Traccar 6.15.3 `forward.type=json` body for the FTM880
@@ -89,5 +89,26 @@ describe("isUsableFix", () => {
 
   it("rejects the 0,0 placeholder", () => {
     expect(isUsableFix({ ...base, latitude: 0, longitude: 0 })).toBe(false);
+  });
+});
+
+describe("correctClock", () => {
+  const server = new Date("2026-11-28T13:47:22.369Z");
+  it("takes the zone offset off a tracker clock set to UTC+8 (Kingwo NT28E, real record)", () => {
+    expect(correctClock(new Date("2026-11-28T21:47:17Z"), server).toISOString()).toBe("2026-11-28T13:47:17.000Z");
+  });
+  it("keeps the spacing of buffered older records from the same clock", () => {
+    expect(correctClock(new Date("2026-11-28T21:30:00Z"), server).toISOString()).toBe("2026-11-28T13:30:00.000Z");
+  });
+  it("leaves correct and slightly fast clocks alone", () => {
+    const t = new Date("2026-11-28T13:50:00Z");
+    expect(correctClock(t, server)).toBe(t);
+    const old = new Date("2026-11-27T10:00:00Z");
+    expect(correctClock(old, server)).toBe(old);
+    expect(correctClock(t, null)).toBe(t);
+  });
+  it("is used when a Traccar forward carries serverTime", () => {
+    const p = normalizePosition(TraccarForwardPayloadSchema.parse({ position: { deviceId: 9, fixTime: "2026-11-28T21:47:17Z", serverTime: "2026-11-28T13:47:22Z", latitude: 43.69, longitude: -79.86 }, device: { id: 9, uniqueId: "862601388000266" } }));
+    expect(p.recordedAt.toISOString()).toBe("2026-11-28T13:47:17.000Z");
   });
 });

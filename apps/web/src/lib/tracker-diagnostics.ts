@@ -5,6 +5,8 @@ import { writeAudit } from "./audit";
 import { AppError, NotFoundError } from "./errors";
 import { logger } from "./logger";
 import { assertRateLimit } from "./rate-limit";
+import { getSimUsage } from "./sim-usage";
+import type { SimUsage } from "./sim-usage-model";
 import { hourlyBuckets, healthChecks, overallVerdict, toDiagReport, TRACKER_COMMANDS, commandPayload, type DiagReport, type HealthCheck, type HourBucket, type Level, type TrackerCommandId } from "./tracker-diagnostics-model";
 
 /**
@@ -72,6 +74,8 @@ export interface TrackerDiagnostics {
   /** Command replies in the range, newest first. */
   replies: { at: string; text: string }[];
   totals: { reports: number; fixes: number; truncated: boolean };
+  /** The SIM's data use from its provider (null when not available). */
+  simUsage: SimUsage | null;
 }
 
 async function loadTracker(id: string): Promise<DiagnosticsTracker> {
@@ -165,6 +169,15 @@ export async function getTrackerDiagnostics(id: string, hours: number, offlineSe
     if (!(err instanceof AppError)) logger.warn("diagnostics.traccar_failed", { trackerId: id }, err);
   }
 
+  let simUsage: SimUsage | null = null;
+  if (tracker.sim) {
+    try {
+      simUsage = (await getSimUsage(now)).data.get(tracker.sim.iccid) ?? null;
+    } catch {
+      // usage is extra; the page works without it
+    }
+  }
+
   const newestFixInRange = [...reports].reverse().find((r) => r.fix)?.at ?? null;
   const lastFixAt = [newestFixInRange, tracker.lastFix?.at ?? null].filter((v): v is string => !!v).sort().pop() ?? null;
   const lastSeenAt = [tracker.lastSeenAt, tc.lastMessageAt].filter((v): v is string => !!v).sort().pop() ?? null;
@@ -186,7 +199,8 @@ export async function getTrackerDiagnostics(id: string, hours: number, offlineSe
       .reverse()
       .slice(0, 30)
       .map((r) => ({ at: r.receivedAt, text: r.result! })),
-    totals: { reports: reports.length, fixes: reports.filter((r) => r.fix).length, truncated }
+    totals: { reports: reports.length, fixes: reports.filter((r) => r.fix).length, truncated },
+    simUsage
   };
 }
 
