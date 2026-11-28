@@ -1,7 +1,9 @@
 "use client";
 import { Package, Search, Smartphone, Truck } from "lucide-react";
 import Link from "next/link";
+import { haversineMeters } from "@rio-gps/core/geo";
 import { useEffect, useMemo, useState } from "react";
+import { useUnits } from "@/components/app/units-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -19,6 +21,10 @@ export interface AssignTarget {
   vehicle: { id: string; name: string } | null;
   /** The driver's truck has a RIO tracker that reports. */
   hasTracker: boolean;
+  /** Driver id: offers "+ New load for …" prefilled with this driver. */
+  id?: string;
+  /** Where the driver is now: loads needing a driver are sorted by distance to pickup. */
+  position?: { latitude: number; longitude: number } | null;
 }
 
 /**
@@ -41,10 +47,17 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
       });
   }, []);
 
-  const shown = useMemo(() => {
+  const u = useUnits();
+  const away = (l: LoadSummaryDto) => (driver.position ? haversineMeters([driver.position.longitude, driver.position.latitude], [l.pickup.longitude, l.pickup.latitude]) : null);
+  // Loads nobody drives yet come first, nearest pickup first; then loads that would move from another driver.
+  const { open, taken } = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return (loads ?? []).filter((l) => !s || [l.reference, l.pickup.name, l.pickup.address, l.delivery.name, l.delivery.address, l.driverName].some((v) => v?.toLowerCase().includes(s)));
+    const hit = (loads ?? []).filter((l) => !s || [l.reference, l.pickup.name, l.pickup.address, l.delivery.name, l.delivery.address, l.driverName].some((v) => v?.toLowerCase().includes(s)));
+    const free = hit.filter((l) => !l.driverName && !l.driverPhone).sort((a, b) => (away(a) ?? 0) - (away(b) ?? 0) || a.reference.localeCompare(b.reference));
+    return { open: free, taken: hit.filter((l) => !free.includes(l) && l.driverName !== driver.name) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loads, q]);
+  const shown = [...open, ...taken];
   const chosen = loads?.find((l) => l.id === pick) ?? null;
   // Before pickup the load can switch to what this driver has: the truck's tracker, else the phone.
   const canSwitch = chosen ? ["invited", "tracking"].includes(chosen.status) : false;
@@ -88,11 +101,14 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
               </Link>
             </div>
           )}
-          {shown.map((l) => {
+          {shown.map((l, i) => {
             const taken = l.driverName && l.driverName !== driver.name;
+            const dist = away(l);
+            const label = i === 0 && open.length ? `Needs a driver${driver.position ? " · nearest pickup first" : ""}` : i === open.length && shown.length > open.length ? "With another driver" : null;
             return (
+              <div key={l.id} className="grid gap-1.5">
+                {label && <p className="m-0 mt-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>}
               <button
-                key={l.id}
                 type="button"
                 role="radio"
                 aria-checked={pick === l.id}
@@ -104,7 +120,7 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
                   <span className="inline-flex h-5 items-center rounded-full bg-muted px-2 text-[11px] font-semibold text-muted-foreground">{STATUS[l.status] ?? l.status}</span>
                   <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                     {l.trackingMode === "vehicle" ? <Truck className="size-3.5" aria-hidden="true" /> : <Smartphone className="size-3.5" aria-hidden="true" />}
-                    {l.trackingMode === "vehicle" ? "Truck tracker" : "Driver's phone"}
+                    {dist !== null && !taken ? <b className="text-primary">{u.fmtDist(dist / 1000, 0)} away</b> : l.trackingMode === "vehicle" ? "Truck tracker" : "Driver's phone"}
                   </span>
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
@@ -112,6 +128,7 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
                 </span>
                 {taken && <span className="text-[11px] font-semibold text-warning">Now with {l.driverName}. Assigning moves it.</span>}
               </button>
+              </div>
             );
           })}
         </div>
@@ -128,6 +145,11 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
         {vehicleBlocked && <p className="m-0 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">This load follows a truck&apos;s tracker and is already under way. Give {driver.name} a truck first, or pick another load.</p>}
         {follow === "phone" && !driver.phone && <p className="m-0 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">Add {driver.name}&apos;s mobile number first: this load is tracked by phone.</p>}
         <DialogFooter>
+          {driver.id && (
+            <Link href={`/loads/new?driver=${driver.id}`} className="mr-auto inline-flex items-center gap-1 text-sm font-semibold text-primary no-underline hover:underline">
+              + New load for {driver.name.split(" ")[0]}
+            </Link>
+          )}
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

@@ -542,7 +542,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           <DriverRecordPanel driver={selected} canUpdate={can.update} onEdit={() => setForm({ driver: selected })} onInvite={can.create ? () => setInvite({ prefill: [{ id: selected.id, name: selected.name, phone: selected.phone }] }) : undefined} onClose={() => setSelectedId(null)} onChanged={refresh} />
         </div>
       )}
-      {assigning && <AssignLoadDialog driver={{ name: assigning.name, phone: assigning.phone, vehicle: assigning.vehicle, hasTracker: Boolean(assigning.vehicle?.deviceId) }} onClose={() => setAssigning(null)} onDone={refresh} />}
+      {assigning && <AssignLoadDialog driver={{ id: assigning.id, name: assigning.name, phone: assigning.phone, vehicle: assigning.vehicle, hasTracker: Boolean(assigning.vehicle?.deviceId) }} onClose={() => setAssigning(null)} onDone={refresh} />}
       <ConfirmDialog
         open={bulkRemove}
         onOpenChange={setBulkRemove}

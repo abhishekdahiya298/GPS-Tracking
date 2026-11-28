@@ -228,8 +228,17 @@ export function LiveMap({
   drivers = {},
   vehicleInfo = {},
   mapPrefs = DEFAULT_ORG_MAP_PREFS,
-  canDrivers = false
+  canDrivers = false,
+  canAddDriver = false,
+  canLoads = false,
+  initialView = "vehicles"
 }: {
+  /** ?view=drivers opens the Drivers list first. */
+  initialView?: "vehicles" | "drivers";
+  /** May invite drivers (Add driver on the Drivers view). */
+  canAddDriver?: boolean;
+  /** May assign and edit loads (Assign load, Change driver). */
+  canLoads?: boolean;
   /** Show the Vehicles | Drivers switch (needs drivers and locations access). */
   canDrivers?: boolean;
   /** VIN, year/make/model and the company's list order of each vehicle (vehicle id → details). */
@@ -264,7 +273,8 @@ export function LiveMap({
   const [mapError, setMapError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   // Vehicles | Drivers (A03). Drivers is always on: every active driver, with or without a load.
-  const [mode, setMode] = useState<"vehicles" | "drivers">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "drivers" ? "drivers" : "vehicles"));
+  // From the URL on the server too (?view=drivers), so the first render matches and nothing flickers.
+  const [mode, setMode] = useState<"vehicles" | "drivers">(initialView === "drivers" && canDrivers ? "drivers" : "vehicles");
   const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [deepLink, setDeepLink] = useState<{ device: string; from: string; to: string } | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -687,6 +697,14 @@ export function LiveMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [map, devices]
   );
+  // Drivers view: fly to the driver; the docked driver panel replaces the vehicle card.
+  const flyToDevice = useCallback(
+    (id: string) => {
+      const d = devices.current.get(id);
+      if (d?.location) map?.flyTo({ center: [d.location.longitude, d.location.latitude], zoom: Math.max(map.getZoom(), 13), padding: { top: 80, bottom: 40, left: 40, right: 420 }, duration: 700 });
+    },
+    [map, devices]
+  );
   centerOnRef.current = (id: string) => {
     const d = devices.current.get(id);
     if (d?.location) mapRef.current?.easeTo({ center: [d.location.longitude, d.location.latitude], padding: cardPadding(), duration: 500 });
@@ -810,7 +828,7 @@ export function LiveMap({
           />
         </div>
       ) : mode === "drivers" && canDrivers ? (
-        <DriversMapPanel map={map} devices={devices} version={version} onFocus={focus} />
+        <DriversMapPanel map={map} devices={devices} version={version} onFocus={flyToDevice} vehicleInfo={vehicleInfo} canAddDriver={canAddDriver} canLoads={canLoads} />
       ) : (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-2 border-b border-border bg-gradient-to-b from-background to-canvas px-3 pb-2.5">
