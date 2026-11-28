@@ -168,7 +168,7 @@ export async function getTrackerDiagnostics(id: string, hours: number, offlineSe
   const newestFixInRange = [...reports].reverse().find((r) => r.fix)?.at ?? null;
   const lastFixAt = [newestFixInRange, tracker.lastFix?.at ?? null].filter((v): v is string => !!v).sort().pop() ?? null;
   const lastSeenAt = [tracker.lastSeenAt, tc.lastMessageAt].filter((v): v is string => !!v).sort().pop() ?? null;
-  const checks = healthChecks({ now: now.getTime(), lastSeenAt, reports, lastFixAt, offlineSeconds });
+  const checks = healthChecks({ now: now.getTime(), lastSeenAt, reports, lastFixAt, offlineSeconds, isTrailer: tracker.vehicle?.type === "trailer" });
 
   return {
     tracker,
@@ -176,9 +176,11 @@ export async function getTrackerDiagnostics(id: string, hours: number, offlineSe
     traccar: tc,
     verdict: overallVerdict(checks),
     checks,
-    latest: reports[reports.length - 1] ?? null,
+    // Newest real report: a command reply is stored as a position with only the reply text.
+    latest: [...reports].reverse().find((r) => r.result === null) ?? reports[reports.length - 1] ?? null,
     buckets: hourlyBuckets(reports, from, to),
-    recent: reports.slice(-60).reverse(),
+    // Tracker reports only; command replies are listed under Replies.
+    recent: reports.filter((r) => r.result === null).slice(-60).reverse(),
     replies: reports
       .filter((r) => r.result)
       .reverse()

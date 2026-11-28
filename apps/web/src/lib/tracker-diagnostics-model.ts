@@ -169,6 +169,8 @@ export interface DiagnoseInput {
   /** Newest usable fix RIO knows (may be older than the window). */
   lastFixAt: string | null;
   offlineSeconds: number;
+  /** Trailers have no power of their own when unhooked; 0 V is normal for them. */
+  isTrailer?: boolean;
 }
 
 /** Voltage under which a vehicle's external power counts as cut. */
@@ -177,6 +179,12 @@ export const EXTERNAL_POWER_MIN_V = 6;
 export const BATTERY_LOW_V = 3.6;
 /** How long without a fix while reporting before GPS counts as failing. */
 export const NO_FIX_ALERT_MS = 30 * 60_000;
+
+/** "just now", "5 min ago", "2 d 3 h ago" (never "just now ago"). */
+export function agoText(ms: number): string {
+  const a = ago(ms);
+  return a === "just now" ? a : `${a} ago`;
+}
 
 export function ago(ms: number): string {
   const m = Math.round(ms / 60_000);
@@ -190,7 +198,8 @@ export function ago(ms: number): string {
 /** The five health checks, each with a plain-language explanation. */
 export function healthChecks(input: DiagnoseInput): HealthCheck[] {
   const { now, reports } = input;
-  const latest = reports[reports.length - 1] ?? null;
+  // Newest real report (a command reply is stored as a position carrying only the reply text).
+  const latest = [...reports].reverse().find((r) => r.result === null) ?? null;
   const seenMs = input.lastSeenAt ? now - Date.parse(input.lastSeenAt) : null;
   const online = seenMs !== null && seenMs <= input.offlineSeconds * 1000;
 
@@ -198,18 +207,29 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
     seenMs === null
       ? { id: "connection", label: "Connection", level: "unknown", value: "Never", detail: "This tracker has never reported to RIO." }
       : online
-        ? { id: "connection", label: "Connection", level: "ok", value: `${ago(seenMs)} ago`, detail: "Reporting normally to the server." }
-        : { id: "connection", label: "Connection", level: "bad", value: `${ago(seenMs)} ago`, detail: "Not reporting. It is switched off, without power and battery, or without cell signal." };
+        ? { id: "connection", label: "Connection", level: "ok", value: agoText(seenMs), detail: "Reporting normally to the server." }
+        : { id: "connection", label: "Connection", level: "bad", value: agoText(seenMs), detail: "Not reporting. It is switched off, without power and battery, or without cell signal." };
 
   const fixMs = input.lastFixAt ? now - Date.parse(input.lastFixAt) : null;
   let gps: HealthCheck;
   if (!latest) gps = { id: "gps", label: "GPS", level: "unknown", value: "No data", detail: "No reports in this time range." };
-  else if (latest.fix) {
+  else if (!latest.fix && latest.gnssState === 0 && latest.motion !== true && online) {
+    // Online sleep: GPS is switched off while parked to save battery; reports carry no position.
+    gps = {
+      id: "gps",
+      label: "GPS",
+      level: "ok",
+      value: "Asleep",
+      detail: `GPS is off while parked to save battery (Online sleep)${fixMs !== null ? `. Last position ${ago(fixMs)} ago` : ""}. It wakes as soon as the vehicle moves.`
+    };
+  } else if (latest.fix) {
     gps = { id: "gps", label: "GPS", level: "ok", value: latest.satellites !== null ? `${latest.satellites} satellites` : "Fix", detail: "Has a valid position." };
   } else {
     const sats = latest.satellites ?? 0;
     const since = fixMs !== null ? `for ${ago(fixMs)}` : "in this time range";
-    const moving = reports.slice(-30).some((r) => r.motion === true);
+    // Moving only if it moved after its last fix (older driving reports don't count).
+    const sinceFix = input.lastFixAt ? reports.filter((r) => r.result === null && r.at > input.lastFixAt!) : reports.slice(-30);
+    const moving = sinceFix.slice(-30).some((r) => r.motion === true);
     gps = {
       id: "gps",
       label: "GPS",
@@ -223,7 +243,9 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
   const power: HealthCheck =
     v === null
       ? { id: "power", label: "External power", level: "unknown", value: "Not reported", detail: "Not in the tracker's reports. Use the Power and battery command." }
-      : v < EXTERNAL_POWER_MIN_V
+      : v < EXTERNAL_POWER_MIN_V && input.isTrailer
+        ? { id: "power", label: "External power", level: "ok", value: "Unhooked", detail: "No power from a tractor: running on its own battery. Normal for a parked trailer." }
+        : v < EXTERNAL_POWER_MIN_V
         ? { id: "power", label: "External power", level: "warn", value: `${v.toFixed(1)} V`, detail: "No power from the vehicle: running on its internal battery." }
         : { id: "power", label: "External power", level: "ok", value: `${v.toFixed(1)} V`, detail: "Powered by the vehicle." };
 
@@ -291,17 +313,16 @@ export function configStandard(isTrailer: boolean): { id: string; label: string;
 }
 
 /**
- * Reads a getparam reply. Teltonika answers either "Param ID:2001 Value:hologram" (one or more)
- * or "2001:hologram;2004:..."; both are accepted.
+ * Reads a getparam reply. FT-platform trackers answer "Param ID:2001 Value:hologram;2004:...;2005:5027"
+ * (label on the first value only); others "Param ID:2001 Value:x Param ID:2005 Value:y" or
+ * "2001:x;2004:y". All are normalised to id:value pairs.
  */
 export function parseParams(text: string): Record<string, string> {
   const out: Record<string, string> = {};
-  const re1 = /Param\s*ID\s*:?\s*(\d+)\s*(?:New\s*)?Val(?:ue)?\s*:\s*(.*?)(?=\s*Param\s*ID|\s*;|$)/gis;
-  for (const m of text.matchAll(re1)) out[m[1]!] = m[2]!.trim();
-  if (Object.keys(out).length) return out;
-  for (const part of text.split(/[;\n]/)) {
-    const m = /^\s*(\d{3,7})\s*[:=]\s*(.*)$/.exec(part);
-    if (m) out[m[1]!] = m[2]!.trim();
+  const flat = text.replace(/Param\s*ID\s*:?\s*(\d+)\s*(?:New\s*)?Val(?:ue)?\s*:\s*/gi, "$1:");
+  for (const part of flat.split(/[;\n]|\s+(?=\d{3,7}:)/)) {
+    const m = /^\s*(\d{3,7})\s*[:=]\s*(.*?)\s*$/.exec(part);
+    if (m) out[m[1]!] = m[2]!;
   }
   return out;
 }

@@ -35,8 +35,8 @@ describe("state-aware silence", () => {
     expect(isSilent("2026-11-27T11:44:00Z", { speedKph: 80 }, t)).toBe(true);
   });
   it("never-seen is not silent", () => expect(isSilent(null, null, t)).toBe(false));
-  it("a parked fix stays current until the next report is due", () => {
-    expect(maxFixAgeFor({ speedKph: 0 })).toBe(DEFAULT_OFFLINE_SECONDS);
+  it("a parked fix stays current while the tracker reports (GPS sleeps when parked)", () => {
+    expect(maxFixAgeFor({ speedKph: 0 })).toBe(Number.POSITIVE_INFINITY);
     expect(maxFixAgeFor({ speedKph: 60 })).toBe(3_900);
   });
 });

@@ -114,6 +114,15 @@ describe("command allowlist", () => {
 });
 
 describe("settings check (getparam)", () => {
+  it("reads the FTM880 mixed format (label on the first value only)", () => {
+    const real = "Param ID:2001 Value:hologram;2004:tracker.riogps.com;2005:5027;2006:0;2010:0;107:2;102:3;103:10;110:0;10050:60;10051:400;10052:15;10055:30;10000:14400";
+    expect(Object.keys(parseParams(real))).toHaveLength(14);
+    expect(checkConfig(real, false)!.every((r) => r.ok)).toBe(true);
+    const v1 = "Param ID:2001 Value:hologram;2004:tracker.riogps.com;2005:5027;2006:0;2010:0;107:1;102:3;103:20;110:2;10050:10;10051:1000;10052:25;10055:120;10000:3600";
+    const rows = checkConfig(v1, false)!;
+    expect(rows.filter((r) => r.severity === "critical" && !r.ok)).toHaveLength(0);
+    expect(rows.find((r) => r.id === "110")!.actual).toBe("Always");
+  });
   it("reads both Teltonika reply formats", () => {
     expect(parseParams("Param ID:2001 Value:hologram Param ID:2005 Value:5027")).toEqual({ "2001": "hologram", "2005": "5027" });
     expect(parseParams("2001:hologram;2004:tracker.riogps.com;2005:5027")).toEqual({ "2001": "hologram", "2004": "tracker.riogps.com", "2005": "5027" });
@@ -145,3 +154,35 @@ describe("external power from FT-platform trackers", () => {
     expect(r.externalV).toBe(13.65);
   });
 });
+
+describe("parked trackers asleep are healthy", () => {
+  const now = Date.parse("2026-11-28T16:00:00Z");
+  const base = { at: "2026-11-28T15:57:00Z", receivedAt: "2026-11-28T15:57:01Z", latitude: null, longitude: null, speedKph: 0, course: null, hdop: null, batteryV: 3.98, signal: 4, protocol: "teltonika", result: null } as const;
+  it("GPS off in Online sleep is not a GPS fault (trailer 204 case)", () => {
+    const r = { ...base, fix: false, satellites: 0, gnssState: 0, externalV: 0, ignition: false, motion: false } as unknown as DiagReport;
+    const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-27T19:59:00Z", offlineSeconds: 16_200, isTrailer: true });
+    expect(checks.find((c) => c.id === "gps")).toMatchObject({ level: "ok", value: "Asleep" });
+    expect(checks.find((c) => c.id === "power")).toMatchObject({ level: "ok", value: "Unhooked" });
+  });
+  it("still flags a GPS that is on but finds nothing while moving (trailer 203 before 3.7.3)", () => {
+    const r = { ...base, fix: false, satellites: 0, gnssState: 2, externalV: 14.1, ignition: true, motion: true } as unknown as DiagReport;
+    const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-22T21:00:00Z", offlineSeconds: 16_200, isTrailer: true });
+    expect(checks.find((c) => c.id === "gps")!.level).toBe("bad");
+  });
+  it("a truck with no power still warns", () => {
+    const r = { ...base, fix: true, satellites: 20, gnssState: 1, externalV: 0.2, ignition: false, motion: false } as unknown as DiagReport;
+    const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-28T15:57:00Z", offlineSeconds: 16_200, isTrailer: false });
+    expect(checks.find((c) => c.id === "power")!.level).toBe("warn");
+  });
+});
+
+describe("moving means moving after the last fix", () => {
+  it("doesn't say 'while moving' for a parked trailer that drove yesterday", () => {
+    const now = Date.parse("2026-11-28T16:00:00Z");
+    const mk = (at: string, o: Partial<DiagReport>) => ({ at, receivedAt: at, latitude: null, longitude: null, speedKph: 0, course: null, hdop: null, batteryV: 4, signal: 4, protocol: "teltonika", result: null, fix: false, satellites: 0, gnssState: 2, externalV: 0, ignition: false, motion: false, ...o }) as unknown as DiagReport;
+    const reports = [mk("2026-11-27T19:55:00Z", { fix: true, satellites: 20, gnssState: 1, motion: true, latitude: 1, longitude: 1 }), mk("2026-11-27T19:59:00Z", { fix: true, satellites: 23, gnssState: 1, latitude: 1, longitude: 1 }), mk("2026-11-28T15:57:00Z", {})];
+    const gps = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports, lastFixAt: "2026-11-27T19:59:00Z", offlineSeconds: 16_200, isTrailer: true }).find((c) => c.id === "gps")!;
+    expect(gps.detail).not.toMatch(/moving/);
+  });
+});
+
