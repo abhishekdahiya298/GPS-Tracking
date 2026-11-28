@@ -22,6 +22,8 @@ import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { GeocodeResult } from "@/lib/geocode";
 import { PaperworkPicker } from "./paperwork-picker";
+import { DriverLookupNote } from "./driver-lookup";
+import { PhoneInput } from "@/components/ui/phone-input";
 
 export interface NewLoadDriver {
   id: string;
@@ -133,7 +135,7 @@ function PlaceField({ id, label, value, onChange, invalid }: { id: string; label
  * `driver` for a new load; `edit` to change an existing load's reference, stops and times in the
  * same dialog (A09L "Edit load"). How a load is followed is not changed here (Change driver does).
  */
-export function NewLoadDialog({ driver: givenDriver, edit, onClose, onCreated }: { driver?: NewLoadDriver; edit?: LoadSummaryDto; onClose: () => void; onCreated?: (load: { id: string; reference: string }) => void }) {
+export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCreated }: { driver?: NewLoadDriver; edit?: LoadSummaryDto; /** Broker plans (A38B): any carrier's driver, found by mobile number. */ broker?: { orgName: string }; onClose: () => void; onCreated?: (load: { id: string; reference: string }) => void }) {
   const t = useTime();
   const u = useUnits();
   const driver: NewLoadDriver = givenDriver ?? { id: "", name: edit?.driverName ?? "No driver yet", phone: edit?.driverPhone ?? null, vehicle: edit?.vehicle ?? null, hasTracker: edit?.trackingMode === "vehicle", hasApp: true };
@@ -152,6 +154,9 @@ export function NewLoadDialog({ driver: givenDriver, edit, onClose, onCreated }:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
+  const [carrier, setCarrier] = useState("");
+  const [bPhone, setBPhone] = useState("");
+  const [bName, setBName] = useState("");
 
   const trip = pickup && delivery ? haversineMeters([pickup.longitude, pickup.latitude], [delivery.longitude, delivery.latitude]) : null;
   const toPickup = pickup && driver.position ? haversineMeters([driver.position.longitude, driver.position.latitude], [pickup.longitude, pickup.latitude]) : null;
@@ -160,6 +165,10 @@ export function NewLoadDialog({ driver: givenDriver, edit, onClose, onCreated }:
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTried(true);
+    if (broker && !edit && !bPhone.trim()) {
+      setError("Enter the driver's mobile number. They get the load in the RIO GPS app.");
+      return;
+    }
     if (!reference.trim() || !pickup || !delivery || noPhone) {
       setError(!reference.trim() ? "Enter the load number." : !pickup || !delivery ? "Find the pickup and the delivery." : `Add ${first}'s mobile number first, or follow the truck's tracker.`);
       return;
@@ -185,20 +194,19 @@ export function NewLoadDialog({ driver: givenDriver, edit, onClose, onCreated }:
         method: "POST",
         json: {
           reference: reference.trim(),
-          driverName: driver.name,
-          driverPhone: driver.phone,
-          trackingMode: follow,
+          ...(broker ? { driverName: bName.trim() || null, driverPhone: bPhone.trim(), carrierName: carrier.trim() || null } : { driverName: driver.name, driverPhone: driver.phone }),
+          trackingMode: broker ? "phone" : follow,
           ...(follow === "vehicle" ? { vehicleId: driver.vehicle!.id } : {}),
           notes: notes.trim() || null,
           pickup: stop(pickup, pickupAt),
           delivery: stop(delivery, deliveryAt),
           // Own drivers with the app get it there at once; a text only when asked for (and agreed).
-          sendInvite: follow === "phone" && text,
-          driverConsent: follow === "phone" && text,
+          sendInvite: (broker || follow === "phone") && text,
+          driverConsent: (broker || follow === "phone") && text,
           ...(paperwork.length ? { paperwork } : {})
         }
       });
-      toast.success(`${reference.trim()} assigned to ${driver.name}`);
+      toast.success(broker ? `${reference.trim()} sent to the driver` : `${reference.trim()} assigned to ${driver.name}`);
       onCreated?.({ id: r.id, reference: reference.trim() });
       onClose();
     } catch (err) {
@@ -218,6 +226,11 @@ export function NewLoadDialog({ driver: givenDriver, edit, onClose, onCreated }:
         >
           <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
             <header className="flex items-center gap-3 border-b border-border px-5 py-3.5">
+              {broker && !edit ? (
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white" aria-hidden="true">
+                  <Package className="size-5" />
+                </span>
+              ) : (
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-sm font-bold text-white" aria-hidden="true">
                 {driver.name
                   .split(/\s+/)
@@ -225,9 +238,10 @@ export function NewLoadDialog({ driver: givenDriver, edit, onClose, onCreated }:
                   .map((w) => w[0]?.toUpperCase())
                   .join("")}
               </span>
+              )}
               <div className="min-w-0 flex-1">
-                <D.Title className="m-0 text-lg font-bold text-[#0a2463] dark:text-foreground">{edit ? `Edit load ${edit.reference}` : `New load for ${driver.name}`}</D.Title>
-                <p className="m-0 truncate text-xs text-muted-foreground">{[driver.vehicle?.name ?? "No truck", driver.status].filter(Boolean).join(" · ")}</p>
+                <D.Title className="m-0 text-lg font-bold text-[#0a2463] dark:text-foreground">{edit ? `Edit load ${edit.reference}` : broker ? "New load" : `New load for ${driver.name}`}</D.Title>
+                <p className="m-0 truncate text-xs text-muted-foreground">{broker && !edit ? `${broker.orgName} · it shows on the map as soon as the driver accepts` : [driver.vehicle?.name ?? "No truck", driver.status].filter(Boolean).join(" · ")}</p>
               </div>
               <label htmlFor="nl-ref" className="text-[13px] font-semibold">
                 Load #
@@ -283,7 +297,40 @@ export function NewLoadDialog({ driver: givenDriver, edit, onClose, onCreated }:
 
               {/* Extras: how we follow it, paperwork, note. */}
               <div className="grid content-start gap-3.5 bg-canvas/40 px-5 py-4">
-                {edit ? (
+                {broker && !edit ? (
+                  <>
+                    <div className="grid gap-1">
+                      <label htmlFor="nl-carrier" className="text-[13px] font-semibold">
+                        Carrier
+                      </label>
+                      <Input id="nl-carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} maxLength={120} placeholder="Singh Freight" />
+                    </div>
+                    <div className="grid gap-1">
+                      <label htmlFor="nl-phone" className="text-[13px] font-semibold">
+                        Driver&apos;s mobile
+                      </label>
+                      <PhoneInput id="nl-phone" name="driverPhone" autoComplete="off" onChange={setBPhone} />
+                      <DriverLookupNote phone={bPhone} onName={(n) => setBName((cur) => cur || n)} />
+                    </div>
+                    <div className="grid gap-1">
+                      <label htmlFor="nl-dname" className="text-[13px] font-semibold">
+                        Driver name <span className="font-normal text-muted-foreground">(optional)</span>
+                      </label>
+                      <Input id="nl-dname" value={bName} onChange={(e) => setBName(e.target.value)} maxLength={80} />
+                    </div>
+                    <p className="m-0 flex items-start gap-1.5 text-[11.5px] text-muted-foreground">
+                      <Smartphone className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                      The load follows the driver&apos;s RIO GPS app from pickup until delivery, only while the load is open.
+                    </p>
+                    <PaperworkPicker onChange={setPaperwork} />
+                    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background p-2.5 text-[12.5px]">
+                      <input type="checkbox" checked={text} onChange={(e) => setText(e.target.checked)} className="mt-0.5 accent-primary" />
+                      <span>
+                        Also text the driver the link. <span className="text-muted-foreground">They agreed to get texts about this load.</span>
+                      </span>
+                    </label>
+                  </>
+                ) : edit ? (
                   <div className="grid gap-2 text-[12.5px]">
                     <p className="m-0 flex items-center gap-2">
                       {edit.trackingMode === "vehicle" ? <Cpu className="size-4 text-primary" aria-hidden="true" /> : <Smartphone className="size-4 text-primary" aria-hidden="true" />}
@@ -323,12 +370,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, onClose, onCreated }:
                   </p>
                 </div>
 
-                <div className="grid gap-1.5">
-                  <span className="flex items-center justify-between text-[13px] font-semibold">
-                    Paperwork <span className="text-[11.5px] font-normal text-muted-foreground">Tap to change for this load</span>
-                  </span>
-                  <PaperworkPicker onChange={setPaperwork} />
-                </div>
+                <PaperworkPicker onChange={setPaperwork} />
 
                 <div className="grid gap-1">
                   <label htmlFor="nl-notes" className="text-[13px] font-semibold">
@@ -339,7 +381,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, onClose, onCreated }:
 
                 </>
                 )}
-                {!edit && follow === "phone" && !driver.hasApp && driver.phone && (
+                {!edit && !broker && follow === "phone" && !driver.hasApp && driver.phone && (
                   <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background p-2.5 text-[12.5px]">
                     <input type="checkbox" checked={text} onChange={(e) => setText(e.target.checked)} className="mt-0.5 accent-primary" />
                     <span>
@@ -359,16 +401,16 @@ export function NewLoadDialog({ driver: givenDriver, edit, onClose, onCreated }:
             <footer className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
               <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
                 <Package className="size-4 text-primary" aria-hidden="true" />
-                {edit ? `${first} sees the changes in the app.` : driver.hasApp ? `Shows in ${first}'s app right away.` : follow === "vehicle" ? "Tracking starts on the truck's tracker." : `${first} doesn't have the app yet.`}
+                {edit ? `${first} sees the changes in the app.` : broker ? "The driver gets a request in the app and taps Accept." : driver.hasApp ? `Shows in ${first}'s app right away.` : follow === "vehicle" ? "Tracking starts on the truck's tracker." : `${first} doesn't have the app yet.`}
               </span>
-              <Link href={edit ? `/loads/${edit.id}/edit` : `/loads/new?driver=${driver.id}`} className="ml-auto text-sm font-semibold text-primary no-underline hover:underline">
+              <Link href={edit ? `/loads/${edit.id}/edit` : broker ? "/loads/new" : `/loads/new?driver=${driver.id}`} className="ml-auto text-sm font-semibold text-primary no-underline hover:underline">
                 More details
               </Link>
               <Button type="button" variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
               <Button type="submit" loading={busy}>
-                <Package aria-hidden="true" /> {edit ? "Save load" : "Create & assign"}
+                <Package aria-hidden="true" /> {edit ? "Save load" : broker ? "Create & send to driver" : "Create & assign"}
               </Button>
             </footer>
           </form>
