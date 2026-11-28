@@ -16,6 +16,10 @@ export const FEATURES = [
   "drivers",
   "maintenance",
   "loads",
+  "load_paperwork",
+  "carrier_requests",
+  "broker_dashboard",
+  "send_any_driver",
   "shipper_links",
   "loads_map",
   "alerts",
@@ -31,7 +35,8 @@ export type Feature = (typeof FEATURES)[number];
 export const FEATURE_GROUPS: readonly { title: string; features: readonly Feature[] }[] = [
   { title: "Tracking", features: ["live_map", "gps_trackers", "trip_history"] },
   { title: "Fleet", features: ["vehicles", "drivers", "maintenance"] },
-  { title: "Loads", features: ["loads", "shipper_links", "loads_map"] },
+  { title: "Loads · own drivers (carrier)", features: ["loads", "load_paperwork", "carrier_requests"] },
+  { title: "Loads · any carrier (broker)", features: ["broker_dashboard", "loads_map", "send_any_driver", "shipper_links"] },
   { title: "Monitoring", features: ["alerts", "zones", "reports", "emailed_reports"] },
   { title: "Account", features: ["team", "mobile_app", "csv_export"] }
 ];
@@ -43,9 +48,13 @@ export const FEATURE_LABEL: Readonly<Record<Feature, string>> = {
   vehicles: "Vehicles",
   drivers: "Drivers",
   maintenance: "Maintenance and renewals",
-  loads: "Loads with driver link",
+  loads: "Loads to your drivers",
+  load_paperwork: "Load paperwork (BOL, POD, photos)",
+  carrier_requests: "Accept loads from brokers",
+  broker_dashboard: "Broker dashboard",
+  send_any_driver: "Send loads to any driver's phone",
   shipper_links: "Shipper tracking links",
-  loads_map: "Loads map",
+  loads_map: "Live loads map",
   alerts: "Alerts and notifications",
   zones: "Zones",
   reports: "Reports",
@@ -63,7 +72,11 @@ export const FEATURE_PITCH: Readonly<Record<Feature, string>> = {
   vehicles: "Trucks and trailers",
   drivers: "Who drives what",
   maintenance: "Services and renewals",
-  loads: "The driver gets a link and shares their location",
+  loads: "Create, assign and follow loads for your own drivers",
+  load_paperwork: "Drivers scan BOL and POD; you get one packet",
+  carrier_requests: "Brokers send you loads; you pick the driver",
+  broker_dashboard: "Every load and carrier at a glance",
+  send_any_driver: "Look up any driver by phone and send the load",
   shipper_links: "Your customer follows the load live",
   loads_map: "All loads on one map",
   alerts: "Speeding, idling, arrivals, no signal",
@@ -128,7 +141,7 @@ export const LIMIT_NOUN: Readonly<Record<LimitKey, string>> = {
 /** What a customer sees for a feature that isn't in their plan. */
 export type FeatureRule = "lock" | "hide";
 export const DEFAULT_FEATURE_RULES: Readonly<Record<Feature, FeatureRule>> = Object.fromEntries(
-  FEATURES.map((f) => [f, f === "shipper_links" || f === "loads_map" ? "hide" : "lock"])
+  FEATURES.map((f) => [f, f === "shipper_links" || f === "loads_map" || f === "broker_dashboard" || f === "send_any_driver" ? "hide" : "lock"])
 ) as Record<Feature, FeatureRule>;
 
 export function isFeature(v: unknown): v is Feature {
@@ -155,4 +168,22 @@ export function cleanLimits(raw: unknown): PlanLimits {
 export function atLimit(limits: PlanLimits, key: LimitKey, used: number): boolean {
   const max = limits[key];
   return max !== undefined && used >= max;
+}
+
+/**
+ * The side menu a plan uses. carrier: Drivers & loads is one item, fleet pages grouped, no broker
+ * pages. broker: load pages only (no vehicles, trackers or maintenance). full: both.
+ */
+export const PLAN_MENUS = ["full", "carrier", "broker"] as const;
+export type PlanMenu = (typeof PLAN_MENUS)[number];
+export const PLAN_MENU_LABEL: Readonly<Record<PlanMenu, string>> = { full: "Full (carrier + broker)", carrier: "Carrier", broker: "Broker" };
+
+export function isPlanMenu(v: unknown): v is PlanMenu {
+  return typeof v === "string" && (PLAN_MENUS as readonly string[]).includes(v);
+}
+
+/** The menu stored on a plan; plans from before menus keep their old "Loads in the side menu" choice. */
+export function planMenuOf(options: { menu?: unknown; loadsInMenu?: unknown } | null | undefined): PlanMenu {
+  if (isPlanMenu(options?.menu)) return options.menu;
+  return options?.loadsInMenu === false ? "carrier" : "full";
 }

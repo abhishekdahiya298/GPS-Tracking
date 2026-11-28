@@ -1,4 +1,4 @@
-import { contextHasPermission, DEFAULT_FEATURE_RULES, type Feature, type FeatureRule, type Permission, type TenantContext } from "@rio-gps/core";
+import { contextHasPermission, DEFAULT_FEATURE_RULES, type Feature, type FeatureRule, type Permission, type PlanMenu, type TenantContext } from "@rio-gps/core";
 
 /**
  * Single source of truth for the application menu. Items are filtered on the
@@ -15,6 +15,8 @@ export interface NavItem {
   match?: string[];
   /** Highlight on this exact path only (an overview whose sub-pages have their own items). */
   exact?: boolean;
+  /** Path prefixes that must NOT highlight this item (another item owns them). */
+  not?: string[];
   /** Not in the customer's plan: shown with a lock, opens the lock page. */
   locked?: boolean;
 }
@@ -25,41 +27,42 @@ export interface NavSection {
 
 type Rule = NavItem & { permission?: Permission; superAdminOnly?: boolean; feature?: Feature };
 
-const SECTIONS: { title?: string; items: Rule[] }[] = [
-  // The two pages people open every day stand on their own at the top.
-  {
-    items: [
-      { href: "/dashboard", label: "Dashboard", icon: "home" },
-      { href: "/map", label: "Live map", icon: "map", permission: "locations.read", feature: "live_map" }
-    ]
-  },
-  {
-    title: "Fleet",
-    items: [
-      { href: "/vehicles", label: "Vehicles", icon: "truck", permission: "vehicles.read" },
-      { href: "/drivers", label: "Drivers", icon: "driver", permission: "vehicles.read" },
-      { href: "/devices", label: "GPS devices", icon: "cpu", permission: "devices.read", feature: "gps_trackers" },
-      { href: "/maintenance", label: "Maintenance", icon: "wrench", permission: "maintenance.read", feature: "maintenance" }
-    ]
-  },
-  {
-    title: "Operations",
-    items: [
-      { href: "/loads", label: "Loads", icon: "package", permission: "loads.read", feature: "loads" },
-      { href: "/geofences", label: "Zones", icon: "zones", permission: "geofences.read", match: ["/zones"], feature: "zones" },
-      { href: "/alerts", label: "Alerts", icon: "bell", permission: "alerts.read", feature: "alerts" },
-      { href: "/reports", label: "Reports", icon: "reports", permission: "history.read", feature: "reports" }
-    ]
-  },
-  {
-    title: "Account",
-    items: [
-      { href: "/settings/team", label: "Team", icon: "users", permission: "users.read" },
-      { href: "/settings/plan", label: "Plan & billing", icon: "receipt", permission: "billing.read" },
-      { href: "/settings/organization", label: "Settings", icon: "settings", permission: "organization.manage" }
-    ]
-  }
+// The pieces every menu is built from (C18 / A33B).
+const DASHBOARD: Rule = { href: "/dashboard", label: "Dashboard", icon: "home" };
+const LIVE_MAP: Rule = { href: "/map", label: "Live map", icon: "map", permission: "locations.read", feature: "live_map" };
+const LOADS_MAP: Rule = { href: "/loads/map", label: "Live loads map", icon: "target", permission: "loads.read", feature: "loads_map" };
+/** Carrier and full plans: drivers and their loads are one page (Drivers | Loads). */
+const DRIVERS_LOADS: Rule = { href: "/drivers", label: "Drivers & loads", icon: "driver", permission: "vehicles.read", match: ["/loads"], not: ["/loads/map"] };
+/** Broker plans: loads are the main list. */
+const LOADS: Rule = { href: "/loads", label: "Loads", icon: "package", permission: "loads.read", feature: "loads", not: ["/loads/map"] };
+const FLEET = {
+  title: "Fleet",
+  items: [
+    { href: "/vehicles", label: "Vehicles", icon: "truck", permission: "vehicles.read" },
+    { href: "/devices", label: "GPS devices", icon: "cpu", permission: "devices.read", feature: "gps_trackers" },
+    { href: "/maintenance", label: "Maintenance", icon: "wrench", permission: "maintenance.read", feature: "maintenance" }
+  ] as Rule[]
+};
+const ALERTS: Rule = { href: "/alerts", label: "Alerts & zones", icon: "bell", permission: "alerts.read", match: ["/geofences", "/zones"], feature: "alerts" };
+const REPORTS: Rule = { href: "/reports", label: "Reports", icon: "reports", permission: "history.read", feature: "reports" };
+
+const MENUS: Record<PlanMenu, { title?: string; items: Rule[] }[]> = {
+  full: [{ items: [DASHBOARD, LIVE_MAP, LOADS_MAP, DRIVERS_LOADS] }, FLEET, { title: "Alerts & reports", items: [ALERTS, REPORTS] }],
+  carrier: [{ items: [DASHBOARD, LIVE_MAP, DRIVERS_LOADS] }, FLEET, { title: "Alerts & reports", items: [ALERTS, REPORTS] }],
+  broker: [{ items: [DASHBOARD, LOADS_MAP, LOADS] }, { title: "Alerts & reports", items: [ALERTS, REPORTS] }]
+};
+
+/** Team, Plan & billing and My account are tabs inside Settings: one menu item, first page the person may open. */
+const SETTINGS_TABS: { href: string; label: string; permission?: Permission }[] = [
+  { href: "/settings/organization", label: "Company", permission: "organization.manage" },
+  { href: "/settings/team", label: "Team", permission: "users.read" },
+  { href: "/settings/plan", label: "Plan & billing", permission: "billing.read" },
+  { href: "/settings/account", label: "My account" }
 ];
+
+export function settingsTabs(ctx: TenantContext): { href: string; label: string }[] {
+  return SETTINGS_TABS.filter((t) => !t.permission || contextHasPermission(ctx, t.permission)).map(({ href, label }) => ({ href, label }));
+}
 
 /**
  * Platform admins see one more section while viewing a customer, leading back to the console.
@@ -106,24 +109,25 @@ export const PLATFORM_NAV: NavSection[] = [
 ];
 
 /**
- * The menu for this person. An item whose feature isn't in the customer's plan is shown with a
- * lock (it opens the lock page) or left out, as the platform chose for that feature; the role
- * still has to allow it either way.
+ * The menu for this person. The plan picks the menu (full / carrier / broker); an item whose
+ * feature isn't in the plan is shown with a lock (it opens the lock page) or left out, as the
+ * platform chose for that feature; the role still has to allow it either way.
  */
-export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, FeatureRule>> = DEFAULT_FEATURE_RULES, opts: { loadsInMenu?: boolean } = {}): NavSection[] {
-  const sections = ctx.isSuperAdmin ? [...SECTIONS, { title: "Platform", items: [PLATFORM_LINK] }] : SECTIONS;
+export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, FeatureRule>> = DEFAULT_FEATURE_RULES, opts: { menu?: PlanMenu } = {}): NavSection[] {
+  const menu = MENUS[opts.menu ?? "full"];
+  const settingsHref = settingsTabs(ctx)[0]!.href;
+  const settings: Rule = { href: settingsHref, label: "Settings", icon: "settings", match: ["/settings"] };
+  const sections = [...menu, { items: [settings] }, ...(ctx.isSuperAdmin ? [{ title: "Platform", items: [PLATFORM_LINK] }] : [])];
   const unlocked: TenantContext = { ...ctx, lockedFeatures: [] };
   return sections
     .map((s) => ({
       title: s.title,
-      items: s.items.flatMap(({ href, label, icon, match, exact, permission, superAdminOnly, feature }) => {
+      items: s.items.flatMap(({ href, label, icon, match, exact, not, permission, superAdminOnly, feature }) => {
         if (superAdminOnly && !ctx.isSuperAdmin) return [];
-        // Plans like RIO Fleet keep loads under Drivers (Drivers | Loads) instead of the menu.
-        if (href === "/loads" && opts.loadsInMenu === false) return [];
         const isLocked = !!feature && !!ctx.lockedFeatures?.includes(feature);
         if (isLocked && rules[feature!] === "hide") return [];
         if (permission && !contextHasPermission(isLocked ? unlocked : ctx, permission)) return [];
-        return [{ href, label, icon, ...(match ? { match } : {}), ...(exact ? { exact } : {}), ...(isLocked ? { locked: true } : {}) }];
+        return [{ href, label, icon, ...(match ? { match } : {}), ...(exact ? { exact } : {}), ...(not ? { not } : {}), ...(isLocked ? { locked: true } : {}) }];
       })
     }))
     .filter((s) => s.items.length > 0);
@@ -131,5 +135,6 @@ export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, Fea
 
 export function isActive(pathname: string, item: NavItem): boolean {
   if (item.exact) return pathname === item.href;
+  if (item.not?.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return false;
   return [item.href, ...(item.match ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }

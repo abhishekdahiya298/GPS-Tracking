@@ -29,6 +29,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       vehicles={vehicles.map((v) => ({ id: v.id, name: v.name }))}
       canWrite={contextHasPermission(ctx, "alerts.write")}
       canMap={contextHasPermission(ctx, "history.read")}
+      canZones={contextHasPermission(ctx, "geofences.read") && !ctx.lockedFeatures?.includes("zones")}
     />
   );
 }

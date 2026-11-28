@@ -1,5 +1,5 @@
 "use client";
-import { FEATURE_GROUPS, FEATURE_LABEL, LIMIT_LABEL, LIMITS, type Feature, type FeatureRule, type LimitKey, type PlanLimits } from "@rio-gps/core/plan-features";
+import { FEATURE_GROUPS, FEATURE_LABEL, LIMIT_LABEL, LIMITS, PLAN_MENU_LABEL, PLAN_MENUS, type Feature, type FeatureRule, type LimitKey, type PlanLimits, type PlanMenu } from "@rio-gps/core/plan-features";
 import { Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -11,12 +11,13 @@ import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { PlanDto, PlanVisibility } from "@/lib/plans";
 
-type Draft = { locked: Set<Feature>; limits: PlanLimits; visibility: PlanVisibility; priceNote: string };
+type Draft = { locked: Set<Feature>; limits: PlanLimits; visibility: PlanVisibility; priceNote: string; menu: PlanMenu };
 const VIS_LABEL: Record<PlanVisibility, string> = { public: "Public sign-up", offered: "Offered", hidden: "Hidden" };
 
-const toDraft = (p: PlanDto): Draft => ({ locked: new Set(p.lockedFeatures), limits: { ...p.limits }, visibility: p.visibility, priceNote: p.priceNote ?? "" });
+const toDraft = (p: PlanDto): Draft => ({ locked: new Set(p.lockedFeatures), limits: { ...p.limits }, visibility: p.visibility, priceNote: p.priceNote ?? "", menu: p.menu });
 const same = (a: Draft, b: Draft) =>
   a.visibility === b.visibility &&
+  a.menu === b.menu &&
   a.priceNote === b.priceNote &&
   a.locked.size === b.locked.size &&
   [...a.locked].every((f) => b.locked.has(f)) &&
@@ -73,7 +74,8 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
             lockedFeatures: [...d.locked],
             limits: Object.fromEntries(LIMITS.map((k) => [k, d.limits[k] ?? ""])),
             visibility: d.visibility,
-            priceNote: d.priceNote
+            priceNote: d.priceNote,
+            menu: d.menu
           }
         });
       }
@@ -126,6 +128,25 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
             </tr>
           </thead>
           <tbody>
+            <FeatureGroup title="Side menu" span={shown.length + 2} note="what customers on the plan see on the left">
+              <tr className="border-t border-border">
+                <th scope="row" className="sticky left-0 z-10 bg-background px-4 py-2 text-left font-medium">
+                  Menu
+                </th>
+                <td className="px-3 py-1.5 text-xs text-muted-foreground">Carrier · Broker · Full</td>
+                {shown.map((p) => (
+                  <td key={p.id} className="px-3 py-1.5">
+                    <Select aria-label={`${p.name}: side menu`} className="h-8 w-full text-xs" value={drafts[p.id]!.menu} onChange={(e) => edit(p.id, (d) => ({ ...d, menu: e.target.value as PlanMenu }))}>
+                      {PLAN_MENUS.map((m) => (
+                        <option key={m} value={m}>
+                          {PLAN_MENU_LABEL[m]}
+                        </option>
+                      ))}
+                    </Select>
+                  </td>
+                ))}
+              </tr>
+            </FeatureGroup>
             {FEATURE_GROUPS.map((g) => (
               <FeatureGroup key={g.title} title={g.title} span={shown.length + 2}>
                 {g.features.map((f) => (

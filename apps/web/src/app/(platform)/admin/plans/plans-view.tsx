@@ -12,7 +12,7 @@ import { toast } from "@/components/ui/toaster";
 import { api } from "@/lib/client/api";
 import { MODULE_LABEL, termsSummary } from "@/lib/plan-format";
 import type { PlanDto } from "@/lib/plans";
-import type { Feature, FeatureRule } from "@rio-gps/core/plan-features";
+import { PLAN_MENU_LABEL, PLAN_MENUS, type Feature, type FeatureRule } from "@rio-gps/core/plan-features";
 import { PlansMatrix } from "./plans-matrix";
 import { FormDialog, type FieldSpec, type FormValues } from "../_shared/form-dialog";
 
@@ -29,7 +29,14 @@ function planFields(p: PlanDto | null): FieldSpec[] {
     { name: "perDriver", label: "Per driver (phone only) per month ($)", kind: "money", defaultValue: dollars(p?.perDriverCents ?? 0), half: true, description: "Shown on the price list." },
     { name: "includedLoads", label: "Loads included per month", kind: "text", numeric: true, defaultValue: String(p?.includedLoads ?? 0), half: true, description: "0 = every load is billed." },
     { name: "extraLoad", label: "Price per extra load ($)", kind: "money", defaultValue: dollars(p?.extraLoadCents ?? 0), half: true },
-    { name: "loadsInMenu", label: "Loads in the side menu", kind: "checkbox", defaultValue: p?.loadsInMenu ?? true, description: "Off: loads live in the Drivers page (Drivers | Loads), as on RIO Fleet." },
+    {
+      name: "menu",
+      label: "Side menu",
+      kind: "select",
+      defaultValue: p?.menu ?? "full",
+      options: PLAN_MENUS.map((m) => ({ value: m, label: PLAN_MENU_LABEL[m] })),
+      description: "Carrier: Drivers & loads is one item, no broker pages. Broker: load pages only, no vehicles or trackers. Full: both."
+    },
     { name: "active", label: "Offered to new customers", kind: "checkbox", defaultValue: p?.active ?? true }
   ];
 }
@@ -46,7 +53,7 @@ const body = (v: FormValues, p: PlanDto | null) => ({
   perTracker: v.perTracker || 0,
   perTrailer: v.perTrailer || 0,
   perDriver: v.perDriver || 0,
-  loadsInMenu: Boolean(v.loadsInMenu),
+  menu: v.menu || "full",
   includedLoads: v.includedLoads || 0,
   extraLoad: v.extraLoad || 0,
   active: Boolean(v.active)
@@ -115,6 +122,7 @@ export function PlansView({ plans, rules }: { plans: PlanDto[]; rules: Record<Fe
                     {p.modules.map((m) => (
                       <StatusBadge key={m} tone={m === "gps" ? "info" : "success"} label={MODULE_LABEL[m]} />
                     ))}
+                    <StatusBadge tone="neutral" label={`${PLAN_MENU_LABEL[p.menu].split(" ")[0]} menu`} />
                     {p.lockedFeatures.length > 0 && <StatusBadge tone="warning" label={`${p.lockedFeatures.length} locked`} />}
                     {Object.keys(p.limits).length > 0 && <StatusBadge tone="neutral" label="Limits" />}
                   </div>

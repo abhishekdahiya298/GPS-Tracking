@@ -8,6 +8,7 @@ import {
   type FeatureRule,
   type LimitKey,
   type PlanLimits,
+  type PlanMenu,
   type TenantContext
 } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
@@ -183,6 +184,8 @@ export async function setSignupAndUpgrade(actorUserId: string, input: z.infer<ty
 export interface PlanAccessDto {
   /** false: Loads lives under Drivers (Drivers | Loads), not in the side menu. */
   loadsInMenu: boolean;
+  /** Which side menu the customer gets (full / carrier / broker). */
+  menu: PlanMenu;
   planName: string;
   trialEndsAt: string | null;
   lockedFeatures: Feature[];
@@ -201,6 +204,7 @@ export async function planAccessFor(organizationId: string): Promise<PlanAccessD
   return {
     planName: access.planName,
     loadsInMenu: access.loadsInMenu,
+    menu: access.menu,
     trialEndsAt: access.trialEndsAt?.toISOString() ?? null,
     lockedFeatures: access.lockedFeatures,
     lockShown: access.lockedFeatures.filter((f) => rules[f] === "lock"),

@@ -33,8 +33,8 @@ export const plans = pgTable(
     /** Catalog prices shown on the website and Plan page (not billed automatically yet). */
     perTrailerCents: integer("per_trailer_cents").notNull().default(0),
     perDriverCents: integer("per_driver_cents").notNull().default(0),
-    /** Plan options, e.g. { loadsInMenu: false } puts Loads under Drivers instead of the side menu. */
-    options: jsonb("options").$type<{ loadsInMenu?: boolean }>().notNull().default({}),
+    /** Plan options: menu = which side menu customers get (full / carrier / broker). loadsInMenu is the older switch. */
+    options: jsonb("options").$type<{ loadsInMenu?: boolean; menu?: "full" | "carrier" | "broker" }>().notNull().default({}),
     /** Features (core FEATURES) this plan does NOT include. Empty = everything. */
     lockedFeatures: text("locked_features").array().notNull().default(sql`'{}'::text[]`),
     /** Limits (core LIMITS); a missing key = no limit. */
