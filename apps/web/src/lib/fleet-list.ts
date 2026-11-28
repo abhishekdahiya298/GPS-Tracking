@@ -64,7 +64,8 @@ export interface VehicleRow {
   type: string;
   vehicleStatus: string;
   state: VehicleState;
-  device: { id: string; name: string | null; model: string | null } | null;
+  /** The tracker on it now; `imei` only for trackers (A04: "Last seen · tracker"). */
+  device: { id: string; name: string | null; model: string | null; imei: string | null } | null;
   lastSeenAt: string | null;
   location: { latitude: number; longitude: number; speedKph: number | null; headingDeg: number | null; ignition: boolean | null; recordedAt: string } | null;
   /** Names of the groups this vehicle is in. */
@@ -91,7 +92,7 @@ const vehicleBase = (organizationId: string, offlineSeconds: number, now: Date) 
   select v.id, v.name, v.license_plate, v.type as vehicle_type, v.status as vehicle_status,
          v.vin, v.model_year, v.make, v.model as vehicle_model, v.unit_number, v.sort_order,
          v.plate_region, v.fuel_type, v.color, v.odometer_km, v.odometer_set_at,
-         d.id as device_id, d.name as device_name, d.model as device_model, d.last_seen_at,
+         d.id as device_id, d.name as device_name, d.model as device_model, d.last_seen_at, case when d.kind = 'tracker' then d.imei end as device_imei,
          cl.latitude, cl.longitude, cl.speed_kph, cl.heading_deg, cl.ignition, cl.recorded_at,
          (select coalesce(array_agg(g.name order by lower(g.name)), '{}')
             from vehicle_group_members gm join vehicle_groups g on g.id = gm.group_id
@@ -168,7 +169,7 @@ export async function listVehiclesPage(organizationId: string, q: VehicleListQue
       model: (r.vehicle_model as string | null) ?? null,
       unitNumber: (r.unit_number as string | null) ?? null,
       sortOrder: r.sort_order == null ? null : Number(r.sort_order),
-      device: r.device_id ? { id: String(r.device_id), name: (r.device_name as string | null) ?? null, model: (r.device_model as string | null) ?? null } : null,
+      device: r.device_id ? { id: String(r.device_id), name: (r.device_name as string | null) ?? null, model: (r.device_model as string | null) ?? null, imei: (r.device_imei as string | null) ?? null } : null,
       lastSeenAt: r.last_seen_at ? new Date(r.last_seen_at as string).toISOString() : null,
       location:
         r.latitude !== null && r.latitude !== undefined
