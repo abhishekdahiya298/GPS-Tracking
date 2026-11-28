@@ -292,3 +292,18 @@ describe("GET /api/locations/history", () => {
     expect((await historyGET(get(q({ deviceId: devA, ...window })))).status).toBe(401);
   });
 });
+
+describe("ingest: tracker clock ahead", () => {
+  it("a current location stored with a future time is replaced by the next real record", async () => {
+    const db = getDb();
+    // Stored before correctClock existed: 8 h in the future (Kingwo NT28E, UTC+8 sent as UTC).
+    await ingestPosition(pos({ externalDeviceId: IMEI_B, imei: IMEI_B, recordedAt: new Date("2026-12-01T18:00:00Z"), latitude: 43.6 }), { now: new Date("2026-12-01T10:00:00Z") });
+    const real = await ingestPosition(pos({ externalDeviceId: IMEI_B, imei: IMEI_B, recordedAt: new Date("2026-12-01T10:10:00Z"), latitude: 43.7 }), { now: new Date("2026-12-01T10:10:05Z") });
+    expect(real).toMatchObject({ status: "stored", currentUpdated: true });
+    const [cur] = await db.select().from(schema.currentLocations).where(eq(schema.currentLocations.deviceId, devB));
+    expect(cur!.recordedAt.toISOString()).toBe("2026-12-01T10:10:00.000Z");
+    // A late record still never replaces a newer real one.
+    const late = await ingestPosition(pos({ externalDeviceId: IMEI_B, imei: IMEI_B, recordedAt: new Date("2026-12-01T10:05:00Z"), latitude: 43.5 }), { now: new Date("2026-12-01T10:11:00Z") });
+    expect(late).toMatchObject({ currentUpdated: false });
+  });
+});

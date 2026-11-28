@@ -1,4 +1,4 @@
-import { isUsableFix, type NormalizedPosition } from "@rio-gps/core";
+import { CLOCK_AHEAD_TOLERANCE_MS, isUsableFix, type NormalizedPosition } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { getOrganizationStatus } from "./organization-status";
@@ -100,7 +100,9 @@ export async function ingestPosition(position: NormalizedPosition, options: Inge
       .onConflictDoUpdate({
         target: schema.currentLocations.deviceId,
         set: { ...fields, receivedAt: now, rawPayload: position },
-        setWhere: sql`${schema.currentLocations.recordedAt} < excluded.recorded_at`
+        // Newer record wins. A stored time in the future (a tracker clock set to another zone,
+        // before correctClock) never blocks real records.
+        setWhere: sql`${schema.currentLocations.recordedAt} < excluded.recorded_at or ${schema.currentLocations.recordedAt} > ${new Date(now.getTime() + CLOCK_AHEAD_TOLERANCE_MS).toISOString()}::timestamptz`
       })
       .returning({ deviceId: schema.currentLocations.deviceId });
 
