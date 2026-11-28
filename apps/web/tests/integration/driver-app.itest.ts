@@ -118,6 +118,16 @@ describe("driver app", () => {
     expect(page.items[0]!.app).toMatchObject({ state: "sharing", batteryPct: 64 });
     const [onMap] = await driversForMap(orgId);
     expect(onMap).toMatchObject({ id: driverId, source: "phone", vehicle: { id: vehicleId } });
+    // The map knows where the driver is (for "nearest driver" and distances).
+    expect(onMap!.position?.latitude).toBeCloseTo(43.71);
+    // One driver by id (the profile page), and the "No load" filter: L-7001 on the driver's truck counts as their load.
+    const one = await listDriversPage(orgId, DriverListQuery.parse({ state: "all" }), { id: driverId });
+    expect(one.items.map((d) => d.id)).toEqual([driverId]);
+    const noLoad = await listDriversPage(orgId, DriverListQuery.parse({ state: "no_load" }));
+    expect(noLoad.counts.no_load).toBe(0);
+    expect(noLoad.items.some((d) => d.id === driverId)).toBe(false);
+    // Active drivers are the default view.
+    expect(DriverListQuery.parse({}).state).toBe("active");
   });
 
   it("the company can ask the driver to turn location on, once every 15 minutes", async () => {

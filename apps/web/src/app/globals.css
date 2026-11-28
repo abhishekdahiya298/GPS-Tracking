@@ -197,16 +197,6 @@ html [data-sonner-toaster][data-sonner-theme="light"] {
   --info-text: #1e3a8a;
 }
 
-/* Buttons inside the navy page band: the main action is white, the rest are glass.
-   Unlayered on purpose, so it wins over the button utilities. */
-.page-band :is(a, button).bg-primary { background: #ffffff; color: #0a2463; }
-.page-band :is(a, button).bg-primary:hover { background: #e9eefb; }
-.page-band :is(a, button).bg-background { background: rgb(255 255 255 / 0.12); color: #ffffff; border-color: rgb(255 255 255 / 0.3); box-shadow: none; }
-.page-band :is(a, button).bg-background:hover { background: rgb(255 255 255 / 0.22); }
-.page-band :is(a, button).bg-transparent { color: #ffffff; }
-.page-band :is(a, button).bg-transparent:hover { background: rgb(255 255 255 / 0.14); }
-.page-band :is(a, button):focus-visible { outline-color: #ffffff; }
-
 /* ---------- Sign-in page: brand panel motion (decorative; off under reduced motion) ---------- */
 @keyframes auth-drive { to { offset-distance: 100%; } }
 @keyframes auth-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }

@@ -73,7 +73,7 @@ export const DriverInputSchema = z.object({
 export const DriverPatchSchema = DriverInputSchema.partial();
 export type DriverInput = z.infer<typeof DriverInputSchema>;
 
-export const DRIVER_FILTERS = ["all", "active", "driving", "assigned", "unassigned", "license", "inactive", "sharing", "location_off", "pending", "no_app"] as const;
+export const DRIVER_FILTERS = ["all", "active", "driving", "assigned", "unassigned", "license", "inactive", "sharing", "location_off", "pending", "no_app", "no_load"] as const;
 export const DriverListQuery = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
   pageSize: z.coerce
@@ -85,7 +85,8 @@ export const DriverListQuery = z.object({
   /** "driving": drivers on the road first, then with a vehicle, then the rest (the default). */
   sort: z.enum(["driving", "name", "vehicle", "license", "updated"]).default("driving"),
   direction: z.enum(["asc", "desc"]).default("asc"),
-  state: z.enum(DRIVER_FILTERS).default("all")
+  // Active drivers by default (A09); "all" adds the inactive ones.
+  state: z.enum(DRIVER_FILTERS).default("active")
 });
 export type DriverListQuery = z.infer<typeof DriverListQuery>;
 
@@ -116,7 +117,7 @@ export interface DriverRow {
 /** Licence expiring within 30 days (or already expired). */
 const licenseSoon = sql`(d.license_expires_on is not null and d.license_expires_on <= (now() at time zone 'utc')::date + 30)`;
 
-export async function listDriversPage(organizationId: string, q: DriverListQuery) {
+export async function listDriversPage(organizationId: string, q: DriverListQuery, opts: { id?: string } = {}) {
   const db = getDb();
   const staleMin = (await getPlatformSettings()).driverStaleMinutes;
   const search = q.search
@@ -129,7 +130,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
     left join current_locations cl on cl.device_id = a.device_id
     left join driver_app_status s on s.driver_id = d.id
     left join current_locations pl on pl.device_id = d.phone_device_id
-    where d.organization_id = ${organizationId}${search}`;
+    where d.organization_id = ${organizationId}${search}${opts.id ? sql` and d.id = ${opts.id}` : sql``}`;
   const filters: Record<(typeof DRIVER_FILTERS)[number], SQL> = {
     all: sql`true`,
     active: sql`d.status = 'active'`,
@@ -141,7 +142,10 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
     sharing: sql`d.status = 'active' and s.signed_in and coalesce(s.permission, '') <> 'off' and s.location_enabled is not false and s.last_report_at > now() - make_interval(mins => ${staleMin})`,
     location_off: sql`d.status = 'active' and s.signed_in and (s.permission = 'off' or s.location_enabled = false)`,
     pending: sql`d.status = 'active' and d.app_link <> 'active'`,
-    no_app: sql`d.status = 'active' and d.app_link = 'active' and (s.driver_id is null or not s.signed_in)`
+    no_app: sql`d.status = 'active' and d.app_link = 'active' and (s.driver_id is null or not s.signed_in)`,
+    no_load: sql`d.status = 'active' and not exists (select 1 from loads l
+                where l.organization_id = d.organization_id and l.status not in ('delivered', 'cancelled', 'declined')
+                  and ((d.phone is not null and l.driver_phone = d.phone) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id)))`
   };
   const dir = q.direction === "desc" ? sql`desc` : sql`asc`;
   const order = {
@@ -180,7 +184,8 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
         count(*) filter (where ${filters.sharing})::int as sharing,
         count(*) filter (where ${filters.location_off})::int as location_off,
         count(*) filter (where ${filters.pending})::int as pending,
-        count(*) filter (where ${filters.no_app})::int as no_app
+        count(*) filter (where ${filters.no_app})::int as no_app,
+        count(*) filter (where ${filters.no_load})::int as no_load
       ${base}`)
   ]);
   const now = Date.now();
@@ -249,7 +254,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
     total: Number(rows[0]?.total ?? 0),
     page: q.page,
     pageSize: q.pageSize,
-    counts: (counts[0] ?? { all: 0, active: 0, driving: 0, assigned: 0, unassigned: 0, license: 0, inactive: 0, sharing: 0, location_off: 0, pending: 0, no_app: 0 }) as Record<(typeof DRIVER_FILTERS)[number], number>
+    counts: (counts[0] ?? { all: 0, active: 0, driving: 0, assigned: 0, unassigned: 0, license: 0, inactive: 0, sharing: 0, location_off: 0, pending: 0, no_app: 0, no_load: 0 }) as Record<(typeof DRIVER_FILTERS)[number], number>
   };
 }
 
@@ -454,7 +459,7 @@ export interface DriverRecord {
 }
 
 /** A driver's record: vehicle history and the last 7 days, for the side panel on Drivers. */
-export async function driverRecord(organizationId: string, driverId: string, now = new Date()): Promise<DriverRecord> {
+export async function driverRecord(organizationId: string, driverId: string, now = new Date(), opts: { loads?: number; documents?: number } = {}): Promise<DriverRecord> {
   const [history, stats, speeding] = await Promise.all([
     assignmentHistory(organizationId, { driverId }, 20),
     getDb().execute<{ distance_m: number; driving_s: number; trips: number }>(sql`
@@ -481,8 +486,8 @@ export async function driverRecord(organizationId: string, driverId: string, now
         .leftJoin(schema.vehicles, eq(schema.vehicles.id, schema.loads.vehicleId))
         .where(and(eq(schema.loads.organizationId, organizationId), eq(schema.loads.driverPhone, me.phone)))
         .orderBy(sql`${schema.loads.createdAt} desc`)
-        .limit(12)
+        .limit(opts.loads ?? 12)
     : [];
-  const [loads, documents] = await Promise.all([withPaperwork(organizationId, loadRows.map((x) => ({ row: x.l, dto: toLoadSummary(x.l, now, x.vehicleName) }))), driverDocuments(organizationId, driverId, 12)]);
+  const [loads, documents] = await Promise.all([withPaperwork(organizationId, loadRows.map((x) => ({ row: x.l, dto: toLoadSummary(x.l, now, x.vehicleName) }))), driverDocuments(organizationId, driverId, opts.documents ?? 12)]);
   return { history, loads, documents, week: { distanceM: Number(st?.distance_m ?? 0), drivingS: Number(st?.driving_s ?? 0), trips: Number(st?.trips ?? 0), speeding: Number(speeding[0]?.n ?? 0) } };
 }

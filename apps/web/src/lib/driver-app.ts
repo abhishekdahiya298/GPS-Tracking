@@ -607,6 +607,8 @@ export interface MapDriverDto {
   app: DriverAppStatusDto;
   /** The driver's open load, when the caller added it (the map route does). */
   load?: import("./loads").LoadSummaryDto | null;
+  /** Last known position of that device (for "nearest driver" and distances). */
+  position: { latitude: number; longitude: number; at: string } | null;
 }
 
 /** Every active driver for the live map's Drivers view (A03): where each one is and their app. */
@@ -620,7 +622,7 @@ export async function driversForMap(organizationId: string): Promise<MapDriverDt
     where d.organization_id = ${organizationId} and d.status = 'active'
     order by lower(d.name)`);
   const status = new Map((await listDriverAppStatus(organizationId)).map((s) => [s.driverId, s]));
-  return rows.map((r) => {
+  const out = rows.map((r) => {
     const app = status.get(r.id)!;
     const tracker = r.tracker_id && r.tracker_kind === "tracker" ? r.tracker_id : null;
     const phoneDev = r.phone_device_id && app.state !== "no_app" ? r.phone_device_id : null;
@@ -633,9 +635,23 @@ export async function driversForMap(organizationId: string): Promise<MapDriverDt
       vehicle: r.vehicle_id ? { id: r.vehicle_id, name: r.vehicle_name ?? "" } : null,
       deviceId,
       source: tracker ? "tracker" : deviceId ? "phone" : null,
-      app
-    };
+      app,
+      position: null as MapDriverDto["position"]
+    } satisfies MapDriverDto;
   });
+  const ids = [...new Set(out.map((d) => d.deviceId).filter((x): x is string => Boolean(x)))];
+  if (ids.length) {
+    const locs = await getDb().execute<{ device_id: string; latitude: number; longitude: number; recorded_at: Date | string }>(sql`
+      select cl.device_id, cl.latitude, cl.longitude, cl.recorded_at
+      from current_locations cl join gps_devices g on g.id = cl.device_id and g.organization_id = ${organizationId}
+      where cl.device_id in (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})`);
+    const byId = new Map(locs.map((l) => [l.device_id, l]));
+    for (const d of out) {
+      const l = d.deviceId ? byId.get(d.deviceId) : undefined;
+      if (l) d.position = { latitude: Number(l.latitude), longitude: Number(l.longitude), at: new Date(l.recorded_at).toISOString() };
+    }
+  }
+  return out;
 }
 
 /** What an invite link is for, without using it up (the /driver-app page shows "Join <company>"). */

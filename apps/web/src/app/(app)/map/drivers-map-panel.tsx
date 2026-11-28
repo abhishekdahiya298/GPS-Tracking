@@ -1,11 +1,9 @@
 "use client";
-import { haversineMeters } from "@rio-gps/core/geo";
-import { ChevronLeft, ChevronRight, Clock, Cpu, FileText, Gauge, History, Link2, MapPin, MapPinOff, Package, Phone, Plus, Route, Send, Share2, ShieldCheck, Smartphone, Truck, UserPlus, Users, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Cpu, FileText, Gauge, History, Link2, MapPin, MapPinOff, Package, Phone, Plus, Route, Send, ShieldCheck, Smartphone, Truck, UserPlus, Users, X } from "lucide-react";
 import Link from "next/link";
 import type { Map as MlMap, Marker } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useTime } from "@/components/app/time-context";
 import { api } from "@/lib/client/api";
 import { useAddress } from "@/lib/use-address";
@@ -22,6 +20,8 @@ import { APP_STATE, AppStateChip, Battery } from "../drivers/driver-app-bits";
 import { AskLocationDialog, canAskAgainAt } from "../drivers/ask-location-dialog";
 import { DriverAvatar } from "../drivers/drivers-view";
 import { AssignLoadDialog } from "../drivers/assign-load-dialog";
+import { NewLoadDialog } from "../loads/new-load-dialog";
+import { ChangeDriverDialog, LoadQuickView, ProgressLine, progress, StopsTimeline } from "../loads/load-popups";
 import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
 
 type DFilter = "all" | "driving" | "stopped" | "location_off" | "no_app";
@@ -63,6 +63,8 @@ export function DriversMapPanel({
   const [ask, setAsk] = useState<MapDriverDto | null>(null);
   const [assign, setAssign] = useState<MapDriverDto | null>(null);
   const [quick, setQuick] = useState<{ load: LoadSummaryDto; driver: MapDriverDto } | null>(null);
+  const [newLoad, setNewLoad] = useState<MapDriverDto | null>(null);
+  const [changeFor, setChangeFor] = useState<LoadSummaryDto | null>(null);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -295,6 +297,8 @@ export function DriversMapPanel({
             onClose={() => setSelected(null)}
             onLoad={(load) => setQuick({ load, driver: sel.d })}
             onAssign={() => setAssign(sel.d)}
+            onNewLoad={() => setNewLoad(sel.d)}
+            onChangeDriver={(l) => setChangeFor(l)}
             onAsk={() => setAsk(sel.d)}
           />,
           dockHost
@@ -302,13 +306,16 @@ export function DriversMapPanel({
       {quick && (
         <LoadQuickView
           load={quick.load}
-          driver={quick.driver}
-          canChange={canLoads}
+          driverName={quick.driver.name}
           onClose={() => setQuick(null)}
-          onChangeDriver={() => {
-            setQuick(null);
-            window.location.assign(`/loads/${quick.load.id}/edit`);
-          }}
+          onChangeDriver={
+            canLoads
+              ? () => {
+                  setQuick(null);
+                  setChangeFor(quick.load);
+                }
+              : undefined
+          }
         />
       )}
       {assign && (
@@ -318,6 +325,23 @@ export function DriversMapPanel({
           onDone={() => setReload((n) => n + 1)}
         />
       )}
+      {newLoad && (
+        <NewLoadDialog
+          driver={{
+            id: newLoad.id,
+            name: newLoad.name,
+            phone: newLoad.phone,
+            vehicle: newLoad.vehicle,
+            hasTracker: newLoad.source === "tracker",
+            hasApp: newLoad.app.state !== "no_app" && newLoad.app.state !== "signed_out",
+            position: rows.find((r) => r.d.id === newLoad.id)?.loc ?? null,
+            status: rows.find((r) => r.d.id === newLoad.id)?.driving ? "driving" : "free now"
+          }}
+          onClose={() => setNewLoad(null)}
+          onCreated={() => setReload((n) => n + 1)}
+        />
+      )}
+      {changeFor && <ChangeDriverDialog load={changeFor} onClose={() => setChangeFor(null)} onDone={() => setReload((n) => n + 1)} />}
       {ask && <AskLocationDialog driverId={ask.id} driverName={ask.name} since={ask.app.lastReportAt} onClose={() => setAsk(null)} onSent={() => setReload((n) => n + 1)} />}
     </>
   );
@@ -362,16 +386,6 @@ function StatePill({ k }: { k: StateKey }) {
       {s.label}
     </span>
   );
-}
-
-/** Pickup → delivery progress: straight-line total, what's left from the ETA. */
-function progress(load: LoadSummaryDto) {
-  const total = haversineMeters([load.pickup.longitude, load.pickup.latitude], [load.delivery.longitude, load.delivery.latitude]);
-  const toDelivery = load.eta?.target === "delivery";
-  const left = load.status === "delivered" ? 0 : toDelivery ? Math.min(total, load.eta!.distanceM) : total;
-  const done = Math.max(0, total - left);
-  const pct = total > 0 ? Math.min(100, Math.max(toDelivery ? 3 : 0, (done / total) * 100)) : 0;
-  return { total, left, done, pct };
 }
 
 function fmtLate(m: number) {
@@ -579,7 +593,7 @@ function useToday(deviceId: string | null): Today | null | "off" {
   return v;
 }
 
-function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLoad, onAssign, onAsk }: { r: Row; info?: VehicleInfo; position: string | null; canLoads: boolean; onPrev: () => void; onNext: () => void; onClose: () => void; onLoad: (l: LoadSummaryDto) => void; onAssign: () => void; onAsk: () => void }) {
+function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLoad, onAssign, onNewLoad, onChangeDriver, onAsk }: { r: Row; info?: VehicleInfo; position: string | null; canLoads: boolean; onPrev: () => void; onNext: () => void; onClose: () => void; onLoad: (l: LoadSummaryDto) => void; onAssign: () => void; onNewLoad: () => void; onChangeDriver: (l: LoadSummaryDto) => void; onAsk: () => void }) {
   const u = useUnits();
   const t = useTime();
   const { d, loc, driving, speed } = r;
@@ -662,9 +676,9 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
                   <Package className="size-4" aria-hidden="true" /> Open load
                 </Link>
                 {canLoads ? (
-                  <Link href={`/loads/${load.id}/edit`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-[#0a2463] no-underline hover:bg-muted dark:text-foreground">
+                  <button type="button" onClick={() => onChangeDriver(load)} className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-[#0a2463] hover:bg-muted dark:text-foreground">
                     <Users className="size-4" aria-hidden="true" /> Change driver
-                  </Link>
+                  </button>
                 ) : (
                   <button type="button" onClick={() => onLoad(load)} className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold">
                     Quick view
@@ -677,9 +691,14 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
               <p className="m-0 text-sm">
                 <b>No load right now.</b> <span className="text-muted-foreground">Give {d.name.split(" ")[0]} the next one.</span>
               </p>
-              <button type="button" onClick={onAssign} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-[#0a2463] px-3 text-sm font-semibold text-white">
-                <Package className="size-4" aria-hidden="true" /> Assign load
-              </button>
+              <span className="flex flex-wrap gap-2">
+                <button type="button" onClick={onAssign} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-[#0a2463] px-3 text-sm font-semibold text-white">
+                  <Package className="size-4" aria-hidden="true" /> Assign load
+                </button>
+                <button type="button" onClick={onNewLoad} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm font-semibold text-primary">
+                  <Plus className="size-4" aria-hidden="true" /> New load
+                </button>
+              </span>
             </section>
           ) : null}
 
@@ -732,119 +751,3 @@ function Stat({ icon: Icon, label, value }: { icon: typeof Gauge; label: string;
   );
 }
 
-function StopsTimeline({ load }: { load: LoadSummaryDto }) {
-  const t = useTime();
-  const pickedUp = load.status === "in_transit" || load.status === "at_delivery" || load.status === "delivered";
-  const stops = [
-    { k: "Pickup", s: load.pickup, color: "#15803d", note: pickedUp ? "Picked up" : load.status === "at_pickup" ? "At pickup now" : load.eta?.target === "pickup" ? `ETA ${t.time(load.eta.at)}` : "" },
-    { k: "Delivery", s: load.delivery, color: "#b91c1c", note: load.status === "at_delivery" ? "At delivery now" : load.eta?.target === "delivery" ? (load.eta.late ? `Late · ETA ${t.time(load.eta.at)}` : `On time · ETA ${t.time(load.eta.at)}`) : "" }
-  ];
-  return (
-    <ol className="m-0 grid list-none gap-2 p-0">
-      {stops.map((x, i) => (
-        <li key={x.k} className="relative grid grid-cols-[16px_minmax(0,1fr)_auto] gap-2">
-          <span aria-hidden="true" className="mt-1 size-3.5 rounded-full border-[3px] bg-background" style={{ borderColor: x.color }} />
-          {i === 0 && <span aria-hidden="true" className="absolute left-[6.5px] top-5 h-[calc(100%-6px)] border-l border-dashed border-muted-foreground/50" />}
-          <span className="min-w-0">
-            <span className="block text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">{x.k}</span>
-            <span className="block truncate text-[13px] font-semibold">{x.s.name ?? shortPlace(null, x.s.address)}</span>
-            <span className="block text-xs text-muted-foreground">{x.s.address}</span>
-            {x.note && <span className={cn("block text-[11.5px]", x.note.startsWith("Late") ? "text-danger" : "text-muted-foreground")}>{x.note}</span>}
-          </span>
-          <span className="whitespace-nowrap text-xs font-semibold">{x.s.appointmentAt ? `Appt ${t.time(x.s.appointmentAt)}` : ""}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function ProgressLine({ load }: { load: LoadSummaryDto }) {
-  const u = useUnits();
-  const p = progress(load);
-  const pw = load.paperwork;
-  return (
-    <div className="flex items-center gap-2">
-      <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-        <span className="block h-full rounded-full bg-[linear-gradient(90deg,#15803d,#1d4ed8)] transition-[width] duration-500" style={{ width: `${p.pct}%` }} />
-      </span>
-      <span className="shrink-0 text-xs font-semibold tabular-nums">
-        {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")}/{u.fmtDist(p.total / 1000, 0)}
-      </span>
-      {pw && pw.requiredCount > 0 && (
-        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-muted px-1.5 text-[11px] font-semibold tabular-nums">
-          <FileText className="size-3" aria-hidden="true" />
-          {pw.requiredDone}/{pw.requiredCount}
-        </span>
-      )}
-    </div>
-  );
-}
-
-// ---------- load quick view (A03B) ----------
-
-function LoadQuickView({ load, driver, canChange, onClose, onChangeDriver }: { load: LoadSummaryDto; driver: MapDriverDto; canChange: boolean; onClose: () => void; onChangeDriver: () => void }) {
-  const u = useUnits();
-  const t = useTime();
-  const p = progress(load);
-  const pw = load.paperwork;
-  const now = load.lastPosition;
-  const nowAddr = useAddress(now?.latitude ?? null, now?.longitude ?? null, (now?.speedKph ?? 0) > 8);
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        className="max-w-[440px]"
-        title={`${load.reference} · ${LOAD_STATUS_META[load.status]?.label ?? load.status}`}
-        description={[driver.name, load.vehicle ? `${load.vehicle.name}${load.trackingMode === "vehicle" ? " tracker" : ""}` : "phone", load.delivery.name].filter(Boolean).join(" · ")}
-      >
-        <div className="grid gap-3 px-5 py-4">
-          <StopsTimeline load={load} />
-          <div className="grid gap-1.5 rounded-lg bg-muted/60 p-3">
-            <div className="flex items-center justify-between text-xs">
-              <span>
-                <b className="tabular-nums">
-                  {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")} of {u.fmtDist(p.total / 1000, 0)}
-                </b>{" "}
-                · {u.fmtDist(p.left / 1000, 0)} left
-              </span>
-              {load.eta && <b className={load.eta.late ? "text-danger" : "text-success"}>ETA {t.time(load.eta.at)}</b>}
-            </div>
-            <span className="relative h-2 rounded-full bg-background">
-              <span className="block h-full rounded-full bg-[#1d4ed8] transition-[width] duration-500" style={{ width: `${p.pct}%` }} />
-              <span aria-hidden="true" className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#1d4ed8] bg-background" style={{ left: `${p.pct}%` }} />
-            </span>
-            {now && (
-              <span className="truncate text-[11.5px] text-muted-foreground">
-                Now: {nowAddr?.label ?? "on the road"}
-                {now.speedKph != null && now.speedKph > 8 ? ` · ${u.fmtSpeed(now.speedKph)}` : ""}
-              </span>
-            )}
-          </div>
-          {pw && pw.requiredCount > 0 && (
-            <p className="m-0 flex items-center gap-2 text-xs">
-              <span className="font-bold uppercase tracking-wide text-muted-foreground">
-                Paperwork {pw.requiredDone}/{pw.requiredCount}
-              </span>
-              {pw.missing > 0 ? <span className="rounded-full bg-warning-soft px-2 py-0.5 font-semibold text-warning">{pw.missing} missing</span> : <span className="rounded-full bg-success-soft px-2 py-0.5 font-semibold text-success">All in</span>}
-              {pw.docs > 0 && <span className="text-muted-foreground">{pw.docs} file{pw.docs === 1 ? "" : "s"}</span>}
-            </p>
-          )}
-          <div className="grid grid-cols-3 gap-2">
-            <Link href={`/loads/${load.id}`} className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0a2463] text-sm font-semibold text-white no-underline">
-              Open load
-            </Link>
-            {canChange ? (
-              <button type="button" onClick={onChangeDriver} className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-sm font-semibold">
-                Change driver
-              </button>
-            ) : (
-              <span />
-            )}
-            <Link href={`/loads/${load.id}#share`} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-foreground no-underline">
-              <Share2 className="size-4" aria-hidden="true" /> Share link
-            </Link>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
