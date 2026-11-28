@@ -58,25 +58,65 @@ export const TILE_LOOK = {
   waiting: "bg-[linear-gradient(135deg,#526079,#3b4558)]",
   pickup: "bg-[linear-gradient(135deg,#5a1fc0,#4527b8)]",
   teal: "bg-[linear-gradient(135deg,#0e7490,#155e75)]",
+  orange: "bg-[linear-gradient(135deg,#c2410c,#9a3412)]",
+  blue: "bg-[linear-gradient(135deg,#1d4ed8,#1e3a8a)]",
   purple: "bg-[linear-gradient(135deg,#6d28d9,#4c1d95)]"
 } as const;
 
-export function Tile({ label, value, total, icon: Icon, look, hint, href, className, totalNoun = "fleet" }: { label: string; value: number | string; total?: number; icon: typeof Truck; look: keyof typeof TILE_LOOK; hint?: string; href: string; className?: string; /** "34% of fleet" / "34% of active loads". */ totalNoun?: string }) {
+export function Tile({ label, value, total, icon: Icon, look, hint, badge, href, className, totalNoun = "fleet" }: { label: string; value: number | string; total?: number; icon: typeof Truck; look: keyof typeof TILE_LOOK; /** Tooltip, and the pill when there is no share to show. */ hint?: string; /** Pill text instead of the share, e.g. "All" or "Today". */ badge?: string; href: string; className?: string; /** "34% of fleet" / "34% of active loads" (tooltip and screen readers). */ totalNoun?: string }) {
   const pct = total && typeof value === "number" ? Math.round((value / total) * 100) : null;
+  const pill = badge ?? (pct !== null ? `${pct}%` : hint);
+  const longText = pct !== null ? `${pct}% of ${totalNoun}${hint ? ` · ${hint}` : ""}` : hint;
   return (
     <Link
       href={href}
-      className={cn("group relative flex items-center gap-3.5 overflow-hidden rounded-xl p-4 text-white no-underline shadow-card transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-offset-2", TILE_LOOK[look], className)}
+      title={longText}
+      className={cn("group relative flex min-h-[76px] items-center gap-3 overflow-hidden rounded-xl px-3.5 py-3 text-white no-underline shadow-card transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-offset-2", TILE_LOOK[look], className)}
     >
-      <Icon aria-hidden="true" className="pointer-events-none absolute -bottom-4 -right-3 size-24 text-white/10 transition-transform duration-300 group-hover:scale-110" strokeWidth={1.5} />
-      <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-white/20 ring-1 ring-white/30">
-        <Icon className="size-6" />
+      <span aria-hidden="true" className="pointer-events-none absolute -right-6 -top-10 size-28 rounded-full bg-white/10 transition-transform duration-300 group-hover:scale-110" />
+      <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-lg bg-white/20 ring-1 ring-white/30">
+        <Icon className="size-5" />
       </span>
-      <span className="relative min-w-0">
-        <span className="block text-[30px] font-bold leading-8 tabular-nums">{value}</span>
-        <span className="block truncate text-sm font-semibold text-white/95">{label}</span>
-        <span className="block truncate text-[11px] text-white/80">{pct !== null ? `${pct}% of ${totalNoun}${hint ? ` · ${hint}` : ""}` : (hint ?? (value === 0 ? "All caught up" : "Need a look"))}</span>
+      <span className="relative min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-semibold text-white/95">{label}</span>
+        <span className="mt-0.5 flex items-center justify-between gap-2">
+          <span className="text-[28px] font-bold leading-8 tabular-nums">{value}</span>
+          {pill && <span className="shrink-0 truncate rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-white/25">{pill}</span>}
+        </span>
       </span>
+      {longText && <span className="sr-only">{longText}</span>}
+    </Link>
+  );
+}
+
+/**
+ * Page header shared by every dashboard (A01, A45): greeting, one line of what matters now,
+ * and the page's main actions on the right. Plain, so the coloured tiles carry the colour.
+ */
+export function DashHeader({ greeting, sub, actions }: { greeting: string; sub: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="m-0 text-2xl font-bold tracking-tight text-[#0a2463] dark:text-foreground">{greeting}</h1>
+        <p className="m-0 mt-0.5 text-sm text-muted-foreground">{sub}</p>
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+/** Header button: outline (secondary) or solid navy (the page's main action). */
+export function HeaderLink({ href, icon: Icon, children, primary }: { href: string; icon: typeof Truck; children: ReactNode; primary?: boolean }) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold no-underline shadow-card transition-transform duration-150 active:scale-[0.97]",
+        primary ? "bg-[#0a2463] text-white hover:bg-[#12357f] dark:bg-primary" : "border border-border bg-card text-[#0a2463] hover:bg-primary-soft/50 dark:text-foreground"
+      )}
+    >
+      <Icon className="size-4" aria-hidden="true" />
+      {children}
     </Link>
   );
 }

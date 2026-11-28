@@ -13,7 +13,8 @@ import { getPlatformSettings } from "@/lib/platform-settings";
 import { cn } from "@/lib/cn";
 import type { LoadDashboard } from "@/lib/load-dashboard";
 import { FleetGlance } from "./fleet-glance";
-import { Hero, QuickAction, Tile } from "./parts";
+import { DashHeader, HeaderLink, QuickAction, Tile } from "./parts";
+import { Map as MapIcon2 } from "lucide-react";
 import { NotInPlanCard } from "./plan-cards";
 
 /**
@@ -76,7 +77,11 @@ export async function StarterDashboard({
 
   return (
     <>
-      <Hero greeting={hello} orgName={orgName} dateLabel={dateLabel} summary={`${access?.planName ?? "Your plan"} · ${usage.vehicles} truck${usage.vehicles === 1 ? "" : "s"} · ${usage.loadsPerMonth} load${usage.loadsPerMonth === 1 ? "" : "s"} this month`} action={can("locations.read") ? { href: "/map", label: "Open live map" } : undefined} />
+      <DashHeader
+        greeting={hello}
+        sub={`${dateLabel} · ${orgName} · ${access?.planName ?? "Your plan"} · ${usage.vehicles} truck${usage.vehicles === 1 ? "" : "s"} · ${usage.loadsPerMonth} load${usage.loadsPerMonth === 1 ? "" : "s"} this month`}
+        actions={can("locations.read") ? <HeaderLink href="/map" icon={MapIcon2} primary>Open live map</HeaderLink> : undefined}
+      />
 
       <section aria-label="Your fleet at a glance" className="stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Tile label="Trucks" value={usage.vehicles} icon={Truck} look="total" hint={of(limits.vehicles, "Your fleet")} href="/vehicles" className="col-span-2 md:col-span-1" />

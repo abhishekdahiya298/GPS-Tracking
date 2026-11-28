@@ -6,7 +6,7 @@ import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/authz";
 import { createCustomer } from "@/lib/customers";
-import { getLoadDashboard } from "@/lib/load-dashboard";
+import { getCarrierStats, getLoadActivity, getLoadDashboard } from "@/lib/load-dashboard";
 import { setCustomerStatus } from "@/lib/organization-status";
 import { getPlatformPlanStats } from "@/lib/platform-plans";
 import { listPlans, organizationPlanAccess, periodOf, recordTrackerMonths, setCustomerPlan, updatePlan, usageStatement, loadAllowanceNotice } from "@/lib/plans";
@@ -173,6 +173,21 @@ describe("plans: trackers and switching plans", () => {
     expect(d.active).toBe(2);
     expect(d.counts).toMatchObject({ inTransit: 1, toPickup: 1, waiting: 0, atDelivery: 0 });
     expect(d.delivered).toHaveLength(14);
+    expect(d.loads.map((l) => l.reference).sort()).toEqual(["L-3", "L-4"]);
+  });
+
+  it("the broker dashboard groups recent loads by carrier and lists the latest load events", async () => {
+    const carriers = await getCarrierStats(brokerId, new Date());
+    // Cancelled loads are left out; every other load created in the last 30 days counts.
+    expect(carriers.reduce((a, c) => a + c.loads, 0)).toBeGreaterThanOrEqual(2);
+    expect(carriers.every((c) => c.pods <= c.delivered && c.onTime <= c.withAppointment)).toBe(true);
+    const activity = await getLoadActivity(brokerId, 5);
+    expect(activity.length).toBeGreaterThan(0);
+    expect(activity.length).toBeLessThanOrEqual(5);
+    expect(activity.every((a) => a.type !== "updated" && a.reference)).toBe(true);
+    expect([...activity].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))).toEqual(activity);
+    // Tenant scoped: another organization sees none of it.
+    expect(await getLoadActivity(platformId, 5)).toEqual([]);
   });
 
   it("archived customers are never billed (and leave the CSV)", async () => {

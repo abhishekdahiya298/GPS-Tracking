@@ -12,6 +12,8 @@ export type LoadAttentionReason = "late" | "no_signal" | "paused";
 
 export interface LoadDashboard {
   active: number;
+  /** The active loads themselves (same list as the Loads page), for maps and lists. */
+  loads: LoadSummaryDto[];
   counts: { waiting: number; toPickup: number; inTransit: number; atDelivery: number; attention: number };
   /** Late, silent or paused loads, worst first (late by most, then silent, then paused). */
   attention: { load: LoadSummaryDto; reason: LoadAttentionReason }[];
@@ -76,6 +78,7 @@ export async function getLoadDashboard(organizationId: string, timeZone: string,
 
   return {
     active: active.length,
+    loads: active,
     counts: {
       waiting: active.filter((l) => l.status === "invited").length,
       toPickup: active.filter((l) => l.status === "tracking" || l.status === "at_pickup").length,
@@ -88,4 +91,64 @@ export async function getLoadDashboard(organizationId: string, timeZone: string,
     delivered,
     month: { delivered: month?.delivered ?? 0, withAppointment: month?.with_appt ?? 0, onTime: month?.on_time ?? 0 }
   };
+}
+
+export interface CarrierStat {
+  carrier: string;
+  loads: number;
+  delivered: number;
+  /** Delivered loads with a delivery appointment, and those that arrived on time. */
+  withAppointment: number;
+  onTime: number;
+  /** Loads tracked by a vehicle tracker rather than the driver's phone. */
+  byTracker: number;
+  /** Delivered loads that have a signed BOL / POD. */
+  pods: number;
+}
+
+/** Loads created in the last `days` days, grouped by carrier, busiest first. */
+export async function getCarrierStats(organizationId: string, now = new Date(), days = 30, limit = 6): Promise<CarrierStat[]> {
+  const since = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const rows = await getDb().execute<{ carrier: string; loads: number; delivered: number; with_appt: number; on_time: number; by_tracker: number; pods: number }>(sql`
+    select coalesce(nullif(trim(l.carrier_name), ''), 'No carrier') as carrier,
+      count(*)::int as loads,
+      count(*) filter (where l.status = 'delivered')::int as delivered,
+      count(*) filter (where l.status = 'delivered' and l.delivery_appointment_at is not null)::int as with_appt,
+      count(*) filter (where l.status = 'delivered' and l.delivery_appointment_at is not null and arr.at <= l.delivery_appointment_at + make_interval(mins => ${ON_TIME_GRACE_MIN}))::int as on_time,
+      count(*) filter (where l.vehicle_id is not null)::int as by_tracker,
+      count(*) filter (where l.status = 'delivered' and exists (
+        select 1 from load_documents d where d.load_id = l.id and d.organization_id = ${organizationId} and d.item_key = 'delivery_pod'))::int as pods
+    from loads l
+    left join lateral (
+      select min(e.at) as at from load_events e where e.load_id = l.id and e.type = 'arrived_delivery'
+    ) arr on true
+    where l.organization_id = ${organizationId} and l.created_at >= ${since}::timestamptz and l.status <> 'cancelled'
+    group by 1
+    order by 2 desc, 1
+    limit ${limit}`);
+  return rows.map((r) => ({ carrier: r.carrier, loads: r.loads, delivered: r.delivered, withAppointment: r.with_appt, onTime: r.on_time, byTracker: r.by_tracker, pods: r.pods }));
+}
+
+export interface LoadActivity {
+  id: number;
+  loadId: string;
+  reference: string;
+  type: string;
+  at: string;
+  actorName: string | null;
+  driverName: string | null;
+  carrierName: string | null;
+}
+
+/** The newest things that happened on this organization's loads (A45 "Latest activity"). */
+export async function getLoadActivity(organizationId: string, limit = 6): Promise<LoadActivity[]> {
+  const rows = await getDb().execute<{ id: number; load_id: string; reference: string; type: string; at: Date | string; actor: string | null; driver_name: string | null; carrier_name: string | null }>(sql`
+    select e.id, e.load_id, l.reference, e.type, e.at, u.name as actor, l.driver_name, l.carrier_name
+    from load_events e
+    join loads l on l.id = e.load_id and l.organization_id = ${organizationId}
+    left join users u on u.id = e.actor_user_id
+    where e.organization_id = ${organizationId} and e.type <> 'updated'
+    order by e.at desc, e.id desc
+    limit ${limit}`);
+  return rows.map((r) => ({ id: Number(r.id), loadId: r.load_id, reference: r.reference, type: r.type, at: new Date(r.at).toISOString(), actorName: r.actor, driverName: r.driver_name, carrierName: r.carrier_name }));
 }

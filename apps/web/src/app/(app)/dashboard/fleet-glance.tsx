@@ -45,9 +45,29 @@ function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, 
   };
 }
 
-export function FleetGlance({ offlineSeconds, className, mapClassName }: { offlineSeconds: number; className?: string; mapClassName?: string }) {
+type Chip = "all" | "moving" | "idle" | "stopped" | "offline";
+const CHIPS: { key: Chip; label: string; on: string; off: string }[] = [
+  { key: "all", label: "All", on: "bg-[#0a2463] text-white border-[#0a2463]", off: "border-border text-foreground" },
+  { key: "moving", label: "Moving", on: "bg-[#166534] text-white border-[#166534]", off: "border-success/30 bg-success-soft text-success" },
+  { key: "idle", label: "Idling", on: "bg-[#9a3412] text-white border-[#9a3412]", off: "border-warning/30 bg-warning-soft text-warning" },
+  { key: "stopped", label: "Stopped", on: "bg-[#991b1b] text-white border-[#991b1b]", off: "border-danger/30 bg-danger-soft text-danger" },
+  { key: "offline", label: "No signal", on: "bg-[#3b4558] text-white border-[#3b4558]", off: "border-border bg-muted text-muted-foreground" }
+];
+const chipOf = (s: MapState): Chip => (s === "parked" ? "stopped" : s);
+
+/** Live map card for the carrier dashboard (A01): status chips that filter the map, and a strip of vehicles under it. */
+export function FleetGlance({ offlineSeconds, className, mapClassName, initial = [] }: { offlineSeconds: number; className?: string; mapClassName?: string; initial?: CurrentDeviceLocation[] }) {
   const box = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
+  const [filter, setFilter] = useState<Chip>("all");
+  const [list, setList] = useState<CurrentDeviceLocation[]>(initial);
+  const u = useUnits();
+  const now = Date.now();
+  const rows = list
+    .map((d) => ({ d, s: chipOf(mapState(d, now, offlineSeconds)) }))
+    .sort((a, b) => CHIPS.findIndex((c) => c.key === a.s) - CHIPS.findIndex((c) => c.key === b.s) || deviceLabel(a.d).localeCompare(deviceLabel(b.d)));
+  const count = (c: Chip) => (c === "all" ? rows.length : rows.filter((r) => r.s === c).length);
+  const shown = rows.filter((r) => filter === "all" || r.s === filter);
 
   useEffect(() => {
     const el = box.current;
@@ -68,22 +88,35 @@ export function FleetGlance({ offlineSeconds, className, mapClassName }: { offli
 
   return (
     <Card className={className ?? "mb-5 min-w-0 overflow-hidden"}>
-      <CardHeader className="items-center">
+      <CardHeader className="flex-wrap items-center gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
             <Radio className="size-4" aria-hidden="true" />
           </span>
-          <div className="min-w-0">
-            <CardTitle>Fleet live map</CardTitle>
-            <p className="m-0 text-xs text-muted-foreground">Live positions. Select a vehicle to open it on the full map.</p>
-          </div>
+          <CardTitle>Fleet live map</CardTitle>
+          <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
+            <span className="size-1.5 animate-pulse rounded-full bg-success motion-reduce:animate-none" aria-hidden="true" /> Live
+          </span>
         </div>
-        <Link href="/map" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary no-underline hover:underline">
-          <Maximize2 className="size-3.5" aria-hidden="true" /> Open live map
-        </Link>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Show on the map">
+          {CHIPS.filter((c) => c.key === "all" || count(c.key) > 0).map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              aria-pressed={filter === c.key}
+              onClick={() => setFilter(c.key)}
+              className={cn("h-7 rounded-full border px-2.5 text-xs font-semibold tabular-nums transition-colors", filter === c.key ? c.on : cn(c.off, "hover:brightness-95"))}
+            >
+              {c.label} {count(c.key)}
+            </button>
+          ))}
+          <Link href="/map" className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-[#0a2463] no-underline hover:bg-primary-soft/60 dark:text-foreground">
+            <Maximize2 className="size-3.5" aria-hidden="true" /> Full screen
+          </Link>
+        </div>
       </CardHeader>
       <div ref={box} className={cn("relative bg-[#eef2f7] dark:bg-muted", mapClassName ?? "h-[300px] sm:h-[360px]")}>
-        {visible ? <GlanceMap offlineSeconds={offlineSeconds} /> : <MapPlaceholder />}
+        {visible ? <GlanceMap offlineSeconds={offlineSeconds} filter={filter} onDevices={setList} /> : <MapPlaceholder />}
         <ul aria-label="Map legend" className="pointer-events-none absolute bottom-2 left-2 m-0 flex list-none flex-wrap gap-x-3 gap-y-1 rounded-lg bg-white/90 px-2.5 py-1.5 p-0 text-[11px] font-medium text-foreground shadow-card backdrop-blur">
           {LEGEND.map(([s, label]) => (
             <li key={s} className="flex items-center gap-1.5 px-0.5">
@@ -93,6 +126,26 @@ export function FleetGlance({ offlineSeconds, className, mapClassName }: { offli
           ))}
         </ul>
       </div>
+      {shown.length > 0 && (
+        <ul aria-label="Vehicles" className="m-0 flex list-none gap-2 overflow-x-auto border-t border-border bg-canvas/60 p-2.5 [scrollbar-width:thin]">
+          {shown.slice(0, 24).map(({ d, s: st }) => {
+            const speed = d.location?.speedKph;
+            const sub = st === "moving" ? (speed != null ? u.fmtSpeed(speed) : "Moving") : CHIPS.find((c) => c.key === st)!.label;
+            return (
+              <li key={d.deviceId} className="shrink-0">
+                <Link
+                  href={`/map?focus=${encodeURIComponent(d.deviceId)}`}
+                  className="flex w-36 flex-col rounded-lg border border-border border-l-4 bg-card px-2.5 py-1.5 text-foreground no-underline shadow-sm transition-transform hover:-translate-y-0.5"
+                  style={{ borderLeftColor: STATE_COLORS[st as MapState] }}
+                >
+                  <span className="truncate text-xs font-semibold text-[#0a2463] dark:text-foreground">{deviceLabel(d)}</span>
+                  <span className="truncate text-[11px] text-muted-foreground">{sub}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </Card>
   );
 }
@@ -101,7 +154,9 @@ function MapPlaceholder() {
   return <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-[linear-gradient(110deg,#eef2f7_30%,#e3e9f2_50%,#eef2f7_70%)]" />;
 }
 
-function GlanceMap({ offlineSeconds }: { offlineSeconds: number }) {
+function GlanceMap({ offlineSeconds, filter, onDevices }: { offlineSeconds: number; filter: Chip; onDevices: (list: CurrentDeviceLocation[]) => void }) {
+  const filterRef = useRef(filter);
+  const keep = (p: FleetPoint) => filterRef.current === "all" || chipOf(p.state) === filterRef.current;
   const u = useUnits();
   const div = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
@@ -129,13 +184,25 @@ function GlanceMap({ offlineSeconds }: { offlineSeconds: number }) {
     onSnapshot: (list) => {
       const pts = list.map((d) => toPoint(d, Date.now(), offlineSeconds, u.fmtSpeed)).filter((p): p is FleetPoint => p !== null);
       layer.current?.setSmallFleet(pts.length <= 60);
-      layer.current?.reset(pts);
+      layer.current?.reset(pts.filter(keep));
       fit(pts);
+      onDevices(list);
     },
-    onUpdate: (list) => {
-      layer.current?.upsert(list.map((d) => toPoint(d, Date.now(), offlineSeconds, u.fmtSpeed)).filter((p): p is FleetPoint => p !== null));
+    onUpdate: () => {
+      redraw();
+      onDevices([...devices.current.values()]);
     }
   });
+
+  const redraw = () => {
+    const pts = [...devices.current.values()].map((d) => toPoint(d, Date.now(), offlineSeconds, u.fmtSpeed)).filter((p): p is FleetPoint => p !== null);
+    layer.current?.reset(pts.filter(keep));
+  };
+  useEffect(() => {
+    filterRef.current = filter;
+    redraw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -183,7 +250,7 @@ function GlanceMap({ offlineSeconds }: { offlineSeconds: number }) {
           fl.setLabels(true);
           const pts = [...devices.current.values()].map((d) => toPoint(d, Date.now(), offlineSeconds, u.fmtSpeed)).filter((p): p is FleetPoint => p !== null);
           fl.setSmallFleet(pts.length <= 60);
-          fl.reset(pts);
+          fl.reset(pts.filter(keep));
           fit(pts);
         });
         cleanup = () => {
