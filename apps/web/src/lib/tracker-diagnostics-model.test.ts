@@ -154,3 +154,35 @@ describe("external power from FT-platform trackers", () => {
     expect(r.externalV).toBe(13.65);
   });
 });
+
+describe("parked trackers asleep are healthy", () => {
+  const now = Date.parse("2026-11-28T16:00:00Z");
+  const base = { at: "2026-11-28T15:57:00Z", receivedAt: "2026-11-28T15:57:01Z", latitude: null, longitude: null, speedKph: 0, course: null, hdop: null, batteryV: 3.98, signal: 4, protocol: "teltonika", result: null } as const;
+  it("GPS off in Online sleep is not a GPS fault (trailer 204 case)", () => {
+    const r = { ...base, fix: false, satellites: 0, gnssState: 0, externalV: 0, ignition: false, motion: false } as unknown as DiagReport;
+    const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-27T19:59:00Z", offlineSeconds: 16_200, isTrailer: true });
+    expect(checks.find((c) => c.id === "gps")).toMatchObject({ level: "ok", value: "Asleep" });
+    expect(checks.find((c) => c.id === "power")).toMatchObject({ level: "ok", value: "Unhooked" });
+  });
+  it("still flags a GPS that is on but finds nothing while moving (trailer 203 before 3.7.3)", () => {
+    const r = { ...base, fix: false, satellites: 0, gnssState: 2, externalV: 14.1, ignition: true, motion: true } as unknown as DiagReport;
+    const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-22T21:00:00Z", offlineSeconds: 16_200, isTrailer: true });
+    expect(checks.find((c) => c.id === "gps")!.level).toBe("bad");
+  });
+  it("a truck with no power still warns", () => {
+    const r = { ...base, fix: true, satellites: 20, gnssState: 1, externalV: 0.2, ignition: false, motion: false } as unknown as DiagReport;
+    const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-28T15:57:00Z", offlineSeconds: 16_200, isTrailer: false });
+    expect(checks.find((c) => c.id === "power")!.level).toBe("warn");
+  });
+});
+
+describe("moving means moving after the last fix", () => {
+  it("doesn't say 'while moving' for a parked trailer that drove yesterday", () => {
+    const now = Date.parse("2026-11-28T16:00:00Z");
+    const mk = (at: string, o: Partial<DiagReport>) => ({ at, receivedAt: at, latitude: null, longitude: null, speedKph: 0, course: null, hdop: null, batteryV: 4, signal: 4, protocol: "teltonika", result: null, fix: false, satellites: 0, gnssState: 2, externalV: 0, ignition: false, motion: false, ...o }) as unknown as DiagReport;
+    const reports = [mk("2026-11-27T19:55:00Z", { fix: true, satellites: 20, gnssState: 1, motion: true, latitude: 1, longitude: 1 }), mk("2026-11-27T19:59:00Z", { fix: true, satellites: 23, gnssState: 1, latitude: 1, longitude: 1 }), mk("2026-11-28T15:57:00Z", {})];
+    const gps = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports, lastFixAt: "2026-11-27T19:59:00Z", offlineSeconds: 16_200, isTrailer: true }).find((c) => c.id === "gps")!;
+    expect(gps.detail).not.toMatch(/moving/);
+  });
+});
+
