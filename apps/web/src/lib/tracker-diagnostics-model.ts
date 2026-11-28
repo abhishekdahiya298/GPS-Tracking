@@ -203,12 +203,24 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
   const seenMs = input.lastSeenAt ? now - Date.parse(input.lastSeenAt) : null;
   const online = seenMs !== null && seenMs <= input.offlineSeconds * 1000;
 
+  // Last power readings, for explaining a silent tracker.
+  const lastBat = [...reports].reverse().find((r) => r.batteryV !== null)?.batteryV ?? null;
+  const lastExt = [...reports].reverse().find((r) => r.externalV !== null)?.externalV ?? null;
+  const flat = lastBat !== null && lastBat < 3.7 && lastExt !== null && lastExt < EXTERNAL_POWER_MIN_V;
   const connection: HealthCheck =
     seenMs === null
       ? { id: "connection", label: "Connection", level: "unknown", value: "Never", detail: "This tracker has never reported to RIO." }
       : online
         ? { id: "connection", label: "Connection", level: "ok", value: agoText(seenMs), detail: "Reporting normally to the server." }
-        : { id: "connection", label: "Connection", level: "bad", value: agoText(seenMs), detail: "Not reporting. It is switched off, without power and battery, or without cell signal." };
+        : {
+            id: "connection",
+            label: "Connection",
+            level: "bad",
+            value: agoText(seenMs),
+            detail: flat
+              ? `Not reporting. Its internal battery was nearly empty (${lastBat!.toFixed(2)} V) with no ${input.isTrailer ? "tractor" : "vehicle"} power, so it has most likely switched off. It reports again once ${input.isTrailer ? "hooked to a tractor" : "the vehicle has power"}.`
+              : "Not reporting. It is switched off, without power and battery, or without cell signal."
+          };
 
   const fixMs = input.lastFixAt ? now - Date.parse(input.lastFixAt) : null;
   let gps: HealthCheck;
@@ -227,15 +239,18 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
   } else {
     const sats = latest.satellites ?? 0;
     const since = fixMs !== null ? `for ${ago(fixMs)}` : "in this time range";
-    // Moving only if it moved after its last fix (older driving reports don't count).
-    const sinceFix = input.lastFixAt ? reports.filter((r) => r.result === null && r.at > input.lastFixAt!) : reports.slice(-30);
-    const moving = sinceFix.slice(-30).some((r) => r.motion === true);
+    // Only reports after its last fix count (older driving doesn't). Driving = ignition on or speed;
+    // motion alone is the accelerometer (a parked trailer bumped or shaken wakes up too).
+    const sinceFix = (input.lastFixAt ? reports.filter((r) => r.result === null && r.at > input.lastFixAt!) : reports).slice(-30);
+    const driving = sinceFix.some((r) => r.ignition === true || r.speedKph >= 5);
+    const bumped = !driving && sinceFix.some((r) => r.motion === true);
+    const context = driving ? " while driving" : bumped ? ". It keeps waking up when moved or bumped while parked, but finds no satellites" : "";
     gps = {
       id: "gps",
       label: "GPS",
       level: fixMs === null || fixMs > NO_FIX_ALERT_MS ? "bad" : "warn",
       value: `${sats} satellites`,
-      detail: `No GPS position ${since}${moving ? " while the vehicle is moving" : ""}. Usually the unit is covered or under metal, or its GPS part has failed.`
+      detail: `No GPS position ${since}${context}. Usually the unit is covered or under metal (indoors, under a load), or its GPS part has failed.`
     };
   }
 
@@ -276,6 +291,31 @@ export function overallVerdict(checks: HealthCheck[]): { level: Level; title: st
   if (warn.length) return { level: "warn", title: `Check: ${warn.map((c) => c.label).join(", ")}`, detail: warn.map((c) => c.detail).join(" ") };
   if (checks.every((c) => c.level === "unknown")) return { level: "unknown", title: "No data yet", detail: "Nothing has been received from this tracker in this time range." };
   return { level: "ok", title: "Healthy", detail: "Reporting, with GPS, power and signal all fine." };
+}
+
+/**
+ * Which RIO config file a tracker should run: trailers get the trailer file, vehicles the file for
+ * their model (FTM880 or FTM164). The values checked are the same for both vehicle files.
+ */
+export function standardFile(model: string | null, isTrailer: boolean): string {
+  if (isTrailer) return "RIO-GPS-FTM164-trailer-v2";
+  return /880/.test(model ?? "") ? "RIO-GPS-FTM880-v2" : "RIO-GPS-FTM164-truck-v2";
+}
+
+/** What a command reply answers, recognised from its text (replies don't name their command). */
+export function replyKind(text: string): { command: TrackerCommandId | null; label: string; note?: string } {
+  const t = text.trim();
+  if (/^Param\s*ID|^\d{3,7}:/i.test(t)) return { command: "checkconfig", label: "Settings check" };
+  if (/^GPS:\s*\d/.test(t)) return { command: "getgps", label: "GPS status" };
+  if (/^Ver:/i.test(t)) return { command: "getver", label: "Firmware" };
+  if (/^RTC:|Init:.*UpTime:/i.test(t)) return { command: "getinfo", label: "Device info" };
+  if (/^(Bat|ExtV|BatV|Battery)/i.test(t)) return { command: "battery", label: "Power and battery" };
+  if (/^DI\d|DO\d:/i.test(t)) return { command: "getio", label: "Inputs and outputs" };
+  if (/FOTA\s*Pinger/i.test(t)) return { command: "web_connect", label: "Install FOTA task now", note: "The tracker is checking in with FOTA WEB. A pending config or firmware installs in the next few minutes (it may restart)." };
+  if (/Record triggered/i.test(t)) return { command: "getrecord", label: "Locate now", note: "A fresh report is on its way." };
+  if (/^Data Link:|GPRS:|Operator:/i.test(t)) return { command: "getstatus", label: "Network" };
+  if (/^Ops:|^\d{5,6}[,;]/i.test(t)) return { command: "getops", label: "Networks nearby" };
+  return { command: null, label: "Reply" };
 }
 
 /** One tracker setting checked against RIO's standard config. */
