@@ -42,7 +42,7 @@ export function CustomerPlanCard({ customerId, customerName, billing, archived =
     : [];
 
   return (
-    <Card>
+    <Card id="plan" className="scroll-mt-20">
       <CardHeader className="flex flex-row items-center justify-between gap-3">
         <CardTitle>Plan</CardTitle>
         <Button size="sm" variant="secondary" onClick={() => setChanging(true)}>

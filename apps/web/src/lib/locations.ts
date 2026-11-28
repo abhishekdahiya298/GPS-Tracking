@@ -41,7 +41,7 @@ export function toLiveEvent(deviceId: string, p: NormalizedPosition, receivedAt 
 }
 
 /** External voltage stored with the latest record (NormalizedPosition.externalPowerV). */
-function powerFromRaw(raw: unknown): number | null {
+export function powerFromRaw(raw: unknown): number | null {
   const v = raw && typeof raw === "object" ? (raw as { externalPowerV?: unknown }).externalPowerV : null;
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }

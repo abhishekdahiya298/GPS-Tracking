@@ -1,14 +1,16 @@
 "use client";
-import { AlertTriangle, Download } from "lucide-react";
+import { AlertTriangle, CardSim, DollarSign, Download, Layers, Package, Radio, TrendingUp } from "lucide-react";
+import { Tile } from "@/app/(app)/dashboard/parts";
+import { IconTitle } from "@/components/app/icon-title";
+import { cn } from "@/lib/cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/app/page-header";
-import { StatCard } from "@/components/app/stat-card";
 import { EmptyState } from "@/components/app/states";
 import { StatusBadge } from "@/components/app/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { money, monthLabel } from "@/lib/plan-format";
@@ -20,10 +22,25 @@ import { CUSTOMER_STATUS } from "../customers/_shared/status-meta";
  * extra) and the amount. Counts come from the usage ledger, so they don't change when a
  * customer deletes or cancels loads afterwards.
  */
-export function BillingView({ month, months, current, lines, archived }: { month: string; months: string[]; current: boolean; lines: UsageLine[]; archived: number }) {
+export function BillingView({ month, months, current, lines, archived, trend, simCents }: { month: string; months: string[]; current: boolean; lines: UsageLine[]; archived: number; trend: { month: string; totalCents: number }[]; simCents: Record<string, number> }) {
   const router = useRouter();
   const sum = (f: (l: UsageLine) => number) => lines.reduce((a, l) => a + f(l), 0);
   const review = lines.filter((l) => l.longLoads > 0);
+  const total = sum((l) => l.amounts.totalCents);
+  const simTotal = lines.reduce((a, l) => a + (simCents[l.organizationId] ?? 0), 0);
+  const byPlan = Object.entries(
+    lines.reduce<Record<string, number>>((acc, l) => {
+      const k = l.plan?.planName ?? "No plan";
+      acc[k] = (acc[k] ?? 0) + l.amounts.totalCents;
+      return acc;
+    }, {})
+  )
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const maxPlan = Math.max(1, ...byPlan.map(([, v]) => v));
+  const maxMonth = Math.max(1, ...trend.map((t) => t.totalCents));
+  const prev = trend.length > 1 ? trend[trend.length - 2]!.totalCents : 0;
+  const change = prev > 0 ? Math.round(((total - prev) / prev) * 100) : null;
 
   return (
     <>
@@ -52,11 +69,52 @@ export function BillingView({ month, months, current, lines, archived }: { month
           <Alert tone="info">{monthLabel(month)} isn&apos;t over yet: these are the amounts so far. Invoice once the month has ended.</Alert>
         </div>
       )}
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Customers" value={lines.filter((l) => l.amounts.totalCents > 0).length} />
-        <StatCard label="Trackers" value={sum((l) => (l.plan?.modules.includes("gps") ? l.trackers : 0))} />
-        <StatCard label="Loads" value={sum((l) => l.loadsUsed)} />
-        <StatCard label="Total" value={money(sum((l) => l.amounts.totalCents))} />
+      <section aria-label="This month" className="stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <Tile href="#statement" icon={DollarSign} look="moving" label="Billed this month" value={money(total)} hint={change === null ? "Before taxes" : `${change >= 0 ? "+" : ""}${change}% vs last month`} />
+        <Tile href="/admin/sims" icon={CardSim} look="alert" label="SIM cost" value={money(simTotal)} hint="Active SIMs with customers" />
+        <Tile href="#statement" icon={TrendingUp} look="teal" label="Margin" value={money(total - simTotal)} hint={total > 0 ? `${Math.round(((total - simTotal) / total) * 100)}% of billed` : "Nothing billed yet"} />
+        <Tile href="#statement" icon={Radio} look="total" label="Billed trackers" value={sum((l) => (l.plan?.modules.includes("gps") ? l.trackers : 0))} hint={`${lines.filter((l) => l.amounts.totalCents > 0).length} paying customers`} />
+        <Tile href="#statement" icon={Package} look="purple" label="Loads tracked" value={sum((l) => l.loadsUsed)} hint={`${sum((l) => l.extraLoads)} over allowance`} className="col-span-2 md:col-span-1" />
+      </section>
+      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <IconTitle icon={Layers}>Revenue by plan</IconTitle>
+            <span className="text-xs text-muted-foreground">{monthLabel(month)}</span>
+          </CardHeader>
+          <CardContent className="grid gap-3 pt-0">
+            {byPlan.length === 0 ? (
+              <p className="m-0 text-sm text-muted-foreground">Nothing billed this month.</p>
+            ) : (
+              byPlan.map(([name, cents]) => (
+                <div key={name} className="grid grid-cols-[minmax(0,120px)_1fr_auto] items-center gap-3 text-sm">
+                  <span className="truncate text-muted-foreground">{name}</span>
+                  <span className="h-3 overflow-hidden rounded-full bg-muted">
+                    <span className="block h-full rounded-full bg-[linear-gradient(90deg,#3b6fe0,#12357f)]" style={{ width: `${(cents / maxPlan) * 100}%` }} />
+                  </span>
+                  <b className="tabular-nums">{money(cents)}</b>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <IconTitle icon={TrendingUp}>Last 6 months</IconTitle>
+            <span className="text-xs text-muted-foreground">billed, before taxes</span>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="flex h-36 items-end gap-3" role="img" aria-label={`Billed per month: ${trend.map((t) => `${monthLabel(t.month)} ${money(t.totalCents)}`).join(", ")}`}>
+              {trend.map((t, i) => (
+                <div key={t.month} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                  <span className="text-[10.5px] font-semibold tabular-nums text-muted-foreground">{money(t.totalCents)}</span>
+                  <div className={cn("w-full max-w-9 rounded-t-md", i === trend.length - 1 ? "bg-[linear-gradient(180deg,#22c55e,#15803d)]" : "bg-[linear-gradient(180deg,#3b6fe0,#12357f)]")} style={{ height: `${Math.max(4, (t.totalCents / maxMonth) * 96)}px` }} />
+                  <span className="text-[11px] text-muted-foreground">{monthLabel(t.month).split(" ")[0]?.slice(0, 3)}</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       </div>
       {review.length > 0 && (
         <div className="mb-4">
@@ -65,7 +123,7 @@ export function BillingView({ month, months, current, lines, archived }: { month
           </Alert>
         </div>
       )}
-      <Card>
+      <Card id="statement" className="scroll-mt-20 overflow-hidden">
         {lines.length === 0 ? (
           <EmptyState title="No usage this month" description="Customers appear here once they have a plan, trackers or loads." />
         ) : (
@@ -78,6 +136,8 @@ export function BillingView({ month, months, current, lines, archived }: { month
                 <TH className="text-right">Loads</TH>
                 <TH className="text-right">Extra loads</TH>
                 <TH className="text-right">Amount</TH>
+                <TH className="text-right">SIM cost</TH>
+                <TH className="text-right">Margin</TH>
               </TR>
             </THead>
             <TBody>
@@ -131,8 +191,20 @@ export function BillingView({ month, months, current, lines, archived }: { month
                     {money(l.amounts.totalCents)}
                     {l.amounts.monthlyFeeCents > 0 && <div className="text-xs font-normal text-muted-foreground">incl. {money(l.amounts.monthlyFeeCents)} fee</div>}
                   </TD>
+                  <TD className="text-right tabular-nums text-danger">{simCents[l.organizationId] ? `−${money(simCents[l.organizationId]!)}` : <span className="text-muted-foreground">—</span>}</TD>
+                  <TD className="text-right font-semibold tabular-nums text-success">{money(l.amounts.totalCents - (simCents[l.organizationId] ?? 0))}</TD>
                 </TR>
               ))}
+              <TR className="bg-muted/50 font-semibold">
+                <TD>Total · {lines.length} customers</TD>
+                <TD />
+                <TD className="text-right tabular-nums">{sum((l) => (l.plan?.modules.includes("gps") ? l.trackers : 0))}</TD>
+                <TD className="text-right tabular-nums">{sum((l) => l.loadsUsed)}</TD>
+                <TD className="text-right tabular-nums">{sum((l) => l.extraLoads)}</TD>
+                <TD className="text-right tabular-nums">{money(total)}</TD>
+                <TD className="text-right tabular-nums text-danger">{simTotal ? `−${money(simTotal)}` : "—"}</TD>
+                <TD className="text-right tabular-nums text-success">{money(total - simTotal)}</TD>
+              </TR>
             </TBody>
           </Table>
         )}

@@ -74,8 +74,8 @@ export function SignupSettingsView({ signup, contact, plans, requests, smsReady,
                     <span className="text-sm text-muted-foreground">Joins the company&apos;s plan</span>
                   ) : (
                     <div className="flex items-center gap-2">
-                      <Select aria-label={`${r.label} starts on`} className="h-9" value={role(r.key).planId ?? ""} onChange={(e) => setRole(r.key, { planId: e.target.value || null })}>
-                        <option value="">{publicPlan ? `${publicPlan.name} (public)` : "The public plan"}</option>
+                      <Select aria-label={`${r.label} starts on`} className="h-9 min-w-[190px]" value={role(r.key).planId ?? ""} onChange={(e) => setRole(r.key, { planId: e.target.value || null })}>
+                        <option value="">{publicPlan ? `${publicPlan.name} · public` : "The public plan"}</option>
                         {plans.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name}

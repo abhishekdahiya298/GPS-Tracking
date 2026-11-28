@@ -1,6 +1,6 @@
 "use client";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Archive, ArchiveRestore, ArrowRightLeft, Boxes, Building2, CardSim, CircleOff, Cpu, FlaskConical, ListPlus, MoreHorizontal, Pencil, Plus, Radio, Stethoscope, Undo2, Warehouse, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRightLeft, Boxes, Building2, CardSim, CircleOff, Cpu, FlaskConical, ListPlus, Pencil, Plus, Radio, Stethoscope, Undo2, Warehouse, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -25,7 +25,6 @@ import { modelOptions, TRACKER_MODELS } from "../_shared/tracker-models";
 import { DemoTag, HideDemoToggle } from "../_shared/hide-demo-toggle";
 import { PasteImportDialog } from "../_shared/paste-import";
 import { SIM_STATUS } from "../_shared/sim-meta";
-import { SimNumbers } from "../_shared/sim-numbers";
 import { TrackerActionDialog, type TrackerAction } from "../_shared/tracker-actions";
 
 type Data = { items: PlatformTrackerRow[]; total: number; page: number; pageSize: number; counts: Record<PlatformTrackerQuery["state"], number>; customers: { id: string; name: string; isDemo: boolean; trackers: number }[] };
@@ -131,9 +130,11 @@ export function TrackersView({ data, query, onlineSeconds, hideDemo }: { data: D
           const m = SIM_STATUS[s.status as keyof typeof SIM_STATUS];
           return (
             <div className="min-w-0 text-xs">
-              <SimNumbers msisdn={s.msisdn} iccid={s.iccid} />
-              <div className="flex items-center gap-1.5 text-muted-foreground">
-                {s.carrier ?? "SIM"} {m && s.status !== "active" && <StatusBadge tone={m.tone} label={m.label} />}
+              <div className="whitespace-nowrap font-mono font-medium" title={`MSISDN ${s.msisdn ?? "—"} · ICCID ${s.iccid}`}>
+                {s.msisdn ?? `ICCID …${s.iccid.slice(-6)}`}
+              </div>
+              <div className="flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
+                {s.carrier ?? "SIM"} · …{s.iccid.slice(-6)} {m && s.status !== "active" && <StatusBadge tone={m.tone} label={m.label} />}
               </div>
             </div>
           );

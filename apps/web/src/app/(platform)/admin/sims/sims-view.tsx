@@ -18,7 +18,7 @@ import { api } from "@/lib/client/api";
 import type { SimListQuery, SimRow } from "@/lib/sims";
 import { FormDialog, type FieldSpec, type FormValues } from "../_shared/form-dialog";
 import { PasteImportDialog } from "../_shared/paste-import";
-import { SimNumbers } from "../_shared/sim-numbers";
+
 import { SIM_STATUS } from "../_shared/sim-meta";
 
 type Counts = Record<SimListQuery["view"], number> & { monthly: number; wasted: number };

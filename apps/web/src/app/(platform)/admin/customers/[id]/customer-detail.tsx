@@ -1,5 +1,5 @@
 "use client";
-import { Archive, ArchiveRestore, ArrowRightLeft, Cpu, Eye, KeyRound, ListPlus, MoreHorizontal, PauseCircle, Pencil, PlayCircle, Plus, ShieldOff, Undo2, UserCog, UserMinus, UserPlus, Users } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRightLeft, Battery, Cpu, Eye, Package, Radio, Truck, UserRound, Zap, KeyRound, ListPlus, MoreHorizontal, PauseCircle, Pencil, PlayCircle, Plus, ShieldOff, Undo2, UserCog, UserMinus, UserPlus, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { PageHeader } from "@/components/app/page-header";
@@ -9,7 +9,6 @@ import { Alert } from "@/components/ui/alert";
 import { Button, IconButton } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SIM_STATUS } from "../../_shared/sim-meta";
-import { SimNumbers } from "../../_shared/sim-numbers";
 import { TrackerActionDialog } from "../../_shared/tracker-actions";
 import { DemoTag } from "../../_shared/hide-demo-toggle";
 import { EditCustomerDialog, MemberDialog, type MemberAction } from "./customer-dialogs";
@@ -29,6 +28,8 @@ import { CUSTOMER_STATUS } from "../_shared/status-meta";
 import { RelativeTime } from "@/components/app/local-time";
 import { DemoDataButton } from "./demo-data-button";
 import { useTime } from "@/components/app/time-context";
+import { Tile } from "@/app/(app)/dashboard/parts";
+import { cn } from "@/lib/cn";
 
 const ROLE_LABEL: Record<string, string> = { ORG_ADMIN: "Org Admin", FLEET_MANAGER: "Fleet Manager", DISPATCHER: "Dispatcher", VIEWER: "Viewer" };
 
@@ -43,6 +44,8 @@ export function CustomerDetailView({ c, billing }: { c: CustomerDetail; billing:
   const [member, setMember] = useState<MemberAction | null>(null);
   const refresh = () => router.refresh();
   const archived = c.status === "archived";
+  const online = c.devices.filter((d) => d.lastSeenAt && Date.now() - new Date(d.lastSeenAt).getTime() < 24 * 3_600_000).length;
+  const neverSigned = c.members.filter((m) => !m.lastSignInAt).length;
   return (
     <>
       <PageHeader
@@ -100,8 +103,16 @@ export function CustomerDetailView({ c, billing }: { c: CustomerDetail; billing:
           </Alert>
         </div>
       )}
+      <section aria-label="Summary" className="stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <Tile href="#trackers" icon={Radio} look="moving" label="Trackers online" value={online} total={c.devices.length || undefined} totalNoun="trackers" hint={c.devices.length ? undefined : "No trackers yet"} />
+        <Tile href="#trackers" icon={Truck} look="teal" label="Trackers on a vehicle" value={c.devices.filter((d) => d.vehicleName).length} hint={`${c.devices.filter((d) => d.driver).length} with a driver`} />
+        <Tile href="#drivers" icon={UserRound} look="purple" label="Drivers" value={c.drivers.length} hint={`${c.drivers.filter((d) => d.app === "on").length} on the app now`} />
+        <Tile href="#plan" icon={Package} look="total" label="Loads this month" value={c.loadsThisMonth} hint="Created since the 1st" />
+        <Tile href="#users" icon={Users} look="calm" label="Users" value={c.members.length} hint={neverSigned ? `${neverSigned} never signed in` : "All have signed in"} className="col-span-2 md:col-span-1" />
+      </section>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Card className="h-fit min-w-0">
+        <div className="grid h-fit min-w-0 gap-4">
+        <Card id="trackers" className="h-fit min-w-0 scroll-mt-20">
           <CardHeader>
             <CardTitle>Trackers ({c.devices.length})</CardTitle>
           </CardHeader>
@@ -129,8 +140,9 @@ export function CustomerDetailView({ c, billing }: { c: CustomerDetail; billing:
                 <THead>
                   <TR>
                     <TH>Tracker</TH>
-                    <TH>Vehicle</TH>
+                    <TH>Vehicle · driver on it</TH>
                     <TH>SIM</TH>
+                    <TH>Power</TH>
                     <TH>Last seen</TH>
                     <TH>
                       <span className="sr-only">Actions</span>
@@ -142,19 +154,44 @@ export function CustomerDetailView({ c, billing }: { c: CustomerDetail; billing:
                     <TR key={d.id}>
                       <TD>
                         <div className="font-medium">{d.name ?? d.model ?? "Tracker"}</div>
-                        <div className="font-mono text-xs text-muted-foreground">{d.imei}</div>
+                        <div className="font-mono text-xs text-muted-foreground">
+                          {d.imei.slice(0, -6)}
+                          <b className="text-foreground">{d.imei.slice(-6)}</b>
+                        </div>
                         {d.status !== "active" && <StatusBadge tone="neutral" label={d.status === "retired" ? "Retired" : "Deactivated"} className="mt-1" />}
                       </TD>
-                      <TD>{d.vehicleName ?? <span className="text-muted-foreground">Unassigned</span>}</TD>
+                      <TD>
+                        {d.vehicleName ? <div className="font-medium">{d.vehicleName}</div> : <span className="text-muted-foreground">No vehicle</span>}
+                        {d.vehicleName && (
+                          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <UserRound className="size-3" aria-hidden="true" />
+                            {d.driver ? d.driver.name : "No driver"}
+                          </div>
+                        )}
+                      </TD>
                       <TD className="text-xs">
                         {d.sim ? (
                           <>
-                            <SimNumbers msisdn={d.sim.msisdn} iccid={d.sim.iccid} />
+                            <div className="whitespace-nowrap">{d.sim.msisdn ?? "No number"}</div>
+                            <div className="whitespace-nowrap font-mono text-muted-foreground" title={d.sim.iccid}>
+                              ICCID …{d.sim.iccid.slice(-6)}
+                            </div>
                             {d.sim.status !== "active" && <StatusBadge tone={SIM_STATUS[d.sim.status as keyof typeof SIM_STATUS]?.tone ?? "neutral"} label={SIM_STATUS[d.sim.status as keyof typeof SIM_STATUS]?.label ?? d.sim.status} />}
                           </>
                         ) : (
                           <StatusBadge tone="warning" label="No SIM" />
                         )}
+                      </TD>
+                      <TD className="whitespace-nowrap text-xs">
+                        {d.powerV !== null ? (
+                          <span className={cn("inline-flex items-center gap-1 font-semibold", d.powerV < 12 ? "text-danger" : "text-success")}>
+                            {d.powerV < 12 ? <Battery className="size-3.5" aria-hidden="true" /> : <Zap className="size-3.5" aria-hidden="true" />}
+                            {d.powerV.toFixed(1)} V
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                        <div className="text-muted-foreground">{d.speedKph && d.speedKph > 3 ? "Moving" : d.ignition ? "Ignition on" : d.lastSeenAt ? "Parked" : ""}</div>
                       </TD>
                       <TD className="whitespace-nowrap">{d.lastSeenAt ? <RelativeTime iso={d.lastSeenAt} /> : "Never"}</TD>
                       <TD className="w-0 text-right">
@@ -181,6 +218,8 @@ export function CustomerDetailView({ c, billing }: { c: CustomerDetail; billing:
             </div>
           )}
         </Card>
+        <DriversCard drivers={c.drivers} />
+        </div>
 
         <div className="grid h-fit min-w-0 gap-4">
           <CustomerPlanCard customerId={c.id} customerName={c.name} billing={billing} archived={c.status === "archived"} />
@@ -223,7 +262,7 @@ export function CustomerDetailView({ c, billing }: { c: CustomerDetail; billing:
             </dl>
           </Card>
 
-          <Card>
+          <Card id="users" className="scroll-mt-20">
             <CardHeader className="flex flex-row items-center justify-between gap-3">
               <CardTitle>Users ({c.members.length})</CardTitle>
               {!archived && (
@@ -242,7 +281,7 @@ export function CustomerDetailView({ c, billing }: { c: CustomerDetail; billing:
                       <div className="font-medium">{m.name}</div>
                       <div className="break-all text-xs text-muted-foreground">{m.email}</div>
                       <div className="text-xs text-muted-foreground">
-                        {ROLE_LABEL[m.role] ?? m.role} · {m.lastSignInAt ? <>active <RelativeTime iso={m.lastSignInAt} /></> : "never signed in"}
+                        {ROLE_LABEL[m.role] ?? m.role} · {m.lastSignInAt ? <>active <RelativeTime iso={m.lastSignInAt} /></> : <b className="text-danger">never signed in</b>}
                         {m.twoStep && " · two-step on"}
                       </div>
                     </div>
@@ -603,5 +642,66 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "go
       <div className={tone === "good" ? "text-xl font-semibold text-success" : tone === "bad" ? "text-xl font-semibold text-danger" : "text-xl font-semibold"}>{value}</div>
       <div className="text-xs text-muted-foreground">{label}</div>
     </div>
+  );
+}
+
+const LOAD_STATUS: Record<string, string> = { invited: "invited", tracking: "tracking", at_pickup: "at pickup", in_transit: "in transit", at_delivery: "at delivery" };
+
+function DriversCard({ drivers }: { drivers: CustomerDetail["drivers"] }) {
+  return (
+    <Card id="drivers" className="scroll-mt-20 overflow-hidden">
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardTitle>
+          Drivers ({drivers.length}) <span className="ml-1 text-sm font-normal text-muted-foreground">{drivers.filter((d) => d.app === "on").length} on the app now</span>
+        </CardTitle>
+      </CardHeader>
+      {drivers.length === 0 ? (
+        <EmptyState icon={UserRound} title="No drivers yet" description="The customer adds drivers by phone; they appear here with their vehicle, app and load." />
+      ) : (
+        <div className="overflow-x-auto">
+          <Table>
+            <THead>
+              <TR>
+                <TH>Driver</TH>
+                <TH>On vehicle</TH>
+                <TH>App</TH>
+                <TH>Load now</TH>
+                <TH>Last report</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {drivers.map((d) => (
+                <TR key={d.id}>
+                  <TD>
+                    <div className="font-medium">{d.name}</div>
+                    {d.phone && <div className="text-xs text-muted-foreground">{d.phone}</div>}
+                  </TD>
+                  <TD>{d.vehicleName ?? <span className="text-muted-foreground">No vehicle</span>}</TD>
+                  <TD>
+                    {d.app === "on" ? (
+                      <StatusBadge tone="success" label={`App on${d.batteryPct !== null ? ` · ${d.batteryPct}%` : ""}`} />
+                    ) : d.app === "off" ? (
+                      <StatusBadge tone="warning" label="App off" />
+                    ) : (
+                      <StatusBadge tone="neutral" label="Not installed" />
+                    )}
+                  </TD>
+                  <TD className="whitespace-nowrap">
+                    {d.loadRef ? (
+                      <>
+                        <b className="text-primary">{d.loadRef}</b> <span className="text-xs text-muted-foreground">{LOAD_STATUS[d.loadStatus ?? ""] ?? d.loadStatus}</span>
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TD>
+                  <TD className="whitespace-nowrap text-muted-foreground">{d.lastReportAt ? <RelativeTime iso={d.lastReportAt} /> : "—"}</TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </div>
+      )}
+    </Card>
   );
 }

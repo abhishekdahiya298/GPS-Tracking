@@ -15,7 +15,7 @@ export default async function LeadsPage() {
   const { leads, newCount } = await listLeads();
   return (
     <>
-      <PageHeader title="Leads" description={`Pricing requests, upgrade requests and new sign-ups. ${newCount} new.`} />
+      <PageHeader title="Leads" description={`Pricing requests, upgrade requests and new sign-ups · ${newCount} new, ${leads.length} in total.`} />
       <LeadsView leads={leads} />
     </>
   );

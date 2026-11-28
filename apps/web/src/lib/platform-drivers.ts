@@ -19,17 +19,20 @@ export interface PlatformDriverRow {
   longitude: number | null;
   load: { id: string; organizationId: string; reference: string; status: string } | null;
   joinedAt: string;
+  /** The phone: "ios 2.3.0" style, battery and the vehicle they're on (any company). */
+  device: { platform: string | null; appVersion: string | null; batteryPct: number | null } | null;
+  vehicleName: string | null;
 }
 
 export const PLATFORM_DRIVER_FILTERS = ["all", "independent", "company", "app_on", "location_off", "not_joined"] as const;
 
 export async function listPlatformDrivers(q: { search?: string; filter?: (typeof PLATFORM_DRIVER_FILTERS)[number]; page?: number; pageSize?: number } = {}) {
   const page = Math.max(1, q.page ?? 1);
-  const size = Math.min(100, q.pageSize ?? 50);
+  const size = [25, 50, 100].includes(q.pageSize ?? 0) ? q.pageSize! : 25;
   const search = q.search?.trim() ? sql`and (d.name ilike ${likePattern(q.search.trim())} or coalesce(d.phone,'') ilike ${likePattern(q.search.trim())} or o.name ilike ${likePattern(q.search.trim())})` : sql``;
   const rows = await getDb().execute<{
     key: string; name: string; phone: string | null; companies: PlatformDriverRow["companies"]; signed_in: boolean; loc_off: boolean; last_at: Date | string | null;
-    lat: number | null; lon: number | null; load: PlatformDriverRow["load"]; joined_at: Date | string; total: number;
+    lat: number | null; lon: number | null; load: PlatformDriverRow["load"]; joined_at: Date | string; total: number; platform: string | null; app_version: string | null; battery_pct: number | null; vehicle_name: string | null;
     c_all: number; c_independent: number; c_company: number; c_app_on: number; c_location_off: number; c_not_joined: number;
   }>(sql`
     with d as (
@@ -48,9 +51,15 @@ export async function listPlatformDrivers(q: { search?: string; filter?: (typeof
         (array_agg(cl.latitude order by cl.recorded_at desc nulls last))[1] as lat,
         (array_agg(cl.longitude order by cl.recorded_at desc nulls last))[1] as lon,
         min(d.created_at) as joined_at,
+        (array_agg(st.platform order by st.last_report_at desc nulls last))[1] as platform,
+        (array_agg(st.app_version order by st.last_report_at desc nulls last))[1] as app_version,
+        (array_agg(st.battery_pct order by st.last_report_at desc nulls last))[1] as battery_pct,
+        (array_agg(v.name order by d.updated_at desc) filter (where v.name is not null))[1] as vehicle_name,
         bool_and(d.org_slug <> ${DRIVERS_ORG_SLUG}) as in_company,
         bool_or(d.org_slug = ${DRIVERS_ORG_SLUG}) and count(*) = 1 as only_independent
       from d left join current_locations cl on cl.device_id = d.phone_device_id
+      left join driver_app_status st on st.driver_id = d.id
+      left join vehicles v on v.id = d.vehicle_id
       group by d.person
     ),
     counted as (
@@ -87,7 +96,9 @@ export async function listPlatformDrivers(q: { search?: string; filter?: (typeof
         latitude: r.lat == null ? null : Number(r.lat),
         longitude: r.lon == null ? null : Number(r.lon),
         load: r.load ?? null,
-        joinedAt: iso(r.joined_at)!
+        joinedAt: iso(r.joined_at)!,
+        device: r.platform || r.app_version ? { platform: r.platform, appVersion: r.app_version, batteryPct: r.battery_pct } : null,
+        vehicleName: r.vehicle_name
       })
     ),
     total: Number(first?.total ?? 0),
