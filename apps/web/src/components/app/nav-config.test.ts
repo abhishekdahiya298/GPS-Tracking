@@ -7,7 +7,7 @@ const base = { userId: "u", organizationId: "o", isSuperAdmin: false };
 describe("navigation respects RBAC", () => {
   it("VIEWER sees read-only areas but not Customers", () => {
     const l = labels({ ...base, role: "VIEWER" });
-    expect(l).toEqual(expect.arrayContaining(["Dashboard", "Live map", "Drivers & loads", "Vehicles", "Alerts & zones", "Reports", "Maintenance", "Settings"]));
+    expect(l).toEqual(expect.arrayContaining(["Dashboard", "Live map", "Drivers & loads", "Vehicles", "Alerts & zones", "Trip history", "Reports", "Maintenance", "Settings"]));
     expect(l).not.toContain("Customers");
   });
   it("Team and Plan & billing are Settings tabs, not menu items", () => {
@@ -33,7 +33,7 @@ describe("navigation respects RBAC", () => {
   it("the plan picks the menu: carrier, broker or full", () => {
     const admin = { ...base, role: "ORG_ADMIN" as const };
     const menu = (m: "full" | "carrier" | "broker") => buildNav(admin, undefined, { menu: m }).flatMap((s) => s.items.map((i) => i.label));
-    expect(menu("carrier")).toEqual(["Dashboard", "Live map", "Drivers & loads", "Vehicles", "GPS devices", "Maintenance", "Alerts & zones", "Reports", "Settings"]);
+    expect(menu("carrier")).toEqual(["Dashboard", "Live map", "Drivers & loads", "Vehicles", "GPS devices", "Maintenance", "Alerts & zones", "Trip history", "Reports", "Settings"]);
     expect(menu("broker")).toEqual(["Dashboard", "Live loads map", "Loads", "Alerts & zones", "Reports", "Settings"]);
     expect(menu("full")).toContain("Drivers & loads");
     expect(menu("full")).not.toContain("Loads");

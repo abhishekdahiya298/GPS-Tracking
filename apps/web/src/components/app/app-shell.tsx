@@ -25,6 +25,7 @@ import {
   Inbox,
   Home,
   IdCard,
+  History,
   Target,
   Layers,
   Smartphone,
@@ -71,7 +72,8 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   target: Target,
   layers: Layers,
   smartphone: Smartphone,
-  driver: IdCard
+  driver: IdCard,
+  history: History
 };
 
 /** Routes whose page fills the content area edge to edge (maps). */

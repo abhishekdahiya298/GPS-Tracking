@@ -429,7 +429,7 @@ async function RecentTrips({ ctx, devices, now, u }: { ctx: TenantContext; devic
           {trips.slice(0, 6).map((t) => (
             <li key={`${t.deviceId}-${t.startAt}`}>
               <Link
-                href={`/map?device=${t.deviceId}&from=${encodeURIComponent(t.startAt)}&to=${encodeURIComponent(new Date(Date.parse(t.endAt) + 60_000).toISOString())}`}
+                href={`/trips?device=${t.deviceId}&from=${encodeURIComponent(t.startAt)}&to=${encodeURIComponent(new Date(Date.parse(t.endAt) + 60_000).toISOString())}`}
                 className="group flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm text-foreground no-underline transition-colors hover:bg-primary-soft/40 sm:px-5"
               >
                 <span className="flex min-w-40 flex-1 items-center gap-3">

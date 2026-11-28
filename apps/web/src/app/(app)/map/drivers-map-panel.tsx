@@ -721,7 +721,7 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
       </div>
       {d.deviceId && (
         <div className="grid grid-cols-2 gap-2 border-t border-border p-3">
-          <a href={`/map?device=${d.deviceId}&from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-[#0a2463] no-underline hover:bg-muted dark:text-foreground">
+          <a href={`/trips?device=${d.deviceId}&from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-[#0a2463] no-underline hover:bg-muted dark:text-foreground">
             <History className="size-4" aria-hidden="true" /> Trip history
           </a>
           {d.phone ? (

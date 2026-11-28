@@ -196,11 +196,18 @@ export function DriverProfile({
             {n !== null && <span className="ml-1.5 tabular-nums text-muted-foreground">{n}</span>}
           </button>
         ))}
-        {can.map && d.where && (
-          <Link href={`/map?view=drivers`} className="ml-auto inline-flex items-center gap-1.5 self-center px-2 text-sm font-semibold text-primary no-underline hover:underline">
-            <MapIcon className="size-4" aria-hidden="true" /> Live map
-          </Link>
-        )}
+        <span className="ml-auto flex items-center gap-1 self-center">
+          {(d.vehicle?.deviceId ?? d.app.phoneDeviceId) && (
+            <Link href={`/trips?device=${d.vehicle?.deviceId ?? d.app.phoneDeviceId}&from=${encodeURIComponent(new Date(new Date().setHours(0, 0, 0, 0)).toISOString())}`} className="inline-flex items-center gap-1.5 px-2 text-sm font-semibold text-primary no-underline hover:underline">
+              <History className="size-4" aria-hidden="true" /> Trip history
+            </Link>
+          )}
+          {can.map && d.where && (
+            <Link href={`/map?view=drivers`} className="inline-flex items-center gap-1.5 px-2 text-sm font-semibold text-primary no-underline hover:underline">
+              <MapIcon className="size-4" aria-hidden="true" /> Live map
+            </Link>
+          )}
+        </span>
       </div>
 
       {tab === "overview" && (

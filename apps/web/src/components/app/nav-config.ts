@@ -5,7 +5,7 @@ import { contextHasPermission, DEFAULT_FEATURE_RULES, type Feature, type Feature
  * server with the same permission checks the pages and APIs enforce: hiding a
  * link is a convenience, never the security boundary.
  */
-export type NavIcon = "dashboard" | "map" | "truck" | "package" | "cpu" | "zones" | "bell" | "reports" | "wrench" | "users" | "building" | "settings" | "inbox" | "activity" | "shield" | "user" | "sim" | "receipt" | "home" | "target" | "layers" | "smartphone" | "driver";
+export type NavIcon = "dashboard" | "map" | "truck" | "package" | "cpu" | "zones" | "bell" | "reports" | "wrench" | "users" | "building" | "settings" | "inbox" | "activity" | "shield" | "user" | "sim" | "receipt" | "home" | "target" | "layers" | "smartphone" | "driver" | "history";
 
 export interface NavItem {
   href: string;
@@ -45,10 +45,12 @@ const FLEET = {
 };
 const ALERTS: Rule = { href: "/alerts", label: "Alerts & zones", icon: "bell", permission: "alerts.read", match: ["/geofences", "/zones"], feature: "alerts" };
 const REPORTS: Rule = { href: "/reports", label: "Reports", icon: "reports", permission: "history.read", feature: "reports" };
+/** A12: every trip and stop of one vehicle, with replay. */
+const TRIPS: Rule = { href: "/trips", label: "Trip history", icon: "history", permission: "history.read", feature: "trip_history" };
 
 const MENUS: Record<PlanMenu, { title?: string; items: Rule[] }[]> = {
-  full: [{ items: [DASHBOARD, LIVE_MAP, LOADS_MAP, DRIVERS_LOADS] }, FLEET, { title: "Alerts & reports", items: [ALERTS, REPORTS] }],
-  carrier: [{ items: [DASHBOARD, LIVE_MAP, DRIVERS_LOADS] }, FLEET, { title: "Alerts & reports", items: [ALERTS, REPORTS] }],
+  full: [{ items: [DASHBOARD, LIVE_MAP, LOADS_MAP, DRIVERS_LOADS] }, FLEET, { title: "Alerts & reports", items: [ALERTS, TRIPS, REPORTS] }],
+  carrier: [{ items: [DASHBOARD, LIVE_MAP, DRIVERS_LOADS] }, FLEET, { title: "Alerts & reports", items: [ALERTS, TRIPS, REPORTS] }],
   broker: [{ items: [DASHBOARD, LOADS_MAP, LOADS] }, { title: "Alerts & reports", items: [ALERTS, REPORTS] }]
 };
 

@@ -404,7 +404,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                       )}
                       {(d.vehicle?.deviceId ?? mapId) && (
                         <DropdownMenuItem asChild>
-                          <Link href={`/map?device=${d.vehicle?.deviceId ?? mapId}&from=${encodeURIComponent(new Date(new Date().setHours(0, 0, 0, 0)).toISOString())}`}>
+                          <Link href={`/trips?device=${d.vehicle?.deviceId ?? mapId}&from=${encodeURIComponent(new Date(new Date().setHours(0, 0, 0, 0)).toISOString())}`}>
                             <History aria-hidden="true" /> Trip history
                           </Link>
                         </DropdownMenuItem>
