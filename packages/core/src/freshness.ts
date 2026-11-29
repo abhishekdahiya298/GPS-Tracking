@@ -50,10 +50,13 @@ export function fixWasDriving(loc: FixLike): boolean {
 
 /**
  * Oldest fix that still describes the vehicle now. A driving fix goes stale after about an hour
- * (it would wrongly claim Moving); a parked fix stays true until the vehicle is due to report.
+ * (it would wrongly claim Moving). A parked fix stays true for as long as the tracker keeps
+ * reporting: in Online sleep the GPS is off and the 4-hourly reports carry no position, and any
+ * movement wakes the tracker and sends a fresh one. (A GPS fault while driving is caught by the
+ * tracker diagnostics, which see the GNSS state and motion.)
  */
-export function maxFixAgeFor(loc: FixLike, offlineSeconds: number = DEFAULT_OFFLINE_SECONDS): number {
-  return fixWasDriving(loc) ? DEFAULT_MAX_FIX_AGE_SECONDS : Math.max(DEFAULT_MAX_FIX_AGE_SECONDS, offlineSeconds);
+export function maxFixAgeFor(loc: FixLike, _offlineSeconds: number = DEFAULT_OFFLINE_SECONDS): number {
+  return fixWasDriving(loc) ? DEFAULT_MAX_FIX_AGE_SECONDS : Number.POSITIVE_INFINITY;
 }
 
 /**

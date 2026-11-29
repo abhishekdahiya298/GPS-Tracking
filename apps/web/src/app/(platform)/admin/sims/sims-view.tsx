@@ -16,6 +16,8 @@ import { Card } from "@/components/ui/card";
 import { toast } from "@/components/ui/toaster";
 import { api } from "@/lib/client/api";
 import type { SimListQuery, SimRow } from "@/lib/sims";
+import type { UsageOverview } from "@/lib/sim-usage";
+import { formatBytes, type SimUsage } from "@/lib/sim-usage-model";
 import { FormDialog, type FieldSpec, type FormValues } from "../_shared/form-dialog";
 import { PasteImportDialog } from "../_shared/paste-import";
 
@@ -57,7 +59,7 @@ const simBody = (v: FormValues) => ({
 });
 
 /** Every data SIM RIO pays for: which tracker and customer it serves, and which ones waste money. */
-export function SimsView({ data, query, hologram }: { data: Data; query: SimListQuery; hologram: { configured: boolean; lastSync: string | null } }) {
+export function SimsView({ data, query, hologram, usage }: { data: Data; query: SimListQuery; hologram: { configured: boolean; lastSync: string | null }; usage: UsageOverview }) {
   const { set, refresh, pending } = useListParams();
   const [dialog, setDialog] = useState<{ kind: "add" | "bulk" | "cost" } | { kind: "edit" | "link"; sim: SimRow } | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -128,6 +130,11 @@ export function SimsView({ data, query, hologram }: { data: Data; query: SimList
         }
       },
       {
+        id: "usage",
+        header: "Data this month",
+        cell: ({ row }) => <UsageCell u={usage.byIccid[row.original.iccid]} />
+      },
+      {
         id: "customer",
         header: "Customer / tracker",
         meta: { sortKey: "customer" } as ColumnMeta,
@@ -177,7 +184,7 @@ export function SimsView({ data, query, hologram }: { data: Data; query: SimList
         )
       }
     ],
-    [refresh]
+    [refresh, usage]
   );
 
   return (
@@ -213,6 +220,7 @@ export function SimsView({ data, query, hologram }: { data: Data; query: SimList
           { value: "cancelled", label: "Cancelled", count: data.counts.cancelled, icon: Ban, color: "#475569" }
         ]}
       />
+      <UsagePanel usage={usage} />
       <Card>
         <DataTable<SimRow>
           columns={columns}
@@ -380,5 +388,85 @@ export function SimsView({ data, query, hologram }: { data: Data; query: SimList
         />
       )}
     </>
+  );
+}
+
+/** MB this month, average a day and the cost so far, with a 30-day sparkline. */
+function UsageCell({ u }: { u: SimUsage | undefined }) {
+  if (!u) return <span className="text-sm text-muted-foreground">—</span>;
+  const max = Math.max(1, ...u.days.map((d) => d.bytes));
+  return (
+    <div className="min-w-0 text-sm" title={`Today ${formatBytes(u.todayBytes)} · last 7 days ${formatBytes(u.last7Bytes)} · on pace for ${money(u.projectedMonthCostCents)} this month`}>
+      <div className="flex items-center gap-2">
+        <span className="font-medium tabular-nums">{formatBytes(u.monthBytes)}</span>
+        <span className="flex h-4 items-end gap-px" aria-hidden="true">
+          {u.days.slice(-14).map((d) => (
+            <span key={d.date} className="w-1 rounded-sm bg-primary/60" style={{ height: `${Math.max(8, (d.bytes / max) * 100)}%`, opacity: d.bytes ? 1 : 0.25 }} />
+          ))}
+        </span>
+      </div>
+      <div className="text-xs text-muted-foreground tabular-nums">
+        {formatBytes(u.avgDayBytes)}/day · {money(u.monthCostCents)} so far
+      </div>
+    </div>
+  );
+}
+
+/** Totals for the month and the SIMs using the most data. */
+function UsagePanel({ usage }: { usage: UsageOverview }) {
+  if (!usage.totals.sims && !usage.errors.length) return null;
+  const max = Math.max(1, ...usage.top.map((t) => t.monthBytes));
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="m-0 text-base font-semibold">Data this month</h2>
+        <p className="m-0 text-xs text-muted-foreground">
+          From each SIM provider&apos;s usage report{usage.at ? <> · updated <RelativeTime iso={usage.at} /></> : null}. Cost = line fee + data at the plan price.
+        </p>
+      </div>
+      {usage.errors.map((e) => (
+        <p key={e} className="m-0 mt-2 rounded-md bg-warning-soft p-2 text-[13px]">{e}</p>
+      ))}
+      {usage.totals.sims > 0 && (
+        <div className="mt-3 grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+          <dl className="m-0 grid grid-cols-2 gap-3">
+            {[
+              ["Data used", formatBytes(usage.totals.monthBytes)],
+              ["Last 7 days", formatBytes(usage.totals.last7Bytes)],
+              ["Cost so far", money(usage.totals.monthCostCents)],
+              ["On pace for", money(usage.totals.projectedMonthCostCents)]
+            ].map(([k, v]) => (
+              <div key={k} className="rounded-lg bg-muted/50 p-3">
+                <dt className="text-xs text-muted-foreground">{k}</dt>
+                <dd className="m-0 text-lg font-semibold tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <div>
+            <h3 className="m-0 mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Using the most data</h3>
+            <ul className="m-0 grid list-none gap-1.5 p-0">
+              {usage.top.map((t) => (
+                <li key={t.iccid} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-sm">
+                  <span className="min-w-0 truncate">
+                    {t.deviceId ? (
+                      <Link href={`/admin/trackers/${t.deviceId}`} className="font-medium text-foreground no-underline hover:underline">{t.label}</Link>
+                    ) : (
+                      <span className="font-medium">{t.label}</span>
+                    )}
+                    {t.customer && <span className="text-muted-foreground"> · {t.customer}</span>}
+                  </span>
+                  <span className="tabular-nums text-muted-foreground">
+                    <b className="font-semibold text-foreground">{formatBytes(t.monthBytes)}</b> · {formatBytes(t.avgDayBytes)}/day · {money(t.monthCostCents)}
+                  </span>
+                  <span className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-primary" style={{ width: `${(t.monthBytes / max) * 100}%` }} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }

@@ -34,6 +34,8 @@ export interface HologramSim {
   state: string;
   plan: string | null;
   apn: string | null;
+  /** Hologram's cellular link id (usage records are keyed by it). */
+  linkId: string | null;
 }
 
 /** Hologram link states → RIO's four SIM statuses. */
@@ -83,14 +85,46 @@ type DeviceObject = {
   imei?: string | null;
   phonenumber?: string | null;
   intended_plan_name?: string | null;
-  links?: { cellular?: { sim?: string; msisdn?: string | null; state?: string; apn?: string | null }[] };
+  links?: { cellular?: { id?: number; sim?: string; msisdn?: string | null; state?: string; apn?: string | null }[] };
 };
+
+function hologramAuth(): string {
+  const env = getServerEnv();
+  if (!env.HOLOGRAM_API_KEY) throw new AppError("HOLOGRAM_NOT_CONFIGURED", 409, "Hologram isn't connected: add HOLOGRAM_API_KEY to the server settings.");
+  return `Basic ${Buffer.from(`apikey:${env.HOLOGRAM_API_KEY}`).toString("base64")}`;
+}
+
+/** Bytes used per SIM per day (UTC) between two instants, from Hologram's daily usage report. */
+export async function fetchHologramDailyUsage(from: Date, to: Date): Promise<{ iccid: string; date: string; bytes: number; sessions: number }[]> {
+  const auth = hologramAuth();
+  const env = getServerEnv();
+  const sims = await fetchHologramSims();
+  const iccidByLink = new Map(sims.filter((s) => s.linkId).map((s) => [s.linkId!, s.iccid]));
+  const out: { iccid: string; date: string; bytes: number; sessions: number }[] = [];
+  let startAt: number | null = null;
+  for (let page = 0; page < 50; page++) {
+    const q = new URLSearchParams({ limit: "5000", timestart: String(Math.floor(from.getTime() / 1000)), timeend: String(Math.floor(to.getTime() / 1000)) });
+    if (env.HOLOGRAM_ORG_ID) q.set("orgid", env.HOLOGRAM_ORG_ID);
+    if (startAt !== null) q.set("startat", String(startAt));
+    const res = await (fetchImpl ?? fetch)(`${BASE}/usage/data/daily?${q}`, { headers: { Authorization: auth, Accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+    if (res.status === 401 || res.status === 403) throw new AppError("HOLOGRAM_AUTH", 502, "Hologram refused the API key. Check HOLOGRAM_API_KEY (and HOLOGRAM_ORG_ID).");
+    if (!res.ok) throw new AppError("HOLOGRAM_UNAVAILABLE", 502, `Hologram answered ${res.status}; try again later.`);
+    const body = (await res.json()) as { continues?: boolean; lastid?: number; data?: { linkid?: number; date?: string; bytes?: number; session_count?: number }[] };
+    for (const r of body.data ?? []) {
+      const iccid = r.linkid != null ? iccidByLink.get(String(r.linkid)) : undefined;
+      if (!iccid || !r.date) continue;
+      out.push({ iccid, date: r.date.slice(0, 10), bytes: Number(r.bytes) || 0, sessions: Number(r.session_count) || 0 });
+    }
+    if (!body.continues || body.lastid == null) break;
+    startAt = body.lastid;
+  }
+  return out;
+}
 
 /** Every SIM in the Hologram organization (all pages). */
 export async function fetchHologramSims(): Promise<HologramSim[]> {
   const env = getServerEnv();
-  if (!env.HOLOGRAM_API_KEY) throw new AppError("HOLOGRAM_NOT_CONFIGURED", 409, "Hologram isn't connected: add HOLOGRAM_API_KEY to the server settings.");
-  const auth = `Basic ${Buffer.from(`apikey:${env.HOLOGRAM_API_KEY}`).toString("base64")}`;
+  const auth = hologramAuth();
   const out: HologramSim[] = [];
   let startAfter: number | null = null;
   for (let page = 0; page < 100; page++) {
@@ -112,7 +146,8 @@ export async function fetchHologramSims(): Promise<HologramSim[]> {
           msisdn: (l.msisdn || d.phonenumber || null)?.toString() ?? null,
           state: l.state ?? "INACTIVE",
           plan: d.intended_plan_name ?? null,
-          apn: l.apn ?? null
+          apn: l.apn ?? null,
+          linkId: l.id != null ? String(l.id) : null
         });
       }
     }

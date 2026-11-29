@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkConfig, commandPayload, healthChecks, hourlyBuckets, overallVerdict, parseParams, parseReply, toDiagReport, TrackerCommandSchema, type DiagReport } from "./tracker-diagnostics-model";
+import { checkConfig, commandPayload, healthChecks, hourlyBuckets, overallVerdict, parseParams, parseReply, replyKind, standardFile, toDiagReport, TrackerCommandSchema, type DiagReport } from "./tracker-diagnostics-model";
 
 const now = Date.parse("2026-11-26T18:50:00Z");
 const raw = (over: Record<string, unknown> = {}, attrs: Record<string, unknown> = {}) => ({
@@ -80,7 +80,7 @@ describe("health checks", () => {
     expect(by.connection!.level).toBe("ok");
     expect(by.gps!.level).toBe("bad");
     expect(by.gps!.value).toBe("0 satellites");
-    expect(by.gps!.detail).toContain("while the vehicle is moving");
+    expect(by.gps!.detail).toContain("moved or bumped while parked");
     expect(by.gps!.detail).toContain("3 d 19 h");
     expect(by.power!.level).toBe("warn");
     expect(by.battery!.level).toBe("ok");
@@ -94,6 +94,20 @@ describe("health checks", () => {
     expect(checks[0]).toMatchObject({ level: "bad", value: "4 d 0 h ago" });
     expect(checks[1]!.level).toBe("unknown");
     expect(overallVerdict(checks).title).toBe("Needs attention: Connection");
+  });
+
+  it("says 'while driving' only with ignition on or speed", () => {
+    const r = report({ valid: false, latitude: 0, longitude: 0, speed: 30 }, { sat: 0, io69: 2, ignition: true, motion: true });
+    const checks = healthChecks({ ...base, lastSeenAt: "2026-11-26T18:49:03Z", lastFixAt: "2026-11-22T23:00:00Z", reports: [r] });
+    expect(checks.find((c) => c.id === "gps")!.detail).toContain("while driving");
+  });
+
+  it("explains a silent unhooked trailer with a flat battery (TRAILER-205)", () => {
+    const r = report({ deviceTime: "2026-11-26T10:00:00Z", valid: false, latitude: 0, longitude: 0, speed: 0 }, { power: 0, battery: 3.62 });
+    const checks = healthChecks({ ...base, lastSeenAt: "2026-11-26T10:00:00Z", lastFixAt: null, reports: [r], isTrailer: true });
+    expect(checks[0]!.level).toBe("bad");
+    expect(checks[0]!.detail).toContain("3.62 V");
+    expect(checks[0]!.detail).toContain("hooked to a tractor");
   });
 
   it("flags a low internal battery and weak signal", () => {
@@ -114,6 +128,15 @@ describe("command allowlist", () => {
 });
 
 describe("settings check (getparam)", () => {
+  it("reads the FTM880 mixed format (label on the first value only)", () => {
+    const real = "Param ID:2001 Value:hologram;2004:tracker.riogps.com;2005:5027;2006:0;2010:0;107:2;102:3;103:10;110:0;10050:60;10051:400;10052:15;10055:30;10000:14400";
+    expect(Object.keys(parseParams(real))).toHaveLength(14);
+    expect(checkConfig(real, false)!.every((r) => r.ok)).toBe(true);
+    const v1 = "Param ID:2001 Value:hologram;2004:tracker.riogps.com;2005:5027;2006:0;2010:0;107:1;102:3;103:20;110:2;10050:10;10051:1000;10052:25;10055:120;10000:3600";
+    const rows = checkConfig(v1, false)!;
+    expect(rows.filter((r) => r.severity === "critical" && !r.ok)).toHaveLength(0);
+    expect(rows.find((r) => r.id === "110")!.actual).toBe("Always");
+  });
   it("reads both Teltonika reply formats", () => {
     expect(parseParams("Param ID:2001 Value:hologram Param ID:2005 Value:5027")).toEqual({ "2001": "hologram", "2005": "5027" });
     expect(parseParams("2001:hologram;2004:tracker.riogps.com;2005:5027")).toEqual({ "2001": "hologram", "2004": "tracker.riogps.com", "2005": "5027" });
@@ -131,6 +154,22 @@ describe("settings check (getparam)", () => {
     const rows = checkConfig("103:10;10055:30", true)!;
     expect(rows.find((r) => r.id === "103")!.ok).toBe(false);
   });
+  it("names the config file for the tracker", () => {
+    expect(standardFile("FTM880", false)).toBe("RIO-GPS-FTM880-v2");
+    expect(standardFile("RIO GPS 880", false)).toBe("RIO-GPS-FTM880-v2");
+    expect(standardFile("RIO GPS 164", false)).toBe("RIO-GPS-FTM164-truck-v2");
+    expect(standardFile("FTM164", true)).toBe("RIO-GPS-FTM164-trailer-v2");
+  });
+  it("recognises what a reply answers (real replies)", () => {
+    expect(replyKind("FOTA Pinger triggered ").command).toBe("web_connect");
+    expect(replyKind("Record triggered with high priority").command).toBe("getrecord");
+    expect(replyKind("GPS:0 POWER:1 Sat:0 LAT: 0 LON: 0").command).toBe("getgps");
+    expect(replyKind("Ver:3.7.3 GPS:AG3335A Hw:FTM164").command).toBe("getver");
+    expect(replyKind("RTC:2026-11-27T17:29 Init:2026-11-27T17:17 UpTime:694s").command).toBe("getinfo");
+    expect(replyKind("DI1:0 DI4:0 DI5:0 AIN3:19 DO1:0").command).toBe("getio");
+    expect(replyKind("Param ID:2001 Value:hologram;2004:x").command).toBe("checkconfig");
+    expect(replyKind("something else").command).toBeNull();
+  });
   it("is null for replies that aren't settings", () => expect(checkConfig("GPS:1 Sat:10", false)).toBeNull());
   it("maps command ids to what is sent", () => {
     expect(commandPayload("getgps")).toBe("getgps");
@@ -145,3 +184,35 @@ describe("external power from FT-platform trackers", () => {
     expect(r.externalV).toBe(13.65);
   });
 });
+
+describe("parked trackers asleep are healthy", () => {
+  const now = Date.parse("2026-11-28T16:00:00Z");
+  const base = { at: "2026-11-28T15:57:00Z", receivedAt: "2026-11-28T15:57:01Z", latitude: null, longitude: null, speedKph: 0, course: null, hdop: null, batteryV: 3.98, signal: 4, protocol: "teltonika", result: null } as const;
+  it("GPS off in Online sleep is not a GPS fault (trailer 204 case)", () => {
+    const r = { ...base, fix: false, satellites: 0, gnssState: 0, externalV: 0, ignition: false, motion: false } as unknown as DiagReport;
+    const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-27T19:59:00Z", offlineSeconds: 16_200, isTrailer: true });
+    expect(checks.find((c) => c.id === "gps")).toMatchObject({ level: "ok", value: "Asleep" });
+    expect(checks.find((c) => c.id === "power")).toMatchObject({ level: "ok", value: "Unhooked" });
+  });
+  it("still flags a GPS that is on but finds nothing while moving (trailer 203 before 3.7.3)", () => {
+    const r = { ...base, fix: false, satellites: 0, gnssState: 2, externalV: 14.1, ignition: true, motion: true } as unknown as DiagReport;
+    const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-22T21:00:00Z", offlineSeconds: 16_200, isTrailer: true });
+    expect(checks.find((c) => c.id === "gps")!.level).toBe("bad");
+  });
+  it("a truck with no power still warns", () => {
+    const r = { ...base, fix: true, satellites: 20, gnssState: 1, externalV: 0.2, ignition: false, motion: false } as unknown as DiagReport;
+    const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-28T15:57:00Z", offlineSeconds: 16_200, isTrailer: false });
+    expect(checks.find((c) => c.id === "power")!.level).toBe("warn");
+  });
+});
+
+describe("moving means moving after the last fix", () => {
+  it("doesn't say 'while moving' for a parked trailer that drove yesterday", () => {
+    const now = Date.parse("2026-11-28T16:00:00Z");
+    const mk = (at: string, o: Partial<DiagReport>) => ({ at, receivedAt: at, latitude: null, longitude: null, speedKph: 0, course: null, hdop: null, batteryV: 4, signal: 4, protocol: "teltonika", result: null, fix: false, satellites: 0, gnssState: 2, externalV: 0, ignition: false, motion: false, ...o }) as unknown as DiagReport;
+    const reports = [mk("2026-11-27T19:55:00Z", { fix: true, satellites: 20, gnssState: 1, motion: true, latitude: 1, longitude: 1 }), mk("2026-11-27T19:59:00Z", { fix: true, satellites: 23, gnssState: 1, latitude: 1, longitude: 1 }), mk("2026-11-28T15:57:00Z", {})];
+    const gps = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports, lastFixAt: "2026-11-27T19:59:00Z", offlineSeconds: 16_200, isTrailer: true }).find((c) => c.id === "gps")!;
+    expect(gps.detail).not.toMatch(/moving/);
+  });
+});
+

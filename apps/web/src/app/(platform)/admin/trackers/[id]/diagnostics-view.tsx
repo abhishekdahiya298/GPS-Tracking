@@ -40,9 +40,14 @@ import { toast } from "@/components/ui/toaster";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { TrackerDiagnostics } from "@/lib/tracker-diagnostics";
+import { formatBytes } from "@/lib/sim-usage-model";
+import { trackerProfile } from "@/lib/tracker-profiles";
 import {
+  agoText,
   checkConfig,
   parseReply,
+  replyKind,
+  standardFile,
   TRACKER_COMMANDS,
   type HealthCheck,
   type HourBucket,
@@ -91,6 +96,7 @@ const CHECK_ICON: Record<HealthCheck["id"], typeof Wifi> = {
 const RANGES = [6, 24, 72] as const;
 const POLL_MS = 3_000;
 const POLL_FOR_MS = 60_000;
+const AUTO_REFRESH_MS = 60_000;
 
 type Reply = { at: string; text: string; command?: TrackerCommandId };
 
@@ -119,6 +125,21 @@ export function DiagnosticsView({ initial }: { initial: TrackerDiagnostics }) {
     },
     [t.id],
   );
+
+  // Keep the page current while it is open (quietly, every minute, only when the tab is visible).
+  const quiet = useCallback(async (h: number) => {
+    try {
+      setData(await api<TrackerDiagnostics>(`/api/admin/trackers/${t.id}/diagnostics?hours=${h}`));
+    } catch {
+      // the next tick tries again
+    }
+  }, [t.id]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void quiet(hours);
+    }, AUTO_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [hours, quiet]);
 
   return (
     <>
@@ -486,8 +507,8 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
   } | null>(null);
   const [busy, setBusy] = useState<TrackerCommandId | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const supported =
-    data.traccar.protocol === null || data.traccar.protocol === "teltonika";
+  const profile = trackerProfile(data.traccar.protocol, data.tracker.model);
+  const supported = profile.commands;
 
   useEffect(
     () => setReplies((r) => mergeReplies(r, data.replies)),
@@ -534,7 +555,8 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
       );
       if (timer.current) clearTimeout(timer.current);
       setWaiting({ command, status: r.status, since: r.sentAt });
-      poll(r.sentAt, command, Date.now() + POLL_FOR_MS);
+      // A restart sends no reply; don't wait for one (and don't call the tracker asleep).
+      if (command !== "cpureset") poll(r.sentAt, command, Date.now() + POLL_FOR_MS);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Couldn't send the command",
@@ -545,6 +567,9 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
   };
 
   const isTrailer = data.tracker.vehicle?.type === "trailer";
+  const standard = standardFile(data.tracker.model, isTrailer);
+  // Only the newest settings reading is shown open; older ones may predate a config change.
+  const newestSettingsAt = replies.find((r) => replyKind(r.text).command === "checkconfig")?.at ?? null;
   const [confirming, setConfirming] = useState<(typeof TRACKER_COMMANDS)[number] | null>(null);
   const group = (kind: "read" | "action") => TRACKER_COMMANDS.filter((c) => c.kind === kind);
   const button = (c: (typeof TRACKER_COMMANDS)[number]) => (
@@ -581,11 +606,7 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
       <p className="m-0 mt-0.5 text-[13px] text-muted-foreground">
         Sent over its data connection. None of these change its settings. Each one is recorded in Activity.
       </p>
-      {!supported && (
-        <p className="m-0 mt-2 rounded-md bg-muted p-2 text-[13px]">
-          Commands are available for Teltonika trackers only (this one uses {data.traccar.protocol}).
-        </p>
-      )}
+      {!supported && <p className="m-0 mt-2 rounded-md bg-muted p-2 text-[13px]">{profile.note}</p>}
       <h3 className="m-0 mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Questions</h3>
       <div className="mt-1.5 grid gap-2 sm:grid-cols-2">{group("read").map(button)}</div>
       <h3 className="m-0 mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Quick actions</h3>
@@ -598,7 +619,9 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
             ? waiting.command === "cpureset"
               ? "Restart sent. The tracker reconnects in about a minute (no reply is expected)."
               : `Sent “${label(waiting.command)}”. Waiting for the tracker’s reply…`
-            : `No reply yet to “${label(waiting.command)}”. The tracker is asleep or out of coverage. It gets the command the next time it connects: within a minute when driving, up to 4 hours when parked. This page shows the reply when it arrives.`}
+            : data.traccar.connected
+              ? `No reply yet to “${label(waiting.command)}”, although the tracker is connected. It may be busy (installing a FOTA task or restarting). Try again in a few minutes.`
+              : `No reply yet to “${label(waiting.command)}”. The tracker is asleep or out of coverage. It gets the command the next time it connects: within a minute when driving, up to 4 hours when parked. This page shows the reply when it arrives.`}
         </p>
       )}
 
@@ -608,16 +631,33 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
       ) : (
         <ul className="m-0 mt-2 grid list-none gap-2 p-0">
           {replies.slice(0, 12).map((r) => {
-            const cfg = checkConfig(r.text, isTrailer);
+            const cfg = profile.configCheck ? checkConfig(r.text, isTrailer) : null;
+            const kind = replyKind(r.text);
+            const title = cfg ? "Settings check" : kind.command ? kind.label : r.command ? (label(r.command) ?? "Reply") : "Reply";
+            const older = cfg !== null && r.at !== newestSettingsAt;
             return (
               <li key={`${r.at}-${r.text}`} className="rounded-lg border border-border p-2.5">
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>{cfg ? "Settings check" : r.command ? <code>{r.command}</code> : "Reply"}</span>
+                  <span className="font-medium text-foreground">{title}</span>
                   <time dateTime={r.at} title={time.full(r.at)}>
-                    {time.dateTimeSec(r.at)}
+                    {time.dateTimeSec(r.at)} · {agoText(Date.now() - Date.parse(r.at))}
                   </time>
                 </div>
-                {cfg ? <ConfigTable rows={cfg} isTrailer={isTrailer} raw={r.text} /> : <ReplyChips text={r.text} />}
+                {cfg ? (
+                  older ? (
+                    <details className="text-xs text-muted-foreground">
+                      <summary className="cursor-pointer">Older reading (the settings may have changed since). Show</summary>
+                      <ConfigTable rows={cfg} standard={standard} raw={r.text} />
+                    </details>
+                  ) : (
+                    <ConfigTable rows={cfg} standard={standard} raw={r.text} onRecheck={supported && busy === null ? () => void send("checkconfig") : undefined} />
+                  )
+                ) : (
+                  <>
+                    <ReplyChips text={r.text} />
+                    {kind.note && <p className="m-0 mt-1 text-xs text-muted-foreground">{kind.note}</p>}
+                  </>
+                )}
               </li>
             );
           })}
@@ -639,32 +679,36 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
 }
 
 /** Settings read from the tracker, ✓/✗ against RIO's standard config. */
-function ConfigTable({ rows, isTrailer, raw }: { rows: NonNullable<ReturnType<typeof checkConfig>>; isTrailer: boolean; raw: string }) {
-  const bad = rows.filter((r) => !r.ok);
+function ConfigTable({ rows, standard, raw, onRecheck }: { rows: NonNullable<ReturnType<typeof checkConfig>>; standard: string; raw: string; onRecheck?: () => void }) {
+  // Only a value the tracker returned can be wrong; a missing one is "not returned", not an error.
+  const bad = rows.filter((r) => !r.ok && r.actual !== null);
+  const missing = rows.filter((r) => r.actual === null);
   const critical = bad.filter((r) => r.severity === "critical");
   return (
     <div>
-      <p className={cn("m-0 mb-2 rounded-md p-2 text-[13px] font-medium", critical.length ? "bg-danger-soft text-danger" : bad.length ? "bg-warning-soft" : "bg-success-soft text-success")}>
+      <p className={cn("m-0 mb-2 rounded-md p-2 text-[13px] font-medium", critical.length ? "bg-danger-soft text-danger" : bad.length || missing.length ? "bg-warning-soft" : "bg-success-soft text-success")}>
         {critical.length
           ? `Can’t reach RIO correctly: ${critical.map((r) => r.label).join(", ")} wrong. Fix it before anything else.`
           : bad.length
-            ? `Reaches RIO. ${bad.length} setting${bad.length === 1 ? " differs" : "s differ"} from the RIO standard (${isTrailer ? "RIO-GPS-FTM164-trailer-v2" : "RIO-GPS-FTM880-v2"}).`
-            : `Matches the RIO standard (${isTrailer ? "RIO-GPS-FTM164-trailer-v2" : "RIO-GPS-FTM880-v2"}).`}
+            ? `Reaches RIO. ${bad.length} setting${bad.length === 1 ? " differs" : "s differ"} from the RIO standard: push ${standard}.cfg in FOTA WEB.`
+            : missing.length
+              ? `What the tracker returned matches the RIO standard; ${missing.length} setting${missing.length === 1 ? " was" : "s were"} not returned.`
+              : `Matches the RIO standard (${standard}.cfg).`}
       </p>
       <table className="w-full border-collapse text-xs">
         <thead>
           <tr className="text-left text-muted-foreground">
             <th className="py-1 pr-2 font-medium">Setting</th>
             <th className="py-1 pr-2 font-medium">On the tracker</th>
-            <th className="py-1 font-medium">RIO standard</th>
+            <th className="py-1 font-medium">RIO standard ({standard})</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className="border-t border-border">
               <td className="py-1 pr-2">{r.label}</td>
-              <td className={cn("py-1 pr-2 font-medium", r.ok ? "text-success" : r.severity === "critical" ? "text-danger" : "text-warning")}>
-                {r.ok ? "✓ " : "✗ "}
+              <td className={cn("py-1 pr-2 font-medium", r.ok ? "text-success" : r.actual === null ? "text-muted-foreground" : r.severity === "critical" ? "text-danger" : "text-warning")}>
+                {r.ok ? "✓ " : r.actual === null ? "– " : "✗ "}
                 {r.actual ?? "not returned"}
               </td>
               <td className="py-1 text-muted-foreground">{r.expected}</td>
@@ -672,10 +716,17 @@ function ConfigTable({ rows, isTrailer, raw }: { rows: NonNullable<ReturnType<ty
           ))}
         </tbody>
       </table>
-      <details className="mt-1.5 text-xs text-muted-foreground">
-        <summary className="cursor-pointer">Raw reply</summary>
-        <p className="m-0 mt-1 break-words font-mono">{raw}</p>
-      </details>
+      <div className="mt-1.5 flex flex-wrap items-start justify-between gap-2">
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">Raw reply</summary>
+          <p className="m-0 mt-1 break-words font-mono">{raw}</p>
+        </details>
+        {onRecheck && (
+          <Button variant="ghost" size="sm" onClick={onRecheck}>
+            <RefreshCw /> Check again
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -806,7 +857,8 @@ function About({ data }: { data: TrackerDiagnostics }) {
           ],
           ["Customer", t.customer?.name ?? "RIO stock"],
           ["Vehicle", t.vehicle?.name ?? "Not on a vehicle"],
-          ["Model", t.model ?? "—"],
+          ["Model", `${trackerProfile(data.traccar.protocol, t.model).brand} · ${t.model ?? "—"}`],
+          ...(trackerProfile(data.traccar.protocol, t.model).configCheck ? ([["RIO config", `${standardFile(t.model, t.vehicle?.type === "trailer")}.cfg`]] as [string, ReactNode][]) : []),
           ["Serial", t.serialNumber ?? "—"],
           ["Protocol", data.traccar.protocol ?? "—"],
         ]}
@@ -825,6 +877,12 @@ function About({ data }: { data: TrackerDiagnostics }) {
                 ],
                 ["Status", t.sim.status],
                 ["Plan", t.sim.plan ?? "—"],
+                ...(data.simUsage
+                  ? ([
+                      ["Data this month", `${formatBytes(data.simUsage.monthBytes)} · ${formatBytes(data.simUsage.avgDayBytes)}/day`],
+                      ["Cost this month", `${usd(data.simUsage.monthCostCents)} so far · on pace for ${usd(data.simUsage.projectedMonthCostCents)}`]
+                    ] as [string, ReactNode][])
+                  : []),
                 ["Phone number", t.sim.msisdn ?? "—"],
                 [
                   "Carrier",
@@ -836,9 +894,12 @@ function About({ data }: { data: TrackerDiagnostics }) {
             : [["SIM", "None recorded for this tracker"]]
         }
         footer={
-          <Link href="/admin/sims" className="text-[13px] text-primary">
-            Open SIM cards
-          </Link>
+          <>
+            {data.simUsage && <UsageBars days={data.simUsage.days} />}
+            <Link href="/admin/sims" className="text-[13px] text-primary">
+              Open SIM cards
+            </Link>
+          </>
         }
       />
     </Card>
@@ -986,5 +1047,24 @@ function RecentReports({ data }: { data: TrackerDiagnostics }) {
         </div>
       )}
     </Card>
+  );
+}
+
+const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+
+/** Data per day over the last 30 days. */
+function UsageBars({ days }: { days: { date: string; bytes: number }[] }) {
+  const max = Math.max(1, ...days.map((d) => d.bytes));
+  return (
+    <div className="mb-1">
+      <div className="flex h-10 items-end gap-px rounded-md bg-muted/50 p-1" role="img" aria-label="Data used per day, last 30 days">
+        {days.map((d) => (
+          <Tooltip key={d.date} side="top" content={<span className="text-xs">{d.date}: {formatBytes(d.bytes)}</span>}>
+            <span className="flex-1 rounded-sm bg-primary/70" style={{ height: `${Math.max(4, (d.bytes / max) * 100)}%`, opacity: d.bytes ? 1 : 0.25 }} />
+          </Tooltip>
+        ))}
+      </div>
+      <p className="m-0 mt-0.5 text-[11px] text-muted-foreground">Data per day, last 30 days</p>
+    </div>
   );
 }
