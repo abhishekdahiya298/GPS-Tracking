@@ -3,7 +3,7 @@ import { cn } from "@/lib/cn";
 
 /**
  * One colour per plan family everywhere in the console (design C17B):
- * RIO Fleet teal, RIO Loads purple, RIO Complete green, free / trial amber.
+ * RIO Fleet teal, RIO Broker purple, RIO Complete green, free / trial amber.
  */
 export const PLAN_FAMILY_COLOR: Record<PlanMenu | "free", string> = { carrier: "#0f766e", broker: "#6d28d9", full: "#15803d", free: "#b45309" };
 

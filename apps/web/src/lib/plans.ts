@@ -59,6 +59,10 @@ export const PlanInputSchema = PlanTermsSchema.extend({
   menu: z.enum(PLAN_MENUS).optional(),
   /** Top / More / Off per side-menu item (C23). Left out = keep the current layout. */
   menuLayout: z.record(z.enum(MENU_ITEMS), z.enum(MENU_PLACES)).optional(),
+  /** Customers see the monthly price in "Choose your plan" (A47); off = "Ask for price". Left out = keep. */
+  showPrice: z.boolean().optional(),
+  /** Also give companies already on this plan its new features, limits and prices (Plans & trial). */
+  applyToCustomers: z.boolean().optional(),
   name: z.string().trim().min(2).max(60),
   active: z.boolean().default(true),
   visibility: z.enum(PLAN_VISIBILITY).default("offered"),
@@ -92,6 +96,8 @@ export interface PlanDto extends PlanTerms {
   menu: PlanMenu;
   /** Where each side-menu item goes for customers on this plan. */
   menuLayout: MenuLayout;
+  /** The monthly price is shown to customers (A47). */
+  showPrice: boolean;
   name: string;
   active: boolean;
   visibility: PlanVisibility;
@@ -151,7 +157,7 @@ export async function listPlans(): Promise<PlanDto[]> {
     })
     .from(p)
     .orderBy(desc(p.active), asc(p.sortOrder), asc(p.name));
-  return rows.map((r) => ({ id: r.id, name: r.name, active: r.active, visibility: asVisibility(r.visibility), priceNote: r.priceNote, customers: r.customers, perTrailerCents: r.perTrailerCents, perDriverCents: r.perDriverCents, loadsInMenu: planMenuOf(r.options) !== "carrier", menu: planMenuOf(r.options), menuLayout: menuLayoutOf(r.options), ...terms(r) }));
+  return rows.map((r) => ({ id: r.id, name: r.name, active: r.active, visibility: asVisibility(r.visibility), priceNote: r.priceNote, customers: r.customers, perTrailerCents: r.perTrailerCents, perDriverCents: r.perDriverCents, loadsInMenu: planMenuOf(r.options) !== "carrier", menu: planMenuOf(r.options), menuLayout: menuLayoutOf(r.options), showPrice: showPriceOf(r.options), ...terms(r) }));
 }
 
 function planValues(input: z.infer<typeof PlanInputSchema>) {
@@ -169,12 +175,23 @@ function planValues(input: z.infer<typeof PlanInputSchema>) {
     priceNote: input.priceNote || null,
     ...(input.perTrailer !== undefined ? { perTrailerCents: input.perTrailer } : {}),
     ...(input.perDriver !== undefined ? { perDriverCents: input.perDriver } : {}),
-    ...(input.menu !== undefined
-      ? { options: { menu: input.menu, loadsInMenu: input.menu !== "carrier", ...(input.menuLayout ? { menuLayout: cleanMenuLayout(input.menuLayout) } : {}) } }
-      : input.loadsInMenu !== undefined
-        ? { options: { loadsInMenu: input.loadsInMenu, menu: (input.loadsInMenu ? "full" : "carrier") as PlanMenu } }
-        : {})
+    ...optionsOf(input)
   };
+}
+
+function optionsOf(input: z.infer<typeof PlanInputSchema>): { options?: Record<string, unknown> } {
+  const menu =
+    input.menu !== undefined
+      ? { menu: input.menu, loadsInMenu: input.menu !== "carrier", ...(input.menuLayout ? { menuLayout: cleanMenuLayout(input.menuLayout) } : {}) }
+      : input.loadsInMenu !== undefined
+        ? { loadsInMenu: input.loadsInMenu, menu: (input.loadsInMenu ? "full" : "carrier") as PlanMenu }
+        : {};
+  const options = { ...menu, ...(input.showPrice !== undefined ? { showPrice: input.showPrice } : {}) };
+  return Object.keys(options).length ? { options } : {};
+}
+
+export function showPriceOf(options: unknown): boolean {
+  return !!options && typeof options === "object" && (options as { showPrice?: unknown }).showPrice === true;
 }
 
 export async function createPlan(actorUserId: string, input: z.infer<typeof PlanInputSchema>, meta: Meta): Promise<{ id: string }> {
@@ -212,7 +229,17 @@ export async function updatePlan(actorUserId: string, id: string, input: z.infer
     throw err;
   }
   if (!updated) throw new NotFoundError("Plan not found");
-  await writeAudit({ action: "plan.updated", actorUserId, targetType: "plan", targetId: id, metadata: { name: input.name, active: input.active }, ...meta });
+  let applied = 0;
+  if (input.applyToCustomers) {
+    const v = planValues(input);
+    const rows = await getDb()
+      .update(schema.subscriptions)
+      .set({ planName: input.name, modules: v.modules, includedLoads: v.includedLoads, extraLoadCents: v.extraLoadCents, monthlyFeeCents: v.monthlyFeeCents, perTrackerCents: v.perTrackerCents, lockedFeatures: cleanFeatures(v.lockedFeatures), limits: cleanLimits(v.limits) })
+      .where(and(eq(schema.subscriptions.planId, id), isNull(schema.subscriptions.endedAt)))
+      .returning({ id: schema.subscriptions.id });
+    applied = rows.length;
+  }
+  await writeAudit({ action: "plan.updated", actorUserId, targetType: "plan", targetId: id, metadata: { name: input.name, active: input.active, appliedToCustomers: applied }, ...meta });
 }
 
 // ---------- customer terms ----------

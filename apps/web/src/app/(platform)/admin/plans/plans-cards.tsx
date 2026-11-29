@@ -9,7 +9,7 @@ import type { PlanDto } from "@/lib/plans";
 /** The three plan families (C20): the side menu a plan uses decides its family. */
 export const FAMILY: Record<PlanMenu, { title: string; tag: string; color: string; Icon: typeof Truck }> = {
   carrier: { title: "RIO Fleet", tag: "Carriers · GPS + own drivers", color: "#0f766e", Icon: Truck },
-  broker: { title: "RIO Loads", tag: "Brokers · loads with any carrier", color: "#6d28d9", Icon: Package },
+  broker: { title: "RIO Broker", tag: "Brokers · loads with any carrier", color: "#6d28d9", Icon: Package },
   full: { title: "RIO Complete", tag: "Carrier + broker", color: "#15803d", Icon: Layers }
 };
 
@@ -39,7 +39,7 @@ function prices(p: PlanDto): [string, string][] {
 }
 
 /**
- * Plans as three families (RIO Fleet, RIO Loads, RIO Complete), each with its free and paid
+ * Plans as families (RIO Fleet, RIO Broker, older RIO Complete), each with its free and paid
  * versions. Prices here are internal: customers never see the numbers, only Free or Talk to us.
  */
 export function PlansCards({ plans, onEdit }: { plans: PlanDto[]; onEdit: (p: PlanDto) => void }) {

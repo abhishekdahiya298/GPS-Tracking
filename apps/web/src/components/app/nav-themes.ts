@@ -25,6 +25,8 @@ export interface NavThemeClasses {
   accent: string;
   tileIdle: string;
   tileActive: string;
+  /** A row opened under More: a touch lighter, same shape. */
+  subRow: string;
   chevronIdle: string;
   chevronActive: string;
   footer: string;
@@ -49,6 +51,7 @@ export const NAV_THEME_CLASSES: Record<NavTheme, NavThemeClasses> = {
     accent: "bg-[#ff3b47] shadow-[0_0_10px_#ff3b47]",
     tileIdle: "bg-white/[0.08] text-white/85 group-hover:bg-white/15 group-hover:text-white",
     tileActive: "bg-white/15 text-white",
+    subRow: "bg-white/[0.06]",
     chevronIdle: "text-white/55",
     chevronActive: "text-white",
     footer: "border-white/15 bg-white/[0.07]",
@@ -71,6 +74,7 @@ export const NAV_THEME_CLASSES: Record<NavTheme, NavThemeClasses> = {
     accent: "bg-[#1849c6]",
     tileIdle: "bg-[#f3f6fb] text-[#0a2463] group-hover:bg-[#e3ecfd] dark:bg-white/[0.06] dark:text-foreground dark:group-hover:bg-white/10",
     tileActive: "bg-white text-[#1849c6] dark:bg-white/10 dark:text-[#8fb0ff]",
+    subRow: "bg-[#f3f6fb] dark:bg-white/[0.05]",
     chevronIdle: "text-[#9aa4b5]",
     chevronActive: "text-[#1849c6] dark:text-[#8fb0ff]",
     footer: "border-[#e3e8f2] bg-white dark:border-border dark:bg-white/[0.04]",
@@ -93,6 +97,7 @@ export const NAV_THEME_CLASSES: Record<NavTheme, NavThemeClasses> = {
     accent: "bg-[#38bdf8] shadow-[0_0_10px_#38bdf8]",
     tileIdle: "bg-white/[0.06] text-white/80 group-hover:bg-white/[0.12] group-hover:text-white",
     tileActive: "bg-[#38bdf8]/20 text-white",
+    subRow: "bg-white/[0.05]",
     chevronIdle: "text-white/40",
     chevronActive: "text-white",
     footer: "border-white/10 bg-white/[0.05]",

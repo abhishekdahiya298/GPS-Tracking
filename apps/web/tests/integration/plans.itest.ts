@@ -247,4 +247,19 @@ describe("platform overview: plans and customers", () => {
     expect(stats.trackerDays).toHaveLength(14);
     expect(stats.signups7d).toBeGreaterThanOrEqual(1);
   });
+  it("a plan change reaches companies already on it only when asked (Plans & trial)", async () => {
+    const [sub] = await getDb().select({ planId: schema.subscriptions.planId }).from(schema.subscriptions).where(sql`${schema.subscriptions.organizationId} = ${brokerId} and ${schema.subscriptions.endedAt} is null`);
+    const onPlan = (await listPlans()).find((x) => x.id === sub!.planId)!;
+    const base = { name: onPlan.name, modules: onPlan.modules, includedLoads: onPlan.includedLoads, extraLoad: onPlan.extraLoadCents, monthlyFee: onPlan.monthlyFeeCents, perTracker: onPlan.perTrackerCents, active: onPlan.active, visibility: onPlan.visibility };
+    const before = (await organizationPlanAccess(brokerId))!;
+    await updatePlan(platformId, onPlan.id, { ...base, lockedFeatures: [...onPlan.lockedFeatures, "reports"], limits: { ...onPlan.limits, historyDays: 45 } }, meta);
+    expect((await organizationPlanAccess(brokerId))!.limits.historyDays).toBe(before.limits.historyDays);
+    await updatePlan(platformId, onPlan.id, { ...base, lockedFeatures: [...onPlan.lockedFeatures, "reports"], limits: { ...onPlan.limits, historyDays: 45 }, showPrice: true, applyToCustomers: true }, meta);
+    const after = (await organizationPlanAccess(brokerId))!;
+    expect(after.limits.historyDays).toBe(45);
+    expect(after.lockedFeatures).toContain("reports");
+    expect((await listPlans()).find((x) => x.id === onPlan.id)!.showPrice).toBe(true);
+    // Put it back for the other tests.
+    await updatePlan(platformId, onPlan.id, { ...base, lockedFeatures: onPlan.lockedFeatures, limits: onPlan.limits, showPrice: false, applyToCustomers: true }, meta);
+  });
 });

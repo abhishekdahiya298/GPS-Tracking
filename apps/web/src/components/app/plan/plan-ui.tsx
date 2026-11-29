@@ -11,6 +11,7 @@ import { api, ApiError, errorMessage } from "@/lib/client/api";
 import { onPlanRefusal, planDialogMounted, type PlanRefusal } from "@/lib/client/plan-events";
 import { cn } from "@/lib/cn";
 import type { PlanAccessDto, UpgradeContact } from "@/lib/entitlements";
+import { ChoosePlanDialog } from "./choose-plan-dialog";
 
 /** The company's plan, locks and limits, for any screen that wants to show them. */
 const PlanCtx = createContext<{ plan: PlanAccessDto | null; requestUpgrade: (preset?: Need[]) => void }>({ plan: null, requestUpgrade: () => {} });
@@ -40,6 +41,7 @@ const needFor = (feature: string): Need | null => ((NEEDS as readonly string[]).
 export function PlanProvider({ plan, children }: { plan: PlanAccessDto | null; children: ReactNode }) {
   const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
   const [request, setRequest] = useState<Need[] | null>(null);
+  const [choosing, setChoosing] = useState<Need[] | null>(null);
   useEffect(() => {
     const unmount = planDialogMounted();
     const off = onPlanRefusal(setRefusal);
@@ -48,9 +50,12 @@ export function PlanProvider({ plan, children }: { plan: PlanAccessDto | null; c
       unmount();
     };
   }, []);
+  // Upgrade opens "Choose your plan" (A47) when paid plans are offered; "Talk to us first" (and a
+  // company without offers) gets the short request form.
   const requestUpgrade = (preset: Need[] = []) => {
     setRefusal(null);
-    setRequest(preset);
+    if (plan && (plan.trialEndsAt || plan.offers.some((o) => !o.current))) setChoosing(preset);
+    else setRequest(preset);
   };
   return (
     <PlanCtx.Provider value={{ plan, requestUpgrade }}>
@@ -94,6 +99,16 @@ export function PlanProvider({ plan, children }: { plan: PlanAccessDto | null; c
             </div>
           </DialogContent>
         </Dialog>
+      )}
+      {choosing && plan && (
+        <ChoosePlanDialog
+          plan={plan}
+          onClose={() => setChoosing(null)}
+          onTalk={() => {
+            setRequest(choosing);
+            setChoosing(null);
+          }}
+        />
       )}
       {request && <RequestUpgradeDialog preset={request} contact={plan?.contact ?? null} onClose={() => setRequest(null)} />}
     </PlanCtx.Provider>
