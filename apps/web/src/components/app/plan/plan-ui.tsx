@@ -5,9 +5,8 @@ import { CheckCircle2, Lock, Mail, MessageCircle, Phone, Sparkles } from "lucide
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Checkbox, Input, Textarea } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
-import { Field } from "@/components/ui/label";
 import { api, ApiError, errorMessage } from "@/lib/client/api";
 import { onPlanRefusal, planDialogMounted, type PlanRefusal } from "@/lib/client/plan-events";
 import { cn } from "@/lib/cn";
@@ -149,71 +148,81 @@ export function RequestUpgradeDialog({ preset, contact, onClose }: { preset: Nee
           </div>
         </DialogContent>
       ) : (
-        <DialogContent title="Request an upgrade" description="Tell us what you need. We'll contact you and switch it on." className="max-w-lg">
+        <DialogContent title="Request an upgrade" description="Pick what you need. We'll contact you and switch it on." className="max-w-xl">
           <form
-            className="grid min-h-0 gap-4 overflow-y-auto px-5 py-4"
+            className="grid min-h-0 gap-3.5 overflow-y-auto px-5 py-4"
             onSubmit={(e) => {
               e.preventDefault();
               void send();
             }}
           >
-            <fieldset className="m-0 grid gap-2 border-0 p-0">
-              <legend className="mb-1 text-sm font-medium">What do you need?</legend>
-              <div className="grid gap-1.5 sm:grid-cols-2">
-                {NEEDS.map((n) => (
-                  <label key={n} className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm", needs.includes(n) ? "border-primary bg-primary/5" : "border-border")}>
-                    <Checkbox checked={needs.includes(n)} onChange={() => toggle(n)} />
-                    {NEED_LABEL[n]}
-                  </label>
-                ))}
+            <fieldset className="m-0 grid gap-1.5 border-0 p-0">
+              <legend className="mb-1 text-[13px] font-semibold">What do you need?</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {NEEDS.map((n) => {
+                  const on = needs.includes(n);
+                  return (
+                    <button key={n} type="button" aria-pressed={on} onClick={() => toggle(n)} className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary/50")}>
+                      {on && <CheckCircle2 className="size-3.5" aria-hidden="true" />}
+                      {NEED_LABEL[n]}
+                    </button>
+                  );
+                })}
               </div>
             </fieldset>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field id="up-trucks" label="How many trucks?">
-                <Input id="up-trucks" type="number" min={1} inputMode="numeric" value={trucks} onChange={(e) => setTrucks(e.target.value)} placeholder="e.g. 12" />
-              </Field>
-              <Field id="up-phone" label="Your phone" description="Optional if we have it">
+            <div className="grid gap-3 sm:grid-cols-[110px_minmax(0,1fr)]">
+              <div className="grid content-start gap-1">
+                <label htmlFor="up-trucks" className="text-[13px] font-semibold">
+                  Trucks
+                </label>
+                <Input id="up-trucks" type="number" min={1} inputMode="numeric" value={trucks} onChange={(e) => setTrucks(e.target.value)} placeholder="12" />
+              </div>
+              <div className="grid content-start gap-1">
+                <label htmlFor="up-phone" className="text-[13px] font-semibold">
+                  Your phone <span className="font-normal text-muted-foreground">(optional if we have it)</span>
+                </label>
                 <PhoneInput id="up-phone" value={phone} onChange={setPhone} />
-              </Field>
-            </div>
-            <fieldset className="m-0 grid gap-2 border-0 p-0">
-              <legend className="mb-1 text-sm font-medium">Best way to reach you</legend>
-              <div className="flex flex-wrap gap-2" role="radiogroup">
-                {(
-                  [
-                    ["whatsapp", "WhatsApp", MessageCircle],
-                    ["phone", "Phone", Phone],
-                    ["email", "Email", Mail]
-                  ] as const
-                ).map(([v, l, Icon]) => (
-                  <button
-                    key={v}
-                    type="button"
-                    role="radio"
-                    aria-checked={way === v}
-                    onClick={() => setWay(v)}
-                    className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold", way === v ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground")}
-                  >
-                    <Icon className="size-4" aria-hidden="true" /> {l}
-                  </button>
-                ))}
               </div>
-            </fieldset>
-            <Field id="up-msg" label="Anything else? (optional)">
-              <Textarea id="up-msg" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Adding 7 trucks in January, want trackers on the trailers." />
-            </Field>
+            </div>
+            <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Best way to reach you">
+              <span className="text-[13px] font-semibold">Reach me by</span>
+              {(
+                [
+                  ["whatsapp", "WhatsApp", MessageCircle],
+                  ["phone", "Phone", Phone],
+                  ["email", "Email", Mail]
+                ] as const
+              ).map(([v, l, Icon]) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={way === v}
+                  onClick={() => setWay(v)}
+                  className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold", way === v ? "border-primary bg-primary-soft text-primary" : "border-border bg-background text-foreground")}
+                >
+                  <Icon className="size-3.5" aria-hidden="true" /> {l}
+                </button>
+              ))}
+            </div>
+            <div className="grid gap-1">
+              <label htmlFor="up-msg" className="text-[13px] font-semibold">
+                Anything else? <span className="font-normal text-muted-foreground">(optional)</span>
+              </label>
+              <Input id="up-msg" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={1000} placeholder="Adding 7 trucks in January, trackers on the trailers" />
+            </div>
             {error && (
               <p role="alert" className="m-0 text-sm text-danger">
                 {error}
               </p>
             )}
-            {contact && <ContactLine contact={contact} />}
-            <div className="sticky bottom-0 -mx-5 flex justify-end gap-2 border-t border-border bg-background px-5 pt-3">
+            <div className="-mx-5 flex flex-wrap items-center gap-2 border-t border-border px-5 pt-3">
+              {contact ? <ContactLine contact={contact} className="min-w-0 flex-1" /> : <span className="flex-1" />}
               <Button type="button" variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
               <Button type="submit" loading={busy}>
-                Send request
+                <Sparkles /> Send request
               </Button>
             </div>
           </form>

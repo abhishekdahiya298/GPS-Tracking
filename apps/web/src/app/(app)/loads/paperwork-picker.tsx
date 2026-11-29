@@ -1,5 +1,5 @@
 "use client";
-import { FileText } from "lucide-react";
+import { ChevronDown, FileText } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
@@ -12,8 +12,9 @@ const NEXT: Record<PaperworkMode, PaperworkMode> = { off: "optional", optional: 
  * New load → Paperwork for this load (A41): the company's list as chips; tap to cycle
  * Off → Optional → Required for this load only. Reports only the items that differ.
  */
-export function PaperworkPicker({ onChange }: { onChange: (changed: { key: string; mode: PaperworkMode }[]) => void }) {
+export function PaperworkPicker({ onChange, compact = false }: { onChange: (changed: { key: string; mode: PaperworkMode }[]) => void; /** One summary line that opens the chips (quick New load popup). */ compact?: boolean }) {
   const [base, setBase] = useState<PaperworkItem[] | null>(null);
+  const [open, setOpen] = useState(!compact);
   const [modes, setModes] = useState<Record<string, PaperworkMode>>({});
   useEffect(() => {
     api<{ settings: { items: PaperworkItem[] } }>("/api/organization/paperwork")
@@ -26,6 +27,19 @@ export function PaperworkPicker({ onChange }: { onChange: (changed: { key: strin
     const next = { ...modes, [i.key]: NEXT[mode(i)] };
     setModes(next);
     onChange(base!.filter((b) => (next[b.key] ?? b.mode) !== b.mode).map((b) => ({ key: b.key, mode: next[b.key]! })));
+  }
+  if (!open) {
+    const on = base.filter((i) => mode(i) !== "off");
+    const summary = on.length ? on.map((i) => `${i.label}${mode(i) === "required" ? "*" : ""}`).join(", ") : "None asked";
+    return (
+      <button type="button" onClick={() => setOpen(true)} aria-expanded={false} className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-[12.5px] hover:border-primary/40">
+        <FileText className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        <b className="shrink-0">Paperwork</b>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">{summary}</span>
+        <span className="shrink-0 font-semibold text-primary">Change</span>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </button>
+    );
   }
   return (
     <section className="grid gap-2 sm:col-span-2">

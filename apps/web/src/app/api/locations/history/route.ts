@@ -63,6 +63,9 @@ export async function GET(request: Request) {
         points.push(...part.points);
         if (points.length >= 20_000) break;
       }
+      // Truck periods and phone gaps can touch or overlap: one time-ordered track, no repeats.
+      points.sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
+      for (let i = points.length - 1; i > 0; i--) if (points[i]!.recordedAt === points[i - 1]!.recordedAt) points.splice(i, 1);
       return NextResponse.json(
         {
           driverId: q.driverId,

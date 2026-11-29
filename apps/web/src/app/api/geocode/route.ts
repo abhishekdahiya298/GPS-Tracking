@@ -1,18 +1,26 @@
 import { NextResponse } from "next/server";
 import { requirePermission, requireTenantContext } from "@/lib/authz";
 import { errorResponse } from "@/lib/errors";
-import { geocode } from "@/lib/geocode";
+import { geocode, suggestPlaces } from "@/lib/geocode";
 import { assertRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
-/** Address search for load stops: ?q=. Signed-in users who can create loads; 30 per minute each. */
+/**
+ * Address search for load stops: ?q=. Signed-in users who can create loads; 30 per minute each.
+ * ?suggest=1 answers while typing (120 per minute) when a type-ahead service is set up.
+ */
 export async function GET(request: Request) {
   try {
     const ctx = await requireTenantContext(request);
     requirePermission(ctx, "loads.write");
+    const sp = new URL(request.url).searchParams;
+    const q = sp.get("q") ?? "";
+    if (sp.get("suggest") === "1") {
+      await assertRateLimit("geosuggest", ctx.userId, 120, 60, "Too many address searches. Wait a minute and try again.");
+      return NextResponse.json(await suggestPlaces(q), { headers: { "Cache-Control": "private, max-age=300" } });
+    }
     await assertRateLimit("geocode", ctx.userId, 30, 60, "Too many address searches. Wait a minute and try again.");
-    const q = new URL(request.url).searchParams.get("q") ?? "";
     return NextResponse.json({ results: await geocode(q) }, { headers: { "Cache-Control": "private, max-age=300" } });
   } catch (err) {
     return errorResponse(err, { route: "geocode" });

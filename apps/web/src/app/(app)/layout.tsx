@@ -40,6 +40,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   ]);
   const viewingAs = ctx.isSuperAdmin && ctx.role === null;
   return (
+    <PlanProvider plan={plan}>
     <AppShell
       mode={{ kind: "tenant", orgStatus }}
       nav={buildNav(ctx, rules, { menu: plan?.menu ?? "full", layout: plan?.menuLayout })}
@@ -57,7 +58,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     >
       {/* The company's map icon choice (Settings → Map display), read by every map on the page. */}
       <span hidden data-org-map-icons={`${org.mapPrefs.iconStyle}-${org.mapPrefs.iconColor}`} />
-      <PlanProvider plan={plan}>{children}</PlanProvider>
+      {children}
     </AppShell>
+    </PlanProvider>
   );
 }

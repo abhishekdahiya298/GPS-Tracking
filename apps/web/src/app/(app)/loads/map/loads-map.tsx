@@ -57,6 +57,11 @@ interface Row {
   look: LoadLook;
 }
 
+/** Where a load sits on the map: its last ping, or its pickup until the driver shares. */
+function anchorOf(l: LoadSummaryDto): [number, number] {
+  return l.lastPosition ? [l.lastPosition.longitude, l.lastPosition.latitude] : [l.pickup.longitude, l.pickup.latitude];
+}
+
 function ago(iso: string, now: number) {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
   if (s < 60) return "just now";
@@ -82,7 +87,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
   const [loaded, setLoaded] = useState(false);
   // Legend open by default; the choice is remembered in this browser.
   const [legendOpen, setLegendOpen] = useState(true);
-  const [routes, setRoutes] = useState(false);
+  const [routes, setRoutes] = useState(true);
   const [creating, setCreating] = useState(false);
   const [share, setShare] = useState<LoadSummaryDto | null>(null);
   useEffect(() => {
@@ -201,7 +206,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
       m.addLayer({ id: "clusters", type: "circle", source: "loads", filter: ["has", "point_count"], paint: { "circle-color": "#0a2463", "circle-radius": ["step", ["get", "point_count"], 15, 10, 19, 50, 24], "circle-stroke-width": ["case", [">", ["get", "attention"], 0], 3, 2], "circle-stroke-color": ["case", [">", ["get", "attention"], 0], "#d81e2c", "#ffffff"] } });
       m.addLayer({ id: "load-ring", type: "circle", source: "loads", filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "attention"], true]], paint: { "circle-radius": 13, "circle-color": "rgba(216,30,44,0.18)", "circle-stroke-color": "#d81e2c", "circle-stroke-width": 2 } });
       m.addLayer({ id: "load-sel", type: "circle", source: "loads", filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "selected"], true]], paint: { "circle-radius": 16, "circle-color": "rgba(29,79,184,0.15)", "circle-stroke-color": "#1d4fb8", "circle-stroke-width": 2 } });
-      m.addLayer({ id: "load-dot", type: "circle", source: "loads", filter: ["!", ["has", "point_count"]], paint: { "circle-radius": 8, "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5 } });
+      m.addLayer({ id: "load-dot", type: "circle", source: "loads", filter: ["!", ["has", "point_count"]], paint: { "circle-radius": 8, "circle-color": ["case", ["get", "nopos"], "#ffffff", ["get", "color"]], "circle-stroke-color": ["case", ["get", "nopos"], ["get", "color"], "#ffffff"], "circle-stroke-width": ["case", ["get", "nopos"], 3, 2.5] } });
       if (m.getStyle().glyphs) {
         m.addLayer({ id: "cluster-count", type: "symbol", source: "loads", filter: ["has", "point_count"], layout: { "text-field": ["get", "point_count_abbreviated"], "text-size": 12, "text-font": ["Noto Sans Bold"] }, paint: { "text-color": "#ffffff" } });
         m.addLayer({
@@ -244,11 +249,11 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
     const m = map.current;
     if (!m || !loaded) return;
     const features: GeoJSON.Feature[] = rows
-      .filter((r) => r.load.lastPosition && matches(r, filter))
+      .filter((r) => matches(r, filter))
       .map((r) => ({
         type: "Feature",
-        properties: { id: r.load.id, label: r.load.reference, color: LOOK_COLOR[r.look], attention: r.attention, attentionN: r.attention ? 1 : 0, selected: r.load.id === selected },
-        geometry: { type: "Point", coordinates: [r.load.lastPosition!.longitude, r.load.lastPosition!.latitude] }
+        properties: { id: r.load.id, label: r.load.reference, color: LOOK_COLOR[r.look], attention: r.attention, attentionN: r.attention ? 1 : 0, selected: r.load.id === selected, nopos: !r.load.lastPosition },
+        geometry: { type: "Point", coordinates: anchorOf(r.load) }
       }));
     (m.getSource("loads") as GeoJSONSource).setData({ type: "FeatureCollection", features });
   }, [rows, loaded, filter, selected]);
@@ -278,7 +283,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
   const fitAll = useCallback(
     (animate: boolean) => {
       const m = map.current;
-      const pts = rows.filter((r) => r.load.lastPosition).map((r) => [r.load.lastPosition!.longitude, r.load.lastPosition!.latitude] as [number, number]);
+      const pts = rows.flatMap((r) => [anchorOf(r.load), [r.load.delivery.longitude, r.load.delivery.latitude] as [number, number]]);
       if (!m || pts.length === 0) return;
       const b = new maplibregl.LngLatBounds();
       mainCluster(pts).forEach((p) => b.extend(p));
@@ -287,7 +292,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
     [rows, legendOpen]
   );
   useEffect(() => {
-    if (loaded && !fitted.current && rows.some((r) => r.load.lastPosition)) {
+    if (loaded && !fitted.current && rows.length > 0) {
       fitted.current = true;
       fitAll(false);
     }
@@ -355,9 +360,9 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
   const carriers = new Set(loads.map((l) => l.carrierName).filter(Boolean)).size;
 
   const card = sel && (
-    <section aria-label={`Load ${sel.load.reference}`} className="absolute right-3 top-16 z-[3] flex max-h-[calc(100%-5.5rem)] w-[380px] max-w-[calc(100%-24px)] animate-in flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-pop slide-in-from-right-4">
-      <div className="flex items-start gap-3 border-b border-border px-4 py-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white">
+    <section aria-label={`Load ${sel.load.reference}`} className="absolute right-3 top-16 z-[3] flex max-h-[calc(100%-5.5rem)] w-[330px] max-w-[calc(100%-24px)] animate-in flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-pop slide-in-from-right-4">
+      <div className="flex items-start gap-2.5 border-b border-border px-3 py-2.5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white">
           <Package className="size-4" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
@@ -372,9 +377,9 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
           <X className="size-4" aria-hidden="true" />
         </button>
       </div>
-      <div className="grid gap-3 overflow-y-auto p-4">
+      <div className="grid gap-2.5 overflow-y-auto p-3">
         <StopsTimeline load={sel.load} />
-        <div className="grid gap-1 rounded-lg bg-muted/60 p-3">
+        <div className="grid gap-1 rounded-lg bg-muted/60 px-3 py-2">
           <ProgressLine load={sel.load} />
           <span className="truncate text-[11.5px] text-muted-foreground">
             {sel.load.lastPosition ? `${motionText(sel)} · ping ${ago(sel.load.lastPosition.at, now)}` : "No location yet"}
@@ -393,11 +398,10 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
           ) : (
             <span />
           )}
-          <Button size="sm" variant="secondary" onClick={() => setShare(sel.load)}>
-            <Share2 /> Share link
+          <Button size="sm" variant="secondary" onClick={() => setShare(sel.load)} title={`Your customer follows ${sel.load.reference} live until delivery. No login, ends automatically.`}>
+            <Share2 /> Share
           </Button>
         </div>
-        <p className="m-0 text-[11.5px] text-muted-foreground">Share link lets your customer follow {sel.load.reference} live until delivery. No login, ends automatically.</p>
       </div>
     </section>
   );
@@ -491,7 +495,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
           <Button size="sm" variant="secondary" className="hidden md:inline-flex" aria-expanded={panelOpen} aria-label={panelOpen ? "Hide load list" : "Show load list"} title={panelOpen ? "Hide load list" : "Show load list"} onClick={() => setPanelOpen((v) => !v)}>
             {panelOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => fitAll(true)} disabled={!rows.some((r) => r.load.lastPosition)}>
+          <Button size="sm" variant="secondary" onClick={() => fitAll(true)} disabled={rows.length === 0}>
             <Maximize2 /> Fit all loads
           </Button>
           <Button size="sm" variant="secondary" aria-pressed={routes} onClick={() => setRoutes((v) => !v)}>

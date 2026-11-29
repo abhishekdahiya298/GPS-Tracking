@@ -1,6 +1,7 @@
 "use client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { circleRing, type LonLat } from "@rio-gps/core/geo";
+import { mainCluster } from "@/lib/map-fit";
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type Marker } from "maplibre-gl";
 import { preferredStyleUrl } from "@/lib/map-style";
 import { useEffect, useRef, useState } from "react";
@@ -110,8 +111,10 @@ export function LoadMap({ pickup, delivery, trail = [], position, className, lab
     if (!m || !loaded || fitted.current) return;
     fitted.current = true;
     const b = new maplibregl.LngLatBounds();
-    b.extend([pickup.longitude, pickup.latitude]).extend([delivery.longitude, delivery.latitude]);
-    if (position) b.extend([position.longitude, position.latitude]);
+    const pts: [number, number][] = [[pickup.longitude, pickup.latitude], [delivery.longitude, delivery.latitude]];
+    if (position) pts.push([position.longitude, position.latitude]);
+    // A last position far from the route (a phone abroad) doesn't zoom the map out to the world.
+    mainCluster(pts).forEach((p) => b.extend(p));
     m.fitBounds(b, { padding: 60, maxZoom: 13, duration: 0 });
   }, [loaded, pickup, delivery, position]);
 

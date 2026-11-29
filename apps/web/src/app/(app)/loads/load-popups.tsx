@@ -45,19 +45,28 @@ export function StopsTimeline({ load }: { load: LoadSummaryDto }) {
     { k: "Pickup", s: load.pickup, color: "#15803d", note: pickedUp ? "Picked up" : load.status === "at_pickup" ? "At pickup now" : load.eta?.target === "pickup" ? `ETA ${t.time(load.eta.at)}` : "" },
     { k: "Delivery", s: load.delivery, color: "#b91c1c", note: load.status === "at_delivery" ? "At delivery now" : load.eta?.target === "delivery" ? (load.eta.late ? `Late · ETA ${t.time(load.eta.at)}` : `On time · ETA ${t.time(load.eta.at)}`) : "" }
   ];
+  const tone = (note: string) => (note.startsWith("Late") ? "bg-danger-soft text-danger" : note.startsWith("Picked") || note.startsWith("On time") ? "bg-success-soft text-success" : "bg-primary-soft text-primary");
   return (
-    <ol className="m-0 grid list-none gap-2 p-0">
+    <ol className="m-0 grid list-none gap-2.5 p-0">
       {stops.map((x, i) => (
-        <li key={x.k} className="relative grid grid-cols-[16px_minmax(0,1fr)_auto] gap-2">
+        <li key={x.k} className="relative grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-2">
           <span aria-hidden="true" className="mt-1 size-3.5 rounded-full border-[3px] bg-background" style={{ borderColor: x.color }} />
-          {i === 0 && <span aria-hidden="true" className="absolute left-[6.5px] top-5 h-[calc(100%-6px)] border-l border-dashed border-muted-foreground/50" />}
-          <span className="min-w-0">
-            <span className="block text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">{x.k}</span>
-            <span className="block truncate text-[13px] font-semibold">{x.s.name ?? shortPlace(null, x.s.address)}</span>
-            <span className="block text-xs text-muted-foreground">{x.s.address}</span>
-            {x.note && <span className={cn("block text-[11.5px]", x.note.startsWith("Late") ? "text-danger" : "text-muted-foreground")}>{x.note}</span>}
+          {i === 0 && <span aria-hidden="true" className="absolute left-[6.5px] top-5 h-[calc(100%-4px)] border-l border-dashed border-muted-foreground/50" />}
+          <span className="min-w-0 leading-snug">
+            <span className="block text-[10.5px] font-bold uppercase tracking-wide" style={{ color: x.color }}>
+              {x.k}
+            </span>
+            <span className="block truncate text-[13px] font-semibold" title={x.s.name ?? x.s.address}>
+              {x.s.name || shortPlace(null, x.s.address)}
+            </span>
+            <span className="block truncate text-[11.5px] text-muted-foreground" title={x.s.address}>
+              {x.s.address}
+            </span>
           </span>
-          <span className="whitespace-nowrap text-xs font-semibold">{x.s.appointmentAt ? `Appt ${t.time(x.s.appointmentAt)}` : ""}</span>
+          <span className="grid justify-items-end gap-0.5 pt-3.5">
+            {x.note && !x.note.startsWith("ETA") && <span className={cn("whitespace-nowrap rounded-full px-1.5 py-px text-[10.5px] font-semibold", tone(x.note))}>{x.note.replace(/ · ETA.*/, "")}</span>}
+            {x.s.appointmentAt ? <span className="whitespace-nowrap text-[11px] font-semibold text-muted-foreground">Appt {t.time(x.s.appointmentAt)}</span> : x.note.includes("ETA") ? <span className="whitespace-nowrap text-[11px] font-semibold text-muted-foreground">{x.note.slice(x.note.indexOf("ETA"))}</span> : null}
+          </span>
         </li>
       ))}
     </ol>

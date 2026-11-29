@@ -112,3 +112,58 @@ export async function geocode(q: string, fetchImpl: typeof fetch = fetch): Promi
   }
   return results;
 }
+
+interface GeoapifyRow {
+  name?: string;
+  formatted?: string;
+  address_line1?: string;
+  address_line2?: string;
+  result_type?: string;
+  lat?: number;
+  lon?: number;
+}
+
+/**
+ * Suggestions while typing, through Geoapify's autocomplete (made for this; OpenStreetMap's own
+ * Nominatim service does not allow type-ahead use). Returns `live: false` when no key is set,
+ * and the form then searches only when the user presses Enter.
+ */
+export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch): Promise<{ live: boolean; results: GeocodeResult[] }> {
+  const key = process.env.RIO_GEOAPIFY_KEY;
+  const query = q.trim().replace(/\s+/g, " ").slice(0, 200);
+  if (!key) return { live: false, results: [] };
+  if (query.length < 3) return { live: true, results: [] };
+  const coords = parseCoordinates(query);
+  if (coords) return { live: true, results: [coords] };
+  const cacheKey = `geosuggest:v1:${query.toLowerCase()}`;
+  try {
+    const cached = await (await getReadyRedisPublisher()).get(cacheKey);
+    if (cached) return { live: true, results: JSON.parse(cached) as GeocodeResult[] };
+  } catch {
+    // cache is optional
+  }
+  try {
+    const url = `https://api.geoapify.com/v1/geocode/autocomplete?${new URLSearchParams({ text: query, filter: "countrycode:us,ca,mx", format: "json", limit: "6", lang: "en", apiKey: key })}`;
+    const res = await fetchImpl(url, { signal: AbortSignal.timeout(5_000) });
+    if (!res.ok) {
+      logger.warn("geosuggest.http_error", { status: res.status });
+      return { live: true, results: [] };
+    }
+    const rows = ((await res.json()) as { results?: GeoapifyRow[] }).results ?? [];
+    const results = rows
+      .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon) && (r.formatted || r.address_line1))
+      .map((r) => {
+        const isPlace = r.result_type === "amenity" || r.result_type === "building";
+        return { name: isPlace && r.name ? r.name : null, label: (isPlace && r.address_line2) || r.formatted || r.address_line1 || "", latitude: r.lat!, longitude: r.lon! };
+      });
+    try {
+      await (await getReadyRedisPublisher()).set(cacheKey, JSON.stringify(results), "EX", CACHE_SECONDS);
+    } catch {
+      // ignore
+    }
+    return { live: true, results };
+  } catch (err) {
+    logger.warn("geosuggest.failed", {}, err);
+    return { live: true, results: [] };
+  }
+}
