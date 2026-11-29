@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateLoadEta, isLoadPositionStale, nextLoadStatus, type LoadStop } from "./loads.js";
+import { estimateLoadEta, etaPositionFresh, isLoadPositionStale, nextLoadStatus, type LoadStop } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -67,6 +67,13 @@ describe("estimateLoadEta", () => {
     expect(e.target).toBe("pickup");
     // 13 km at 80 km/h ≈ 10 minutes: late by ~10, inside the 15-minute grace.
     expect(e.late).toBe(false);
+  });
+
+  it("has no estimate from a position on another continent, or from an old one", () => {
+    const india = { latitude: 30.18, longitude: 77.28 };
+    expect(estimateLoadEta("tracking", india, now, { ...pickup, appointmentAt: null }, { ...delivery, appointmentAt: null })).toBeNull();
+    expect(etaPositionFresh(new Date(now.getTime() - 11 * 3_600_000), now)).toBe(true);
+    expect(etaPositionFresh(new Date(now.getTime() - 48 * 3_600_000), now)).toBe(false);
   });
 
   it("has no estimate while at a stop or after the load ended", () => {

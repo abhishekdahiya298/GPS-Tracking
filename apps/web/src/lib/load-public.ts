@@ -1,6 +1,6 @@
 import { isOrganizationActive } from "./organization-status";
 import type { UnitSystem } from "@rio-gps/core";
-import { estimateLoadEta, isLoadTracking, type LoadStatus } from "@rio-gps/core/loads";
+import { estimateLoadEta, etaPositionFresh, isLoadTracking, type LoadStatus } from "@rio-gps/core/loads";
 import type { TimeFormat } from "@rio-gps/core/timezones";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, type SQL } from "drizzle-orm";
@@ -137,7 +137,7 @@ export async function viewAsShipper(token: string): Promise<ShipperView | null> 
   if (!r) return null;
   const l = r.load;
   const live = isLoadTracking(l.status) && !l.sharingStoppedAt && l.lastLat !== null && l.lastLon !== null && l.lastPositionAt !== null;
-  const eta = live
+  const eta = live && etaPositionFresh(l.lastPositionAt!, new Date())
     ? estimateLoadEta(
         l.status,
         { latitude: l.lastLat!, longitude: l.lastLon! },
