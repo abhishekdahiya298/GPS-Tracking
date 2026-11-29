@@ -5,6 +5,7 @@ import { getRequestContext } from "@/lib/request-context";
 import { getDb } from "@rio-gps/db";
 import { sql } from "drizzle-orm";
 import { BillingView } from "./billing-view";
+import { listInvoices } from "@/lib/invoices";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Usage & billing · RIO GPS" };
@@ -30,5 +31,6 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       where s.status = 'active' and d.organization_id is not null group by d.organization_id`)
   ]);
   const simCents = Object.fromEntries(sims.map((r) => [r.organization_id, r.cents]));
-  return <BillingView month={month} months={months} current={month === current} lines={lines} archived={all.length - lines.length} trend={trend} simCents={simCents} />;
+  const invoices = await listInvoices(month);
+  return <BillingView month={month} months={months} current={month === current} lines={lines} archived={all.length - lines.length} trend={trend} simCents={simCents} invoices={invoices} />;
 }

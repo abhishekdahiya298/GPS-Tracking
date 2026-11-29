@@ -159,7 +159,7 @@ export function SignupSettingsView({ signup, contact, plans, requests, smsReady,
                         {r.planName ?? "—"} · {r.message?.split("\n")[0]} {r.contactWay ? `· ${r.contactWay}` : ""} · <LocalTime iso={r.createdAt} />
                       </span>
                     </div>
-                    <StatusBadge tone={r.status === "new" ? "primary" : r.status === "contacted" ? "success" : "neutral"} label={r.status === "new" ? "New" : r.status === "contacted" ? "Contacted" : "Closed"} />
+                    <StatusBadge tone={r.status === "new" ? "primary" : r.status === "contacted" ? "success" : "neutral"} label={({ new: "New", contacted: "Contacted", demo_booked: "Demo booked", trial: "Trial", won: "Won", lost: "Lost", closed: "Closed" } as Record<string, string>)[r.status] ?? r.status} />
                   </div>
                 ))
               )}

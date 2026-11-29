@@ -3,7 +3,8 @@ import { z } from "zod";
 /** Public "Get pricing" form. Shared by the form (instant feedback) and the API (authoritative). */
 export const FLEET_SIZES = ["1-5", "6-20", "21-50", "51-200", "200+"] as const;
 export const LEAD_COUNTRIES = ["CA", "US"] as const;
-export const LEAD_STATUSES = ["new", "contacted", "closed"] as const;
+/** The pipeline: new → contacted → demo booked → trial → won / lost. "closed" is the older done state. */
+export const LEAD_STATUSES = ["new", "contacted", "demo_booked", "trial", "won", "lost", "closed"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
 const optional = (max: number) =>

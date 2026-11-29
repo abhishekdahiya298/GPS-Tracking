@@ -1,5 +1,5 @@
 "use client";
-import { ArrowUpCircle, Building2, CheckCircle2, Inbox, Mail, MessageSquare, Phone, UserPlus, XCircle } from "lucide-react";
+import { ArrowUpCircle, Building2, CalendarCheck, CheckCircle2, Hourglass, Inbox, Trophy, Mail, MessageSquare, Phone, UserPlus, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -12,15 +12,17 @@ import { StatusBadge } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sheet, SheetContent } from "@/components/ui/dialog";
-import { Select } from "@/components/ui/input";
+import { Select, Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { LeadDto } from "@/lib/leads";
 import { LEAD_STATUSES, type LeadStatus } from "@/lib/schemas/lead";
 
-const TONE: Record<LeadStatus, "primary" | "success" | "neutral"> = { new: "primary", contacted: "success", closed: "neutral" };
-const LABEL: Record<LeadStatus, string> = { new: "New", contacted: "Contacted", closed: "Closed" };
+const TONE: Record<LeadStatus, "primary" | "success" | "neutral" | "warning" | "info" | "danger"> = { new: "primary", contacted: "info", demo_booked: "warning", trial: "warning", won: "success", lost: "danger", closed: "neutral" };
+const LABEL: Record<LeadStatus, string> = { new: "New", contacted: "Contacted", demo_booked: "Demo booked", trial: "Trial", won: "Won", lost: "Lost", closed: "Closed" };
+/** Pipeline order for the stage stepper (closed is older data, shown as Lost's neighbour). */
+const STAGES: LeadStatus[] = ["new", "contacted", "demo_booked", "trial", "won"];
 const SOURCE: Record<string, { label: string; tone: "info" | "warning" | "neutral" }> = {
   website: { label: "Website", tone: "neutral" },
   upgrade: { label: "Upgrade request", tone: "warning" },
@@ -52,8 +54,12 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
       all: leads.length,
       new: leads.filter((l) => l.status === "new").length,
       contacted: leads.filter((l) => l.status === "contacted").length,
-      closed: leads.filter((l) => l.status === "closed").length,
-      upgrade: leads.filter((l) => l.source === "upgrade" && l.status !== "closed").length
+      demo_booked: leads.filter((l) => l.status === "demo_booked").length,
+      trial: leads.filter((l) => l.status === "trial").length,
+      won: leads.filter((l) => l.status === "won").length,
+      lost: leads.filter((l) => l.status === "lost" || l.status === "closed").length,
+      closed: 0,
+      upgrade: leads.filter((l) => l.source === "upgrade" && !["closed", "won", "lost"].includes(l.status)).length
     }),
     [leads]
   );
@@ -61,18 +67,31 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
     const q = search.trim().toLowerCase();
     return leads.filter(
       (l) =>
-        (view === "all" || (view === "upgrade" ? l.source === "upgrade" && l.status !== "closed" : l.status === view)) &&
+        (view === "all" || (view === "upgrade" ? l.source === "upgrade" && !["closed", "won", "lost"].includes(l.status) : view === "lost" ? l.status === "lost" || l.status === "closed" : l.status === view)) &&
         (!q || [l.company, l.name, l.email, l.phone ?? "", l.message ?? ""].some((t) => t.toLowerCase().includes(q)))
     );
   }, [leads, view, search]);
   const shown = filtered.slice((page - 1) * pageSize, page * pageSize);
   const open = leads.find((l) => l.id === openId) ?? null;
 
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  async function saveNotes(id: string) {
+    setBusy(id);
+    try {
+      await api(`/api/admin/leads/${id}`, { method: "PATCH", json: { notes: notes[id] ?? "" } });
+      toast.success("Notes saved");
+      router.refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
   async function setStatus(id: string, status: LeadStatus) {
     setBusy(id);
     try {
       await api(`/api/admin/leads/${id}`, { method: "PATCH", json: { status } });
-      toast.success(`Marked ${LABEL[status].toLowerCase()}`);
+      toast.success(`Moved to ${LABEL[status]}`);
       router.refresh();
     } catch (err) {
       toast.error(errorMessage(err));
@@ -101,8 +120,11 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
           { value: "all", label: "All", count: counts.all, icon: Inbox, color: "#0a2463" },
           { value: "new", label: "New", count: counts.new, icon: MessageSquare, color: "#1d4ed8" },
           { value: "upgrade", label: "Upgrade requests", count: counts.upgrade, icon: ArrowUpCircle, color: "#b45309" },
-          { value: "contacted", label: "Contacted", count: counts.contacted, icon: CheckCircle2, color: "#15803d" },
-          { value: "closed", label: "Closed", count: counts.closed, icon: XCircle, color: "#526079" }
+          { value: "contacted", label: "Contacted", count: counts.contacted, icon: Phone, color: "#0369a1" },
+          { value: "demo_booked", label: "Demo booked", count: counts.demo_booked, icon: CalendarCheck, color: "#6d28d9" },
+          { value: "trial", label: "Trial", count: counts.trial, icon: Hourglass, color: "#b45309" },
+          { value: "won", label: "Won", count: counts.won, icon: Trophy, color: "#15803d" },
+          { value: "lost", label: "Lost", count: counts.lost, icon: XCircle, color: "#526079" }
         ]}
       />
       <Card className="overflow-hidden">
@@ -234,14 +256,52 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
                 Received <LocalTime iso={open.createdAt} />
               </p>
               <div>
-                <p className="m-0 mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Status</p>
-                <Select aria-label={`Status of the request from ${open.company}`} value={open.status} disabled={busy === open.id} onChange={(e) => void setStatus(open.id, e.target.value as LeadStatus)}>
-                  {LEAD_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {LABEL[s]}
-                    </option>
-                  ))}
-                </Select>
+                <p className="m-0 mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Stage</p>
+                <ol className="m-0 grid list-none grid-cols-5 gap-1 p-0" aria-label="Pipeline stage">
+                  {STAGES.map((st, i) => {
+                    const at = STAGES.indexOf(open.status);
+                    const done = at >= 0 && i <= at;
+                    return (
+                      <li key={st}>
+                        <button
+                          type="button"
+                          disabled={busy === open.id}
+                          aria-current={open.status === st ? "step" : undefined}
+                          onClick={() => void setStatus(open.id, st)}
+                          className={cn("grid w-full cursor-pointer justify-items-center gap-1 rounded-lg border-0 px-1 py-1.5 text-[11px] font-semibold transition-colors", done ? (st === "won" ? "bg-success text-white" : "bg-primary text-primary-foreground") : "bg-muted text-muted-foreground hover:bg-primary-soft")}
+                        >
+                          <span className="grid size-5 place-items-center rounded-full bg-white/25 text-[10px] tabular-nums">{i + 1}</span>
+                          {LABEL[st]}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <div className="mt-2 flex items-center gap-2">
+                  <Select aria-label={`Stage of ${open.company}`} value={open.status} disabled={busy === open.id} onChange={(e) => void setStatus(open.id, e.target.value as LeadStatus)} className="h-9 flex-1">
+                    {LEAD_STATUSES.filter((x) => x !== "closed" || open.status === "closed").map((x) => (
+                      <option key={x} value={x}>
+                        {LABEL[x]}
+                      </option>
+                    ))}
+                  </Select>
+                  {open.status !== "lost" && (
+                    <Button size="sm" variant="secondary" disabled={busy === open.id} onClick={() => void setStatus(open.id, "lost")}>
+                      <XCircle /> Lost
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="grid gap-1.5">
+                <label htmlFor={`notes-${open.id}`} className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                  Notes
+                </label>
+                <Textarea id={`notes-${open.id}`} rows={4} maxLength={4000} value={notes[open.id] ?? open.notes ?? ""} onChange={(e) => setNotes((n) => ({ ...n, [open.id]: e.target.value }))} placeholder="What was said, the next step and when" />
+                {notes[open.id] !== undefined && notes[open.id] !== (open.notes ?? "") && (
+                  <Button size="sm" className="w-fit" loading={busy === open.id} onClick={() => void saveNotes(open.id)}>
+                    Save notes
+                  </Button>
+                )}
               </div>
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                 {open.organizationId ? (

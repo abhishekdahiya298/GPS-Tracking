@@ -1,4 +1,8 @@
 "use client";
+import { useState } from "react";
+import { toast } from "@/components/ui/toaster";
+import { api, errorMessage } from "@/lib/client/api";
+import { INVOICE_STATUSES, type InvoiceDto, type InvoiceStatus } from "@/lib/schemas/invoice";
 import { AlertTriangle, CardSim, DollarSign, Download, Layers, Package, Radio, TrendingUp } from "lucide-react";
 import { Tile } from "@/app/(app)/dashboard/parts";
 import { IconTitle } from "@/components/app/icon-title";
@@ -22,7 +26,7 @@ import { CUSTOMER_STATUS } from "../customers/_shared/status-meta";
  * extra) and the amount. Counts come from the usage ledger, so they don't change when a
  * customer deletes or cancels loads afterwards.
  */
-export function BillingView({ month, months, current, lines, archived, trend, simCents }: { month: string; months: string[]; current: boolean; lines: UsageLine[]; archived: number; trend: { month: string; totalCents: number }[]; simCents: Record<string, number> }) {
+export function BillingView({ month, months, current, lines, archived, trend, simCents, invoices = {} }: { month: string; months: string[]; current: boolean; lines: UsageLine[]; archived: number; trend: { month: string; totalCents: number }[]; simCents: Record<string, number>; invoices?: Record<string, InvoiceDto> }) {
   const router = useRouter();
   const sum = (f: (l: UsageLine) => number) => lines.reduce((a, l) => a + f(l), 0);
   const review = lines.filter((l) => l.longLoads > 0);
@@ -124,6 +128,7 @@ export function BillingView({ month, months, current, lines, archived, trend, si
         </div>
       )}
       <Card id="statement" className="scroll-mt-20 overflow-hidden">
+        {lines.length > 0 && <InvoiceSummary lines={lines} invoices={invoices} />}
         {lines.length === 0 ? (
           <EmptyState title="No usage this month" description="Customers appear here once they have a plan, trackers or loads." />
         ) : (
@@ -138,6 +143,7 @@ export function BillingView({ month, months, current, lines, archived, trend, si
                 <TH className="text-right">Amount</TH>
                 <TH className="text-right">SIM cost</TH>
                 <TH className="text-right">Margin</TH>
+                <TH>Invoice</TH>
               </TR>
             </THead>
             <TBody>
@@ -193,6 +199,9 @@ export function BillingView({ month, months, current, lines, archived, trend, si
                   </TD>
                   <TD className="text-right tabular-nums text-danger">{simCents[l.organizationId] ? `−${money(simCents[l.organizationId]!)}` : <span className="text-muted-foreground">—</span>}</TD>
                   <TD className="text-right font-semibold tabular-nums text-success">{money(l.amounts.totalCents - (simCents[l.organizationId] ?? 0))}</TD>
+                  <TD>
+                    <InvoiceCell line={l} month={month} invoice={invoices[l.organizationId]} />
+                  </TD>
                 </TR>
               ))}
               <TR className="bg-muted/50 font-semibold">
@@ -204,6 +213,7 @@ export function BillingView({ month, months, current, lines, archived, trend, si
                 <TD className="text-right tabular-nums">{money(total)}</TD>
                 <TD className="text-right tabular-nums text-danger">{simTotal ? `−${money(simTotal)}` : "—"}</TD>
                 <TD className="text-right tabular-nums text-success">{money(total - simTotal)}</TD>
+                <TD />
               </TR>
             </TBody>
           </Table>
@@ -215,5 +225,67 @@ export function BillingView({ month, months, current, lines, archived, trend, si
         )}
       </Card>
     </>
+  );
+}
+
+const INVOICE_LOOK: Record<InvoiceStatus, { label: string; cls: string }> = {
+  draft: { label: "Not sent", cls: "bg-muted text-muted-foreground" },
+  sent: { label: "Sent · unpaid", cls: "bg-warning-soft text-warning" },
+  paid: { label: "Paid", cls: "bg-success-soft text-success" },
+  void: { label: "Void", cls: "bg-muted text-muted-foreground line-through" }
+};
+
+function InvoiceSummary({ lines, invoices }: { lines: UsageLine[]; invoices: Record<string, InvoiceDto> }) {
+  const billable = lines.filter((l) => l.amounts.totalCents > 0);
+  const by = (st: InvoiceStatus) => billable.filter((l) => (invoices[l.organizationId]?.status ?? "draft") === st);
+  const paid = by("paid");
+  const sent = by("sent");
+  const notSent = by("draft");
+  const cents = (ls: UsageLine[]) => ls.reduce((a, l) => a + (invoices[l.organizationId]?.amountCents ?? l.amounts.totalCents), 0);
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3 text-sm">
+      <b className="mr-1">Invoices</b>
+      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", INVOICE_LOOK.paid.cls)}>
+        {paid.length} paid · {money(cents(paid))}
+      </span>
+      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", INVOICE_LOOK.sent.cls)}>
+        {sent.length} sent, unpaid · {money(cents(sent))}
+      </span>
+      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", INVOICE_LOOK.draft.cls)}>
+        {notSent.length} not sent · {money(cents(notSent))}
+      </span>
+    </div>
+  );
+}
+
+function InvoiceCell({ line, month, invoice }: { line: UsageLine; month: string; invoice?: InvoiceDto }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const status = invoice?.status ?? "draft";
+  if (line.amounts.totalCents === 0 && !invoice) return <span className="text-xs text-muted-foreground">Nothing to bill</span>;
+  async function set(next: InvoiceStatus) {
+    setBusy(true);
+    try {
+      await api("/api/admin/invoices", { method: "PUT", json: { organizationId: line.organizationId, period: month, status: next, amountCents: invoice && next !== "draft" ? invoice.amountCents : line.amounts.totalCents } });
+      toast.success(`${line.customerName}: ${INVOICE_LOOK[next].label.toLowerCase()}`);
+      router.refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span className="grid gap-0.5">
+      <Select aria-label={`Invoice for ${line.customerName}`} value={status} disabled={busy} onChange={(e) => void set(e.target.value as InvoiceStatus)} className={cn("h-8 w-[150px] rounded-full border-0 text-xs font-semibold", INVOICE_LOOK[status].cls)}>
+        {INVOICE_STATUSES.map((st) => (
+          <option key={st} value={st}>
+            {INVOICE_LOOK[st].label}
+          </option>
+        ))}
+      </Select>
+      {invoice?.paidAt ? <span className="text-[11px] text-muted-foreground">Paid {new Date(invoice.paidAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> : invoice?.sentAt ? <span className="text-[11px] text-muted-foreground">Sent {new Date(invoice.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> : null}
+      {invoice && invoice.status !== "draft" && invoice.amountCents !== line.amounts.totalCents && <span className="text-[11px] text-warning">Invoiced {money(invoice.amountCents)}; usage now {money(line.amounts.totalCents)}</span>}
+    </span>
   );
 }

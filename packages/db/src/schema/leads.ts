@@ -29,8 +29,10 @@ export const leads = pgTable(
     needs: text("needs").array().notNull().default(sql`'{}'::text[]`),
     /** phone | whatsapp | email */
     contactWay: text("contact_way"),
-    /** new | contacted | closed */
+    /** new | contacted | demo_booked | trial | won | lost (closed = older "done" state). */
     status: text("status").notNull().default("new"),
+    /** Platform notes on this lead (what was said, next step). */
+    notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
   },

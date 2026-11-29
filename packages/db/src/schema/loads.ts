@@ -32,6 +32,10 @@ export const loads = pgTable(
     reference: text("reference").notNull(),
     status: loadStatusEnum("status").notNull().default("invited"),
     carrierName: text("carrier_name"),
+    /** Who the load is for (the shipper / customer) and their reference. */
+    customerName: text("customer_name"),
+    /** Why it was cancelled (asked in the Cancel load popup). */
+    cancelReason: text("cancel_reason"),
     driverName: text("driver_name"),
     /** E.164, e.g. +14165550123. Required for phone tracking, optional for a vehicle. */
     driverPhone: text("driver_phone"),

@@ -274,6 +274,13 @@
       "when": 1795884511289,
       "tag": "0038_plan_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1795927171827,
+      "tag": "0039_invoices_lead_notes_load_customer",
+      "breakpoints": true
     }
   ]
 }
