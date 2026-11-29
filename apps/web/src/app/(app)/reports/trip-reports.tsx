@@ -6,7 +6,7 @@
  * and paged in the browser without extra requests.
  */
 import { addDays, dateFormatter, startOfLocalDay, zoneLabel } from "@rio-gps/core/timezones";
-import { ArrowDown, ArrowUp, ArrowUpDown, CalendarRange, Clock, Download, Gauge, Mail, MapPinned, Milestone, Route, Timer, Truck, Lock } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarRange, Clock, Download, Gauge, MapPinned, Milestone, Route, Timer, Truck, Lock } from "lucide-react";
 import { ColumnChart } from "@/components/app/charts";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -51,7 +51,7 @@ function presetRange(p: Exclude<Preset, "custom">, tz: string): [string, string]
   }
 }
 
-export function TripReports({ devices, canSchedule = false }: { devices: Dev[]; canSchedule?: boolean }) {
+export function TripReports({ devices, canSchedule: _canSchedule = false }: { devices: Dev[]; canSchedule?: boolean }) {
   const u = useUnits();
   const time = useTime();
   const tz = time.timeZone;
@@ -184,13 +184,6 @@ export function TripReports({ devices, canSchedule = false }: { devices: Dev[]; 
         description="Trips, stops, driving time, speed and mileage for your fleet."
         actions={
           <>
-            {canSchedule && (
-              <Button asChild variant="secondary">
-                <Link href="/reports/schedules">
-                  <Mail /> Email schedules
-                </Link>
-              </Button>
-            )}
             {report && report.trips.length > 0 &&
               (csvLocked ? (
                 <Button onClick={() => requestUpgrade([])}>

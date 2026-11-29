@@ -173,7 +173,7 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, onSaved }: { op
                       )}
                     >
                       <input type="radio" value={t} className="sr-only" {...form.register("type")} />
-                      <VehiclePicture type={t} state="moving" className="h-7 w-10" />
+                      <VehiclePicture type={t} state="moving" thumb className="h-7 w-10" />
                       {VEHICLE_TYPE_LABEL[t]}
                     </label>
                   ))}
@@ -223,7 +223,9 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, onSaved }: { op
                 label="VIN"
                 error={errors.vin?.message ?? vinState.error}
                 description={
-                  vinInfo ? (
+                  vinState.busy ? (
+                    <span className="font-medium text-muted-foreground">Looking up the VIN… this can take up to 10 seconds.</span>
+                  ) : vinInfo ? (
                     <span className={cn("inline-flex items-center gap-1 font-medium", vinInfo.found ? "text-success" : "text-muted-foreground")}>
                       {vinInfo.found ? <CircleCheck className="size-3.5" aria-hidden="true" /> : <Info className="size-3.5" aria-hidden="true" />}
                       {vinInfo.found ? "Found: filled in year, make and model below." : "Not found in the look-up. Type the details yourself."}

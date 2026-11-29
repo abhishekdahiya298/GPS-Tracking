@@ -23,7 +23,6 @@ import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { ItemDto } from "@/lib/maintenance";
-import { MaintenanceTabs } from "./maintenance-tabs";
 
 type Opt = { id: string; label: string };
 type VehicleOpt = Opt & { type?: string; detail?: string | null; odometerKm?: number | null };
@@ -127,7 +126,6 @@ export function MaintenanceManager(props: { initial: ItemDto[]; vehicles: Vehicl
           )
         }
       />
-      <MaintenanceTabs active="service" renewalsDue={props.renewalsDue} />
 
       {items.length === 0 ? (
         <Card>

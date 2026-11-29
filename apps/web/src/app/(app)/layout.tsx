@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <AppShell
       mode={{ kind: "tenant", orgStatus }}
-      nav={buildNav(ctx, rules, { menu: plan?.menu ?? "full" })}
+      nav={buildNav(ctx, rules, { menu: plan?.menu ?? "full", layout: plan?.menuLayout })}
       planName={plan?.planName ?? null}
       user={{ name: user.name || user.email, email: user.email, roleLabel: ctx.role ? ROLE_LABEL[ctx.role] ?? ctx.role : "Platform admin", isSuperAdmin: user.isSuperAdmin }}
       orgName={orgName}

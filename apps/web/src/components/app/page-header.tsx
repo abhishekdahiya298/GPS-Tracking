@@ -2,6 +2,7 @@ import { ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { GroupIcon, GroupTitle, PageTabsBar } from "./page-tabs";
 
 export interface Crumb {
   label: string;
@@ -35,21 +36,26 @@ export function Breadcrumbs({ items, onDark }: { items: Crumb[]; onDark?: boolea
  * the colour. Every page starts with this, so every screen opens the same way.
  */
 export function PageHeader({ title, description, actions, breadcrumbs, className, icon: Icon }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; breadcrumbs?: Crumb[]; className?: string; icon?: LucideIcon }) {
+  const ownIcon = Icon ? (
+    <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white shadow-card">
+      <Icon className="size-5" />
+    </span>
+  ) : null;
   return (
+    <>
     <div className={cn("page-band mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", className)}>
       <div className="flex min-w-0 items-center gap-3">
-        {Icon && (
-          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white shadow-card">
-            <Icon className="size-5" />
-          </span>
-        )}
+        {/* Inside a tab group (Vehicles, Alerts & zones, Reports, Settings) the group's icon and title lead. */}
+        <GroupIcon fallback={ownIcon} />
         <div className="min-w-0">
           {breadcrumbs && breadcrumbs.length > 1 && (
             <div className="mb-0.5">
               <Breadcrumbs items={breadcrumbs} />
             </div>
           )}
-          <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-[#0a2463] dark:text-foreground">{title}</h1>
+          <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-[#0a2463] dark:text-foreground">
+            <GroupTitle title={title} />
+          </h1>
           {description && (
             <p className="m-0 max-w-3xl truncate text-sm text-muted-foreground" title={typeof description === "string" ? description : undefined}>
               {description}
@@ -59,5 +65,7 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
+    <PageTabsBar />
+    </>
   );
 }

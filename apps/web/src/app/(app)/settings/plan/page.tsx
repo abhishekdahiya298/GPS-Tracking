@@ -71,12 +71,12 @@ export default async function PlanPage() {
         description={limited && plan ? `${plan.planName} · since ${new Date(plan.startedAt).toLocaleDateString("en-US", { timeZone: rc.timeZone, dateStyle: "medium" })}${cur.amounts.totalCents === 0 ? " · nothing is charged" : ""}` : "Your subscription, this month's usage and estimated bill."}
         actions={
           limited ? (
-            <RequestUpgradeButton className="bg-white text-[#0a2463] hover:bg-white/90">Request upgrade</RequestUpgradeButton>
+            <RequestUpgradeButton>Request upgrade</RequestUpgradeButton>
           ) : (
-          <span className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-white">
-            <CalendarDays className="size-5" aria-hidden="true" />
+          <span className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-foreground shadow-sm">
+            <CalendarDays className="size-5 text-primary" aria-hidden="true" />
             <span className="leading-tight">
-              <span className="block text-[11px] text-white/75">Billing period</span>
+              <span className="block text-[11px] text-muted-foreground">Billing period</span>
               <span className="block text-sm font-semibold">
                 {mon} 1 – {mon} {lastDay}, {py}
               </span>

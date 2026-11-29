@@ -1,4 +1,4 @@
-import { cleanFeatures, cleanLimits, FEATURES, LIMITS, MODULES, PLAN_MENUS, planMenuOf, type Feature, type Module, type PlanLimits, type PlanMenu } from "@rio-gps/core";
+import { cleanFeatures, cleanLimits, cleanMenuLayout, FEATURES, LIMITS, MENU_ITEMS, MENU_PLACES, menuLayoutOf, MODULES, PLAN_MENUS, planMenuOf, type Feature, type MenuLayout, type Module, type PlanLimits, type PlanMenu } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -57,6 +57,8 @@ export const PlanInputSchema = PlanTermsSchema.extend({
   loadsInMenu: z.boolean().optional(),
   /** Which side menu customers on this plan get. Left out = keep the current one. */
   menu: z.enum(PLAN_MENUS).optional(),
+  /** Top / More / Off per side-menu item (C23). Left out = keep the current layout. */
+  menuLayout: z.record(z.enum(MENU_ITEMS), z.enum(MENU_PLACES)).optional(),
   name: z.string().trim().min(2).max(60),
   active: z.boolean().default(true),
   visibility: z.enum(PLAN_VISIBILITY).default("offered"),
@@ -88,6 +90,8 @@ export interface PlanDto extends PlanTerms {
   perDriverCents: number;
   loadsInMenu: boolean;
   menu: PlanMenu;
+  /** Where each side-menu item goes for customers on this plan. */
+  menuLayout: MenuLayout;
   name: string;
   active: boolean;
   visibility: PlanVisibility;
@@ -147,7 +151,7 @@ export async function listPlans(): Promise<PlanDto[]> {
     })
     .from(p)
     .orderBy(desc(p.active), asc(p.sortOrder), asc(p.name));
-  return rows.map((r) => ({ id: r.id, name: r.name, active: r.active, visibility: asVisibility(r.visibility), priceNote: r.priceNote, customers: r.customers, perTrailerCents: r.perTrailerCents, perDriverCents: r.perDriverCents, loadsInMenu: planMenuOf(r.options) !== "carrier", menu: planMenuOf(r.options), ...terms(r) }));
+  return rows.map((r) => ({ id: r.id, name: r.name, active: r.active, visibility: asVisibility(r.visibility), priceNote: r.priceNote, customers: r.customers, perTrailerCents: r.perTrailerCents, perDriverCents: r.perDriverCents, loadsInMenu: planMenuOf(r.options) !== "carrier", menu: planMenuOf(r.options), menuLayout: menuLayoutOf(r.options), ...terms(r) }));
 }
 
 function planValues(input: z.infer<typeof PlanInputSchema>) {
@@ -166,9 +170,9 @@ function planValues(input: z.infer<typeof PlanInputSchema>) {
     ...(input.perTrailer !== undefined ? { perTrailerCents: input.perTrailer } : {}),
     ...(input.perDriver !== undefined ? { perDriverCents: input.perDriver } : {}),
     ...(input.menu !== undefined
-      ? { options: { menu: input.menu, loadsInMenu: input.menu !== "carrier" } }
+      ? { options: { menu: input.menu, loadsInMenu: input.menu !== "carrier", ...(input.menuLayout ? { menuLayout: cleanMenuLayout(input.menuLayout) } : {}) } }
       : input.loadsInMenu !== undefined
-        ? { options: { loadsInMenu: input.loadsInMenu } }
+        ? { options: { loadsInMenu: input.loadsInMenu, menu: (input.loadsInMenu ? "full" : "carrier") as PlanMenu } }
         : {})
   };
 }
@@ -189,12 +193,18 @@ export async function createPlan(actorUserId: string, input: z.infer<typeof Plan
 }
 
 /** Changes the catalog only: customers already on this plan keep the terms they agreed to. */
+function withMergedOptions(v: ReturnType<typeof planValues>) {
+  if (!("options" in v) || !v.options) return v;
+  return { ...v, options: sql`coalesce(${schema.plans.options}, '{}'::jsonb) || ${JSON.stringify(v.options)}::jsonb` };
+}
+
 export async function updatePlan(actorUserId: string, id: string, input: z.infer<typeof PlanInputSchema>, meta: Meta): Promise<void> {
   let updated;
   try {
     [updated] = await getDb()
       .update(schema.plans)
-      .set({ ...planValues(input), updatedAt: new Date() })
+      // Options are merged, so a save without a menu layout keeps the plan's current one.
+      .set({ ...withMergedOptions(planValues(input)), updatedAt: new Date() })
       .where(eq(schema.plans.id, id))
       .returning({ id: schema.plans.id });
   } catch (err) {
@@ -213,6 +223,8 @@ export interface PlanAccess {
   loadsInMenu: boolean;
   /** Which side menu the customer gets. */
   menu: PlanMenu;
+  /** Top / More / Off per side-menu item. */
+  menuLayout: MenuLayout;
   modules: Module[];
   lockedFeatures: Feature[];
   limits: PlanLimits;
@@ -241,7 +253,7 @@ export async function organizationPlanAccess(organizationId: string, now = new D
     await endTrial(organizationId, now);
     return organizationPlanAccess(organizationId, new Date(0));
   }
-  return { planName: row.planName, loadsInMenu: planMenuOf(row.options) !== "carrier", menu: planMenuOf(row.options), modules: row.modules as Module[], lockedFeatures: cleanFeatures(row.lockedFeatures), limits: cleanLimits(row.limits), includedLoads: row.includedLoads, trialEndsAt: row.trialEndsAt };
+  return { planName: row.planName, loadsInMenu: planMenuOf(row.options) !== "carrier", menu: planMenuOf(row.options), menuLayout: menuLayoutOf(row.options), modules: row.modules as Module[], lockedFeatures: cleanFeatures(row.lockedFeatures), limits: cleanLimits(row.limits), includedLoads: row.includedLoads, trialEndsAt: row.trialEndsAt };
 }
 
 /** Kept for callers that only need modules. */

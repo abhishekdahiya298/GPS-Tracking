@@ -4,6 +4,7 @@ import { readMapIcons, useMapIcons } from "@/lib/map-icons";
 import { isFleetIcon } from "@/app/(app)/map/fleet-model";
 import { DEFAULT_ORG_MAP_PREFS, type OrgMapPrefs } from "@/lib/org-map-prefs";
 import { placeText, useAddressState } from "@/lib/use-address";
+import { mainCluster } from "@/lib/map-fit";
 import maplibregl, { type Map as MlMap, type Popup } from "maplibre-gl";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Box, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Expand, ExternalLink, Gauge, History, IdCard, KeyRound, Layers, Locate, LocateFixed, MapPin, Maximize2, Minus, Navigation2, PanelLeftClose, PanelLeftOpen, Phone, Plus, Radio, Satellite, Share2, Shrink, Truck, Users, Wifi, X, Zap } from "lucide-react";
@@ -344,7 +345,9 @@ export function LiveMap({
       const m = map ?? mapRef.current;
       if (!m) return;
       const b = new maplibregl.LngLatBounds();
-      for (const d of devices.current.values()) if (d.location) b.extend([d.location.longitude, d.location.latitude]);
+      const pts: [number, number][] = [];
+      for (const d of devices.current.values()) if (d.location) pts.push([d.location.longitude, d.location.latitude]);
+      mainCluster(pts).forEach((p) => b.extend(p));
       if (b.isEmpty()) return;
       if (!animate && fitted.current) return;
       const opening = !fitted.current;

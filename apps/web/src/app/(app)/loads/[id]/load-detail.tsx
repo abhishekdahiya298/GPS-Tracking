@@ -213,7 +213,7 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
       <section aria-label="Load at a glance" className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         {(
           [
-            { label: "Remaining", value: load.eta ? fmtDistanceM(load.eta.distanceM, u.system === "imperial") : ended ? "Done" : "—", color: "#1d4ed8", Icon: Route },
+            { label: "Remaining", value: load.eta ? fmtDistanceM(load.eta.distanceM, u.system === "imperial") : ended ? (load.status === "delivered" ? "Delivered" : load.status === "cancelled" ? "Cancelled" : "Ended") : "—", color: "#1d4ed8", Icon: Route },
             { label: load.eta?.target === "pickup" ? "ETA to pickup" : "ETA", value: load.eta ? t.time(load.eta.at) : "—", color: load.eta?.late ? "#b91c1c" : "#15803d", Icon: Clock },
             { label: "Deliver by", value: load.delivery.appointmentAt ? t.dateTime(load.delivery.appointmentAt) : "No appointment", color: "#6d28d9", Icon: CalendarClock },
             { label: "Last location", value: load.lastPosition ? <RelativeTime iso={load.lastPosition.at} /> : "None yet", color: "#c2410c", Icon: MapPin }
@@ -358,7 +358,7 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
         confirmLabel="Mark delivered"
         onConfirm={() => outcome("delivered")}
       />
-      {confirm === "cancel" && <CancelLoadDialog load={load} onClose={() => setConfirm(null)} onDone={() => router.refresh()} />}
+      {confirm === "cancel" && <CancelLoadDialog load={load} onClose={() => setConfirm(null)} onDone={() => void refresh()} />}
       <ConfirmDialog
         open={confirm === "delete"}
         onOpenChange={(o) => !o && setConfirm(null)}
@@ -370,8 +370,8 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
           try {
             await api(`/api/loads/${load.id}`, { method: "DELETE" });
             toast.success(`Load ${load.reference} deleted.`);
-            router.push("/loads");
-            router.refresh();
+            // replace (not push + refresh): a refresh right after push can keep Next on this page.
+            router.replace("/loads");
           } catch (err) {
             toast.error(errorMessage(err));
           }

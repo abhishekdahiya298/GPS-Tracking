@@ -50,7 +50,7 @@ const STATE_TINT: Record<PictureState, string> = { moving: "#0f5c2c", idle: "#8f
  * stopped, purple parked, grey not reporting) on a soft tile of that colour. Without one it is
  * the plain white truck or trailer. Decorative: the name next to it says what it is.
  */
-export function VehiclePicture({ type, state, className }: { type: string | null | undefined; state?: PictureState; className?: string }) {
+export function VehiclePicture({ type, state, className, thumb }: { type: string | null | undefined; state?: PictureState; className?: string; /** Small (~6 KB) moving picture for pickers with many at once. */ thumb?: boolean }) {
   const picture = state ? PICTURE_OF[type ?? "truck"] : undefined;
   if (state && !picture) {
     return (
@@ -65,7 +65,7 @@ export function VehiclePicture({ type, state, className }: { type: string | null
   }
   // No state (no device yet): the same 3D picture of its type, in neutral grey, so a tractor still looks like a tractor.
   const known = PICTURE_OF[type ?? "truck"];
-  const src = picture && state ? `/fleet-art/vehicles/3d-${picture}-${state}.png` : known ? `/fleet-art/vehicles/3d-${known}-offline.png` : type === "trailer" ? "/fleet-art/vehicles/vehicle-trailer@2x.png" : "/fleet-art/vehicles/vehicle-truck@2x.png";
+  const src = thumb && picture && state === "moving" ? `/fleet-art/vehicles/thumb/3d-${picture}-moving.png` : picture && state ? `/fleet-art/vehicles/3d-${picture}-${state}.png` : known ? `/fleet-art/vehicles/3d-${known}-offline.png` : type === "trailer" ? "/fleet-art/vehicles/vehicle-trailer@2x.png" : "/fleet-art/vehicles/vehicle-truck@2x.png";
   return (
     <span
       aria-hidden="true"

@@ -220,6 +220,23 @@ describe("plans: side menu per plan", () => {
     await updatePlan(platformId, planIds["Loads Starter"]!, base, meta);
     expect((await listPlans()).find((x) => x.name === "Loads Starter")!.menu).toBe("full");
   });
+
+  it("a plan's menu layout (Top / More / Off) is saved, kept by saves without it, and reaches the customer", async () => {
+    const base = { name: "Loads Starter", modules: ["loads"] as ("loads" | "gps")[], includedLoads: 50, extraLoad: 999, monthlyFee: 99_900, perTracker: 0, active: true, lockedFeatures: [], limits: {}, visibility: "offered" as const };
+    await updatePlan(platformId, planIds["Loads Starter"]!, { ...base, menu: "broker", menuLayout: { reports: "top", settings: "off", vehicles: "off" } }, meta);
+    let plan = (await listPlans()).find((x) => x.name === "Loads Starter")!;
+    // Settings can't be turned off: it falls back to More. The rest come from the broker defaults.
+    expect(plan.menuLayout).toMatchObject({ reports: "top", settings: "more", vehicles: "off", loads: "top", loads_map: "top", drivers_loads: "off" });
+    // A save from the cards (no layout) keeps it.
+    await updatePlan(platformId, planIds["Loads Starter"]!, { ...base, menu: "broker" }, meta);
+    plan = (await listPlans()).find((x) => x.name === "Loads Starter")!;
+    expect(plan.menuLayout.reports).toBe("top");
+    // The customer on the plan gets it.
+    const [sub] = await getDb().select({ planId: schema.subscriptions.planId }).from(schema.subscriptions).where(sql`${schema.subscriptions.organizationId} = ${brokerId} and ${schema.subscriptions.endedAt} is null`);
+    const onPlan = (await listPlans()).find((x) => x.id === sub!.planId)!;
+    await updatePlan(platformId, onPlan.id, { name: onPlan.name, modules: onPlan.modules, includedLoads: onPlan.includedLoads, extraLoad: onPlan.extraLoadCents, monthlyFee: onPlan.monthlyFeeCents, perTracker: onPlan.perTrackerCents, active: onPlan.active, lockedFeatures: onPlan.lockedFeatures, limits: onPlan.limits, visibility: onPlan.visibility, menu: "broker", menuLayout: { trip_history: "more" } }, meta);
+    expect((await organizationPlanAccess(brokerId))!.menuLayout.trip_history).toBe("more");
+  });
 });
 
 describe("platform overview: plans and customers", () => {

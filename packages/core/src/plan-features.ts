@@ -187,3 +187,82 @@ export function planMenuOf(options: { menu?: unknown; loadsInMenu?: unknown } | 
   if (isPlanMenu(options?.menu)) return options.menu;
   return options?.loadsInMenu === false ? "carrier" : "full";
 }
+
+/**
+ * The side menu, item by item (C18 / C23). Dashboard is always first; every other item is set
+ * per plan in the Plans matrix: on the menu ("top"), in the More pop-out ("more") or not shown
+ * ("off"). An item whose feature isn't in the plan sits in More with a lock (or is left out when
+ * the platform hides that feature); it is never on top. GPS devices and Maintenance are tabs
+ * inside Vehicles, Zones a tab inside Alerts & zones, so they are not menu items.
+ */
+export const MENU_ITEMS = ["live_map", "loads_map", "drivers_loads", "loads", "vehicles", "trip_history", "alerts", "reports", "settings"] as const;
+export type MenuItemKey = (typeof MENU_ITEMS)[number];
+export const MENU_PLACES = ["top", "more", "off"] as const;
+export type MenuPlace = (typeof MENU_PLACES)[number];
+export type MenuLayout = Record<MenuItemKey, MenuPlace>;
+
+export const MENU_ITEM_LABEL: Readonly<Record<MenuItemKey, string>> = {
+  live_map: "Live map",
+  loads_map: "Live loads map",
+  drivers_loads: "Drivers & loads",
+  loads: "Loads",
+  vehicles: "Vehicles",
+  trip_history: "Trip history",
+  alerts: "Alerts & zones",
+  reports: "Reports",
+  settings: "Settings"
+};
+
+/** What each item holds, shown under it in the matrix. */
+export const MENU_ITEM_NOTE: Readonly<Record<MenuItemKey, string>> = {
+  live_map: "Trucks and drivers",
+  loads_map: "Every load moving",
+  drivers_loads: "Drivers · Loads tabs",
+  loads: "Broker load list",
+  vehicles: "Vehicles · GPS devices · Maintenance",
+  trip_history: "Replay any day",
+  alerts: "Alerts · Zones",
+  reports: "Reports · Emailed",
+  settings: "Company · Team · Plan · Account"
+};
+
+/** The plan feature behind an item; the item is locked when the plan doesn't have it. */
+export const MENU_ITEM_FEATURE: Readonly<Partial<Record<MenuItemKey, Feature>>> = {
+  live_map: "live_map",
+  loads_map: "loads_map",
+  loads: "loads",
+  vehicles: "vehicles",
+  trip_history: "trip_history",
+  alerts: "alerts",
+  reports: "reports"
+};
+
+/** Items that can't be turned off (customers always reach their settings). */
+export const MENU_ITEM_ALWAYS: readonly MenuItemKey[] = ["settings"];
+
+/** The starting layout for each menu style; the matrix changes it per plan. */
+export const DEFAULT_MENU_LAYOUT: Readonly<Record<PlanMenu, MenuLayout>> = {
+  carrier: { live_map: "top", loads_map: "more", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" },
+  broker: { live_map: "off", loads_map: "top", drivers_loads: "off", loads: "top", vehicles: "more", trip_history: "off", alerts: "top", reports: "more", settings: "more" },
+  full: { live_map: "top", loads_map: "top", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" }
+};
+
+function isMenuPlace(v: unknown): v is MenuPlace {
+  return typeof v === "string" && (MENU_PLACES as readonly string[]).includes(v);
+}
+
+/** Keeps only known items and places (settings is never "off"). */
+export function cleanMenuLayout(raw: unknown): Partial<MenuLayout> {
+  const out: Partial<MenuLayout> = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const k of MENU_ITEMS) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (isMenuPlace(v)) out[k] = MENU_ITEM_ALWAYS.includes(k) && v === "off" ? "more" : v;
+  }
+  return out;
+}
+
+/** A plan's layout: its own choices over the defaults of its menu style. */
+export function menuLayoutOf(options: { menu?: unknown; loadsInMenu?: unknown; menuLayout?: unknown } | null | undefined): MenuLayout {
+  return { ...DEFAULT_MENU_LAYOUT[planMenuOf(options)], ...cleanMenuLayout(options?.menuLayout) };
+}

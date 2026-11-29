@@ -29,7 +29,9 @@ import {
   Target,
   Layers,
   Smartphone,
-  Lock
+  Lock,
+  MoreHorizontal,
+  ChevronRight
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -262,9 +264,9 @@ function SidebarContent({ nav, pathname, orgName, user, home, hideBrand, theme, 
       <div aria-hidden="true" className={cn("pointer-events-none absolute inset-x-0 top-0 h-64 [background-size:10px_10px] [mask-image:linear-gradient(180deg,#000,transparent)]", t.dots)} />
       <SidebarDecor theme={theme} />
       {!hideBrand && (
-        <div className="relative shrink-0 px-3.5 pb-2 pt-3.5">
+        <div className="relative shrink-0 px-3 pb-1 pt-3">
           <Link href={home} aria-label="RIO GPS home" className={cn("group relative block overflow-hidden rounded-2xl no-underline", t.brandOuter, t.focus)}>
-            <span className={cn("relative flex h-[76px] items-center justify-center overflow-hidden rounded-[14px] px-3", t.brandInner)}>
+            <span className={cn("relative flex h-[60px] items-center justify-center overflow-hidden rounded-[14px] px-3", t.brandInner)}>
               {theme === "gradient" && (
                 <svg aria-hidden="true" viewBox="0 0 200 80" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
                   <path d="M150 80 C 178 78, 194 66, 200 46 L200 80 Z" fill="#d81e2c" />
@@ -279,43 +281,46 @@ function SidebarContent({ nav, pathname, orgName, user, home, hideBrand, theme, 
           </Link>
         </div>
       )}
-      <nav className="relative min-h-0 flex-1 overflow-y-auto px-3.5 py-3 [scrollbar-color:rgb(127_127_127/0.35)_transparent]" aria-label="Primary">
-        {nav.map((section, si) => (
-          <div key={section.title ?? si} className={cn(si > 0 && "mt-4")}>
-            {section.title && <p className={cn("m-0 mb-2 px-1.5 text-[11px] font-semibold uppercase tracking-[0.09em]", t.sectionTitle)}>{section.title}</p>}
-            {/* Titled sections are one group; a lone item (home) stands on its own. */}
-            <ul className={cn("m-0 list-none p-0", section.title ? cn("overflow-hidden rounded-xl p-1", t.group) : "space-y-1.5")}>
-              {section.items.map((item, ii) => {
-                const Icon = ICONS[item.icon];
-                const active = isActive(pathname, item);
-                return (
-                  <li key={item.href} className={cn(section.title && ii > 0 && cn("border-t", t.divider))}>
-                    <Link
-                      href={item.href}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "group relative flex items-center gap-3 rounded-lg px-2 text-[14px] no-underline transition-all duration-150",
-                        t.focus,
-                        section.title ? "h-11 border border-transparent" : cn("h-12", t.lone),
-                        active ? t.active : t.idle
-                      )}
-                    >
-                      {active && <span aria-hidden="true" className={cn("absolute inset-y-1.5 left-0 w-1 rounded-r-full", t.accent)} />}
-                      <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg transition-colors", active ? t.tileActive : t.tileIdle)}>
-                        <Icon className="size-[17px] transition-transform duration-200 group-hover:scale-110" aria-hidden="true" />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      {item.locked && <Lock className="size-3.5 shrink-0 opacity-60" aria-label="Not in your plan" />}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+      <nav className="relative min-h-0 flex-1 overflow-y-auto px-3 py-2 [scrollbar-color:rgb(127_127_127/0.35)_transparent]" aria-label="Primary">
+        {nav.map((section, si) => {
+          if (section.kind === "more") return <MoreMenu key="more" items={section.items} pathname={pathname} theme={theme} />;
+          return (
+            <div key={section.title ?? si} className={cn(si > 0 && "mt-2")}>
+              {section.title && <p className={cn("m-0 mb-1 px-1.5 text-[11px] font-semibold uppercase tracking-[0.09em]", t.sectionTitle)}>{section.title}</p>}
+              {/* Titled sections are one group; the items above them stand on their own. */}
+              <ul className={cn("m-0 list-none p-0", section.title ? cn("overflow-hidden rounded-xl p-1", t.group) : "space-y-1")}>
+                {section.items.map((item, ii) => {
+                  const Icon = ICONS[item.icon];
+                  const active = isActive(pathname, item);
+                  return (
+                    <li key={item.href} className={cn(section.title && ii > 0 && cn("border-t", t.divider))}>
+                      <Link
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "group relative flex items-center gap-3 rounded-lg px-2 text-[14px] no-underline transition-all duration-150",
+                          t.focus,
+                          section.title ? "h-9 border border-transparent" : cn("h-10", t.lone),
+                          active ? t.active : t.idle
+                        )}
+                      >
+                        {active && <span aria-hidden="true" className={cn("absolute inset-y-1.5 left-0 w-1 rounded-r-full", t.accent)} />}
+                        <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg transition-colors", active ? t.tileActive : t.tileIdle)}>
+                          <Icon className="size-4 transition-transform duration-200 group-hover:scale-110" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        {item.locked && <Lock className="size-3.5 shrink-0 opacity-60" aria-label="Not in your plan" />}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
       </nav>
-      <div className={cn("relative m-3.5 flex shrink-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 backdrop-blur", t.footer)}>
-        <span aria-hidden="true" className={cn("grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold ring-2", t.avatar)}>
+      <div className={cn("relative mx-3 mb-3 mt-2 flex shrink-0 items-center gap-2.5 rounded-xl border px-2.5 py-2 backdrop-blur", t.footer)}>
+        <span aria-hidden="true" className={cn("grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold ring-2", t.avatar)}>
           {initials || "?"}
         </span>
         <div className="min-w-0">
@@ -330,6 +335,76 @@ function SidebarContent({ nav, pathname, orgName, user, home, hideBrand, theme, 
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * More (C18e): the items a plan keeps off the main menu, and the ones its plan doesn't include
+ * (with a lock; they open the lock page). A pop-out to the right, so the menu never has to scroll.
+ */
+function MoreMenu({ items, pathname, theme }: { items: NavSection["items"]; pathname: string; theme: NavTheme }) {
+  const t = NAV_THEME_CLASSES[theme];
+  const open = items.filter((i) => !i.locked);
+  const locked = items.filter((i) => i.locked);
+  const active = items.some((i) => isActive(pathname, i));
+  return (
+    <div className="mt-2">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className={cn("group relative flex h-10 w-full cursor-pointer items-center gap-3 rounded-lg bg-transparent px-2 text-left font-[inherit] text-[14px] data-[state=open]:ring-2 data-[state=open]:ring-white/30", t.focus, t.lone, active ? t.active : t.idle)}>
+            {active && <span aria-hidden="true" className={cn("absolute inset-y-1.5 left-0 w-1 rounded-r-full", t.accent)} />}
+            <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", active ? t.tileActive : t.tileIdle)}>
+              <MoreHorizontal className="size-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1 truncate">More</span>
+            {locked.length > 0 && (
+              <span className="inline-flex h-5 items-center gap-1 rounded-full bg-orange-400/20 px-1.5 text-[11px] font-bold text-orange-300 ring-1 ring-orange-400/45" title={`${locked.length} more in a bigger plan`}>
+                <Lock className="size-3" aria-hidden="true" />
+                {locked.length}
+              </span>
+            )}
+            <ChevronRight className="size-4 shrink-0 opacity-70" aria-hidden="true" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="right" align="end" sideOffset={10} className="w-72 p-1.5">
+          {open.map((item) => {
+            const Icon = ICONS[item.icon];
+            return (
+              <DropdownMenuItem key={item.href} asChild>
+                <Link href={item.href} aria-current={isActive(pathname, item) ? "page" : undefined} className="flex h-11 items-center gap-2.5 no-underline">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                    <Icon className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="font-semibold">{item.label}</span>
+                </Link>
+              </DropdownMenuItem>
+            );
+          })}
+          {locked.length > 0 && (
+            <>
+              {open.length > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuLabel className="px-2 pb-1 pt-1.5 text-[10.5px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-300">In a bigger plan</DropdownMenuLabel>
+              {locked.map((item) => {
+                const Icon = ICONS[item.icon];
+                return (
+                  <DropdownMenuItem key={item.href} asChild>
+                    <Link href={item.href} className="flex h-11 items-center gap-2.5 no-underline">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                        <Icon className="size-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 font-semibold">{item.label}</span>
+                      <span className="grid size-6 place-items-center rounded-md bg-orange-100 text-orange-700 ring-1 ring-orange-200 dark:bg-orange-400/15 dark:text-orange-300 dark:ring-orange-400/30">
+                        <Lock className="size-3.5" aria-label="Not in your plan" />
+                      </span>
+                    </Link>
+                  </DropdownMenuItem>
+                );
+              })}
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
