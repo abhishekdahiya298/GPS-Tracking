@@ -40,7 +40,7 @@ const GOOD = { name: " Dana Fox ", company: "Fox Haulage", email: "Dana@Fox.test
 
 beforeAll(async () => {
   const db = getDb();
-  await db.execute(sql`truncate leads, audit_logs, rate_limits, sessions, accounts, memberships, users, organizations restart identity cascade`);
+  await db.execute(sql`truncate leads, invoices, audit_logs, rate_limits, sessions, accounts, memberships, users, organizations restart identity cascade`);
   await db.insert(schema.organizations).values([{ name: "Platform", slug: "platform" }, { name: "Org B", slug: "org-b" }]);
   await createUserWithMembership({ email: "root@platform.test", name: "Root", password: PASSWORD, organizationSlug: "platform", role: "ORG_ADMIN", superAdmin: true });
   await createUserWithMembership({ email: "bob@b.test", name: "Bob", password: PASSWORD, organizationSlug: "org-b", role: "ORG_ADMIN" });
@@ -128,5 +128,38 @@ describe("lead status is for platform admins only", () => {
     expect((await leadPATCH(...patch("not-a-uuid", "root", { status: "closed" }))).status).toBe(404);
     expect((await leadPATCH(...patch(id, "root", { status: "contacted" }))).status).toBe(200);
     expect((await listLeads()).leads.find((l) => l.id === id)!.status).toBe("contacted");
+  });
+
+  it("moves through the pipeline and keeps notes", async () => {
+    const id = (await listLeads()).leads.at(-1)!.id;
+    for (const st of ["demo_booked", "trial", "won", "lost"]) expect((await leadPATCH(...patch(id, "root", { status: st }))).status).toBe(200);
+    expect((await leadPATCH(...patch(id, "root", { notes: "  Demo Tue 10am, wants 12 trackers  " }))).status).toBe(200);
+    const lead = (await listLeads()).leads.find((l) => l.id === id)!;
+    expect(lead).toMatchObject({ status: "lost", notes: "Demo Tue 10am, wants 12 trackers" });
+    expect((await leadPATCH(...patch(id, "root", {}))).status).toBe(400);
+    expect((await leadPATCH(...patch(id, "bob", { notes: "x" }))).status).toBe(403);
+  });
+});
+
+describe("invoices (platform admins only)", () => {
+  it("records sent and paid with times, one row per customer and month", async () => {
+    const { PUT: invoicePUT } = await import("@/app/api/admin/invoices/route");
+    const { listInvoices } = await import("@/lib/invoices");
+    const [org] = await getDb().select({ id: schema.organizations.id }).from(schema.organizations).limit(1);
+    const put = (who: string, body: unknown) => invoicePUT(new Request(`${BASE}/api/admin/invoices`, { method: "PUT", headers: { "content-type": "application/json", origin: BASE, cookie: cookies[who]! }, body: JSON.stringify(body) }));
+    const body = { organizationId: org!.id, period: "2026-11", status: "sent", amountCents: 12_345 };
+    expect((await put("bob", body)).status).toBe(403);
+    expect((await put("root", { ...body, period: "Nov" })).status).toBe(400);
+    expect((await put("root", body)).status).toBe(200);
+    let inv = (await listInvoices("2026-11"))[org!.id]!;
+    expect(inv).toMatchObject({ status: "sent", amountCents: 12_345, paidAt: null });
+    const sentAt = inv.sentAt;
+    expect(sentAt).not.toBeNull();
+    expect((await put("root", { ...body, status: "paid" })).status).toBe(200);
+    inv = (await listInvoices("2026-11"))[org!.id]!;
+    expect(inv.status).toBe("paid");
+    expect(inv.sentAt).toBe(sentAt);
+    expect(inv.paidAt).not.toBeNull();
+    expect(Object.keys(await listInvoices("2026-10"))).toHaveLength(0);
   });
 });

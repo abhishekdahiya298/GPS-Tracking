@@ -148,6 +148,7 @@ export interface LeadDto {
   country: string;
   message: string | null;
   status: LeadStatus;
+  notes: string | null;
   createdAt: string;
 }
 
@@ -158,12 +159,16 @@ export async function listLeads(limit = 200): Promise<{ leads: LeadDto[]; newCou
     db.select({ n: sql<string>`count(*)` }).from(schema.leads).where(eq(schema.leads.status, "new"))
   ]);
   return {
-    leads: rows.map((r) => ({ id: r.id, source: r.source, organizationId: r.organizationId, planName: r.planName, needs: r.needs, contactWay: r.contactWay, name: r.name, company: r.company, email: r.email, phone: r.phone, fleetSize: r.fleetSize, country: r.country, message: r.message, status: r.status as LeadStatus, createdAt: r.createdAt.toISOString() })),
+    leads: rows.map((r) => ({ id: r.id, source: r.source, organizationId: r.organizationId, planName: r.planName, needs: r.needs, contactWay: r.contactWay, name: r.name, company: r.company, email: r.email, phone: r.phone, fleetSize: r.fleetSize, country: r.country, message: r.message, status: r.status as LeadStatus, notes: r.notes, createdAt: r.createdAt.toISOString() })),
     newCount: Number(c?.n ?? 0)
   };
 }
 
-export async function setLeadStatus(id: string, status: LeadStatus): Promise<void> {
-  const rows = await getDb().update(schema.leads).set({ status, updatedAt: new Date() }).where(eq(schema.leads.id, id)).returning({ id: schema.leads.id });
+export async function setLeadStatus(id: string, status?: LeadStatus, notes?: string | null): Promise<void> {
+  const rows = await getDb()
+    .update(schema.leads)
+    .set({ ...(status ? { status } : {}), ...(notes !== undefined ? { notes: notes?.trim() || null } : {}), updatedAt: new Date() })
+    .where(eq(schema.leads.id, id))
+    .returning({ id: schema.leads.id });
   if (rows.length === 0) throw new NotFoundError("Request not found");
 }

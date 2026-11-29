@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -30,25 +30,34 @@ export function Breadcrumbs({ items, onDark }: { items: Crumb[]; onDark?: boolea
 }
 
 /**
- * Page title + one-line purpose + primary actions, on a slim band in the brand colours.
- * Every page starts with this, so every screen opens the same way.
+ * Page title + one-line purpose + primary actions (design system: A01, A04, A09). Plain on the
+ * page background with an optional navy icon tile, so the coloured tiles and cards below carry
+ * the colour. Every page starts with this, so every screen opens the same way.
  */
-export function PageHeader({ title, description, actions, breadcrumbs, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; breadcrumbs?: Crumb[]; className?: string }) {
+export function PageHeader({ title, description, actions, breadcrumbs, className, icon: Icon }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; breadcrumbs?: Crumb[]; className?: string; icon?: LucideIcon }) {
   return (
-    <div className={cn("page-band relative mb-4 overflow-hidden rounded-xl bg-[linear-gradient(120deg,#0a2463_0%,#12357f_60%,#1d4fb8_100%)] px-4 py-3 text-white shadow-card sm:px-6", className)}>
-      <svg aria-hidden="true" viewBox="0 0 300 100" preserveAspectRatio="xMaxYMid slice" className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-1/3 md:block">
-        <path d="M120 100 170 0h22l-50 100z" fill="#ffffff" opacity="0.07" />
-        <path d="M162 100 212 0h14l-50 100z" fill="#d81e2c" opacity="0.8" />
-        <path d="M190 100 240 0h22l-50 100z" fill="#ffffff" opacity="0.08" />
-      </svg>
-      <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className={cn("page-band mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", className)}>
+      <div className="flex min-w-0 items-center gap-3">
+        {Icon && (
+          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white shadow-card">
+            <Icon className="size-5" />
+          </span>
+        )}
         <div className="min-w-0">
-          {breadcrumbs && breadcrumbs.length > 1 && <div className="mb-0.5"><Breadcrumbs items={breadcrumbs} onDark /></div>}
-          <h1 className="m-0 text-lg font-semibold leading-7 tracking-tight text-white sm:text-xl">{title}</h1>
-          {description && <p className="m-0 max-w-3xl truncate text-[13px] text-white/80" title={typeof description === "string" ? description : undefined}>{description}</p>}
+          {breadcrumbs && breadcrumbs.length > 1 && (
+            <div className="mb-0.5">
+              <Breadcrumbs items={breadcrumbs} />
+            </div>
+          )}
+          <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-[#0a2463] dark:text-foreground">{title}</h1>
+          {description && (
+            <p className="m-0 max-w-3xl truncate text-sm text-muted-foreground" title={typeof description === "string" ? description : undefined}>
+              {description}
+            </p>
+          )}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

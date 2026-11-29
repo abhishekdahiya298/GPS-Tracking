@@ -55,7 +55,9 @@ export default async function PlanPage() {
     .map((p) => ({
       id: p.id,
       name: p.name,
-      priceText: p.priceNote || (p.monthlyFeeCents === 0 && p.perTrackerCents === 0 && p.extraLoadCents === 0 ? "$0" : [p.monthlyFeeCents > 0 ? `${money(p.monthlyFeeCents)}/mo` : null, p.perTrackerCents > 0 ? `${money(p.perTrackerCents)}/tracker` : null].filter(Boolean).join(" + ") || "Ask us"),
+      // Catalog prices are never shown to customers: free plans say Free, the rest "Talk to us"
+      // (RIO sets the price with them). The platform can write its own line instead (Plans → Shown as).
+      priceText: p.priceNote || (p.monthlyFeeCents === 0 && p.perTrackerCents === 0 && p.extraLoadCents === 0 && p.perTrailerCents === 0 && p.perDriverCents === 0 ? "Free" : "Talk to us"),
       lockedFeatures: p.lockedFeatures,
       limits: p.limits,
       includedLoads: p.includedLoads,

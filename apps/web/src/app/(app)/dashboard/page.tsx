@@ -1,6 +1,6 @@
 import { PlanStrip } from "@/components/app/plan/plan-strip";
 import { contextHasPermission, units, type TenantContext, type Units } from "@rio-gps/core";
-import { AlertTriangle, PieChart, Zap, CheckCircle2, CalendarClock, ArrowRight, Bell,  Hexagon, Map as MapIcon, Navigation, Package, Plus, Route, Truck, Users, Wrench } from "lucide-react";
+import { AlertTriangle, PieChart, Zap, CheckCircle2, CalendarClock, ArrowRight, Bell, BarChart3, Download, Hexagon, Map as MapIcon, Navigation, Package, Plus, Route, Siren, Truck, Users, WifiOff, Wrench } from "lucide-react";
 import Link from "next/link";
 import { CHART_RANGES, type ChartRange } from "@/lib/daily-stats";
 import { cache, Suspense } from "react";
@@ -21,9 +21,16 @@ import { buildTripReport } from "@/lib/reports";
 import { requireTenantPage, getUnacknowledgedAlertCount } from "@/lib/request-context";
 import { FleetGlance } from "./fleet-glance";
 import { StarterDashboard } from "./starter-dashboard";
-import { greeting, Hero, QuickAction, Tile } from "./parts";
+import { DashHeader, greeting, HeaderLink, QuickAction, Tile } from "./parts";
+import { AttentionList, StatusDonut, type AttentionItem } from "./dash-cards";
+import { BrokerDashboard } from "./broker-dashboard";
+import { ColumnChart } from "@/components/app/charts";
+import { getFleetCharts } from "@/lib/daily-stats";
+import { planAccessFor } from "@/lib/entitlements";
+import { dateFormatter } from "@rio-gps/core/timezones";
+import type { Feature } from "@rio-gps/core";
 import { DeliveriesCard, LoadAttentionCard, LoadTiles, LoadUsageCard, TodayStopsCard } from "./loads-panels";
-import { getLoadDashboard } from "@/lib/load-dashboard";
+import { getCarrierStats, getLoadActivity, getLoadDashboard } from "@/lib/load-dashboard";
 import { currentUsage } from "@/lib/plans";
 import { FleetTrends, TrendsSkeleton } from "./fleet-trends";
 import { IconTitle } from "@/components/app/icon-title";
@@ -43,8 +50,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const u = units(unitSystem);
   const now = new Date();
   const can = (p: Parameters<typeof contextHasPermission>[1]) => contextHasPermission(ctx, p);
-  const hasGps = can("locations.read");
-  const hasLoads = can("loads.read");
+  // What the plan includes (A33B/C22): a locked feature's card is left out, not shown empty.
+  const open = (f: Feature) => !ctx.lockedFeatures?.includes(f);
+  const hasGps = can("locations.read") && open("live_map");
+  const hasLoads = can("loads.read") && open("loads");
+  const plan = await planAccessFor(ctx.organizationId);
+  const menu = plan?.menu ?? "full";
+  const brokerView = hasLoads && open("broker_dashboard") && (menu === "broker" || !hasGps);
 
   const [devices, unack, maint, renewals, recentAlerts, loadsDash, usage] = await Promise.all([
     can("locations.read") ? listCurrentLocations(ctx.organizationId, now, offlineThresholdSeconds()) : Promise.resolve([] as CurrentDeviceLocation[]),
@@ -55,16 +67,27 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     hasLoads ? getLoadDashboard(ctx.organizationId, rc.timeZone, now) : Promise.resolve(null),
     hasLoads && can("billing.read") ? currentUsage(ctx.organizationId, now) : Promise.resolve(null)
   ]);
+  const [activity, carriers] = brokerView ? await Promise.all([getLoadActivity(ctx.organizationId, 6), getCarrierStats(ctx.organizationId, now)]) : [[], []];
   const loadUsage = usage?.plan?.modules.includes("loads") ? { loadsUsed: usage.loadsUsed, included: usage.plan.includedLoads, extraLoadCents: usage.plan.extraLoadCents } : null;
   const dateLabel = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: rc.timeZone }).format(now);
   const hello = `${greeting(now, rc.timeZone)}${(user.name || "").split(" ")[0] ? `, ${(user.name || "").split(" ")[0]}` : ""}`;
   const loadsSummary = loadsDash ? `${loadsDash.active} active load${loadsDash.active === 1 ? "" : "s"}${loadsDash.counts.attention ? ` · ${loadsDash.counts.attention} need${loadsDash.counts.attention === 1 ? "s" : ""} attention` : ""}` : "";
 
-  // Loads plan: the dashboard is about loads (same building blocks as the fleet dashboard).
+  // Broker plan (A45): loads moved by any carrier.
+  if (brokerView && loadsDash) {
+    return (
+      <>
+        <PlanStrip />
+        <BrokerDashboard hello={hello} dateLabel={dateLabel} d={loadsDash} activity={activity} carriers={carriers} canWrite={can("loads.write")} canTeam={can("users.manage")} timeZone={rc.timeZone} timeFormat={rc.timeFormat} now={now} />
+      </>
+    );
+  }
+
+  // Loads without the broker dashboard in the plan: the simpler loads home.
   if (!hasGps && loadsDash) {
     return (
       <>
-        <Hero greeting={hello} orgName={rc.orgName} dateLabel={dateLabel} summary={`${loadsSummary}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`} action={{ href: "/loads/map", label: "Open loads map", icon: MapIcon }} />
+        <DashHeader greeting={hello} sub={`${dateLabel} · ${loadsSummary}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`} actions={<>{open("loads_map") && <HeaderLink href="/loads/map" icon={MapIcon}>Loads map</HeaderLink>}{can("loads.write") && <HeaderLink href="/loads/new" icon={Plus} primary>New load</HeaderLink>}</>} />
         <PlanStrip />
         <div className="mb-5">
           <LoadTiles d={loadsDash} />
@@ -130,127 +153,170 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     );
   }
 
+  const offline = states.filter((x) => x.s === "offline" || x.s === "never_seen");
+  const attention: AttentionItem[] = [];
+  if (open("maintenance") && maint && (maint.overdue > 0 || maint.dueSoon > 0))
+    attention.push({ key: "maint", tone: maint.overdue ? "red" : "amber", icon: Wrench, title: maint.overdue ? `${maint.overdue} service item${maint.overdue === 1 ? "" : "s"} overdue` : `${maint.dueSoon} service item${maint.dueSoon === 1 ? "" : "s"} due soon`, word: "Maintenance", sub: maint.overdue && maint.dueSoon ? `${maint.dueSoon} more due soon` : "", href: "/maintenance", action: { label: "Plan service", href: "/maintenance" } });
+  if (open("maintenance") && renewals && (renewals.overdue > 0 || renewals.dueSoon > 0))
+    attention.push({ key: "renew", tone: renewals.overdue ? "red" : "amber", icon: CalendarClock, title: renewals.overdue ? `${renewals.overdue} renewal${renewals.overdue === 1 ? "" : "s"} expired` : `${renewals.dueSoon} renewal${renewals.dueSoon === 1 ? "" : "s"} due soon`, word: "Renewals", sub: "Plates, insurance, licences", href: "/maintenance/renewals", action: { label: "Update", href: "/maintenance/renewals" } });
+  for (const { d } of offline.slice(0, 2))
+    attention.push({ key: `off-${d.deviceId}`, tone: "gray", icon: WifiOff, title: d.vehicle?.name ?? deviceDisplayName(d.name, d.model), word: "No signal", sub: d.lastSeenAt ? `last seen ${relativeTime(d.lastSeenAt, now.getTime(), rc.timeZone)}` : "never reported", href: `/map?focus=${d.deviceId}`, action: { label: "View", href: `/map?focus=${d.deviceId}` } });
+  if (offline.length > 2) attention.push({ key: "off-more", tone: "gray", icon: WifiOff, title: `${offline.length - 2} more without signal`, word: "No signal", sub: "", href: "/vehicles?state=offline", action: { label: "List", href: "/vehicles?state=offline" } });
+  if (loadsDash && loadsDash.counts.attention > 0)
+    attention.push({ key: "loads", tone: "purple", icon: Siren, title: `${loadsDash.counts.attention} load${loadsDash.counts.attention === 1 ? "" : "s"} need${loadsDash.counts.attention === 1 ? "s" : ""} a look`, word: "Loads", sub: "Late, silent or paused", href: "/loads", action: { label: "Open", href: "/loads" } });
+
   return (
     <>
-      <Hero
+      <DashHeader
         greeting={`${greeting(now, rc.timeZone)}${firstName ? `, ${firstName}` : ""}`}
-        orgName={rc.orgName}
-        dateLabel={new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: rc.timeZone }).format(now)}
-        summary={`${count("moving")} of ${devices.length} vehicle${devices.length === 1 ? "" : "s"} on the road${loadsDash ? ` · ${loadsSummary}` : ""}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`}
-        action={can("locations.read") ? { href: "/map", label: "Open live map" } : undefined}
+        sub={`${dateLabel} · ${count("moving")} of ${devices.length} vehicle${devices.length === 1 ? "" : "s"} on the road${loadsDash ? ` · ${loadsSummary}` : ""}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`}
+        actions={
+          <>
+            {can("history.read") && open("reports") && (
+              <HeaderLink href="/reports" icon={Download}>
+                Export
+              </HeaderLink>
+            )}
+            {menu === "full" && hasLoads && open("loads_map") && (
+              <HeaderLink href="/loads/map" icon={Package}>
+                Live loads map
+              </HeaderLink>
+            )}
+            <HeaderLink href="/map" icon={MapIcon} primary>
+              Open live map
+            </HeaderLink>
+          </>
+        }
       />
 
       <PlanStrip />
       <section aria-label="Fleet summary" className="stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Tile label="Total vehicles" value={devices.length} icon={Truck} look="total" hint={unack > 0 ? `${unack} unread alert${unack === 1 ? "" : "s"}` : "All tracked"} href="/vehicles" className="col-span-2 md:col-span-1" />
+        <Tile label="Total vehicles" value={devices.length} icon={Truck} look="total" badge="All live" hint={unack > 0 ? `${unack} unread alert${unack === 1 ? "" : "s"}` : "All tracked"} href="/vehicles" className="col-span-2 md:col-span-1" />
         <Tile label="Moving" value={count("moving")} total={devices.length} icon={Navigation} look="moving" href="/vehicles?state=moving" />
         <Tile label="Idling" value={count("idle")} total={devices.length} icon={STATUS_THEME.idle.icon} look="idle" hint="engine on" href="/vehicles?state=idle" />
         <Tile label="Stopped" value={count("stopped") + count("parked")} total={devices.length} icon={STATUS_THEME.stopped.icon} look="stopped" href="/vehicles?state=stopped" />
-        <Tile label="No signal" value={count("offline") + count("never_seen")} total={devices.length} icon={STATUS_THEME.offline.icon} look="offline" href="/vehicles?state=offline" />
+        <Tile label="No signal" value={offline.length} total={devices.length} icon={STATUS_THEME.offline.icon} look="offline" href="/vehicles?state=offline" />
       </section>
 
-      {/* Things that need attention sit side by side on wide screens instead of stacking. */}
-      <div className="mb-5 grid gap-3 empty:hidden md:grid-flow-col md:auto-cols-fr">
-      {maint && maint.overdue > 0 && (
-        <Link href="/maintenance" className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-foreground no-underline hover:border-danger/50">
-          <Wrench className="size-4 shrink-0 text-danger" aria-hidden="true" />
-          <span className="flex-1">
-            <strong>{maint.overdue}</strong> maintenance item{maint.overdue === 1 ? " is" : "s are"} overdue{maint.dueSoon ? `, ${maint.dueSoon} due soon` : ""}.
-          </span>
-          <span className="font-medium text-danger">Review</span>
-        </Link>
-      )}
-
-      {renewals && (renewals.overdue > 0 || renewals.dueSoon > 0) && (
-        <Link
-          href="/maintenance/renewals"
-          className={cn(
-            "flex items-center gap-3 rounded-lg border px-4 py-3 text-sm text-foreground no-underline",
-            renewals.overdue > 0 ? "border-danger/30 bg-danger-soft hover:border-danger/50" : "border-warning/30 bg-warning-soft hover:border-warning/50"
-          )}
-        >
-          <CalendarClock className={cn("size-4 shrink-0", renewals.overdue > 0 ? "text-danger" : "text-warning")} aria-hidden="true" />
-          <span className="flex-1">
-            {renewals.overdue > 0 ? (
-              <>
-                <strong>{renewals.overdue}</strong> renewal{renewals.overdue === 1 ? " has" : "s have"} expired{renewals.dueSoon ? `, ${renewals.dueSoon} due soon` : ""}.
-              </>
-            ) : (
-              <>
-                <strong>{renewals.dueSoon}</strong> renewal{renewals.dueSoon === 1 ? " is" : "s are"} due soon.
-              </>
-            )}
-          </span>
-          <span className={cn("font-medium", renewals.overdue > 0 ? "text-danger" : "text-warning")}>Review</span>
-        </Link>
-      )}
-      </div>
-
-      {/* Bento: the live map is the big tile; status and alerts stack beside it, actions and trips below. */}
-      <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {can("locations.read") && (
-          <FleetGlance
-            offlineSeconds={offlineThresholdSeconds()}
-            className="flex min-w-0 flex-col overflow-hidden md:col-span-2 xl:row-span-2"
-            mapClassName="h-[320px] xl:h-auto xl:min-h-[460px] xl:flex-1"
-          />
-        )}
+      {/* A01: the live map is the big tile; status and alerts beside it; actions, distance and attention below. */}
+      <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <FleetGlance
+          initial={devices}
+          offlineSeconds={offlineThresholdSeconds()}
+          className="flex min-w-0 flex-col overflow-hidden md:col-span-2 xl:row-span-2"
+          mapClassName="h-[320px] xl:h-auto xl:min-h-[400px] xl:flex-1"
+        />
         <Card className="min-w-0">
           <CardHeader>
             <IconTitle icon={PieChart}>Fleet status</IconTitle>
             <Link href="/vehicles" className="text-sm text-primary no-underline hover:underline">
-              All vehicles
+              All
             </Link>
           </CardHeader>
           <StatusDonut
             total={devices.length}
+            noun={["vehicle", "vehicles"]}
             parts={(["moving", "idle", "stopped", "offline"] as const).map((k) => ({
               key: k,
-              label: FLEET_STATE_META[k].label,
+              label: k === "offline" ? "No signal" : FLEET_STATE_META[k].label,
               color: STATUS_THEME[k].color,
-              value: k === "offline" ? count("offline") + count("never_seen") : k === "stopped" ? count("stopped") + count("parked") : count(k)
+              href: `/vehicles?state=${k}`,
+              value: k === "offline" ? offline.length : k === "stopped" ? count("stopped") + count("parked") : count(k)
             }))}
           />
         </Card>
-        {can("alerts.read") ? (
+        {can("alerts.read") && open("alerts") ? (
           <div className="min-w-0 [&>*]:h-full">
             <RecentAlertsCard alerts={recentAlerts.slice(0, 5)} now={now} timeZone={rc.timeZone} canWrite={can("alerts.write")} emptyHint={loadsDash ? "Speeding, zone, offline and load alerts will appear here." : "Speeding, zone and offline alerts will appear here."} />
           </div>
         ) : null}
         <Card className="min-w-0">
           <CardHeader>
-            <IconTitle icon={Zap}>Quick actions</IconTitle>
+            <IconTitle icon={Zap} tone="amber">Quick actions</IconTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-3 gap-2.5">
-            {can("locations.read") && <QuickAction href="/map" icon={MapIcon} label="Live map" hint="Every vehicle now" tone="navy" />}
-            {can("history.read") && <QuickAction href="/reports" icon={Route} label="Reports" hint="Trips, stops, miles" tone="amber" />}
-            {can("vehicles.create") && <QuickAction href="/vehicles" icon={Plus} label="Add vehicle" hint="Vehicle, trailer or asset" tone="green" />}
-            {can("vehicles.read") && <QuickAction href="/drivers" icon={Users} label="Drivers" hint="Who drives what" tone="purple" />}
-            {can("geofences.write") && <QuickAction href="/geofences" icon={Hexagon} label="Zones" hint="Yards and sites" tone="purple" />}
-            {can("loads.write") ? <QuickAction href="/loads/new" icon={Package} label="New load" hint="Track a shipment" tone="red" /> : can("alerts.write") ? <QuickAction href="/alerts" icon={Bell} label="Alert rules" hint="Speed, zones, offline" tone="red" /> : null}
+            <QuickAction href="/map" icon={MapIcon} label="Live map" hint="Every vehicle now" tone="navy" />
+            {can("vehicles.create") && open("vehicles") && <QuickAction href="/vehicles" icon={Plus} label="Add vehicle" hint="Vehicle, trailer or asset" tone="green" />}
+            {can("vehicles.read") && open("drivers") && <QuickAction href="/drivers" icon={Users} label="Drivers" hint="Who drives what" tone="purple" />}
+            {can("history.read") && open("reports") && <QuickAction href="/reports" icon={Route} label="Reports" hint="Trips, stops, miles" tone="amber" />}
+            {can("geofences.write") && open("zones") && <QuickAction href="/geofences" icon={Hexagon} label="Zones" hint="Yards and sites" tone="purple" />}
+            {hasLoads && can("loads.write") ? <QuickAction href="/loads/new" icon={Package} label="New load" hint="Track a shipment" tone="red" /> : can("alerts.write") && open("alerts") ? <QuickAction href="/alerts" icon={Bell} label="Alert rules" hint="Speed, zones, offline" tone="red" /> : null}
           </CardContent>
         </Card>
-        {can("history.read") && (
-          <div className="min-w-0 md:col-span-2 [&>*]:h-full">
-            <Suspense fallback={<TripsSkeleton />}>
-              <RecentTrips ctx={ctx} devices={devices} now={now} u={u} />
-            </Suspense>
-          </div>
+        {can("history.read") && open("trip_history") && (
+          <Suspense fallback={<TripsSkeleton />}>
+            <DistanceWeek organizationId={ctx.organizationId} timeZone={rc.timeZone} timeFormat={rc.timeFormat} u={u} now={now} />
+          </Suspense>
         )}
+        <Card className="min-w-0">
+          <CardHeader>
+            <IconTitle icon={AlertTriangle} tone="red">
+              Needs attention
+              {attention.length > 0 && <span className="ml-2 rounded-full bg-danger-soft px-2 py-0.5 align-middle text-xs font-semibold text-danger">{attention.length}</span>}
+            </IconTitle>
+          </CardHeader>
+          <AttentionList
+            items={attention.slice(0, 4)}
+            empty={
+              <p className="m-0 flex items-center gap-3 text-sm">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-success-soft text-success">
+                  <CheckCircle2 className="size-5" aria-hidden="true" />
+                </span>
+                <span>
+                  <span className="block font-semibold text-[#0a2463] dark:text-foreground">Nothing needs you</span>
+                  <span className="text-muted-foreground">Service, renewals and silent trackers show up here.</span>
+                </span>
+              </p>
+            }
+          />
+        </Card>
       </div>
+
+      {can("history.read") && open("trip_history") && (
+        <div className="mb-4">
+          <Suspense fallback={<TripsSkeleton />}>
+            <RecentTrips ctx={ctx} devices={devices} now={now} u={u} />
+          </Suspense>
+        </div>
+      )}
 
       {loadsSection}
 
-      {can("history.read") && (
+      {can("history.read") && open("reports") && (
         <Suspense fallback={<TrendsSkeleton />}>
           <FleetTrends organizationId={ctx.organizationId} u={u} canSeeAlerts={can("alerts.read")} now={now} days={chartDays} />
         </Suspense>
       )}
-
     </>
   );
 }
 
+/** A01 "Distance, last 7 days": miles (or km) per day from the daily summaries. */
+async function DistanceWeek({ organizationId, timeZone, timeFormat, u, now }: { organizationId: string; timeZone: string; timeFormat: import("@rio-gps/core/timezones").TimeFormat; u: Units; now: Date }) {
+  const charts = await getFleetCharts(organizationId, timeZone, now, 7);
+  const f = dateFormatter(timeZone, timeFormat);
+  const total = charts.mileage.reduce((a, x) => a + x.distanceKm, 0);
+  return (
+    <Card className="min-w-0">
+      <CardHeader>
+        <IconTitle icon={BarChart3} tone="green" sub={u.fmtDist(total)}>
+          Distance, last 7 days
+        </IconTitle>
+        <Link href="/reports" className="text-sm text-primary no-underline hover:underline">
+          Reports
+        </Link>
+      </CardHeader>
+      <CardContent>
+        <ColumnChart
+          ariaLabel="Distance driven per day, last 7 days"
+          tableHeads={["Day", "Distance"]}
+          labelEvery={1}
+          data={charts.mileage.map((x) => ({ key: x.day, label: f.day(x.day).slice(0, 3), longLabel: f.day(x.day), value: u.dist(x.distanceKm), valueLabel: u.fmtDist(x.distanceKm) }))}
+        />
+      </CardContent>
+    </Card>
+  );
+}
 
 /** Latest alerts (fleet and load alerts alike), shared by every dashboard. */
 function RecentAlertsCard({ alerts, now, timeZone, canWrite, emptyHint }: { alerts: Awaited<ReturnType<typeof listEvents>>; now: Date; timeZone: string; canWrite: boolean; emptyHint: string }) {
@@ -321,52 +387,6 @@ function RecentAlertsCard({ alerts, now, timeZone, canWrite, emptyHint }: { aler
 }
 
 
-/** Share of the fleet in each status: a ring with the total in the middle, and a labelled legend (no colour-only meaning). */
-function StatusDonut({ total, parts }: { total: number; parts: { key: string; label: string; color: string; value: number }[] }) {
-  if (total === 0) return null;
-  const R = 42;
-  const C = 2 * Math.PI * R;
-  let offset = 0;
-  const arcs = parts
-    .filter((p) => p.value > 0)
-    .map((p) => {
-      const len = (p.value / total) * C;
-      const arc = { key: p.key, color: p.color, len, offset };
-      offset += len;
-      return arc;
-    });
-  // A small gap between segments, unless one status is the whole ring.
-  const gap = arcs.length > 1 ? 2 : 0;
-  return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-4 px-5 pb-5">
-      <svg viewBox="0 0 100 100" className="size-32 shrink-0 -rotate-90" aria-hidden="true">
-        <circle cx="50" cy="50" r={R} fill="none" stroke="var(--color-muted)" strokeWidth="11" />
-        {arcs.map((a) => (
-          <circle key={a.key} cx="50" cy="50" r={R} fill="none" stroke={a.color} strokeWidth="11" strokeDasharray={`${Math.max(0, a.len - gap)} ${C}`} strokeDashoffset={-a.offset} className="animate-fade" />
-        ))}
-        <text x="50" y="50" transform="rotate(90 50 50)" textAnchor="middle" dominantBaseline="central" className="fill-foreground text-[22px] font-semibold tabular-nums">
-          {total}
-        </text>
-        <text x="50" y="66" transform="rotate(90 50 50)" textAnchor="middle" className="fill-muted-foreground text-[8px]">
-          vehicle{total === 1 ? "" : "s"}
-        </text>
-      </svg>
-      <ul className="m-0 grid min-w-40 flex-1 list-none gap-1 p-0 text-sm">
-        {parts.map((p) => (
-          <li key={p.key}>
-            <Link href={`/vehicles?state=${p.key}`} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-foreground no-underline hover:bg-canvas">
-              <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: p.color }} />
-              <span className="flex-1 text-muted-foreground">{p.label}</span>
-              <strong className="font-semibold tabular-nums">{p.value}</strong>
-              <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{Math.round((p.value / total) * 100)}%</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 /** Trips in the last 24 h for the most recently seen devices (bounded work). */
 // cache(): the stat card and the list share one computation per request.
 const tripsLast24h = cache(async (ctx: TenantContext, devices: CurrentDeviceLocation[], now: Date) => {
@@ -409,7 +429,7 @@ async function RecentTrips({ ctx, devices, now, u }: { ctx: TenantContext; devic
           {trips.slice(0, 6).map((t) => (
             <li key={`${t.deviceId}-${t.startAt}`}>
               <Link
-                href={`/map?device=${t.deviceId}&from=${encodeURIComponent(t.startAt)}&to=${encodeURIComponent(new Date(Date.parse(t.endAt) + 60_000).toISOString())}`}
+                href={`/trips?device=${t.deviceId}&from=${encodeURIComponent(t.startAt)}&to=${encodeURIComponent(new Date(Date.parse(t.endAt) + 60_000).toISOString())}`}
                 className="group flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm text-foreground no-underline transition-colors hover:bg-primary-soft/40 sm:px-5"
               >
                 <span className="flex min-w-40 flex-1 items-center gap-3">

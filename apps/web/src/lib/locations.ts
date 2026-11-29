@@ -41,7 +41,7 @@ export function toLiveEvent(deviceId: string, p: NormalizedPosition, receivedAt 
 }
 
 /** External voltage stored with the latest record (NormalizedPosition.externalPowerV). */
-function powerFromRaw(raw: unknown): number | null {
+export function powerFromRaw(raw: unknown): number | null {
   const v = raw && typeof raw === "object" ? (raw as { externalPowerV?: unknown }).externalPowerV : null;
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -287,4 +287,48 @@ export async function historyOverview(args: { organizationId: string; deviceId: 
     distanceKm: Number(agg?.km ?? 0),
     maxSpeedKph: Number(agg?.vmax ?? 0)
   };
+}
+
+export interface DriverSegment {
+  deviceId: string;
+  /** The truck it came from, or null for the driver's phone. */
+  vehicleId: string | null;
+  vehicleName: string | null;
+  from: Date;
+  to: Date;
+}
+
+/**
+ * Where to read a driver's track from (A12C "by driver"): the trucks they drove in the window
+ * (each truck's tracker while they were assigned to it), and their phone for the gaps.
+ */
+export async function driverSegments(organizationId: string, driverId: string, from: Date, to: Date): Promise<DriverSegment[]> {
+  const db = getDb();
+  const rows = await db.execute<{ device_id: string; vehicle_id: string; vehicle_name: string; s: Date | string; e: Date | string }>(sql`
+    select da.device_id, a.vehicle_id, v.name as vehicle_name,
+      greatest(a.assigned_at, da.assigned_at, ${from.toISOString()}::timestamptz) as s,
+      least(coalesce(a.unassigned_at, 'infinity'), coalesce(da.unassigned_at, 'infinity'), ${to.toISOString()}::timestamptz) as e
+    from driver_assignments a
+    join vehicles v on v.id = a.vehicle_id and v.organization_id = ${organizationId}
+    join device_assignments da on da.vehicle_id = a.vehicle_id and da.organization_id = ${organizationId}
+    where a.organization_id = ${organizationId} and a.driver_id = ${driverId}
+      and a.assigned_at < ${to.toISOString()}::timestamptz and coalesce(a.unassigned_at, 'infinity') > ${from.toISOString()}::timestamptz
+      and da.assigned_at < ${to.toISOString()}::timestamptz and coalesce(da.unassigned_at, 'infinity') > ${from.toISOString()}::timestamptz
+    order by s`);
+  const trucks: DriverSegment[] = rows
+    .map((r) => ({ deviceId: r.device_id, vehicleId: r.vehicle_id, vehicleName: r.vehicle_name, from: new Date(r.s), to: new Date(r.e) }))
+    .filter((x) => x.to > x.from);
+  const [d] = await db.select({ phone: schema.drivers.phoneDeviceId }).from(schema.drivers).where(and(eq(schema.drivers.id, driverId), eq(schema.drivers.organizationId, organizationId)));
+  if (!d) return [];
+  if (!d.phone) return trucks;
+  // The phone fills every gap between truck periods.
+  const out: DriverSegment[] = [];
+  let at = from;
+  for (const t of trucks) {
+    if (t.from > at) out.push({ deviceId: d.phone, vehicleId: null, vehicleName: null, from: at, to: t.from });
+    out.push(t);
+    if (t.to > at) at = t.to;
+  }
+  if (at < to) out.push({ deviceId: d.phone, vehicleId: null, vehicleName: null, from: at, to });
+  return out;
 }

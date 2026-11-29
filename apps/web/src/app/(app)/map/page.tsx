@@ -14,7 +14,8 @@ import { LiveMap } from "./live-map";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Live map · RIO GPS" };
 
-export default async function MapPage() {
+export default async function MapPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const view = (await searchParams).view === "drivers" ? "drivers" : "vehicles";
   let ctx;
   try {
     ctx = await resolveTenantContext(await requireAuthenticatedUserFromHeaders(await headers()));
@@ -36,5 +37,5 @@ export default async function MapPage() {
   const vehicleInfo = canVehicles
     ? Object.fromEntries((await listVehicles(ctx.organizationId)).map((v) => [v.id, { vin: v.vin, modelYear: v.modelYear, make: v.make, model: v.model, sortOrder: v.sortOrder, plateRegion: v.plateRegion }]))
     : {};
-  return <LiveMap offlineSeconds={offlineThresholdSeconds()} groups={groups} canShare={canShare} defaultStyle={maps.mapStyle} addresses={maps.addressProvider !== "off"} platformAdmin={ctx.isSuperAdmin} drivers={drivers} vehicleInfo={vehicleInfo} mapPrefs={org.mapPrefs} canDrivers={canVehicles} />;
+  return <LiveMap offlineSeconds={offlineThresholdSeconds()} groups={groups} canShare={canShare} defaultStyle={maps.mapStyle} addresses={maps.addressProvider !== "off"} platformAdmin={ctx.isSuperAdmin} drivers={drivers} vehicleInfo={vehicleInfo} mapPrefs={org.mapPrefs} canDrivers={canVehicles} initialView={view} canAddDriver={contextHasPermission(ctx, "vehicles.create")} canLoads={contextHasPermission(ctx, "loads.write") && !ctx.lockedFeatures?.includes("loads")} />;
 }

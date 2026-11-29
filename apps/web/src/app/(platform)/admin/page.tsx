@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, Boxes, Building2, CheckCircle2, CircleOff, Cpu, Database, Plus, Radio, ReceiptText, Server, ShieldCheck, Users } from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, Boxes, Building2, CheckCircle2, CircleOff, Cpu, Database, Layers, Plus, Radio, ReceiptText, Server, ShieldCheck, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -16,6 +16,7 @@ import { Tile } from "@/app/(app)/dashboard/parts";
 import { money } from "@/lib/plan-format";
 import { periodOf, usageStatement } from "@/lib/plans";
 import { getPlatformOverview, listActivity, type AttentionItem } from "@/lib/platform";
+import { getPlatformPlanStats, type PlatformPlanStats } from "@/lib/platform-plans";
 import { actionLabel } from "@/lib/platform-labels";
 import { getReadyRedisPublisher } from "@/lib/redis";
 import { getRequestContext } from "@/lib/request-context";
@@ -37,7 +38,7 @@ export default async function PlatformOverviewPage() {
   const now = new Date();
   const hideDemo = await hideDemoAccounts();
 
-  const [o, activity, redisOk, lastPosition, revenue] = await Promise.all([
+  const [o, activity, redisOk, lastPosition, revenue, plans] = await Promise.all([
     getPlatformOverview(offlineThresholdSeconds(env), now, hideDemo),
     listActivity({ page: 1, pageSize: 25, search: "", kind: "all", who: "platform" }),
     timed(async () => (await (await getReadyRedisPublisher()).ping()) === "PONG", 2000),
@@ -45,7 +46,8 @@ export default async function PlatformOverviewPage() {
       const [r] = await getDb().execute<{ at: Date | null }>(sql`select max(received_at) as at from location_history where received_at > now() - interval '1 day'`);
       return r?.at ? new Date(r.at).toISOString() : null;
     }, 3000),
-    usageStatement(periodOf(now, "UTC"), undefined, now).catch(() => [])
+    usageStatement(periodOf(now, "UTC"), undefined, now).catch(() => []),
+    getPlatformPlanStats(offlineThresholdSeconds(env), now, hideDemo)
   ]);
   // Sign-ins are noise here; they stay in the activity log.
   const recentActivity = activity.items.filter((a) => !a.action.startsWith("auth.")).slice(0, 8);
@@ -168,35 +170,15 @@ export default async function PlatformOverviewPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-3">
-            <IconTitle icon={Building2}>Newest customers</IconTitle>
-            <Link href="/admin/customers?sort=created&direction=desc" className="text-sm font-medium text-primary no-underline hover:underline">
-              View all
-            </Link>
-          </CardHeader>
-          {o.recentCustomers.length === 0 ? (
-            <CardContent className="text-sm text-muted-foreground">No customers yet.</CardContent>
-          ) : (
-            <ul className="m-0 list-none divide-y divide-border p-0">
-              {o.recentCustomers.map((c) => (
-                <li key={c.id}>
-                  <Link href={`/admin/customers/${c.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-foreground no-underline hover:bg-primary-soft/40 sm:px-5">
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{c.name}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        Added <LocalDate iso={c.createdAt} /> · {c.trackers} tracker{c.trackers === 1 ? "" : "s"}
-                      </span>
-                    </span>
-                    {c.status === "suspended" && <StatusBadge tone="warning" label="Suspended" />}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <PlansCard plans={plans} />
+        <SignupsCard plans={plans} now={now} />
+        <TrackerDaysCard days={plans.trackerDays} total={o.trackers.total} />
+      </div>
 
+      <CustomersCard customers={plans.customers} />
+
+      <div className="grid grid-cols-1 gap-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-3">
             <IconTitle icon={Activity}>Recent platform activity</IconTitle>
@@ -282,5 +264,185 @@ function Health({ label, ok, warn, value, icon: Icon }: { label: string; ok: boo
         <span className="block truncate text-xs text-muted-foreground">{value}</span>
       </span>
     </div>
+  );
+}
+
+const MENU_COLOR: Record<string, string> = { carrier: "#0f766e", broker: "#6d28d9", full: "#15803d" };
+const SLICE_COLORS = ["#1d4ed8", "#0f766e", "#6d28d9", "#15803d", "#d97706", "#94a3b8", "#be185d"];
+
+function PlansCard({ plans }: { plans: PlatformPlanStats }) {
+  const total = plans.byPlan.reduce((t, p) => t + p.customers, 0);
+  let acc = 0;
+  const stops = plans.byPlan.map((p, i) => {
+    const c = SLICE_COLORS[i % SLICE_COLORS.length];
+    const from = total ? (acc / total) * 100 : 0;
+    acc += p.customers;
+    return `${c} ${from}% ${total ? (acc / total) * 100 : 0}%`;
+  });
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <IconTitle icon={Layers}>Customers by plan</IconTitle>
+        <Link href="/admin/plans" className="text-sm font-medium text-primary no-underline hover:underline">
+          Plans
+        </Link>
+      </CardHeader>
+      <CardContent className="flex items-center gap-5 pt-0">
+        <div className="grid size-28 shrink-0 place-items-center rounded-full" style={{ background: total ? `conic-gradient(${stops.join(",")})` : "var(--color-muted)" }}>
+          <div className="grid size-[76px] place-items-center rounded-full bg-card text-center">
+            <div>
+              <b className="block text-2xl text-[#0a2463] dark:text-foreground">{total}</b>
+              <span className="text-[11px] text-muted-foreground">customers</span>
+            </div>
+          </div>
+        </div>
+        <ul className="m-0 grid min-w-0 flex-1 list-none gap-2 p-0 text-sm">
+          {plans.byPlan.map((p, i) => (
+            <li key={p.planName} className="flex items-center gap-2">
+              <i aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ background: SLICE_COLORS[i % SLICE_COLORS.length] }} />
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{p.planName}</span>
+              <b className="tabular-nums">{p.customers}</b>
+            </li>
+          ))}
+          {plans.byPlan.length === 0 && <li className="text-muted-foreground">No customers yet.</li>}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+function SignupsCard({ plans, now }: { plans: PlatformPlanStats; now: Date }) {
+  const days = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime() - now.getTime()) / 86_400_000));
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <IconTitle icon={UserPlus}>Sign-ups &amp; trials</IconTitle>
+        <Link href="/admin/signup" className="text-sm font-medium text-primary no-underline hover:underline">
+          Sign-up settings
+        </Link>
+      </CardHeader>
+      <CardContent className="grid gap-3 pt-0">
+        <div className="grid grid-cols-2 gap-2">
+          <span className="grid rounded-xl bg-primary-soft px-3 py-2">
+            <b className="text-xl text-primary">{plans.signups7d}</b>
+            <span className="text-xs font-semibold text-primary">New this week</span>
+          </span>
+          <span className="grid rounded-xl bg-warning-soft px-3 py-2">
+            <b className="text-xl text-warning">{plans.onTrial}</b>
+            <span className="text-xs font-semibold text-warning">On trial</span>
+          </span>
+        </div>
+        {plans.trials.length === 0 ? (
+          <p className="m-0 text-sm text-muted-foreground">No trials running. Give one from a customer&apos;s page.</p>
+        ) : (
+          <ul className="m-0 grid list-none gap-2 p-0">
+            {plans.trials.slice(0, 4).map((t) => (
+              <li key={t.id} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2">
+                <Link href={`/admin/customers/${t.id}`} className="min-w-0 flex-1 text-foreground no-underline hover:underline">
+                  <span className="block truncate text-[13px] font-semibold">{t.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{t.planName} trial</span>
+                </Link>
+                <StatusBadge tone={days(t.endsAt) <= 7 ? "warning" : "neutral"} label={`Ends in ${days(t.endsAt)} d`} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function TrackerDaysCard({ days, total }: { days: { day: string; reporting: number }[]; total: number }) {
+  const max = Math.max(1, ...days.map((d) => d.reporting));
+  const short = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "UTC" });
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <IconTitle icon={BarChart3}>Trackers moving, 14 days</IconTitle>
+        <span className="text-xs text-muted-foreground">of {total} installed</span>
+      </CardHeader>
+      <CardContent className="pt-0">
+        <div className="flex h-36 items-end gap-1.5" role="img" aria-label={`Trackers that moved each day, last 14 days: ${days.map((d) => d.reporting).join(", ")}`}>
+          {days.map((d, i) => (
+            <div key={d.day} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${short(d.day)}: ${d.reporting}`}>
+              <span className="text-[10.5px] font-semibold tabular-nums text-muted-foreground">{d.reporting}</span>
+              <div className={cn("w-full rounded-t-md", i === days.length - 1 ? "bg-[linear-gradient(180deg,#22c55e,#15803d)]" : "bg-[linear-gradient(180deg,#3b6fe0,#12357f)]")} style={{ height: `${Math.max(4, (d.reporting / max) * 100)}px` }} />
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 flex justify-between text-xs text-muted-foreground">
+          <span>{days[0] ? short(days[0].day) : ""}</span>
+          <span>Today</span>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CustomersCard({ customers }: { customers: PlatformPlanStats["customers"] }) {
+  const status = (c: PlatformPlanStats["customers"][number]) => {
+    if (c.status === "suspended") return { tone: "danger" as const, label: "Suspended" };
+    if (c.members > 0 && !c.lastActiveAt) return { tone: "danger" as const, label: "No sign-in" };
+    if (c.trackers > 0 && c.trackersOnline === 0) return { tone: "warning" as const, label: "Trackers silent" };
+    if (c.onTrial) return { tone: "warning" as const, label: "Trial" };
+    return { tone: "success" as const, label: "Good" };
+  };
+  return (
+    <Card className="mb-4 overflow-hidden">
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <IconTitle icon={Building2}>Customers</IconTitle>
+        <span className="flex items-center gap-3">
+          <span className="hidden text-xs text-muted-foreground sm:inline">most active first</span>
+          <Link href="/admin/customers" className="text-sm font-medium text-primary no-underline hover:underline">
+            All customers
+          </Link>
+        </span>
+      </CardHeader>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] border-collapse text-sm">
+          <thead>
+            <tr className="border-y border-border bg-muted/50 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+              <th className="px-4 py-2">Customer</th>
+              <th className="px-3 py-2">Plan</th>
+              <th className="px-3 py-2">Trackers</th>
+              <th className="px-3 py-2">Drivers</th>
+              <th className="px-3 py-2">Users</th>
+              <th className="px-3 py-2">Last active</th>
+              <th className="px-3 py-2">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {customers.slice(0, 8).map((c) => {
+              const st = status(c);
+              return (
+                <tr key={c.id} className="border-b border-border last:border-0 hover:bg-primary-soft/30">
+                  <td className="px-4 py-2.5">
+                    <Link href={`/admin/customers/${c.id}`} className="font-semibold text-foreground no-underline hover:underline">
+                      {c.name}
+                    </Link>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    {c.planName ? (
+                      <span className="inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold" style={{ color: MENU_COLOR[c.menu], background: `${MENU_COLOR[c.menu]}14`, boxShadow: `inset 0 0 0 1px ${MENU_COLOR[c.menu]}40` }}>
+                        {c.planName}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">No plan</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5 tabular-nums">{c.trackers ? <><b>{c.trackersOnline}</b><span className="text-muted-foreground"> / {c.trackers} online</span></> : <span className="text-muted-foreground">No trackers</span>}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{c.drivers}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{c.members}</td>
+                  <td className="px-3 py-2.5 text-muted-foreground">{c.lastActiveAt ? <RelativeTime iso={c.lastActiveAt} /> : "never"}</td>
+                  <td className="px-3 py-2.5">
+                    <StatusBadge tone={st.tone} label={st.label} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }

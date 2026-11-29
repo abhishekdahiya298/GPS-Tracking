@@ -1,18 +1,15 @@
 "use client";
-import { Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PageHeader } from "@/components/app/page-header";
-import { StatusBadge } from "@/components/app/status-badge";
 import { Alert } from "@/components/ui/alert";
-import { Button, IconButton } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toaster";
 import { api } from "@/lib/client/api";
-import { MODULE_LABEL, termsSummary } from "@/lib/plan-format";
 import type { PlanDto } from "@/lib/plans";
-import type { Feature, FeatureRule } from "@rio-gps/core/plan-features";
+import { PLAN_MENU_LABEL, PLAN_MENUS, type Feature, type FeatureRule } from "@rio-gps/core/plan-features";
+import { PlansCards } from "./plans-cards";
 import { PlansMatrix } from "./plans-matrix";
 import { FormDialog, type FieldSpec, type FormValues } from "../_shared/form-dialog";
 
@@ -29,7 +26,14 @@ function planFields(p: PlanDto | null): FieldSpec[] {
     { name: "perDriver", label: "Per driver (phone only) per month ($)", kind: "money", defaultValue: dollars(p?.perDriverCents ?? 0), half: true, description: "Shown on the price list." },
     { name: "includedLoads", label: "Loads included per month", kind: "text", numeric: true, defaultValue: String(p?.includedLoads ?? 0), half: true, description: "0 = every load is billed." },
     { name: "extraLoad", label: "Price per extra load ($)", kind: "money", defaultValue: dollars(p?.extraLoadCents ?? 0), half: true },
-    { name: "loadsInMenu", label: "Loads in the side menu", kind: "checkbox", defaultValue: p?.loadsInMenu ?? true, description: "Off: loads live in the Drivers page (Drivers | Loads), as on RIO Fleet." },
+    {
+      name: "menu",
+      label: "Side menu",
+      kind: "select",
+      defaultValue: p?.menu ?? "full",
+      options: PLAN_MENUS.map((m) => ({ value: m, label: PLAN_MENU_LABEL[m] })),
+      description: "Carrier: Drivers & loads is one item, no broker pages. Broker: load pages only, no vehicles or trackers. Full: both."
+    },
     { name: "active", label: "Offered to new customers", kind: "checkbox", defaultValue: p?.active ?? true }
   ];
 }
@@ -46,7 +50,7 @@ const body = (v: FormValues, p: PlanDto | null) => ({
   perTracker: v.perTracker || 0,
   perTrailer: v.perTrailer || 0,
   perDriver: v.perDriver || 0,
-  loadsInMenu: Boolean(v.loadsInMenu),
+  menu: v.menu || "full",
   includedLoads: v.includedLoads || 0,
   extraLoad: v.extraLoad || 0,
   active: Boolean(v.active)
@@ -55,14 +59,14 @@ const body = (v: FormValues, p: PlanDto | null) => ({
 export function PlansView({ plans, rules }: { plans: PlanDto[]; rules: Record<Feature, FeatureRule> }) {
   const router = useRouter();
   const [editing, setEditing] = useState<PlanDto | "new" | null>(null);
-  const [view, setView] = useState<"matrix" | "cards">("matrix");
+  const [view, setView] = useState<"matrix" | "cards">("cards");
   const current = editing === "new" ? null : editing;
 
   return (
     <>
       <PageHeader
         title="Plans"
-        description="Tick what each plan includes and set its limits. New customers get these terms; existing customers keep theirs until you change their plan."
+        description="Three plans, each with a free version: RIO Fleet for carriers, RIO Loads for brokers, RIO Complete for both. Customers never see prices; they ask for an upgrade."
         actions={
           <div className="flex items-center gap-2">
             <div role="tablist" aria-label="View" className="inline-flex rounded-lg bg-white/15 p-0.5">
@@ -88,53 +92,7 @@ export function PlansView({ plans, rules }: { plans: PlanDto[]; rules: Record<Fe
       {view === "matrix" ? (
         <PlansMatrix plans={plans} rules={rules} />
       ) : (
-      <Card>
-        <Table>
-          <THead>
-            <TR>
-              <TH>Plan</TH>
-              <TH>Includes</TH>
-              <TH>Price</TH>
-              <TH className="text-right">Customers</TH>
-              <TH>
-                <span className="sr-only">Actions</span>
-              </TH>
-            </TR>
-          </THead>
-          <TBody>
-            {plans.map((p) => (
-              <TR key={p.id} className={p.active ? undefined : "opacity-60"}>
-                <TD>
-                  <div className="font-medium">{p.name}</div>
-                  {!p.active && <StatusBadge tone="neutral" label="Not offered" className="mt-1" />}
-                  {p.active && p.visibility === "public" && <StatusBadge tone="success" label="Public sign-up" className="mt-1" />}
-                  {p.active && p.visibility === "hidden" && <StatusBadge tone="neutral" label="Console only" className="mt-1" />}
-                </TD>
-                <TD>
-                  <div className="flex flex-wrap gap-1">
-                    {p.modules.map((m) => (
-                      <StatusBadge key={m} tone={m === "gps" ? "info" : "success"} label={MODULE_LABEL[m]} />
-                    ))}
-                    {p.lockedFeatures.length > 0 && <StatusBadge tone="warning" label={`${p.lockedFeatures.length} locked`} />}
-                    {Object.keys(p.limits).length > 0 && <StatusBadge tone="neutral" label="Limits" />}
-                  </div>
-                </TD>
-                <TD className="text-sm">
-                  {termsSummary(p).map((t) => (
-                    <div key={t}>{t}</div>
-                  ))}
-                </TD>
-                <TD className="text-right tabular-nums">{p.customers}</TD>
-                <TD className="w-0 text-right">
-                  <IconButton label={`Edit ${p.name}`} size="icon-sm" variant="ghost" onClick={() => setEditing(p)}>
-                    <Pencil className="size-4" />
-                  </IconButton>
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
-      </Card>
+        <PlansCards plans={plans} onEdit={(p) => setEditing(p)} />
       )}
       {editing && (
         <FormDialog

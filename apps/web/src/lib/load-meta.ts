@@ -91,3 +91,14 @@ export function loadMotion(l: MotionInput, now = Date.now()): LoadMotion {
 export function needsAttention(l: MotionInput): boolean {
   return Boolean(l.eta?.late) || l.stale || l.sharingStopped;
 }
+
+export type LoadLook = "on_time" | "late" | "off" | "waiting";
+
+/** Dashboard grouping (A45): one rule for the tiles, the ring, the map chips and the cards. */
+export function loadLook(l: MotionInput & { status: string }): LoadLook {
+  if (l.status === "invited") return "waiting";
+  if (l.eta?.late) return "late";
+  if (l.stale || l.sharingStopped || !l.lastPosition) return "off";
+  return "on_time";
+}
+

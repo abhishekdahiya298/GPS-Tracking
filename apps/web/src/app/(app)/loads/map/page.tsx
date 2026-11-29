@@ -14,5 +14,5 @@ export default async function LoadsMapPage() {
   const locked = await lockedPageFor(rc.ctx, "loads_map", "Loads map", "All loads on one map");
   if (locked) return locked;
   if (!contextHasPermission(rc.ctx, "loads.read")) redirect("/dashboard");
-  return <LoadsMap initial={await listLoads(rc.ctx.organizationId, { filter: "active" })} canWrite={contextHasPermission(rc.ctx, "loads.write")} />;
+  return <LoadsMap initial={await listLoads(rc.ctx.organizationId, { filter: "active" })} canWrite={contextHasPermission(rc.ctx, "loads.write")} orgName={rc.orgName} />;
 }

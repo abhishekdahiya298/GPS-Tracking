@@ -33,8 +33,8 @@ export const plans = pgTable(
     /** Catalog prices shown on the website and Plan page (not billed automatically yet). */
     perTrailerCents: integer("per_trailer_cents").notNull().default(0),
     perDriverCents: integer("per_driver_cents").notNull().default(0),
-    /** Plan options, e.g. { loadsInMenu: false } puts Loads under Drivers instead of the side menu. */
-    options: jsonb("options").$type<{ loadsInMenu?: boolean }>().notNull().default({}),
+    /** Plan options: menu = which side menu customers get (full / carrier / broker). loadsInMenu is the older switch. */
+    options: jsonb("options").$type<{ loadsInMenu?: boolean; menu?: "full" | "carrier" | "broker" }>().notNull().default({}),
     /** Features (core FEATURES) this plan does NOT include. Empty = everything. */
     lockedFeatures: text("locked_features").array().notNull().default(sql`'{}'::text[]`),
     /** Limits (core LIMITS); a missing key = no limit. */
@@ -113,4 +113,30 @@ export const billableTrackers = pgTable(
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow()
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.deviceId, t.period] }), index("billable_trackers_org_period_idx").on(t.organizationId, t.period)]
+);
+
+/**
+ * The monthly invoice RIO sends a customer by hand (A C12 "Usage & billing"): which month, how
+ * much, and whether it was sent and paid. The amounts come from the usage statement.
+ */
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** "YYYY-MM" */
+    period: text("period").notNull(),
+    /** draft | sent | paid | void */
+    status: text("status").notNull().default("draft"),
+    amountCents: integer("amount_cents").notNull().default(0),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    note: text("note"),
+    updatedBy: uuid("updated_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [uniqueIndex("invoices_org_period_uq").on(t.organizationId, t.period)]
 );

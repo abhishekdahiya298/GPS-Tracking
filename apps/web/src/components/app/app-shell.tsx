@@ -25,6 +25,7 @@ import {
   Inbox,
   Home,
   IdCard,
+  History,
   Target,
   Layers,
   Smartphone,
@@ -71,7 +72,8 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   target: Target,
   layers: Layers,
   smartphone: Smartphone,
-  driver: IdCard
+  driver: IdCard,
+  history: History
 };
 
 /** Routes whose page fills the content area edge to edge (maps). */
@@ -111,6 +113,7 @@ export function AppShell({
   timeZone,
   timeFormat,
   navTheme,
+  planName = null,
   children
 }: {
   mode?: ShellMode;
@@ -126,6 +129,8 @@ export function AppShell({
   timeFormat: TimeFormat;
   /** The person's menu style (My account); null = default. */
   navTheme?: string | null;
+  /** The customer's plan, shown under the company name. */
+  planName?: string | null;
   children: ReactNode;
 }) {
   const theme = toNavTheme(navTheme);
@@ -143,12 +148,12 @@ export function AppShell({
       </a>
 
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col lg:flex" aria-label="Main navigation">
-        <SidebarContent nav={nav} pathname={pathname} orgName={orgName} user={user} home={home} theme={theme} />
+        <SidebarContent nav={nav} pathname={pathname} orgName={orgName} user={user} home={home} theme={theme} planName={planName} />
       </aside>
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent side="left" title="RIO GPS" className="w-[18rem] p-0 lg:hidden">
-          <SidebarContent nav={nav} pathname={pathname} orgName={orgName} user={user} home={home} hideBrand theme={theme} />
+          <SidebarContent nav={nav} pathname={pathname} orgName={orgName} user={user} home={home} hideBrand theme={theme} planName={planName} />
         </SheetContent>
       </Sheet>
 
@@ -244,7 +249,7 @@ function SidebarDecor({ theme }: { theme: NavTheme }) {
  * bar. Same component for the customer app and the platform console; `theme` (My account →
  * Menu style) only changes colours and surfaces.
  */
-function SidebarContent({ nav, pathname, orgName, user, home, hideBrand, theme }: { nav: NavSection[]; pathname: string; orgName: string; user: ShellUser; home: string; hideBrand?: boolean; theme: NavTheme }) {
+function SidebarContent({ nav, pathname, orgName, user, home, hideBrand, theme, planName }: { nav: NavSection[]; pathname: string; orgName: string; user: ShellUser; home: string; hideBrand?: boolean; theme: NavTheme; planName?: string | null }) {
   const t = NAV_THEME_CLASSES[theme];
   const initials = user.name
     .split(/\s+/)
@@ -318,6 +323,11 @@ function SidebarContent({ nav, pathname, orgName, user, home, hideBrand, theme }
           <p className={cn("m-0 truncate text-xs", t.footerSub)}>
             {user.name} · {user.roleLabel}
           </p>
+          {planName && (
+            <Link href="/settings/plan" className="mt-1 inline-flex h-5 max-w-full items-center truncate rounded-full bg-white/15 px-2 text-[11px] font-bold text-current no-underline ring-1 ring-white/25 hover:bg-white/25">
+              {planName}
+            </Link>
+          )}
         </div>
       </div>
     </div>

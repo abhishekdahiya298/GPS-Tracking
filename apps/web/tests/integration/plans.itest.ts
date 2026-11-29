@@ -6,9 +6,10 @@ import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/authz";
 import { createCustomer } from "@/lib/customers";
-import { getLoadDashboard } from "@/lib/load-dashboard";
+import { getCarrierStats, getLoadActivity, getLoadDashboard } from "@/lib/load-dashboard";
 import { setCustomerStatus } from "@/lib/organization-status";
-import { listPlans, periodOf, recordTrackerMonths, setCustomerPlan, updatePlan, usageStatement, loadAllowanceNotice } from "@/lib/plans";
+import { getPlatformPlanStats } from "@/lib/platform-plans";
+import { listPlans, organizationPlanAccess, periodOf, recordTrackerMonths, setCustomerPlan, updatePlan, usageStatement, loadAllowanceNotice } from "@/lib/plans";
 import { GET as vehiclesGET } from "@/app/api/vehicles/route";
 import { POST as createLoadPOST } from "@/app/api/loads/route";
 import { DELETE as loadDELETE, PATCH as loadPATCH } from "@/app/api/loads/[id]/route";
@@ -172,6 +173,21 @@ describe("plans: trackers and switching plans", () => {
     expect(d.active).toBe(2);
     expect(d.counts).toMatchObject({ inTransit: 1, toPickup: 1, waiting: 0, atDelivery: 0 });
     expect(d.delivered).toHaveLength(14);
+    expect(d.loads.map((l) => l.reference).sort()).toEqual(["L-3", "L-4"]);
+  });
+
+  it("the broker dashboard groups recent loads by carrier and lists the latest load events", async () => {
+    const carriers = await getCarrierStats(brokerId, new Date());
+    // Cancelled loads are left out; every other load created in the last 30 days counts.
+    expect(carriers.reduce((a, c) => a + c.loads, 0)).toBeGreaterThanOrEqual(2);
+    expect(carriers.every((c) => c.pods <= c.delivered && c.onTime <= c.withAppointment)).toBe(true);
+    const activity = await getLoadActivity(brokerId, 5);
+    expect(activity.length).toBeGreaterThan(0);
+    expect(activity.length).toBeLessThanOrEqual(5);
+    expect(activity.every((a) => a.type !== "updated" && a.reference)).toBe(true);
+    expect([...activity].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))).toEqual(activity);
+    // Tenant scoped: another organization sees none of it.
+    expect(await getLoadActivity(platformId, 5)).toEqual([]);
   });
 
   it("archived customers are never billed (and leave the CSV)", async () => {
@@ -181,5 +197,37 @@ describe("plans: trackers and switching plans", () => {
     expect(line).toMatchObject({ billed: false, amounts: { totalCents: 0 } });
     expect(await (await billingCsvGET(req("GET", `/api/admin/billing?month=${month}`, "root"))).text()).not.toContain("Northbound Brokerage");
     expect((await listPlans()).some((p) => p.name === "Free (internal & testing)" && p.monthlyFeeCents === 0)).toBe(true);
+  });
+});
+
+describe("plans: side menu per plan", () => {
+  it("a plan's menu (carrier / broker / full) is saved and reaches the customer", async () => {
+    const base = { name: "Loads Starter", modules: ["loads"] as ("loads" | "gps")[], includedLoads: 50, extraLoad: 999, monthlyFee: 99_900, perTracker: 0, active: true, lockedFeatures: [], limits: {}, visibility: "offered" as const };
+    await updatePlan(platformId, planIds["Loads Starter"]!, { ...base, menu: "broker" }, meta);
+    const plan = (await listPlans()).find((x) => x.name === "Loads Starter")!;
+    expect(plan.menu).toBe("broker");
+    expect(plan.loadsInMenu).toBe(true);
+    // A customer on the plan gets its menu.
+    const [sub] = await getDb().select({ planId: schema.subscriptions.planId }).from(schema.subscriptions).where(sql`${schema.subscriptions.organizationId} = ${brokerId} and ${schema.subscriptions.endedAt} is null`);
+    const onPlan = (await listPlans()).find((x) => x.id === sub!.planId)!;
+    await updatePlan(platformId, onPlan.id, { name: onPlan.name, modules: onPlan.modules, includedLoads: onPlan.includedLoads, extraLoad: onPlan.extraLoadCents, monthlyFee: onPlan.monthlyFeeCents, perTracker: onPlan.perTrackerCents, active: onPlan.active, lockedFeatures: onPlan.lockedFeatures, limits: onPlan.limits, visibility: onPlan.visibility, menu: "broker" }, meta);
+    expect((await organizationPlanAccess(brokerId))!.menu).toBe("broker");
+    // The older switch still works: Loads off the menu = the carrier menu.
+    await updatePlan(platformId, planIds["Loads Starter"]!, { ...base, loadsInMenu: false }, meta);
+    expect((await listPlans()).find((x) => x.name === "Loads Starter")!.menu).toBe("carrier");
+    // Saving without either keeps what was there.
+    await updatePlan(platformId, planIds["Loads Starter"]!, { ...base, menu: "full" }, meta);
+    await updatePlan(platformId, planIds["Loads Starter"]!, base, meta);
+    expect((await listPlans()).find((x) => x.name === "Loads Starter")!.menu).toBe("full");
+  });
+});
+
+describe("platform overview: plans and customers", () => {
+  it("counts customers per plan, lists each customer with its plan, and 14 days of trackers", async () => {
+    const stats = await getPlatformPlanStats(300);
+    expect(stats.customers.length).toBeGreaterThan(0);
+    expect(stats.byPlan.reduce((t, p) => t + p.customers, 0)).toBe(stats.customers.length);
+    expect(stats.trackerDays).toHaveLength(14);
+    expect(stats.signups7d).toBeGreaterThanOrEqual(1);
   });
 });

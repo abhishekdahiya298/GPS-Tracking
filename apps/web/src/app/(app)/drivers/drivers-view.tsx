@@ -1,15 +1,16 @@
 "use client";
 import type { ColumnDef } from "@tanstack/react-table";
-import { BadgeAlert, Car, ChevronDown, Download, History, IdCard, Layers, LocateFixed, Map as MapIcon, MapPin, MapPinOff, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Smartphone, SmartphoneNfc, Trash2, UserCheck, UserMinus, UserPlus, UserX, Users, X } from "lucide-react";
+import { Car, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Smartphone, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AssignLoadDialog } from "./assign-load-dialog";
+import { NewLoadDialog } from "../loads/new-load-dialog";
 import { AppStateChip, Battery } from "./driver-app-bits";
 import { InviteDriversDialog } from "./invite-drivers-dialog";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { DataTable, type ColumnMeta } from "@/components/app/data-table";
-import { FilterTiles } from "@/components/app/list-kit";
 import { RelativeTime } from "@/components/app/local-time";
 import { PageHeader } from "@/components/app/page-header";
 import { SearchInput } from "@/components/app/search-input";
@@ -17,20 +18,18 @@ import { EmptyState } from "@/components/app/states";
 import { useListParams } from "@/components/app/use-list-params";
 import { useUnits } from "@/components/app/units-context";
 import { VehiclePicture } from "@/components/app/vehicle-picture";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import type { DriverListQuery, DriverRow } from "@/lib/drivers";
 import { asVehicleType, VEHICLE_TYPE_LABEL } from "@/lib/schemas/vehicle";
 import { DriverFormDialog, type VehicleOption } from "./driver-form-dialog";
-import { DriverRecordPanel } from "./driver-record";
 import { StatusChip } from "@/components/app/status-chip";
-import { DensityToggle, PlateTag, useDensity } from "@/components/app/vehicle-tags";
+import { DensityToggle, useDensity } from "@/components/app/vehicle-tags";
 import { useTime } from "@/components/app/time-context";
 import { cn } from "@/lib/cn";
-import { Input, Select } from "@/components/ui/input";
+import { Select } from "@/components/ui/input";
 import { placeText, useAddressState } from "@/lib/use-address";
 import { RouteCell } from "../loads/loads-view";
 
@@ -101,13 +100,15 @@ export function DriverAvatar({ name, className = "size-9 text-sm" }: { name: str
 export function DriversView({ data, query, can, vehicles, joinCode = null, openInvite = false, companyName, smsReady, tabs }: { data: Data; query: DriverListQuery; can: Can; vehicles: VehicleOption[]; joinCode?: string | null; openInvite?: boolean; companyName: string; smsReady: boolean; tabs?: ReactNode }) {
   const [invite, setInvite] = useState<null | { prefill?: { id: string; name: string; phone: string | null }[] }>(openInvite ? {} : null);
   const u = useUnits();
+  const router = useRouter();
   const { set, refresh, pending } = useListParams();
   const [form, setForm] = useState<{ driver: DriverRow | null } | null>(null);
   const [deleting, setDeleting] = useState<DriverRow | null>(null);
   const [freeing, setFreeing] = useState<DriverRow | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [assigning, setAssigning] = useState<DriverRow | null>(null);
+  const [assignQueue, setAssignQueue] = useState<DriverRow[]>([]);
+  const [newLoad, setNewLoad] = useState<DriverRow | null>(null);
   const [bulkRemove, setBulkRemove] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const picked = data.items.filter((d) => checked.has(d.id));
@@ -164,7 +165,6 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
     a.click();
     URL.revokeObjectURL(a.href);
   }
-  const selected = data.items.find((d) => d.id === selectedId) ?? null;
   const [density, setDensity] = useDensity("drivers");
   const time = useTime();
   const c = data.counts;
@@ -231,11 +231,12 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
             <Link href={`/vehicles/${d.vehicle.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-2.5 text-foreground no-underline hover:underline" title={VEHICLE_TYPE_LABEL[asVehicleType(d.vehicle.type)]}>
               <VehiclePicture type={d.vehicle.type} state={d.vehicle.moving ? "moving" : d.vehicle.deviceId ? "stopped" : undefined} className="h-8 w-11" />
               <span className="grid min-w-0">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate font-semibold">{d.vehicle.name}</span>
-                  <PlateTag plate={d.vehicle.licensePlate} />
+                <span className="truncate font-semibold" title={d.vehicle.name}>
+                  {d.vehicle.name}
                 </span>
-                <span className="truncate text-xs text-muted-foreground">{d.assignedAt ? `since ${time.date(d.assignedAt)}` : "Assigned"}</span>
+                <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                  <span className="truncate">{d.assignedAt ? `since ${time.date(d.assignedAt)}` : "Assigned"}</span>
+                </span>
               </span>
             </Link>
           ) : d.status === "active" && can.update ? (
@@ -295,16 +296,28 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
               <RouteCell load={d.load} />
             </div>
           ) : d.status === "active" && can.loads ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={(e) => {
-                e.stopPropagation();
-                setAssigning(d);
-              }}
-            >
-              <Package /> Assign load
-            </Button>
+            <span className="flex flex-wrap items-center gap-1.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAssigning(d);
+                }}
+              >
+                <Plus /> Assign load
+              </Button>
+              <Button
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setNewLoad(d);
+                }}
+                aria-label={`New load for ${d.name}`}
+              >
+                <Plus /> New
+              </Button>
+            </span>
           ) : (
             <span className="text-xs text-muted-foreground">No load</span>
           )
@@ -342,33 +355,75 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="secondary" aria-label={`Manage ${d.name}`}>
-                    Manage <ChevronDown aria-hidden="true" />
+                    Manage <MoreHorizontal aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent className="min-w-[220px]">
-                  <DropdownMenuLabel>{d.name}</DropdownMenuLabel>
-                  {can.map && mapId && linkOpen && (
-                    <DropdownMenuItem asChild>
-                      <Link href={`/map?focus=${mapId}`}>
-                        <MapIcon aria-hidden="true" /> Show on map
-                      </Link>
-                    </DropdownMenuItem>
-                  )}
-                  {can.map && d.vehicle?.deviceId && (
-                    <DropdownMenuItem asChild>
-                      <Link href={`/map?device=${d.vehicle.deviceId}&from=${encodeURIComponent(new Date(new Date().setHours(0, 0, 0, 0)).toISOString())}`}>
-                        <History aria-hidden="true" /> Today&apos;s trips
-                      </Link>
-                    </DropdownMenuItem>
-                  )}
+                <DropdownMenuContent align="end" className="w-[260px]">
+                  <div className="flex items-center gap-2.5 px-2 pb-2 pt-1.5">
+                    <DriverAvatar name={d.name} className="size-9 text-xs" />
+                    <div className="min-w-0">
+                      <p className="m-0 truncate text-sm font-semibold">{d.name}</p>
+                      <p className="m-0 truncate text-xs text-muted-foreground">{[d.vehicle?.moving ? "Driving" : d.status === "inactive" ? "Inactive" : null, d.vehicle?.name ?? "No truck", d.load ? d.load.reference : "no load"].filter(Boolean).join(" · ")}</p>
+                    </div>
+                  </div>
                   {can.loads && d.status === "active" && (
-                    <DropdownMenuItem onSelect={() => setAssigning(d)}>
-                      <Package aria-hidden="true" /> {d.load ? "Assign another load" : "Assign load"}
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wide text-muted-foreground">Work</DropdownMenuLabel>
+                      <DropdownMenuItem onSelect={() => setAssigning(d)}>
+                        <Package aria-hidden="true" />
+                        <MenuText title={d.load ? "Assign another load" : "Assign load"} sub="Pick an open load" />
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setNewLoad(d)}>
+                        <PackagePlus aria-hidden="true" />
+                        <MenuText title={`New load for ${d.name.split(" ")[0]}`} sub="Pickup, delivery, done in one step" />
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {can.update && d.status === "active" && (
+                    <DropdownMenuItem onSelect={() => setForm({ driver: d })}>
+                      <Car aria-hidden="true" />
+                      <MenuText title={d.vehicle ? "Change vehicle" : "Assign vehicle"} sub={d.vehicle?.name} />
                     </DropdownMenuItem>
                   )}
-                  {can.update && d.status === "active" && linkOpen && d.app.state !== "no_app" && d.app.state !== "signed_out" && (
-                    <DropdownMenuItem onSelect={() => askLocation(d)}>
-                      <LocateFixed aria-hidden="true" /> Ask for location
+                  {can.update && d.vehicle && (
+                    <DropdownMenuItem onSelect={() => setFreeing(d)}>
+                      <UserMinus aria-hidden="true" /> Take off vehicle
+                    </DropdownMenuItem>
+                  )}
+                  {can.map && (mapId || d.vehicle?.deviceId) && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wide text-muted-foreground">Location</DropdownMenuLabel>
+                      {mapId && linkOpen && (
+                        <DropdownMenuItem asChild>
+                          <Link href={`/map?view=drivers&focus=${mapId}`}>
+                            <MapIcon aria-hidden="true" /> Show on live map
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                      {(d.vehicle?.deviceId ?? mapId) && (
+                        <DropdownMenuItem asChild>
+                          <Link href={`/trips?driver=${d.id}`}>
+                            <History aria-hidden="true" /> Trip history
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                      {can.update && d.status === "active" && linkOpen && d.app.state !== "no_app" && d.app.state !== "signed_out" && (
+                        <DropdownMenuItem onSelect={() => askLocation(d)}>
+                          <LocateFixed aria-hidden="true" />
+                          <MenuText title="Ask to turn on location" sub={d.app.state === "location_off" ? "Location is off now" : "Sends a reminder to the app"} />
+                        </DropdownMenuItem>
+                      )}
+                    </>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wide text-muted-foreground">Driver</DropdownMenuLabel>
+                  {d.phone && (
+                    <DropdownMenuItem asChild>
+                      <a href={`tel:${d.phone}`}>
+                        <Phone aria-hidden="true" /> Call or message
+                      </a>
                     </DropdownMenuItem>
                   )}
                   {can.update && d.status === "active" && d.phone && (d.link.state === "declined" || d.link.state === "left" || d.link.state === "pending") && (
@@ -382,28 +437,15 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                     </DropdownMenuItem>
                   )}
                   {can.update && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={() => setForm({ driver: d })}>
-                        <Pencil aria-hidden="true" /> Edit driver
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setForm({ driver: d })}>
-                        <Car aria-hidden="true" /> {d.vehicle ? "Change vehicle" : "Assign vehicle"}
-                      </DropdownMenuItem>
-                      {d.vehicle && (
-                        <DropdownMenuItem onSelect={() => setFreeing(d)}>
-                          <UserMinus aria-hidden="true" /> Take off vehicle
-                        </DropdownMenuItem>
-                      )}
-                    </>
+                    <DropdownMenuItem onSelect={() => setForm({ driver: d })}>
+                      <Pencil aria-hidden="true" /> Edit details and licence
+                    </DropdownMenuItem>
                   )}
                   {can.remove && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem destructive onSelect={() => setDeleting(d)}>
-                        <Trash2 aria-hidden="true" /> Remove from company
-                      </DropdownMenuItem>
-                    </>
+                    <DropdownMenuItem destructive onSelect={() => setDeleting(d)}>
+                      <Trash2 aria-hidden="true" />
+                      <MenuText title="Remove from company" sub="They keep their RIO GPS account" />
+                    </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -419,65 +461,90 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
   return (
     <>
       <PageHeader
+        icon={Users}
         title="Drivers"
-        description={`${c.active ?? 0} active · ${c.sharing ?? 0} sharing location${c.location_off ? ` · ${c.location_off} location off` : ""}${c.pending ? ` · ${c.pending} waiting to accept` : ""}${c.no_app ? ` · ${c.no_app} not in the app` : ""}`}
+        description={`${c.active ?? 0} driver${c.active === 1 ? "" : "s"} · ${c.sharing ?? 0} sharing now${can.loads ? ` · ${c.no_load ?? 0} without a load` : ""}${c.location_off ? ` · ${c.location_off} location off` : ""}`}
         actions={
-          can.create && (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => setInvite({})}>
-                <UserPlus /> Add by phone
-              </Button>
-              <Button onClick={() => setForm({ driver: null })}>
-                <Plus /> Add driver
-              </Button>
-            </div>
-          )
+          <>
+            <Button variant="secondary" onClick={() => exportCsv(data.items)}>
+              <Download /> Export
+            </Button>
+            {can.create && (
+              <>
+                <Button variant="secondary" onClick={() => setInvite({})}>
+                  <UserPlus /> Add by phone
+                </Button>
+                <Button onClick={() => setForm({ driver: null })}>
+                  <Plus /> Add driver
+                </Button>
+              </>
+            )}
+          </>
         }
       />
       {tabs}
       {invite && <InviteDriversDialog companyName={companyName} code={joinCode} vehicles={vehicles} smsReady={smsReady} prefill={invite.prefill} onClose={() => setInvite(null)} onDone={refresh} />}
-      <FilterTiles
+      <FilterChips
         label="Filter drivers"
         value={query.state}
-        onChange={(state) => set({ state: state === "all" ? null : state })}
+        onChange={(state) => set({ state: state === "active" ? null : state })}
         options={[
-          { value: "all", label: "All drivers", count: c.all ?? 0, icon: Layers, color: "#133a8f" },
-          { value: "active", label: "Active", count: c.active ?? 0, icon: UserCheck, color: "#15803d" },
-          { value: "sharing", label: "Sharing", count: c.sharing ?? 0, icon: SmartphoneNfc, color: "#0369a1" },
-          { value: "location_off", label: "Location off", count: c.location_off ?? 0, icon: MapPinOff, color: "#b91c1c" },
-          { value: "pending", label: "Waiting to accept", count: c.pending ?? 0, icon: UserPlus, color: "#b45309" },
-          { value: "no_app", label: "No app yet", count: c.no_app ?? 0, icon: Smartphone, color: "#c2410c" },
-          { value: "driving", label: "Driving now", count: c.driving ?? 0, icon: Navigation, color: "#15803d" },
-          { value: "unassigned", label: "No vehicle", count: c.unassigned ?? 0, icon: Users, color: "#b45309" },
-          { value: "license", label: "Licence due", count: c.license ?? 0, icon: BadgeAlert, color: "#b91c1c" },
-          { value: "inactive", label: "Inactive", count: c.inactive ?? 0, icon: UserX, color: "#475569" }
+          { value: "active", label: "All", count: c.active ?? 0, tone: "navy" },
+          { value: "driving", label: "Driving", count: c.driving ?? 0, tone: "green" },
+          ...(can.loads ? [{ value: "no_load" as const, label: "No load", count: c.no_load ?? 0, tone: "amber" as const }] : []),
+          { value: "location_off", label: "Location off", count: c.location_off ?? 0, tone: "red" },
+          { value: "license", label: "Licence due", count: c.license ?? 0, tone: "red" },
+          { value: "unassigned", label: "No vehicle", count: c.unassigned ?? 0, tone: "amber" },
+          { value: "pending", label: "Pending", count: c.pending ?? 0, tone: "gray" },
+          { value: "no_app", label: "No app yet", count: c.no_app ?? 0, tone: "gray" },
+          { value: "inactive", label: "Inactive", count: c.inactive ?? 0, tone: "gray" }
         ]}
       />
       {picked.length > 0 && (
-        <div role="toolbar" aria-label="Selected drivers" className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 shadow-sm">
-          <span className="text-sm font-semibold text-foreground">{picked.length} selected</span>
+        <div role="toolbar" aria-label="Selected drivers" className="sticky top-16 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-[linear-gradient(120deg,#0a2463,#12357f)] px-4 py-2.5 text-white shadow-pop animate-in fade-in-0 slide-in-from-top-1">
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <span className="grid size-5 place-items-center rounded bg-white text-[11px] font-bold text-[#0a2463]">✓</span>
+            {picked.length} driver{picked.length === 1 ? "" : "s"} selected
+          </span>
           <span className="flex-1" />
+          {can.loads && picked.some((d) => d.status === "active" && !d.load) && (
+            <BulkButton
+              primary
+              onClick={() => {
+                const q = picked.filter((d) => d.status === "active" && !d.load);
+                setAssignQueue(q.slice(1));
+                setAssigning(q[0]!);
+              }}
+            >
+              <Package className="size-4" aria-hidden="true" /> Assign loads
+            </BulkButton>
+          )}
           {can.update && (
-            <Button size="sm" variant="secondary" loading={bulkBusy} onClick={() => runBulk("Asked for location", picked.filter((d) => d.status === "active" && d.link.state === "active"), (d) => api(`/api/drivers/${d.id}/ask-location`, { method: "POST", json: {} }))}>
-              <LocateFixed /> Ask for location
-            </Button>
+            <BulkButton disabled={bulkBusy} onClick={() => runBulk("Asked to turn on location", picked.filter((d) => d.status === "active" && d.link.state === "active"), (d) => api(`/api/drivers/${d.id}/ask-location`, { method: "POST", json: {} }))}>
+              <Navigation className="size-4" aria-hidden="true" /> Ask to turn on location
+            </BulkButton>
           )}
           {can.update && picked.some((d) => d.link.state !== "active" && d.phone) && (
-            <Button size="sm" variant="secondary" loading={bulkBusy} onClick={() => runBulk("Asked again", picked.filter((d) => d.link.state !== "active" && d.phone), (d) => api(`/api/drivers/${d.id}/request`, { method: "POST" }))}>
-              <RefreshCw /> Ask again
-            </Button>
+            <BulkButton disabled={bulkBusy} onClick={() => runBulk("Asked again", picked.filter((d) => d.link.state !== "active" && d.phone), (d) => api(`/api/drivers/${d.id}/request`, { method: "POST" }))}>
+              <RefreshCw className="size-4" aria-hidden="true" /> Ask again
+            </BulkButton>
           )}
-          <Button size="sm" variant="secondary" onClick={() => exportCsv(picked)}>
-            <Download /> Export
-          </Button>
+          {picked.some((d) => d.phone) && (
+            <a href={`sms:${picked.map((d) => d.phone).filter(Boolean).join(",")}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/12 px-3 text-sm font-semibold text-white no-underline ring-1 ring-white/25 hover:bg-white/20">
+              <MessageSquare className="size-4" aria-hidden="true" /> Message
+            </a>
+          )}
+          <BulkButton onClick={() => exportCsv(picked)}>
+            <Download className="size-4" aria-hidden="true" /> Export
+          </BulkButton>
           {can.remove && (
-            <Button size="sm" variant="secondary" className="text-danger" onClick={() => setBulkRemove(true)}>
-              <Trash2 /> Remove
-            </Button>
+            <BulkButton onClick={() => setBulkRemove(true)} danger>
+              <Trash2 className="size-4" aria-hidden="true" /> Remove
+            </BulkButton>
           )}
-          <Button size="sm" variant="ghost" aria-label="Clear selection" onClick={() => setChecked(new Set())}>
-            <X />
-          </Button>
+          <button type="button" onClick={() => setChecked(new Set())} className="h-8 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-sm font-semibold text-white/80 hover:text-white">
+            Clear
+          </button>
         </div>
       )}
       <Card className="min-w-0">
@@ -493,7 +560,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           onSort={(sort, direction) => set({ sort, direction })}
           onPage={(page) => set({ page })}
           onPageSize={(pageSize) => set({ pageSize })}
-          onRowClick={(d) => setSelectedId(d.id === selectedId ? null : d.id)}
+          onRowClick={(d) => router.push(`/drivers/${d.id}`)}
           rowLabel={(d) => `Open ${d.name}'s record`}
           loading={pending}
           layout="fixed"
@@ -536,13 +603,39 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           }
         />
       </Card>
-      {/* The record opens as a drawer over the right of the page, so the table keeps its full width. */}
-      {selected && (
-        <div className="fixed inset-x-2 bottom-2 top-16 z-40 overflow-y-auto overscroll-contain rounded-2xl animate-in sm:left-auto sm:right-4 sm:top-[72px] sm:w-[400px]">
-          <DriverRecordPanel driver={selected} canUpdate={can.update} onEdit={() => setForm({ driver: selected })} onInvite={can.create ? () => setInvite({ prefill: [{ id: selected.id, name: selected.name, phone: selected.phone }] }) : undefined} onClose={() => setSelectedId(null)} onChanged={refresh} />
-        </div>
+      <p className="m-0 mt-2 text-right text-xs text-muted-foreground">
+        One <b>Manage</b> button per row; everything else is in its menu, or in the bar above when you select drivers. Click a row for the driver&apos;s profile.
+      </p>
+      {assigning && (
+        <AssignLoadDialog
+          key={assigning.id}
+          driver={{ id: assigning.id, name: assigning.name, phone: assigning.phone, vehicle: assigning.vehicle, hasTracker: Boolean(assigning.vehicle?.deviceId), position: assigning.where ? { latitude: assigning.where.latitude, longitude: assigning.where.longitude } : null }}
+          onClose={() => {
+            // Bulk "Assign loads": one driver after another.
+            const [next, ...rest] = assignQueue;
+            setAssignQueue(rest);
+            setAssigning(next ?? null);
+            if (!next) setChecked(new Set());
+          }}
+          onDone={refresh}
+        />
       )}
-      {assigning && <AssignLoadDialog driver={{ name: assigning.name, phone: assigning.phone, vehicle: assigning.vehicle, hasTracker: Boolean(assigning.vehicle?.deviceId) }} onClose={() => setAssigning(null)} onDone={refresh} />}
+      {newLoad && (
+        <NewLoadDialog
+          driver={{
+            id: newLoad.id,
+            name: newLoad.name,
+            phone: newLoad.phone,
+            vehicle: newLoad.vehicle ? { id: newLoad.vehicle.id, name: newLoad.vehicle.name } : null,
+            hasTracker: Boolean(newLoad.vehicle?.deviceId),
+            hasApp: newLoad.app.state !== "no_app" && newLoad.app.state !== "signed_out",
+            position: newLoad.where ? { latitude: newLoad.where.latitude, longitude: newLoad.where.longitude } : null,
+            status: newLoad.vehicle?.moving ? "driving" : newLoad.load ? undefined : "free now"
+          }}
+          onClose={() => setNewLoad(null)}
+          onCreated={refresh}
+        />
+      )}
       <ConfirmDialog
         open={bulkRemove}
         onOpenChange={setBulkRemove}
@@ -592,5 +685,65 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
         }}
       />
     </>
+  );
+}
+
+function MenuText({ title, sub }: { title: string; sub?: string | null }) {
+  return (
+    <span className="grid min-w-0">
+      <span className="truncate">{title}</span>
+      {sub && <span className="truncate text-[11.5px] font-normal text-muted-foreground">{sub}</span>}
+    </span>
+  );
+}
+
+function BulkButton({ children, onClick, primary, danger, disabled }: { children: ReactNode; onClick: () => void; primary?: boolean; danger?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60",
+        primary ? "bg-white text-[#0a2463] hover:bg-white/90" : danger ? "bg-white/12 text-[#fecaca] ring-1 ring-white/25 hover:bg-white/20" : "bg-white/12 text-white ring-1 ring-white/25 hover:bg-white/20"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+const CHIP_TONE = {
+  navy: "#0a2463",
+  green: "#15803d",
+  amber: "#b45309",
+  red: "#b91c1c",
+  gray: "#475569"
+} as const;
+
+/** Compact filter chips (A09): label and count; empty filters are hidden, except the first. */
+function FilterChips<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string; count: number; tone: keyof typeof CHIP_TONE }[] }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="mb-3 flex flex-wrap gap-1.5">
+      {options
+        .filter((o, i) => i === 0 || o.count > 0 || o.value === value)
+        .map((o) => {
+          const on = o.value === value;
+          const color = CHIP_TONE[o.tone];
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange(o.value)}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors"
+              style={on ? { background: color, borderColor: color, color: "#fff" } : { background: `color-mix(in srgb, ${color} 9%, var(--color-background))`, borderColor: `color-mix(in srgb, ${color} 28%, transparent)`, color }}
+            >
+              {o.label} <span className="tabular-nums">{o.count}</span>
+            </button>
+          );
+        })}
+    </div>
   );
 }

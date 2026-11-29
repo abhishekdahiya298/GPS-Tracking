@@ -1,6 +1,6 @@
 "use client";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleStop, Clock, Cpu, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck } from "lucide-react";
+import { CircleStop, Clock, Cpu, Download, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -68,6 +68,15 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
   const [deleting, setDeleting] = useState<VehicleRow | null>(null);
   const [unassigning, setUnassigning] = useState<VehicleRow | null>(null);
   const c = data.counts;
+  function exportCsv(list: VehicleRow[]) {
+    const esc = (x: string | number | null | undefined) => `"${String(x ?? "").replace(/"/g, '""')}"`;
+    const rows = list.map((v) => [v.name, v.licensePlate, v.vin, [v.modelYear, v.make, v.model].filter(Boolean).join(" "), v.state, v.driver?.name, v.device ? deviceDisplayName(v.device.name, v.device.model) : "", v.device?.imei, v.lastSeenAt].map(esc).join(","));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([["Vehicle,Plate,VIN,Model,Status,Driver,Tracker,IMEI,Last seen", ...rows].join("\n")], { type: "text/csv" }));
+    a.download = `vehicles-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [sharing, setSharing] = useState<VehicleRow | null>(null);
   const filtered = query.search !== "" || query.state !== "all" || !!query.group;
@@ -135,7 +144,7 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
       {
         id: "vehicle",
         header: "Vehicle",
-        meta: { sortKey: "name", width: "31%" } satisfies ColumnMeta,
+        meta: { sortKey: "name", width: "29%" } satisfies ColumnMeta,
         cell: ({ row: { original: v } }) => {
           const ymm = yearMakeModel(v);
           return (
@@ -174,7 +183,7 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
       {
         id: "driver",
         header: "Driver · location",
-        meta: { hideable: true, label: "Driver and location", width: "29%" } satisfies ColumnMeta,
+        meta: { hideable: true, label: "Driver and location", width: "27%" } satisfies ColumnMeta,
         cell: ({ row: { original: v } }) => (
           <div className="grid min-w-0 gap-0.5">
             {v.driver ? (
@@ -191,18 +200,32 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
       },
       {
         id: "lastSeen",
-        header: "Last seen",
-        meta: { sortKey: "lastSeen", hideable: true, label: "Last seen", width: "10%" } satisfies ColumnMeta,
+        header: "Last seen · tracker",
+        meta: { sortKey: "lastSeen", hideable: true, label: "Last seen", width: "16%" } satisfies ColumnMeta,
+        // A04: when it last reported, which tracker is on it, and that tracker's IMEI.
         cell: ({ row: { original: v } }) => (
           <div className="grid min-w-0 gap-0.5">
             <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-foreground">
               <Clock className="size-3.5 shrink-0 text-[#64748b]" aria-hidden="true" />
               {v.device ? <RelativeTime iso={v.lastSeenAt} /> : "—"}
             </span>
-            <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground" title={v.device ? deviceDisplayName(v.device.name, v.device.model) : "No GPS device"}>
-              <Cpu className="size-3 shrink-0" aria-hidden="true" />
-              <span className="truncate">{v.device ? deviceDisplayName(v.device.name, v.device.model) : "No device"}</span>
-            </span>
+            {v.device ? (
+              <>
+                <span className="inline-flex w-fit min-w-0 max-w-full items-center gap-1 rounded-md bg-muted px-1.5 py-px text-[11px] font-semibold text-foreground/80" title={deviceDisplayName(v.device.name, v.device.model)}>
+                  <Cpu className="size-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{deviceDisplayName(v.device.name, v.device.model)}</span>
+                </span>
+                {v.device.imei && (
+                  <span className="whitespace-nowrap font-mono text-[10.5px] tracking-tight text-muted-foreground" title={`IMEI ${v.device.imei}`}>
+                    IMEI <b className="font-semibold text-foreground/80">{v.device.imei}</b>
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                <Cpu className="size-3 shrink-0" aria-hidden="true" /> No device
+              </span>
+            )}
           </div>
         )
       },
@@ -215,7 +238,7 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
           <RowActions
             actions={[
               { icon: MapIcon, label: `Show ${v.name} on the map`, color: ACTION_COLOR.map, href: v.device ? `/map?focus=${v.device.id}` : undefined, hidden: !can.map || !v.device || !v.location },
-              { icon: History, label: `${v.name}: trip history`, color: ACTION_COLOR.history, href: v.device ? `/map?trips=${v.device.id}` : undefined, hidden: !can.map || !v.device || !v.location },
+              { icon: History, label: `${v.name}: trip history`, color: ACTION_COLOR.history, href: v.device ? `/trips?device=${v.device.id}` : undefined, hidden: !can.map || !v.device },
               { icon: Pencil, label: `Edit ${v.name}`, color: ACTION_COLOR.edit, onClick: () => openEdit(v), hidden: !can.update },
               { icon: Link2, label: `Assign a device to ${v.name}`, color: ACTION_COLOR.link, onClick: () => setAssignFor(v), hidden: !can.assign || !!v.device }
             ]}
@@ -232,10 +255,14 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
   return (
     <>
       <PageHeader
+        icon={Truck}
         title="Vehicles"
-        description="Every vehicle in your fleet, its GPS device and live status."
+        description={`${c.all ?? 0} vehicle${c.all === 1 ? "" : "s"} · ${c.moving ?? 0} moving now`}
         actions={
           <>
+            <Button variant="secondary" onClick={() => exportCsv(data.items)}>
+              <Download aria-hidden="true" /> Export
+            </Button>
             <IconButton label="Refresh" variant="secondary" onClick={refresh} disabled={pending}>
               <RefreshCw className={pending ? "animate-spin" : undefined} aria-hidden="true" />
             </IconButton>

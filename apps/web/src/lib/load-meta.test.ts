@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadMotion, needsAttention, shortPlace } from "./load-meta";
+import { loadLook, loadMotion, needsAttention, shortPlace } from "./load-meta";
 
 const now = Date.parse("2026-11-02T12:00:00Z");
 const base = { status: "in_transit", sharingStopped: false, stale: false, eta: null, lastPosition: { speedKph: 90, at: "2026-11-02T11:58:00Z" } };
@@ -26,5 +26,23 @@ describe("loadMotion", () => {
   });
   it("short places still work", () => {
     expect(shortPlace(null, "Montréal, QC, Canada")).toBe("Montréal, QC");
+  });
+});
+
+describe("loadLook (dashboard and loads map grouping)", () => {
+  const base = { status: "in_transit", sharingStopped: false, stale: false, lastPosition: { speedKph: 60, at: new Date().toISOString() }, eta: { late: false } };
+  it("waiting before the driver accepts, whatever else is true", () => {
+    expect(loadLook({ ...base, status: "invited", eta: { late: true } })).toBe("waiting");
+  });
+  it("late wins over location off", () => {
+    expect(loadLook({ ...base, stale: true, eta: { late: true } })).toBe("late");
+  });
+  it("silent, paused or never seen is location off", () => {
+    expect(loadLook({ ...base, stale: true })).toBe("off");
+    expect(loadLook({ ...base, sharingStopped: true })).toBe("off");
+    expect(loadLook({ ...base, lastPosition: null })).toBe("off");
+  });
+  it("otherwise on time", () => {
+    expect(loadLook(base)).toBe("on_time");
   });
 });

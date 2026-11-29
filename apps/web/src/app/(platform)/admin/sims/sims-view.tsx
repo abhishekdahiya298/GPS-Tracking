@@ -20,7 +20,7 @@ import type { UsageOverview } from "@/lib/sim-usage";
 import { formatBytes, type SimUsage } from "@/lib/sim-usage-model";
 import { FormDialog, type FieldSpec, type FormValues } from "../_shared/form-dialog";
 import { PasteImportDialog } from "../_shared/paste-import";
-import { SimNumbers } from "../_shared/sim-numbers";
+
 import { SIM_STATUS } from "../_shared/sim-meta";
 
 type Counts = Record<SimListQuery["view"], number> & { monthly: number; wasted: number };

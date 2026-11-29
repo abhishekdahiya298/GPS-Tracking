@@ -18,7 +18,7 @@ import { sendSms, smsConfigured } from "./sms";
 
 /**
  * Public sign-up: a fleet owner, owner-operator or broker opens a company on the plan the
- * platform chose for that role (Free Basic by default); a driver joins their company with its
+ * platform chose for that role (RIO Fleet Free or RIO Loads Free by default); a driver joins their company with its
  * code. One 6-digit code is sent to the email and, when the server can send texts, to the phone
  * too; the person types it once (whichever arrives first). One phone can open only one company. Nothing is stored until the code is right; the password is never
  * kept outside the final account.
@@ -253,9 +253,10 @@ async function createCompany(input: CompanySignup, password: string): Promise<st
   const passwordHash = await hashPassword(password);
   const defaults = await getPlatformSettings();
   const { orgId, planName } = await db.transaction(async (tx) => {
-    const publicPlans = await tx.select().from(schema.plans).where(and(eq(schema.plans.visibility, "public"), eq(schema.plans.active, true))).orderBy(asc(schema.plans.sortOrder));
-    const freePlan = publicPlans[0];
-    const [chosen] = roleSetting.planId ? await tx.select().from(schema.plans).where(eq(schema.plans.id, roleSetting.planId)) : [freePlan];
+    // The plan follows what they picked: I run trucks / owner-operator -> RIO Fleet Free,
+    // I book loads -> RIO Loads Free (unless the platform chose another plan for that role).
+    const freePlan = await roleFreePlan(tx, input.role);
+    const [chosen] = roleSetting.planId ? await tx.select().from(schema.plans).where(and(eq(schema.plans.id, roleSetting.planId), eq(schema.plans.active, true))) : [freePlan];
     const plan = chosen ?? freePlan;
     if (!plan) throw new ForbiddenError("Sign-up isn't available right now. Contact RIO GPS.");
     const [org] = await tx
@@ -370,10 +371,30 @@ export async function companyJoinCode(organizationId: string): Promise<string> {
   throw new ConflictError("Couldn't make a company code. Try again.");
 }
 
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+const isFree = (p: typeof schema.plans.$inferSelect) => p.monthlyFeeCents === 0 && p.perTrackerCents === 0 && p.perTrailerCents === 0 && p.perDriverCents === 0;
+
+/**
+ * The free plan for a sign-up role: the active free plan whose side menu fits the role
+ * (broker -> Loads, fleet and owner-operator -> Fleet), else the public sign-up plan.
+ */
+export async function roleFreePlan(tx: Tx | ReturnType<typeof getDb>, role: string) {
+  const menu = role === "broker" ? "broker" : "carrier";
+  const active = await tx.select().from(schema.plans).where(eq(schema.plans.active, true)).orderBy(asc(schema.plans.sortOrder));
+  return active.find((p) => p.visibility !== "hidden" && (p.options as { menu?: string } | null)?.menu === menu && isFree(p)) ?? active.find((p) => p.visibility === "public") ?? null;
+}
+
 /** Which roles are open (the public sign-up page reads it). */
-export async function signupOptions(): Promise<{ open: Record<SignupRole, boolean>; phoneCheck: boolean; emailCheck: boolean }> {
+export async function signupOptions(): Promise<{ open: Record<SignupRole, boolean>; phoneCheck: boolean; emailCheck: boolean; plans: Record<"fleet" | "operator" | "broker", string | null> }> {
   const s = await getSignupSettings();
-  return { open: { fleet: s.roles.fleet.open, operator: s.roles.operator.open, broker: s.roles.broker.open, driver: s.roles.driver.open }, phoneCheck: s.phoneCheck && smsConfigured(), emailCheck: s.emailCheck && isEmailEnabled() };
+  const db = getDb();
+  const planFor = async (role: "fleet" | "operator" | "broker") => {
+    const id = s.roles[role].planId;
+    const [p] = id ? await db.select({ name: schema.plans.name }).from(schema.plans).where(and(eq(schema.plans.id, id), eq(schema.plans.active, true))) : [];
+    return p?.name ?? (await roleFreePlan(db, role))?.name ?? null;
+  };
+  const [fleet, operator, broker] = await Promise.all([planFor("fleet"), planFor("operator"), planFor("broker")]);
+  return { open: { fleet: s.roles.fleet.open, operator: s.roles.operator.open, broker: s.roles.broker.open, driver: s.roles.driver.open }, phoneCheck: s.phoneCheck && smsConfigured(), emailCheck: s.emailCheck && isEmailEnabled(), plans: { fleet, operator, broker } };
 }
 
 

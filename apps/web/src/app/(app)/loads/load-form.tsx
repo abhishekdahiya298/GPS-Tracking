@@ -314,7 +314,8 @@ export function SmsOutcome({ sms, smsAvailable }: { sms: SmsResult | null; smsAv
   );
 }
 
-export function LoadForm({ initial, smsAvailable, vehicles, fleet = true, notice }: { initial?: LoadDetailDto; smsAvailable: boolean; vehicles: { id: string; name: string }[]; /** The plan includes GPS (own vehicles can haul a load). */ fleet?: boolean; notice?: ReactNode }) {
+export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = true, notice }: { initial?: LoadDetailDto; /** New load for a known driver (live map "+ New load for …"). */ prefill?: { driverName?: string; driverPhone?: string; vehicleId?: string }; smsAvailable: boolean; vehicles: { id: string; name: string }[]; /** The plan includes GPS (own vehicles can haul a load). */ fleet?: boolean; notice?: ReactNode }) {
+  const preVehicle = !initial && prefill?.vehicleId && vehicles.some((v) => v.id === prefill.vehicleId) ? prefill.vehicleId : "";
   const router = useRouter();
   const t = useTime();
   const fromDto = (s: LoadDetailDto["pickup"]): StopState => ({ name: s.name ?? "", address: s.address, latitude: s.latitude, longitude: s.longitude, radiusM: s.radiusM, appointment: s.appointmentAt ? toWallTime(s.appointmentAt, t.timeZone) : "" });
@@ -322,9 +323,9 @@ export function LoadForm({ initial, smsAvailable, vehicles, fleet = true, notice
   const [delivery, setDelivery] = useState<StopState>(initial ? fromDto(initial.delivery) : emptyStop());
   const [sendInvite, setSendInvite] = useState(smsAvailable);
   const [driverConsent, setDriverConsent] = useState(false);
-  const [mode, setMode] = useState<"phone" | "vehicle">(initial?.trackingMode ?? "phone");
-  const [vehicleId, setVehicleId] = useState(initial?.vehicle?.id ?? "");
-  const [driverPhone, setDriverPhone] = useState(initial?.driverPhone ?? "");
+  const [mode, setMode] = useState<"phone" | "vehicle">(initial?.trackingMode ?? (preVehicle ? "vehicle" : "phone"));
+  const [vehicleId, setVehicleId] = useState(initial?.vehicle?.id ?? preVehicle);
+  const [driverPhone, setDriverPhone] = useState(initial?.driverPhone ?? prefill?.driverPhone ?? "");
   const [paperwork, setPaperwork] = useState<{ key: string; mode: "off" | "optional" | "required" }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -360,6 +361,7 @@ export function LoadForm({ initial, smsAvailable, vehicles, fleet = true, notice
     const body = {
       reference: String(f.get("reference") ?? "").trim(),
       carrierName: String(f.get("carrierName") ?? "").trim() || null,
+      customerName: String(f.get("customerName") ?? "").trim() || null,
       driverName: String(f.get("driverName") ?? "").trim() || null,
       driverPhone: String(f.get("driverPhone") ?? "").trim() || null,
       ...(mode === "vehicle" ? { vehicleId: vehicleId || null } : {}),
@@ -465,11 +467,14 @@ export function LoadForm({ initial, smsAvailable, vehicles, fleet = true, notice
           <Field id="reference" label="Load number" required>
             <Input id="reference" name="reference" required maxLength={40} defaultValue={initial?.reference} placeholder="L-10432" autoFocus={!initial} />
           </Field>
+          <Field id="customerName" label="Customer · their ref">
+            <Input id="customerName" name="customerName" maxLength={120} defaultValue={initial?.customerName ?? ""} placeholder="Metro Foods · PO 88213" />
+          </Field>
           <Field id="carrierName" label="Carrier">
             <Input id="carrierName" name="carrierName" maxLength={120} defaultValue={initial?.carrierName ?? ""} />
           </Field>
           <Field id="driverName" label="Driver name">
-            <Input id="driverName" name="driverName" maxLength={80} defaultValue={initial?.driverName ?? ""} autoComplete="off" />
+            <Input id="driverName" name="driverName" maxLength={80} defaultValue={initial?.driverName ?? prefill?.driverName ?? ""} autoComplete="off" />
           </Field>
           <Field id="driverPhone" label="Driver mobile" required={mode === "phone"} description={mode === "phone" ? "The load goes to this number in the RIO GPS app." : "Optional, so your team can call the driver."}>
             <div className="grid gap-1.5">

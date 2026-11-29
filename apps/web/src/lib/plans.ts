@@ -1,4 +1,4 @@
-import { cleanFeatures, cleanLimits, FEATURES, LIMITS, MODULES, type Feature, type Module, type PlanLimits } from "@rio-gps/core";
+import { cleanFeatures, cleanLimits, FEATURES, LIMITS, MODULES, PLAN_MENUS, planMenuOf, type Feature, type Module, type PlanLimits, type PlanMenu } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -53,8 +53,10 @@ export const PlanInputSchema = PlanTermsSchema.extend({
   /** Catalog prices; left out = keep the current values (the matrix saves without them). */
   perTrailer: cents.optional(),
   perDriver: cents.optional(),
-  /** false = Loads lives under Drivers (Drivers | Loads), not in the side menu (RIO Fleet). */
+  /** false = Loads lives under Drivers (Drivers | Loads), not in the side menu (RIO Fleet). Older switch; menu wins. */
   loadsInMenu: z.boolean().optional(),
+  /** Which side menu customers on this plan get. Left out = keep the current one. */
+  menu: z.enum(PLAN_MENUS).optional(),
   name: z.string().trim().min(2).max(60),
   active: z.boolean().default(true),
   visibility: z.enum(PLAN_VISIBILITY).default("offered"),
@@ -85,6 +87,7 @@ export interface PlanDto extends PlanTerms {
   perTrailerCents: number;
   perDriverCents: number;
   loadsInMenu: boolean;
+  menu: PlanMenu;
   name: string;
   active: boolean;
   visibility: PlanVisibility;
@@ -144,7 +147,7 @@ export async function listPlans(): Promise<PlanDto[]> {
     })
     .from(p)
     .orderBy(desc(p.active), asc(p.sortOrder), asc(p.name));
-  return rows.map((r) => ({ id: r.id, name: r.name, active: r.active, visibility: asVisibility(r.visibility), priceNote: r.priceNote, customers: r.customers, perTrailerCents: r.perTrailerCents, perDriverCents: r.perDriverCents, loadsInMenu: r.options?.loadsInMenu !== false, ...terms(r) }));
+  return rows.map((r) => ({ id: r.id, name: r.name, active: r.active, visibility: asVisibility(r.visibility), priceNote: r.priceNote, customers: r.customers, perTrailerCents: r.perTrailerCents, perDriverCents: r.perDriverCents, loadsInMenu: planMenuOf(r.options) !== "carrier", menu: planMenuOf(r.options), ...terms(r) }));
 }
 
 function planValues(input: z.infer<typeof PlanInputSchema>) {
@@ -162,7 +165,11 @@ function planValues(input: z.infer<typeof PlanInputSchema>) {
     priceNote: input.priceNote || null,
     ...(input.perTrailer !== undefined ? { perTrailerCents: input.perTrailer } : {}),
     ...(input.perDriver !== undefined ? { perDriverCents: input.perDriver } : {}),
-    ...(input.loadsInMenu !== undefined ? { options: { loadsInMenu: input.loadsInMenu } } : {})
+    ...(input.menu !== undefined
+      ? { options: { menu: input.menu, loadsInMenu: input.menu !== "carrier" } }
+      : input.loadsInMenu !== undefined
+        ? { options: { loadsInMenu: input.loadsInMenu } }
+        : {})
   };
 }
 
@@ -204,6 +211,8 @@ export interface PlanAccess {
   planName: string;
   /** false: the plan keeps Loads under Drivers, not in the side menu. */
   loadsInMenu: boolean;
+  /** Which side menu the customer gets. */
+  menu: PlanMenu;
   modules: Module[];
   lockedFeatures: Feature[];
   limits: PlanLimits;
@@ -232,7 +241,7 @@ export async function organizationPlanAccess(organizationId: string, now = new D
     await endTrial(organizationId, now);
     return organizationPlanAccess(organizationId, new Date(0));
   }
-  return { planName: row.planName, loadsInMenu: row.options?.loadsInMenu !== false, modules: row.modules as Module[], lockedFeatures: cleanFeatures(row.lockedFeatures), limits: cleanLimits(row.limits), includedLoads: row.includedLoads, trialEndsAt: row.trialEndsAt };
+  return { planName: row.planName, loadsInMenu: planMenuOf(row.options) !== "carrier", menu: planMenuOf(row.options), modules: row.modules as Module[], lockedFeatures: cleanFeatures(row.lockedFeatures), limits: cleanLimits(row.limits), includedLoads: row.includedLoads, trialEndsAt: row.trialEndsAt };
 }
 
 /** Kept for callers that only need modules. */

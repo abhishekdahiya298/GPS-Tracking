@@ -1,5 +1,5 @@
 "use client";
-import { AlertTriangle, ChevronLeft, Clock, Cpu, Fuel, Gauge, History, IdCard, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Phone, Route, Share2, Tag, Timer, Truck, Wrench } from "lucide-react";
+import { AlertTriangle, Bell, ChevronLeft, Eye, FileText, Clock, Cpu, Fuel, Gauge, History, IdCard, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Phone, Route, Share2, Tag, Timer, Truck, Wrench } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,9 +8,12 @@ import type { AssignmentRow } from "@/lib/drivers";
 import type { AlertEventDto } from "@/lib/alerts";
 import type { ItemDto } from "@/lib/maintenance";
 import type { VehicleDetail, VehicleWeek } from "@/lib/fleet-list";
+import type { LoadSummaryDto } from "@/lib/loads";
+import type { TripDto } from "@/lib/reports";
+import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
 import { alertMeta } from "@/lib/alert-meta";
 import { cn } from "@/lib/cn";
-import { deviceDisplayName, productName } from "@/lib/device-name";
+import { deviceDisplayName } from "@/lib/device-name";
 import { asVehicleType, FUEL_LABEL, VEHICLE_TYPE_LABEL } from "@/lib/schemas/vehicle";
 import { placeText, useAddressState } from "@/lib/use-address";
 import { LocalTime, RelativeTime } from "@/components/app/local-time";
@@ -85,7 +88,10 @@ export function VehiclePageView({
   drivers,
   alerts,
   maintenance,
-  can
+  can,
+  driverLoad = null,
+  todayTrips = [],
+  tracker = null
 }: {
   detail: VehicleDetail;
   week: VehicleWeek | null;
@@ -93,6 +99,10 @@ export function VehiclePageView({
   alerts: AlertEventDto[];
   maintenance: ItemDto[] | null;
   can: { update: boolean; map: boolean; share: boolean };
+  /** A05: the driver's open load (loads live on the driver, not the vehicle). */
+  driverLoad?: LoadSummaryDto | null;
+  todayTrips?: TripDto[];
+  tracker?: { imei: string | null; status: string } | null;
 }) {
   const u = useUnits();
   const time = useTime();
@@ -106,7 +116,7 @@ export function VehiclePageView({
   const addr = useAddressState(loc ? loc.latitude : null, loc ? loc.longitude : null, detail.state === "moving");
   const address = addr.address;
   const color = STATUS_THEME[detail.state].color;
-  const tripsHref = () => (detail.device ? `/map?trips=${detail.device.id}` : "/map");
+  const tripsHref = () => (detail.device ? `/trips?device=${detail.device.id}` : "/trips");
   const maxDay = Math.max(1, ...(week?.days.map((d) => d.distanceM) ?? [1]));
 
   return (
@@ -161,6 +171,25 @@ export function VehiclePageView({
         </div>
       </section>
 
+      {/* Sections */}
+      <nav aria-label="Vehicle sections" className="flex flex-wrap gap-2">
+        {(
+          [
+            ["Overview", "#", Eye, true],
+            ["Trips", tripsHref(), History, can.map && !!detail.device],
+            ["Alerts", "/alerts", Bell, true],
+            ["Maintenance", "/maintenance", Wrench, maintenance !== null],
+            ["Renewals & documents", "/maintenance/renewals", FileText, maintenance !== null]
+          ] as const
+        )
+          .filter((x) => x[3])
+          .map(([label, href, Icon], i) => (
+            <Link key={label} href={href} aria-current={i === 0 ? "page" : undefined} className={cn("inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold no-underline shadow-sm", i === 0 ? "border-[#0a2463] bg-[#0a2463] text-white" : "border-border bg-background text-[#0a2463] hover:bg-primary-soft/50 dark:text-foreground")}>
+              <Icon className="size-4" aria-hidden="true" /> {label}
+            </Link>
+          ))}
+      </nav>
+
       {/* Last 7 days */}
       {week && (
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-5">
@@ -188,6 +217,7 @@ export function VehiclePageView({
                   </p>
                 </div>
               </div>
+              <PointMap lat={loc.latitude} lon={loc.longitude} label={v.name} sub={detail.state === "moving" ? u.fmtSpeed(loc.speedKph) : STATUS_THEME[detail.state].label} color={color} />
               <div className="grid grid-cols-3 gap-2">
                 <InfoTile icon={Gauge} label="Speed" value={silent ? "—" : u.fmtSpeed(detail.state === "moving" ? loc.speedKph : 0)} />
                 <InfoTile icon={KeyRound} label="Ignition" value={silent || loc.ignition === null ? "Unknown" : loc.ignition ? "On" : "Off"} />
@@ -207,8 +237,10 @@ export function VehiclePageView({
                 <>
                   <DriverAvatar name={detail.driver.name} className="size-10 text-sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="m-0 truncate font-bold">{detail.driver.name}</p>
-                    <p className="m-0 text-xs text-muted-foreground">{drivers[0] && !drivers[0].unassignedAt ? `Since ${time.date(drivers[0].assignedAt)}` : "Current driver"}</p>
+                    <Link href={`/drivers/${detail.driver.id}`} className="block truncate font-bold text-foreground no-underline hover:underline">
+                      {detail.driver.name}
+                    </Link>
+                    <p className="m-0 text-xs text-muted-foreground">{[detail.driver.phone, drivers[0] && !drivers[0].unassignedAt ? `since ${time.date(drivers[0].assignedAt)}` : null].filter(Boolean).join(" · ")}</p>
                   </div>
                   {detail.driver.phone && (
                     <a href={`tel:${detail.driver.phone}`} className="inline-flex h-8 items-center gap-1 rounded-lg bg-success-soft px-2.5 text-xs font-semibold text-success no-underline">
@@ -220,17 +252,46 @@ export function VehiclePageView({
                 <p className="m-0 text-sm text-muted-foreground">No driver assigned.</p>
               )}
             </div>
+            {detail.driver && driverLoad && (
+              <Link href={`/loads/${driverLoad.id}`} className="mx-4 mb-4 grid gap-1 rounded-xl bg-primary-soft/50 px-3 py-2.5 text-sm text-foreground no-underline hover:bg-primary-soft">
+                <span className="flex items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">On load</span>
+                  <b className="text-primary">{driverLoad.reference}</b>
+                  <span className="rounded-full bg-background px-1.5 text-[10.5px] font-semibold text-primary">{LOAD_STATUS_META[driverLoad.status]?.label}</span>
+                </span>
+                <span className="flex min-w-0 items-center gap-1 text-xs">
+                  <i className="size-2 shrink-0 rounded-full bg-[#15803d]" aria-hidden="true" />
+                  <span className="truncate">{shortPlace(driverLoad.pickup.name, driverLoad.pickup.address)}</span>
+                  <span className="text-muted-foreground">→</span>
+                  <i className="size-2 shrink-0 rounded-full bg-[#b91c1c]" aria-hidden="true" />
+                  <span className="truncate">{shortPlace(driverLoad.delivery.name, driverLoad.delivery.address)}</span>
+                </span>
+                <span className="flex items-center justify-between text-xs">
+                  {driverLoad.eta ? <b className={driverLoad.eta.late ? "text-danger" : "text-success"}>ETA {time.time(driverLoad.eta.at)}</b> : <span />}
+                  <span className="font-semibold text-primary">All loads →</span>
+                </span>
+              </Link>
+            )}
           </Panel>
           <Panel title="GPS device" icon={Cpu} color="#475569">
             <div className="grid gap-1 p-4 text-sm">
               {detail.device ? (
-                <>
-                  <p className="m-0 font-bold">{deviceDisplayName(detail.device.name, detail.device.model)}</p>
-                  <p className="m-0 text-xs text-muted-foreground">
-                    {productName(detail.device.model)}
-                    {detail.device.imeiLast4 && ` · IMEI …${detail.device.imeiLast4}`} · on this vehicle since <LocalTime iso={detail.device.assignedAt} />
-                  </p>
-                </>
+                <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
+                  <dt className="text-muted-foreground">Device</dt>
+                  <dd className="m-0 truncate text-right font-semibold">{deviceDisplayName(detail.device.name, detail.device.model)}</dd>
+                  {tracker?.imei && (
+                    <>
+                      <dt className="text-muted-foreground">IMEI</dt>
+                      <dd className="m-0 truncate text-right font-mono text-[13px] font-semibold">{tracker.imei}</dd>
+                    </>
+                  )}
+                  <dt className="text-muted-foreground">Status</dt>
+                  <dd className="m-0 text-right">
+                    <span className={cn("inline-flex h-6 items-center rounded-full px-2 text-xs font-semibold", silent ? "bg-muted text-muted-foreground" : "bg-success-soft text-success")}>{silent ? "Not reporting" : "Online"}</span>
+                  </dd>
+                  <dt className="text-muted-foreground">Installed</dt>
+                  <dd className="m-0 text-right font-semibold">{time.date(detail.device.assignedAt)}</dd>
+                </dl>
               ) : (
                 <p className="m-0 text-muted-foreground">No device assigned.</p>
               )}
@@ -353,8 +414,70 @@ export function VehiclePageView({
         </div>
       </Panel>
 
+      {/* Today's trips */}
+      {can.map && detail.device && (
+        <Panel title="Today's trips" icon={Route} color="#6d28d9" action={<Link href={tripsHref()} className="text-xs font-semibold text-primary no-underline hover:underline">Trip history →</Link>}>
+          {todayTrips.length === 0 ? (
+            <p className="m-0 p-4 text-sm text-muted-foreground">No trips yet today.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-canvas/60 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                    <th className="px-4 py-2">Time</th>
+                    <th className="px-2 py-2">Route</th>
+                    <th className="px-2 py-2">Distance</th>
+                    <th className="px-2 py-2">Duration</th>
+                    <th className="px-2 py-2">Max speed</th>
+                    <th className="px-4 py-2 text-right">Map</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {todayTrips.map((tr) => (
+                    <tr key={tr.startAt}>
+                      <td className="whitespace-nowrap px-4 py-2.5">
+                        <b>{time.time(tr.startAt)}</b> <span className="text-xs text-muted-foreground">– {time.time(tr.endAt)}</span>
+                      </td>
+                      <td className="max-w-[340px] px-2 py-2.5">
+                        <TripRoute from={tr.start} to={tr.end} />
+                      </td>
+                      <td className="px-2 py-2.5 font-semibold tabular-nums">{u.fmtDist(tr.distanceKm, 0)}</td>
+                      <td className="px-2 py-2.5 tabular-nums">{hm(tr.durationMin * 60)}</td>
+                      <td className="px-2 py-2.5 tabular-nums">{u.fmtSpeed(tr.maxSpeedKph)}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <Link href={`/trips?device=${detail.device!.id}&from=${encodeURIComponent(tr.startAt)}&to=${encodeURIComponent(new Date(Date.parse(tr.endAt) + 60_000).toISOString())}`} aria-label={`Trip at ${time.time(tr.startAt)} on the map`} className="inline-grid size-8 place-items-center rounded-lg bg-primary-soft text-primary no-underline hover:bg-primary hover:text-white">
+                          <MapIcon className="size-4" aria-hidden="true" />
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
+
       {editing && <VehicleFormDialog open onOpenChange={setEditing} vehicle={{ id: v.id, name: v.name, licensePlate: v.licensePlate, type: v.type, vehicleStatus: v.status }} onSaved={() => router.refresh()} />}
       {sharing && <ShareDialog vehicle={{ id: v.id, name: v.name, hasDevice: detail.device !== null }} onClose={() => setSharing(false)} />}
     </div>
   );
 }
+
+
+function TripRoute({ from, to }: { from: { lat: number; lon: number }; to: { lat: number; lon: number } }) {
+  const a = useAddressState(from.lat, from.lon, false);
+  const b = useAddressState(to.lat, to.lon, false);
+  const short = (x: string) => x.split(",").slice(-3, -1).join(",").trim() || x;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
+      <i className="size-2 shrink-0 rounded-full bg-[#15803d]" aria-hidden="true" />
+      <span className="truncate">{short(placeText(a, from.lat, from.lon))}</span>
+      <span className="text-muted-foreground">→</span>
+      <i className="size-2 shrink-0 rounded-full bg-[#b91c1c]" aria-hidden="true" />
+      <span className="truncate">{short(placeText(b, to.lat, to.lon))}</span>
+    </span>
+  );
+}
+
+const PointMap = dynamic(() => import("./point-map").then((m) => m.PointMap), { ssr: false, loading: () => <div className="h-[260px] animate-pulse rounded-xl bg-muted" /> });

@@ -1,5 +1,7 @@
 "use client";
-import { LocalDate } from "@/components/app/local-time";
+import { LocalDate, RelativeTime } from "@/components/app/local-time";
+import { PlanChip } from "@/components/app/plan-chip";
+import { cn } from "@/lib/cn";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Archive, ArchiveRestore, Building2, Eye, Layers, MoreHorizontal, PauseCircle, Pencil, PlayCircle, Plus, Power, Settings2, Users } from "lucide-react";
 import Link from "next/link";
@@ -43,7 +45,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
         cell: ({ row }) => {
           const c = row.original;
           return (
-            <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 max-w-[300px] items-center gap-3">
               <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold text-white" style={{ background: avatarColor(c.name) }}>
                 {initials(c.name)}
               </span>
@@ -53,7 +55,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
                   {c.isDemo && <DemoTag />}
                 </div>
                 <div className="truncate text-xs text-muted-foreground">
-                  {c.slug} · {c.members} user{c.members === 1 ? "" : "s"}
+                  {c.slug} · {c.members} user{c.members === 1 ? "" : "s"} · since <LocalDate iso={c.createdAt} />
                 </div>
               </div>
             </div>
@@ -63,15 +65,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
       {
         id: "plan",
         header: "Plan",
-        cell: ({ row }) =>
-          row.original.planName ? (
-            <span className="inline-flex flex-wrap items-center gap-1">
-              <span className="inline-flex h-6 items-center rounded-full bg-primary-soft px-2.5 text-xs font-semibold text-primary">{row.original.planName}</span>
-              {row.original.trialEndsAt && <span className="text-[11px] font-semibold text-warning">Trial</span>}
-            </span>
-          ) : (
-            <span className="text-xs text-muted-foreground">No plan</span>
-          )
+        cell: ({ row }) => <PlanChip name={row.original.planName} menu={row.original.planMenu} free={row.original.planFree} trial={!!row.original.trialEndsAt} />
       },
       {
         id: "devices",
@@ -82,14 +76,52 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
           const pct = c.devices ? Math.round((c.activeDevices / c.devices) * 100) : 0;
           return (
             <span className="flex items-center gap-2">
-              <b className="w-5 tabular-nums">{c.devices}</b>
-              <span aria-hidden="true" className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
-                <span className="block h-full rounded-full bg-success" style={{ width: `${pct}%` }} />
-              </span>
-              <span className="text-xs text-muted-foreground">{c.activeDevices} online</span>
+              {c.devices === 0 ? (
+                <span className="text-xs text-muted-foreground">No trackers</span>
+              ) : (
+                <>
+                  <span aria-hidden="true" className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
+                    <span className="block h-full rounded-full bg-success" style={{ width: `${pct}%` }} />
+                  </span>
+                  <span className="tabular-nums">
+                    <b>{c.activeDevices}</b>
+                    <span className="text-muted-foreground">/{c.devices}</span>
+                  </span>
+                </>
+              )}
             </span>
           );
         }
+      },
+      {
+        id: "drivers",
+        header: "Drivers",
+        meta: { sortKey: "drivers", className: "whitespace-nowrap" } as ColumnMeta,
+        cell: ({ row }) => (
+          <span className="grid leading-tight">
+            <b className="tabular-nums">{row.original.drivers}</b>
+            <span className="text-xs text-muted-foreground">{row.original.driversOnApp} on app</span>
+          </span>
+        )
+      },
+      {
+        id: "loads",
+        header: "Loads",
+        meta: { sortKey: "loads", className: "whitespace-nowrap" } as ColumnMeta,
+        cell: ({ row }) => (
+          <span className="grid leading-tight">
+            <b className="tabular-nums">{row.original.loadsThisMonth}</b>
+            <span className={cn("text-xs", row.original.includedLoads && row.original.loadsThisMonth > row.original.includedLoads ? "font-semibold text-primary" : "text-muted-foreground")}>
+              {row.original.includedLoads ? `of ${row.original.includedLoads}` : "this month"}
+            </span>
+          </span>
+        )
+      },
+      {
+        id: "active",
+        header: "Last active",
+        meta: { sortKey: "active", className: "whitespace-nowrap text-muted-foreground" } as ColumnMeta,
+        cell: ({ row }) => (row.original.lastActiveAt ? <RelativeTime iso={row.original.lastActiveAt} /> : <span className={row.original.members ? "font-semibold text-danger" : ""}>never</span>)
       },
       {
         id: "status",
@@ -100,10 +132,14 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
             const m = CUSTOMER_STATUS[c.status];
             return <StatusBadge tone={m.tone} label={m.label} />;
           }
-          return c.devices === 0 ? <StatusBadge tone="warning" label="Setup: no trackers" /> : c.activeDevices > 0 ? <StatusBadge tone="success" label="Active" /> : <StatusBadge tone="neutral" label="No recent data" />;
+          if (c.members > 0 && !c.lastActiveAt) return <StatusBadge tone="danger" label="No sign-in" />;
+          if (c.devices > 0 && c.activeDevices === 0) return <StatusBadge tone="warning" label="Trackers silent" />;
+          if (c.includedLoads && c.loadsThisMonth > c.includedLoads) return <StatusBadge tone="info" label="Over allowance" />;
+          if (c.trialEndsAt) return <StatusBadge tone="warning" label="Trial" />;
+          if (c.devices === 0 && c.drivers === 0) return <StatusBadge tone="neutral" label="Setting up" />;
+          return <StatusBadge tone="success" label="Good" />;
         }
       },
-      { id: "created", header: "Since", meta: { sortKey: "created", className: "whitespace-nowrap" } as ColumnMeta, cell: ({ row }) => <LocalDate iso={row.original.createdAt} /> },
       {
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
@@ -163,7 +199,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
     <>
       <PageHeader
         title="Customers"
-        description={`${data.counts.current} customer compan${data.counts.current === 1 ? "y" : "ies"}. Archived customers are kept and can be restored.`}
+        description={`${data.counts.current} customer compan${data.counts.current === 1 ? "y" : "ies"} · sorted by ${{ name: "name", created: "newest", devices: "trackers", members: "users", drivers: "drivers", loads: "loads this month", active: "last active" }[query.sort]}. Archived customers are kept and can be restored.`}
         actions={
           <>
             <HideDemoToggle hidden={hideDemo} onDark />
@@ -184,7 +220,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
           { value: "all", label: "All", count: data.counts.all, icon: Users, color: "#6d28d9" }
         ]}
       />
-      <Card>
+      <Card className="min-w-0 overflow-hidden">
         <DataTable<CustomerRow>
           columns={columns}
           data={data.items}

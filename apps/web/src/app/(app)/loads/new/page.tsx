@@ -7,6 +7,8 @@ import { requireTenantPage } from "@/lib/request-context";
 import { smsConfigured } from "@/lib/sms";
 import { listVehicles } from "@/lib/vehicles";
 import { LoadForm } from "../load-form";
+import { getDb, schema } from "@rio-gps/db";
+import { and, eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
@@ -16,15 +18,27 @@ async function loadVehicleOptions(organizationId: string) {
 }
 export const metadata = { title: "New load · RIO GPS" };
 
-export default async function NewLoadPage() {
+export default async function NewLoadPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const driverId = typeof sp.driver === "string" && /^[0-9a-f-]{36}$/i.test(sp.driver) ? sp.driver : null;
   const rc = await requireTenantPage("/loads/new");
   if (!contextHasPermission(rc.ctx, "loads.write")) redirect("/loads");
   const fleet = contextHasModule(rc.ctx, "gps");
   const [vehicles, allowance] = await Promise.all([fleet ? loadVehicleOptions(rc.ctx.organizationId) : Promise.resolve([]), loadAllowanceNotice(rc.ctx.organizationId)]);
+  // "+ New load for Maria" (live map, drivers): the driver is looked up here, in this organization,
+  // so no name or phone number travels in the URL.
+  const [d] = driverId
+    ? await getDb()
+        .select({ name: schema.drivers.name, phone: schema.drivers.phone, vehicleId: schema.drivers.vehicleId })
+        .from(schema.drivers)
+        .where(and(eq(schema.drivers.id, driverId), eq(schema.drivers.organizationId, rc.ctx.organizationId)))
+    : [];
+  const prefill = d ? { driverName: d.name, driverPhone: d.phone ?? undefined, vehicleId: d.vehicleId ?? undefined } : undefined;
   return (
     <>
-      <PageHeader title="New load" description="The driver gets a link; tracking starts when they accept and stops when the load is delivered." breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: "New load" }]} />
+      <PageHeader title={d ? `New load for ${d.name}` : "New load"} description="The driver gets a link; tracking starts when they accept and stops when the load is delivered." breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: "New load" }]} />
       <LoadForm
+        prefill={prefill}
         smsAvailable={smsConfigured()}
         vehicles={vehicles}
         fleet={fleet}

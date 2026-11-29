@@ -18,6 +18,7 @@
 
   /* Neutral surfaces */
   --color-background: #ffffff;
+  --color-card: #ffffff;
   --color-canvas: #e4e9f1;
   --color-foreground: #0f172a;
   --color-muted: #f3f4f6;
@@ -76,6 +77,7 @@
    <html data-theme> (set by the server from the rio-theme cookie); without it the browser decides. */
 :root[data-theme="dark"] {
   --color-background: #161b24;
+  --color-card: #161b24;
   --color-canvas: #0d1117;
   --color-foreground: #eef1f6;
   --color-muted: #222a36;
@@ -104,6 +106,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
   --color-background: #161b24;
+  --color-card: #161b24;
   --color-canvas: #0d1117;
   --color-foreground: #eef1f6;
   --color-muted: #222a36;
@@ -193,16 +196,6 @@ html [data-sonner-toaster][data-sonner-theme="light"] {
   --warning-text: #713f12;
   --info-text: #1e3a8a;
 }
-
-/* Buttons inside the navy page band: the main action is white, the rest are glass.
-   Unlayered on purpose, so it wins over the button utilities. */
-.page-band :is(a, button).bg-primary { background: #ffffff; color: #0a2463; }
-.page-band :is(a, button).bg-primary:hover { background: #e9eefb; }
-.page-band :is(a, button).bg-background { background: rgb(255 255 255 / 0.12); color: #ffffff; border-color: rgb(255 255 255 / 0.3); box-shadow: none; }
-.page-band :is(a, button).bg-background:hover { background: rgb(255 255 255 / 0.22); }
-.page-band :is(a, button).bg-transparent { color: #ffffff; }
-.page-band :is(a, button).bg-transparent:hover { background: rgb(255 255 255 / 0.14); }
-.page-band :is(a, button):focus-visible { outline-color: #ffffff; }
 
 /* ---------- Sign-in page: brand panel motion (decorative; off under reduced motion) ---------- */
 @keyframes auth-drive { to { offset-distance: 100%; } }

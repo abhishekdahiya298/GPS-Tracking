@@ -15,11 +15,12 @@ export default async function PlatformDriversPage({ searchParams }: { searchPara
   const filter = (PLATFORM_DRIVER_FILTERS as readonly string[]).includes(String(sp.filter)) ? (String(sp.filter) as (typeof PLATFORM_DRIVER_FILTERS)[number]) : "all";
   const search = typeof sp.q === "string" ? sp.q.slice(0, 80) : "";
   const page = Math.max(1, Number(sp.page) || 1);
-  const data = await listPlatformDrivers({ search, filter, page });
+  const pageSize = [25, 50, 100].includes(Number(sp.size)) ? Number(sp.size) : 25;
+  const data = await listPlatformDrivers({ search, filter, page, pageSize });
   return (
     <>
       <PageHeader title="All drivers" description={`Every driver on RIO GPS: in companies, working for brokers, and independent. ${data.counts.all.toLocaleString("en-US")} in total.`} />
-      <PlatformDriversView data={data} filter={filter} search={search} />
+      <PlatformDriversView data={data} filter={filter} search={search} pageSize={pageSize} />
     </>
   );
 }

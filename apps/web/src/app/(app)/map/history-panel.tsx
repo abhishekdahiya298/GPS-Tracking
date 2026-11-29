@@ -83,14 +83,29 @@ export function HistoryPanel({
   deviceId,
   deviceName,
   initial,
-  onClose
+  onClose,
+  variant = "panel",
+  mapSlot,
+  vehiclePicker,
+  redrawKey = 0,
+  driverId
 }: {
+  /** A12C: follow this driver across the trucks they drove (deviceId is then just a key). */
+  driverId?: string;
+  /** Page variant: changes when the map's track layers are (re)created; the track is redrawn. */
+  redrawKey?: number;
   map: MlMap | null;
   deviceId: string;
   deviceName: string;
   /** Deep link (from reports, vehicle pages): load this window immediately. */
   initial?: { from: string; to: string } | null;
   onClose: () => void;
+  /** panel: beside the live map. page: the Trip history page (A12), map in the middle. */
+  variant?: "panel" | "page";
+  /** Page variant: the map element, placed by this layout. */
+  mapSlot?: React.ReactNode;
+  /** Page variant: the vehicle chooser in the toolbar. */
+  vehiclePicker?: React.ReactNode;
 }) {
   const u = useUnits();
   const t = useTime();
@@ -195,7 +210,7 @@ export function HistoryPanel({
       const pts: LocationPoint[] = [];
       let next: string | null = null;
       do {
-        const qs = new URLSearchParams({ deviceId, from: fromUtc.toISOString(), limit: "5000", detail: "auto" });
+        const qs = new URLSearchParams({ ...(driverId ? { driverId } : { deviceId }), from: fromUtc.toISOString(), limit: "5000", detail: "auto" });
         if (to) qs.set("to", toUtc.toISOString());
         if (next) qs.set("cursor", next);
         const r = await fetch(`/api/locations/history?${qs}`, { cache: "no-store" });
@@ -270,6 +285,13 @@ export function HistoryPanel({
   }, [playing, speed, times]);
 
   useEffect(() => {
+    if (!redrawKey || !track.length) return;
+    draw(track, events);
+    drawCursor(track[cursor]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [redrawKey]);
+
+  useEffect(() => {
     if (!track.length) return;
     drawCursor(track[cursor]);
     drawDone(cursor, !playing);
@@ -340,6 +362,33 @@ export function HistoryPanel({
   const pct = (ms: number) => (window_ ? Math.min(100, Math.max(0, ((ms - window_.start) / span) * 100)) : 0);
   const ticks = window_ ? [0.25, 0.5, 0.75].map((f) => window_.start + f * span) : [];
   const activeEvent = events.findIndex((e) => cursor >= e.from && cursor <= e.to);
+
+  if (variant === "page") {
+    return (
+      <TripHistoryPage
+        {...{ u, t, range, pickRange, editing, setEditing, calendarValue, todayKey, busy, applyCustom, window_, rangeTitle, rangeSub, steppable, showDay, shownDay, limitedFrom, plan, requestUpgrade, overview, error, track, km, maxKph, totals, events, playing, setPlaying, cursor, setCursor, speed, setSpeed, pct, ticks, to, stats, kmScale, activeEvent, mapSlot, vehiclePicker, deviceName }}
+        focusEvent={(e: TimelineEvent) => {
+          setPlaying(false);
+          setCursor(e.from);
+          if (map && alive.current) {
+            const pts = track.slice(e.from, e.to + 1);
+            if (pts.length > 1) {
+              const b = new maplibregl.LngLatBounds();
+              pts.forEach((x) => b.extend([x.longitude, x.latitude]));
+              map.fitBounds(b, { padding: { top: 70, bottom: 110, left: 50, right: 360 }, maxZoom: 15, duration: 600 });
+            } else map.easeTo({ center: [e.lon, e.lat], zoom: Math.max(map.getZoom(), 12), duration: 500 });
+          }
+        }}
+        fitAll={() => {
+          if (map && alive.current && track.length > 0) {
+            const b = new maplibregl.LngLatBounds();
+            track.forEach((x) => b.extend([x.longitude, x.latitude]));
+            map.fitBounds(b, { padding: 60, maxZoom: 16, duration: 600 });
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <section aria-label={`Trip history for ${deviceName}`} className="flex flex-col gap-3 p-3">
@@ -575,4 +624,360 @@ export function HistoryPanel({
       )}
     </section>
   );
+}
+
+
+// ---------- Trip history page (A12, A12B, A12C) ----------
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type PageProps = Record<string, any> & { focusEvent: (e: TimelineEvent) => void; fitAll: () => void };
+
+/** Long windows read better by day (A12B): one card per day with distance, trips and driving. */
+function byDay(events: TimelineEvent[], dayOf: (ms: number) => string) {
+  const days = new Map<string, { day: string; km: number; trips: number; drivingMs: number; stops: number; events: TimelineEvent[] }>();
+  for (const e of events) {
+    const k = dayOf(e.startMs);
+    const d = days.get(k) ?? { day: k, km: 0, trips: 0, drivingMs: 0, stops: 0, events: [] };
+    d.events.push(e);
+    if (e.kind === "trip") {
+      d.trips++;
+      d.km += e.distanceM / 1000;
+      d.drivingMs += e.endMs - e.startMs - e.idleS * 1000;
+    } else d.stops++;
+    days.set(k, d);
+  }
+  return [...days.values()].sort((a, b) => b.day.localeCompare(a.day));
+}
+
+function TripHistoryPage(P: PageProps) {
+  const { u, t } = P;
+  const [openTrip, setOpenTrip] = useState<number | null>(null);
+  const [openDay, setOpenDay] = useState<string | null>(null);
+  const events: TimelineEvent[] = P.events;
+  const track: LocationPoint[] = P.track;
+  const p = track[P.cursor];
+  const multiDay = P.window_ && P.window_.end - P.window_.start > 36 * 3_600_000;
+  const days = useMemo(() => (multiDay ? byDay(events, (ms) => toWallTime(new Date(ms), t.timeZone).slice(0, 10)) : []), [events, multiDay, t.timeZone]);
+  const maxDayKm = Math.max(1, ...days.map((d) => d.km));
+  const trip = openTrip !== null ? events[openTrip] : null;
+  const tiles = [
+    ["Distance", u.fmtDist(P.km, 0), Route, "#1d4ed8"],
+    ["Driving", hm(P.totals.driving), Clock, "#16a34a"],
+    ["Idling", hm(P.totals.idle), Timer, "#ea580c"],
+    ["Stopped", hm(P.totals.stopped), CircleStop, "#dc2626"],
+    ["Trips", String(P.totals.trips), History, "#6d28d9"],
+    ["Top speed", u.fmtSpeed(P.maxKph), Gauge, "#b91c1c"]
+  ] as const;
+  const pick = (i: number) => {
+    setOpenTrip(events[i]!.kind === "trip" ? i : null);
+    P.focusEvent(events[i]!);
+  };
+
+  return (
+    <div className="grid gap-4">
+      {/* Toolbar: vehicle, range, the window in words. */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-background p-2.5 shadow-card">
+        {P.vehiclePicker}
+        <div role="radiogroup" aria-label="Time range" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
+          {(
+            [
+              ["24h", "Last 24 hours"],
+              ["today", "Today"],
+              ["yesterday", "Yesterday"],
+              ["7d", "Last 7 days"],
+              ["custom", "Custom"]
+            ] as [Range, string][]
+          ).map(([v, l]) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={P.range === v || (v === "custom" && P.range === "day")}
+              onClick={() => {
+                setOpenTrip(null);
+                setOpenDay(null);
+                P.pickRange(v);
+              }}
+              className={cn("inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border-0 px-3 text-[13px] font-semibold", P.range === v || (v === "custom" && P.range === "day") ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground hover:text-foreground")}
+            >
+              {v === "custom" && <CalendarDays className="size-3.5" aria-hidden="true" />}
+              {l}
+            </button>
+          ))}
+        </div>
+        {P.steppable && (
+          <span className="flex items-center gap-1">
+            <Button variant="secondary" size="icon-sm" aria-label="Previous day" onClick={() => P.showDay(addDays(P.range === "today" ? P.todayKey : P.shownDay, -1))}>
+              <ChevronLeft />
+            </Button>
+            <Button variant="secondary" size="icon-sm" aria-label="Next day" disabled={P.range === "today"} onClick={() => P.showDay(addDays(P.shownDay, 1))}>
+              <ChevronRight />
+            </Button>
+          </span>
+        )}
+        <span className="min-w-0 text-[13px] tabular-nums text-muted-foreground">
+          <b className="text-foreground">{P.rangeTitle}</b>
+          {P.rangeSub ? ` · ${P.rangeSub}` : ""}
+        </span>
+        <span className="ml-auto inline-flex h-7 items-center gap-1 rounded-full border border-border bg-muted/50 px-2.5 text-xs font-semibold text-muted-foreground">
+          <Clock className="size-3.5" aria-hidden="true" /> Times in {t.abbr()}
+        </span>
+      </div>
+      {P.editing && (
+        <div className="max-w-md rounded-2xl border border-border bg-background p-3 shadow-pop">
+          <DateRangeCalendar key={`${P.calendarValue.startDay}|${P.calendarValue.endDay}`} value={P.calendarValue} today={P.todayKey} busy={P.busy} onApply={P.applyCustom} onCancel={P.range === "custom" && P.window_ ? () => P.setEditing(false) : () => P.pickRange("24h")} />
+        </div>
+      )}
+      {P.limitedFrom && (
+        <div className="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+          <Lock className="size-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1">
+            {P.plan?.planName ?? "Your plan"} shows {P.plan?.limits.historyDays && P.plan.limits.historyDays > 1 ? `the last ${P.plan.limits.historyDays} days` : "today only"}. Earlier trips come with a paid plan.
+          </span>
+          <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-bold text-primary" onClick={() => P.requestUpgrade(["trip_history"])}>
+            Upgrade
+          </button>
+        </div>
+      )}
+      {P.error && <Alert tone="warning">{P.error}</Alert>}
+
+      {/* Six tiles */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {tiles.map(([l, v, Icon, c]) => (
+          <div key={l} className="flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5" style={{ background: `linear-gradient(120deg, var(--color-background) 40%, color-mix(in srgb, ${c} 12%, var(--color-background)))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${c} 22%, transparent)` }}>
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg text-white" style={{ background: c }}>
+              <Icon className="size-4" aria-hidden="true" />
+            </span>
+            <span className="grid min-w-0 leading-tight">
+              <b className="truncate text-[17px] tabular-nums">{P.busy && !track.length ? "…" : v}</b>
+              <span className="text-xs text-muted-foreground">{l}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+        {/* Map card with legend and the player */}
+        <div className="relative h-[620px] min-w-0 overflow-hidden rounded-2xl border border-border bg-[#eef2f7] shadow-card dark:bg-muted">
+          <div className="absolute inset-0">{P.mapSlot}</div>
+          <div className="pointer-events-none absolute left-3 top-3 z-[1] flex flex-wrap gap-1.5">
+            {[
+              ["Driven", "#16a34a", "line"],
+              ["Still to play", "#2f5bea", "line"],
+              ["Stops", "#dc2626", "dot"]
+            ].map(([l, c, k]) => (
+              <span key={l} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-background/95 px-2.5 text-xs font-semibold shadow-card">
+                <i className={k === "line" ? "h-[3px] w-4 rounded" : "size-2.5 rounded-full"} style={{ background: c }} />
+                {l}
+              </span>
+            ))}
+            <button type="button" onClick={P.fitAll} className="pointer-events-auto inline-flex h-7 cursor-pointer items-center rounded-full border-0 bg-background/95 px-2.5 text-xs font-semibold text-primary shadow-card hover:bg-background">
+              Fit all
+            </button>
+            {P.overview && <span className="inline-flex h-7 items-center rounded-full bg-primary-soft px-2.5 text-xs font-semibold text-primary shadow-card">Simplified line · {track.length.toLocaleString("en-US")} of {P.overview.totalPoints.toLocaleString("en-US")} points</span>}
+          </div>
+
+          {trip && (
+            <div className="absolute right-3 top-14 z-[2] w-[320px] animate-in rounded-2xl border border-border bg-background shadow-pop slide-in-from-right-4">
+              <div className="flex items-start gap-2.5 border-b border-border px-4 py-3">
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#1d4ed8] text-xs font-bold text-white">{trip.n}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="m-0 text-[15px] font-bold text-[#0a2463] dark:text-foreground">
+                    Trip {trip.n} · {t.time(new Date(trip.startMs).toISOString())}–{t.time(new Date(trip.endMs).toISOString())}
+                  </p>
+                  <TripPlaces track={track} e={trip} />
+                </div>
+                <button type="button" aria-label="Close trip" onClick={() => setOpenTrip(null)} className="grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-muted">
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2 p-3">
+                {[
+                  ["Distance", u.fmtDist(trip.distanceM / 1000, 0)],
+                  ["Driving", hm(trip.endMs - trip.startMs - trip.idleS * 1000)],
+                  ["Top speed", u.fmtSpeed(trip.maxSpeedKph)]
+                ].map(([l, v]) => (
+                  <div key={l} className="rounded-lg border border-border px-2 py-1.5">
+                    <p className="m-0 text-[11px] text-muted-foreground">{l}</p>
+                    <p className="m-0 text-sm font-bold tabular-nums">{v}</p>
+                  </div>
+                ))}
+              </div>
+              {trip.idleS > 60 && <p className="m-0 px-4 pb-2 text-xs text-warning">Idled {hm(trip.idleS * 1000)} during this trip.</p>}
+              <div className="flex gap-2 px-3 pb-3">
+                <Button
+                  className="flex-1"
+                  onClick={() => {
+                    P.setCursor(trip.from);
+                    P.setPlaying(true);
+                  }}
+                >
+                  <Play /> Replay trip
+                </Button>
+              </div>
+            </div>
+          )}
+          {track.length > 1 && (
+            <div className="absolute inset-x-3 bottom-3 z-[1] grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-background/95 px-3 pb-2 pt-7 shadow-pop backdrop-blur">
+              <button
+                type="button"
+                aria-label={P.playing ? "Pause replay" : "Play the whole window"}
+                onClick={() => {
+                  if (!P.playing && P.cursor >= track.length - 1) P.setCursor(0);
+                  P.setPlaying((v: boolean) => !v);
+                }}
+                className="row-span-2 grid size-11 cursor-pointer place-items-center rounded-full border-0 bg-gradient-to-br from-[#1849c6] to-[#0a2463] text-white shadow-[0_6px_14px_-6px_#0a2463]"
+              >
+                {P.playing ? <Pause className="size-4" aria-hidden="true" /> : <Play className="ml-0.5 size-4" aria-hidden="true" />}
+              </button>
+              <div className="relative h-3">
+                <div className="absolute inset-0 overflow-hidden rounded-full bg-muted">
+                  {events.map((e, i) => (
+                    <i key={i} className="absolute inset-y-0" style={{ left: `${P.pct(e.startMs)}%`, width: `${Math.max(0.4, P.pct(e.endMs) - P.pct(e.startMs))}%`, background: KIND[e.kind].color, opacity: e.kind === "stop" ? 0.55 : 0.95 }} />
+                  ))}
+                </div>
+                {p && (
+                  <span className="pointer-events-none absolute top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2" style={{ left: `${P.pct(Date.parse(p.recordedAt))}%` }}>
+                    <span className="block size-4 rounded-full border-[3px] border-primary bg-background shadow" />
+                    <span className="absolute bottom-[calc(100%+6px)] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0a2463] px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
+                      {t.time(p.recordedAt)} · {u.fmtSpeed(p.speedKph)}
+                    </span>
+                  </span>
+                )}
+                <input
+                  type="range"
+                  className="absolute inset-0 z-[2] h-full w-full cursor-pointer opacity-0"
+                  min={0}
+                  max={track.length - 1}
+                  value={P.cursor}
+                  onChange={(e) => {
+                    P.setPlaying(false);
+                    P.setCursor(Number(e.target.value));
+                  }}
+                  aria-label="Replay position"
+                  aria-valuetext={p ? `${t.dateTimeSec(p.recordedAt)}, ${u.fmtSpeed(p.speedKph)}` : undefined}
+                />
+              </div>
+              <div role="radiogroup" aria-label="Replay speed" className="row-span-2 flex gap-0.5 rounded-lg bg-muted p-0.5">
+                {SPEEDS.map((sp) => (
+                  <button key={sp} type="button" role="radio" aria-checked={P.speed === sp} onClick={() => P.setSpeed(sp)} className={cn("h-7 cursor-pointer rounded-md border-0 px-2.5 text-xs font-bold", P.speed === sp ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}>
+                    {sp}×
+                  </button>
+                ))}
+              </div>
+              <div className="relative h-3.5 text-[10.5px] text-muted-foreground">
+                {P.ticks.map((ms: number, i: number) => (
+                  <span key={i} className="absolute -translate-x-1/2 whitespace-nowrap tabular-nums" style={{ left: `${P.pct(ms)}%` }}>
+                    {multiDay ? t.date(new Date(ms).toISOString()).replace(/, \d{4}$/, "") : t.time(new Date(ms).toISOString())}
+                  </span>
+                ))}
+                <span className="absolute right-0 font-bold text-foreground">{P.to ? t.time(new Date(P.window_!.end).toISOString()) : "Now"}</span>
+              </div>
+            </div>
+          )}
+          {P.busy && !track.length && <div className="absolute inset-0 z-[1] grid place-items-center bg-background/40 text-sm font-semibold text-muted-foreground">Loading trips…</div>}
+        </div>
+
+        {/* Right column: trips and stops, or days for long windows. */}
+        <section aria-labelledby="trips-title" className="flex h-[620px] min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-card">
+          <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
+            <span className="grid size-8 place-items-center rounded-lg bg-[#ede5fd] text-[#5a1fc0] dark:bg-white/10 dark:text-foreground">
+              <Route className="size-4" aria-hidden="true" />
+            </span>
+            <h2 id="trips-title" className="m-0 text-base font-semibold">
+              {multiDay ? "By day" : "Trips and stops"}
+            </h2>
+            <span className="ml-auto text-xs text-muted-foreground">
+              {P.totals.trips} trip{P.totals.trips === 1 ? "" : "s"} · {events.length - P.totals.trips} stop{events.length - P.totals.trips === 1 ? "" : "s"}
+            </span>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            {P.busy && !track.length ? (
+              <div className="grid gap-2 p-1" aria-busy="true">
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+              </div>
+            ) : multiDay ? (
+              <ul className="m-0 grid list-none gap-2 p-0">
+                {days.map((d) => {
+                  const open = openDay === d.day;
+                  const wd = new Date(`${d.day}T12:00:00Z`);
+                  return (
+                    <li key={d.day} className={cn("overflow-hidden rounded-xl border", open ? "border-primary shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-primary)_20%,transparent)]" : "border-border")}>
+                      <button type="button" onClick={() => setOpenDay(open ? null : d.day)} className="flex w-full cursor-pointer items-center gap-3 border-0 bg-transparent p-2.5 text-left">
+                        <span className={cn("grid w-11 shrink-0 justify-items-center rounded-lg py-1 leading-tight", open ? "bg-[#0a2463] text-white" : "bg-muted")}>
+                          <b className="text-base tabular-nums">{d.day.slice(8)}</b>
+                          <span className="text-[10px] font-bold uppercase">{wd.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })}</span>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px]">
+                            <b className="text-sm">{u.fmtDist(d.km, 0)}</b> <span className="text-muted-foreground">{d.trips} trips · {hm(d.drivingMs)} driving · {d.stops} stops</span>
+                          </span>
+                          <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted">
+                            <span className="block h-full rounded-full bg-[linear-gradient(90deg,#16a34a,#1d4ed8)]" style={{ width: `${(d.km / maxDayKm) * 100}%` }} />
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-xs font-semibold text-primary">{open ? "Showing" : "Open"}</span>
+                      </button>
+                      {open && (
+                        <ol className="m-0 grid list-none border-t border-border p-0">
+                          {d.events
+                            .filter((e) => e.kind === "trip")
+                            .map((e) => (
+                              <li key={e.startMs}>
+                                <button type="button" onClick={() => pick(events.indexOf(e))} className="flex w-full cursor-pointer items-center gap-2.5 border-0 border-b border-border/60 bg-transparent px-3 py-2 text-left last:border-b-0 hover:bg-primary-soft/40">
+                                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#16a34a] text-[11px] font-bold text-white">{e.n}</span>
+                                  <span className="min-w-0 flex-1 text-xs">
+                                    <TripPlaces track={track} e={e} bold />
+                                    <span className="text-muted-foreground">
+                                      {t.time(new Date(e.startMs).toISOString())} – {t.time(new Date(e.endMs).toISOString())} · max {u.fmtSpeed(e.maxSpeedKph)}
+                                    </span>
+                                  </span>
+                                  <span className="shrink-0 text-right text-xs">
+                                    <b className="block tabular-nums">{u.fmtDist(e.distanceM / 1000, 0)}</b>
+                                    <span className="text-muted-foreground">{hm(e.endMs - e.startMs)}</span>
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          <li className="px-3 py-2">
+                            <button type="button" onClick={() => P.showDay(d.day)} className="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-primary hover:underline">
+                              See every point for this day →
+                            </button>
+                          </li>
+                        </ol>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : events.length === 0 ? (
+              <p className="m-0 p-4 text-center text-sm text-muted-foreground">No trips in this time range.</p>
+            ) : (
+              <ol className="m-0 grid list-none p-0">
+                {events.map((e, i) => (
+                  <EventRow key={`${e.kind}-${e.startMs}`} e={e} last={i === events.length - 1} active={i === (!P.playing && openTrip !== null ? openTrip : P.activeEvent)} onPick={() => pick(i)} />
+                ))}
+              </ol>
+            )}
+          </div>
+          <p className="m-0 border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
+            {track.length.toLocaleString("en-US")} GPS points{P.overview ? ` shown of ${P.overview.totalPoints.toLocaleString("en-US")}` : ""}
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** "Brampton Yard → Grimsby, ON" for a trip, from the addresses of its first and last points. */
+function TripPlaces({ track, e, bold }: { track: LocationPoint[]; e: TimelineEvent; bold?: boolean }) {
+  const a = track[e.from];
+  const b = track[e.to];
+  const from = useAddressState(a?.latitude ?? null, a?.longitude ?? null, false);
+  const to = useAddressState(b?.latitude ?? null, b?.longitude ?? null, false);
+  const short = (s: string) => s.split(",").slice(0, 2).join(",");
+  const text = `${a ? short(placeText(from, a.latitude, a.longitude)) : "—"} → ${b ? short(placeText(to, b.latitude, b.longitude)) : "—"}`;
+  return <span className={cn("block truncate", bold ? "font-semibold text-foreground" : "text-xs text-muted-foreground")} title={text}>{text}</span>;
 }
