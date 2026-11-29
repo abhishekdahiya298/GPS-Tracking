@@ -5,7 +5,7 @@ import { contextHasPermission, DEFAULT_FEATURE_RULES, DEFAULT_MENU_LAYOUT, MENU_
  * server with the same permission checks the pages and APIs enforce: hiding a
  * link is a convenience, never the security boundary.
  */
-export type NavIcon = "dashboard" | "map" | "truck" | "package" | "cpu" | "zones" | "bell" | "reports" | "wrench" | "users" | "building" | "settings" | "inbox" | "activity" | "shield" | "user" | "sim" | "receipt" | "home" | "target" | "layers" | "smartphone" | "driver" | "history";
+export type NavIcon = "dashboard" | "map" | "truck" | "package" | "cpu" | "zones" | "bell" | "reports" | "wrench" | "users" | "building" | "settings" | "inbox" | "activity" | "shield" | "user" | "sim" | "receipt" | "home" | "target" | "layers" | "smartphone" | "driver" | "history" | "camera";
 
 export interface NavItem {
   href: string;
@@ -19,6 +19,8 @@ export interface NavItem {
   not?: string[];
   /** Not in the customer's plan: shown with a lock, opens the lock page. */
   locked?: boolean;
+  /** A new page: a small "New" tag next to the label. */
+  isNew?: boolean;
 }
 export interface NavSection {
   title?: string;
@@ -34,6 +36,8 @@ type Rule = NavItem & { permission?: Permission; superAdminOnly?: boolean; featu
 const DASHBOARD: Rule = { href: "/dashboard", label: "Dashboard", icon: "home" };
 const ITEMS: Record<Exclude<MenuItemKey, "settings">, Rule> = {
   live_map: { href: "/map", label: "Live map", icon: "map", permission: "locations.read" },
+  /** Dash cams (A49): right after Live map for carriers. */
+  cameras: { href: "/cameras", label: "Cameras", icon: "camera", permission: "vehicles.read", isNew: true },
   loads_map: { href: "/loads/map", label: "Live loads map", icon: "target", permission: "loads.read" },
   /** Carrier and full plans: drivers and their loads are one page (Drivers | Loads). */
   drivers_loads: { href: "/drivers", label: "Drivers & loads", icon: "driver", permission: "vehicles.read", match: ["/loads"], not: ["/loads/map"] },
@@ -44,9 +48,7 @@ const ITEMS: Record<Exclude<MenuItemKey, "settings">, Rule> = {
   alerts: { href: "/alerts", label: "Alerts & zones", icon: "bell", permission: "alerts.read", match: ["/geofences", "/zones"] },
   reports: { href: "/reports", label: "Reports", icon: "reports", permission: "history.read" }
 };
-/** On top, these three sit under a "Fleet" heading when Vehicles is on the menu. */
-const FLEET_KEYS: readonly MenuItemKey[] = ["vehicles", "trip_history", "alerts"];
-const TOP_ORDER: readonly Exclude<MenuItemKey, "settings">[] = ["live_map", "loads_map", "drivers_loads", "loads", "vehicles", "trip_history", "alerts", "reports"];
+const TOP_ORDER: readonly Exclude<MenuItemKey, "settings">[] = ["live_map", "cameras", "loads_map", "drivers_loads", "loads", "vehicles", "trip_history", "alerts", "reports"];
 
 /** Team, Plan & billing and My account are tabs inside Settings: one menu item, first page the person may open. */
 const SETTINGS_TABS: { href: string; label: string; permission?: Permission }[] = [
@@ -106,26 +108,23 @@ export const PLATFORM_NAV: NavSection[] = [
 ];
 
 /**
- * The menu for this person (C18): Dashboard, the plan's "top" items (Vehicles, Trip history and
- * Alerts under "Fleet"), then More. An item whose feature isn't in the plan is never on top: it
+ * The menu for this person (A46): Dashboard and the plan's "top" items as one straight list, then
+ * More (it opens below, in the same style). An item whose feature isn't in the plan is never on top: it
  * goes to More with a lock (it opens the lock page) or is left out, as the platform chose for
  * that feature. The role still has to allow every item either way.
  */
 export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, FeatureRule>> = DEFAULT_FEATURE_RULES, opts: { menu?: PlanMenu; layout?: MenuLayout } = {}): NavSection[] {
   const layout = opts.layout ?? DEFAULT_MENU_LAYOUT[opts.menu ?? "full"];
   const unlocked: TenantContext = { ...ctx, lockedFeatures: [] };
-  const toItem = ({ href, label, icon, match, exact, not }: Rule, locked: boolean): NavItem => ({ href, label, icon, ...(match ? { match } : {}), ...(exact ? { exact } : {}), ...(not ? { not } : {}), ...(locked ? { locked: true } : {}) });
+  const toItem = ({ href, label, icon, match, exact, not, isNew }: Rule, locked: boolean): NavItem => ({ href, label, icon, ...(match ? { match } : {}), ...(exact ? { exact } : {}), ...(not ? { not } : {}), ...(locked ? { locked: true } : {}), ...(isNew && !locked ? { isNew } : {}) });
 
   const main: NavItem[] = [toItem(DASHBOARD, false)];
-  const fleet: NavItem[] = [];
   const more: NavItem[] = [];
   const moreLocked: NavItem[] = [];
   const lockedOf = (key: MenuItemKey) => {
     const f = MENU_ITEM_FEATURE[key];
     return !!f && !!ctx.lockedFeatures?.includes(f);
   };
-  // "Fleet" heads Vehicles, Trip history and Alerts only when Vehicles itself is on the menu.
-  const fleetHeading = layout.vehicles === "top" && !lockedOf("vehicles") && contextHasPermission(ctx, "vehicles.read");
   // A loads-only company can't open Drivers & loads: its Loads list takes that place.
   const effective = { ...layout };
   if (effective.drivers_loads !== "off" && effective.loads === "off" && !contextHasPermission(ctx, "vehicles.read")) effective.loads = effective.drivers_loads;
@@ -140,7 +139,6 @@ export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, Fea
     const item = toItem(rule, isLocked);
     if (isLocked) moreLocked.push(item);
     else if (place === "more") more.push(item);
-    else if (fleetHeading && FLEET_KEYS.includes(key)) fleet.push(item);
     else main.push(item);
   }
   const settingsHref = settingsTabs(ctx)[0]!.href;
@@ -149,7 +147,6 @@ export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, Fea
   else more.push(settings);
 
   const sections: NavSection[] = [{ items: main }];
-  if (fleet.length) sections.push({ title: "Fleet", items: fleet });
   if (more.length || moreLocked.length) sections.push({ kind: "more", items: [...more, ...moreLocked] });
   if (ctx.isSuperAdmin) sections.push({ title: "Platform", items: [toItem(PLATFORM_LINK, false)] });
   return sections;

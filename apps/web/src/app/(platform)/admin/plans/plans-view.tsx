@@ -11,6 +11,8 @@ import type { PlanDto } from "@/lib/plans";
 import { PLAN_MENU_LABEL, PLAN_MENUS, type Feature, type FeatureRule } from "@rio-gps/core/plan-features";
 import { PlansCards } from "./plans-cards";
 import { PlansMatrix } from "./plans-matrix";
+import { PlansTrial } from "./plans-trial";
+import type { SignupSettings, UpgradeContact } from "@/lib/entitlements";
 import { FormDialog, type FieldSpec, type FormValues } from "../_shared/form-dialog";
 
 const dollars = (cents: number) => (cents / 100).toFixed(2);
@@ -56,21 +58,21 @@ const body = (v: FormValues, p: PlanDto | null) => ({
   active: Boolean(v.active)
 });
 
-export function PlansView({ plans, rules }: { plans: PlanDto[]; rules: Record<Feature, FeatureRule> }) {
+export function PlansView({ plans, rules, signup, contact }: { plans: PlanDto[]; rules: Record<Feature, FeatureRule>; signup: SignupSettings; contact: UpgradeContact }) {
   const router = useRouter();
   const [editing, setEditing] = useState<PlanDto | "new" | null>(null);
-  const [view, setView] = useState<"matrix" | "cards">("cards");
+  const [view, setView] = useState<"trial" | "matrix" | "cards">("trial");
   const current = editing === "new" ? null : editing;
 
   return (
     <>
       <PageHeader
         title="Plans"
-        description="Three plans, each with a free version: RIO Fleet for carriers, RIO Loads for brokers, RIO Complete for both. Customers never see prices; they ask for an upgrade."
+        description="Two plans for sale, RIO Fleet (carriers) and RIO Broker, each with a Free version companies drop to after the free trial."
         actions={
           <div className="flex items-center gap-2">
             <div role="tablist" aria-label="View" className="inline-flex rounded-lg bg-muted p-0.5 ring-1 ring-border">
-              {(["cards", "matrix"] as const).map((v) => (
+              {(["trial", "cards", "matrix"] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
@@ -79,7 +81,7 @@ export function PlansView({ plans, rules }: { plans: PlanDto[]; rules: Record<Fe
                   onClick={() => setView(v)}
                   className={`h-8 cursor-pointer rounded-md border-0 px-3 text-sm font-semibold capitalize ${view === v ? "bg-background text-[#0a2463] shadow-sm dark:text-foreground" : "bg-transparent text-muted-foreground hover:text-foreground"}`}
                 >
-                  {v}
+                  {v === "trial" ? "Plans & trial" : v}
                 </button>
               ))}
             </div>
@@ -89,7 +91,9 @@ export function PlansView({ plans, rules }: { plans: PlanDto[]; rules: Record<Fe
           </div>
         }
       />
-      {view === "matrix" ? (
+      {view === "trial" ? (
+        <PlansTrial plans={plans} signup={signup} contact={contact} />
+      ) : view === "matrix" ? (
         <PlansMatrix plans={plans} rules={rules} />
       ) : (
         <PlansCards plans={plans} onEdit={(p) => setEditing(p)} />

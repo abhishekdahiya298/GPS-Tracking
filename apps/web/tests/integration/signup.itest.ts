@@ -2,6 +2,7 @@ import "./setup-env";
 import { closeDb, getDb, schema } from "@rio-gps/db";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { planAccessFor } from "@/lib/entitlements";
 import { organizationPlanAccess } from "@/lib/plans";
 import { archiveInactiveFreeCompanies } from "@/lib/signup";
 import { POST as startPOST } from "@/app/api/signup/start/route";
@@ -73,14 +74,14 @@ describe("public sign-up", () => {
     expect(JSON.stringify(await res.json())).toMatch(/phone number like|10 characters|agree/);
   });
 
-  it("a broker starts on RIO Loads Free", async () => {
+  it("a broker starts on RIO Broker Free", async () => {
     const res = await startPOST(post("/api/signup/start", company({ role: "broker", company: "Maple Brokerage", email: "b@b.test", phone: "(416) 555-0100" })));
     expect(res.status).toBe(201);
     const [org] = await getDb().select().from(schema.organizations).where(eq(schema.organizations.signupPhone, "+14165550100"));
-    expect((await organizationPlanAccess(org!.id))!.planName).toBe("RIO Loads Free");
+    expect((await organizationPlanAccess(org!.id))!.planName).toBe("RIO Broker Free");
   });
 
-  it("a driver joins with the company code (counts against the plan's drivers)", async () => {
+  it("a driver joins with the company code (the Free plan never stops adding drivers)", async () => {
     const [org] = await getDb().select({ code: schema.organizations.joinCode }).from(schema.organizations).where(eq(schema.organizations.id, orgId));
     const res = await joinPOST(post("/api/signup/join", { code: org!.code!.toLowerCase(), name: "Harjit Singh", phone: "416-555-0142" }));
     expect(res.status).toBe(201);
@@ -89,10 +90,10 @@ describe("public sign-up", () => {
     expect(drivers.map((d) => d.phone)).toEqual(["+14165550142"]);
     // Joining again with the same phone doesn't add a duplicate.
     expect((await joinPOST(post("/api/signup/join", { code: org!.code!, name: "Harjit", phone: "4165550142" }))).status).toBe(201);
-    // RIO Fleet Free allows 3 drivers.
+    // Plans v2: RIO Fleet Free has no driver limit ("we don't stop things").
     expect((await joinPOST(post("/api/signup/join", { code: org!.code!, name: "Bo", phone: "4165550143" }))).status).toBe(201);
     expect((await joinPOST(post("/api/signup/join", { code: org!.code!, name: "Cy", phone: "4165550144" }))).status).toBe(201);
-    expect((await joinPOST(post("/api/signup/join", { code: org!.code!, name: "Ed", phone: "4165550146" }))).status).toBe(403);
+    expect((await joinPOST(post("/api/signup/join", { code: org!.code!, name: "Ed", phone: "4165550146" }))).status).toBe(201);
     expect((await joinPOST(post("/api/signup/join", { code: "NOPE-0000", name: "Di", phone: "4165550145" }))).status).toBe(400);
   });
 
@@ -101,6 +102,39 @@ describe("public sign-up", () => {
     // Both free companies (the fleet and the broker) are archived after 90 days without a sign-in.
     expect(await archiveInactiveFreeCompanies(new Date(Date.now() + 120 * 86_400_000))).toBe(2);
     await getDb().update(schema.organizations).set({ status: "active" }).where(eq(schema.organizations.id, orgId));
+  });
+
+  it("with the free trial on, a new carrier gets RIO Fleet for 30 days, then RIO Fleet Free with 90 days of history", async () => {
+    const [fleet] = await getDb().select().from(schema.plans).where(eq(schema.plans.name, "RIO Fleet"));
+    await getDb()
+      .insert(schema.platformSettings)
+      .values({ key: "signup", value: { roles: { fleet: { planId: fleet!.id, trialDays: 30 } }, trialReminderDays: 5 } })
+      .onConflictDoUpdate({ target: schema.platformSettings.key, set: { value: { roles: { fleet: { planId: fleet!.id, trialDays: 30 } }, trialReminderDays: 5 } } });
+    try {
+      const res = await startPOST(post("/api/signup/start", company({ company: "Trial Haulers", email: "t@trial.test", phone: "(905) 555-0177" })));
+      expect(res.status).toBe(201);
+      const [org] = await getDb().select().from(schema.organizations).where(eq(schema.organizations.signupPhone, "+19055550177"));
+      const now = await organizationPlanAccess(org!.id);
+      expect(now!.planName).toBe("RIO Fleet");
+      expect(now!.lockedFeatures).not.toContain("cameras");
+      const days = (now!.trialEndsAt!.getTime() - Date.now()) / 86_400_000;
+      expect(days).toBeGreaterThan(29.9);
+      expect(days).toBeLessThan(30.1);
+      const dto = await planAccessFor(org!.id);
+      expect(dto!.trialReminderDays).toBe(5);
+      // The company's own type first (other suites may have left extra test plans active).
+      expect(dto!.offers[0]!.name).toBe("RIO Fleet");
+      expect(dto!.offers.map((o) => o.name)).toEqual(expect.arrayContaining(["RIO Fleet", "RIO Broker"]));
+      // Prices stay hidden until the platform turns them on.
+      expect(dto!.offers.filter((o) => o.name.startsWith("RIO ")).map((o) => o.price)).toEqual([null, null]);
+      const after = await organizationPlanAccess(org!.id, new Date(Date.now() + 31 * 86_400_000));
+      expect(after!.planName).toBe("RIO Fleet Free");
+      expect(after!.limits.historyDays).toBe(90);
+      expect(after!.lockedFeatures).toEqual(expect.arrayContaining(["alerts", "reports", "cameras", "maintenance"]));
+      expect(after!.limits.drivers).toBeUndefined();
+    } finally {
+      await getDb().delete(schema.platformSettings).where(eq(schema.platformSettings.key, "signup"));
+    }
   });
 
   it("the owner can delete their account; the empty company is archived", async () => {

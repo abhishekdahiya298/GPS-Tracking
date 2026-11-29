@@ -288,6 +288,13 @@
       "when": 1795927632687,
       "tag": "0040_load_route_distance",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795990000000,
+      "tag": "0041_plans_v2_trial",
+      "breakpoints": true
     }
   ]
 }

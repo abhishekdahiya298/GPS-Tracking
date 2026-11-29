@@ -1,5 +1,7 @@
 import {
   atLimit,
+  cleanLimits,
+  planMenuOf,
   DEFAULT_FEATURE_RULES,
   FEATURES,
   isFeature,
@@ -13,11 +15,11 @@ import {
   type TenantContext
 } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import { AppError } from "./errors";
-import { organizationPlanAccess } from "./plans";
+import { organizationPlanAccess, showPriceOf } from "./plans";
 
 /**
  * What a customer's plan allows, what they use, and the platform-wide settings around it
@@ -163,6 +165,8 @@ export const SignupSettingsSchema = z.object({
   phoneCheck: z.boolean().default(true),
   onePerPhone: z.boolean().default(true),
   archiveInactiveDays: z.coerce.number().int().min(0).max(3650).default(90),
+  /** Days before a free trial ends when the top bar turns red and the banner shows (A47). */
+  trialReminderDays: z.coerce.number().int().min(0).max(30).default(5),
   notifyEmail: z.boolean().default(true)
 });
 export type SignupSettings = z.infer<typeof SignupSettingsSchema>;
@@ -197,13 +201,50 @@ export interface PlanAccessDto {
   limits: PlanLimits;
   usage: Usage;
   contact: UpgradeContact;
+  /** Days before the trial ends when the reminder shows. */
+  trialReminderDays: number;
+  /** The paid plans in "Choose your plan" (A47), the company's own type first. */
+  offers: PlanOffer[];
+}
+
+export interface PlanOffer {
+  name: string;
+  menu: PlanMenu;
+  /** "$50 / month", or null when the price is hidden ("Ask for price"). */
+  price: string | null;
+  /** "Includes 100 loads a month, then $1.50 per extra load" (price shown only). */
+  loadsNote: string | null;
+  historyDays: number | null;
+  current: boolean;
+}
+
+const money = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
+
+/** Active, offered paid plans with a carrier or broker menu. */
+export async function planOffers(currentPlanName: string, currentMenu: PlanMenu): Promise<PlanOffer[]> {
+  const rows = await getDb().select().from(schema.plans).where(eq(schema.plans.active, true)).orderBy(asc(schema.plans.sortOrder));
+  const paid = rows.filter((p) => p.visibility !== "hidden" && (p.monthlyFeeCents > 0 || p.perTrackerCents > 0 || p.perDriverCents > 0 || p.perTrailerCents > 0));
+  const offers = paid.map((p): PlanOffer => {
+    const show = showPriceOf(p.options);
+    const limits = cleanLimits(p.limits);
+    return {
+      name: p.name,
+      menu: planMenuOf(p.options),
+      price: show && p.monthlyFeeCents > 0 ? `${money(p.monthlyFeeCents)} / month` : null,
+      loadsNote: show && p.includedLoads > 0 ? `Includes ${p.includedLoads.toLocaleString("en-US")} loads a month${p.extraLoadCents > 0 ? `, then ${money(p.extraLoadCents)} per extra load` : ""}` : null,
+      historyDays: limits.historyDays ?? null,
+      current: p.name === currentPlanName
+    };
+  });
+  const mine = currentMenu === "broker" ? "broker" : "carrier";
+  return offers.sort((a, b) => Number(b.menu === mine) - Number(a.menu === mine));
 }
 
 /** Everything the customer screens need to show locks and limits. Null = no plan recorded. */
 export async function planAccessFor(organizationId: string): Promise<PlanAccessDto | null> {
   const access = await organizationPlanAccess(organizationId);
   if (!access) return null;
-  const [rules, usage, contact] = await Promise.all([getFeatureRules(), organizationUsage(organizationId), getUpgradeContact()]);
+  const [rules, usage, contact, signup, offers] = await Promise.all([getFeatureRules(), organizationUsage(organizationId), getUpgradeContact(), getSignupSettings(), planOffers(access.planName, access.menu)]);
   return {
     planName: access.planName,
     loadsInMenu: access.loadsInMenu,
@@ -214,7 +255,9 @@ export async function planAccessFor(organizationId: string): Promise<PlanAccessD
     lockShown: access.lockedFeatures.filter((f) => rules[f] === "lock"),
     limits: access.limits,
     usage,
-    contact
+    contact,
+    trialReminderDays: signup.trialReminderDays,
+    offers
   };
 }
 

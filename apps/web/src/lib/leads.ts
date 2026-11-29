@@ -53,7 +53,7 @@ export async function createLead(input: LeadInput): Promise<{ stored: boolean }>
   return { stored: true };
 }
 
-export const UPGRADE_NEEDS = ["more_vehicles", "gps_trackers", "trip_history", "alerts", "reports", "zones", "maintenance", "loads", "shipper_links", "team"] as const;
+export const UPGRADE_NEEDS = ["more_vehicles", "gps_trackers", "trip_history", "alerts", "reports", "zones", "maintenance", "loads", "shipper_links", "team", "cameras", "plan_change"] as const;
 export const UPGRADE_NEED_LABEL: Record<(typeof UPGRADE_NEEDS)[number], string> = {
   more_vehicles: "More trucks or drivers",
   gps_trackers: "GPS hardware trackers",
@@ -64,7 +64,9 @@ export const UPGRADE_NEED_LABEL: Record<(typeof UPGRADE_NEEDS)[number], string> 
   maintenance: "Maintenance",
   loads: "More loads",
   shipper_links: "Shipper tracking links",
-  team: "More team members"
+  team: "More team members",
+  cameras: "Dash cameras",
+  plan_change: "A paid plan"
 };
 
 export const UpgradeRequestSchema = z.object({
@@ -72,7 +74,9 @@ export const UpgradeRequestSchema = z.object({
   trucks: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().int().min(1, "Enter 1 or more").max(100_000).optional()),
   contactWay: z.enum(["whatsapp", "phone", "email"]),
   phone: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(40).optional()),
-  message: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(1000).optional())
+  message: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(1000).optional()),
+  /** The plan they chose in "Choose your plan" (A47). */
+  plan: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(80).optional())
 });
 
 /**
@@ -91,7 +95,7 @@ export async function createUpgradeRequest(
     .where(and(eq(schema.leads.organizationId, who.organizationId), eq(schema.leads.source, "upgrade"), gt(schema.leads.createdAt, sql`now() - interval '1 day'`)));
   if ((recent?.n ?? 0) >= 3) throw new TooManyRequestsError("We already have your requests from today. We'll be in touch soon.");
   const [org] = await db.select({ name: schema.organizations.name, phone: schema.organizations.contactPhone }).from(schema.organizations).where(eq(schema.organizations.id, who.organizationId));
-  const needsText = input.needs.map((n) => UPGRADE_NEED_LABEL[n]).join(", ");
+  const needsText = [input.plan ? `Plan: ${input.plan}` : null, ...input.needs.filter((n) => !(input.plan && n === "plan_change")).map((n) => UPGRADE_NEED_LABEL[n])].filter(Boolean).join(", ");
   const [row] = await db
     .insert(schema.leads)
     .values({

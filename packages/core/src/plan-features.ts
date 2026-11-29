@@ -10,6 +10,7 @@ import type { Permission } from "./rbac.js";
  */
 export const FEATURES = [
   "live_map",
+  "cameras",
   "gps_trackers",
   "trip_history",
   "vehicles",
@@ -43,6 +44,7 @@ export const FEATURE_GROUPS: readonly { title: string; features: readonly Featur
 
 export const FEATURE_LABEL: Readonly<Record<Feature, string>> = {
   live_map: "Live map (driver's phone)",
+  cameras: "Cameras (dash cams)",
   gps_trackers: "GPS hardware trackers",
   trip_history: "Trip history and replay",
   vehicles: "Vehicles",
@@ -67,6 +69,7 @@ export const FEATURE_LABEL: Readonly<Record<Feature, string>> = {
 /** One line under the feature name on lock screens. */
 export const FEATURE_PITCH: Readonly<Record<Feature, string>> = {
   live_map: "See every truck on one map",
+  cameras: "Dash cam video next to the map",
   gps_trackers: "No phone needed, trailers too",
   trip_history: "Replay any day, stop by stop",
   vehicles: "Trucks and trailers",
@@ -195,7 +198,7 @@ export function planMenuOf(options: { menu?: unknown; loadsInMenu?: unknown } | 
  * the platform hides that feature); it is never on top. GPS devices and Maintenance are tabs
  * inside Vehicles, Zones a tab inside Alerts & zones, so they are not menu items.
  */
-export const MENU_ITEMS = ["live_map", "loads_map", "drivers_loads", "loads", "vehicles", "trip_history", "alerts", "reports", "settings"] as const;
+export const MENU_ITEMS = ["live_map", "cameras", "loads_map", "drivers_loads", "loads", "vehicles", "trip_history", "alerts", "reports", "settings"] as const;
 export type MenuItemKey = (typeof MENU_ITEMS)[number];
 export const MENU_PLACES = ["top", "more", "off"] as const;
 export type MenuPlace = (typeof MENU_PLACES)[number];
@@ -203,6 +206,7 @@ export type MenuLayout = Record<MenuItemKey, MenuPlace>;
 
 export const MENU_ITEM_LABEL: Readonly<Record<MenuItemKey, string>> = {
   live_map: "Live map",
+  cameras: "Cameras",
   loads_map: "Live loads map",
   drivers_loads: "Drivers & loads",
   loads: "Loads",
@@ -216,6 +220,7 @@ export const MENU_ITEM_LABEL: Readonly<Record<MenuItemKey, string>> = {
 /** What each item holds, shown under it in the matrix. */
 export const MENU_ITEM_NOTE: Readonly<Record<MenuItemKey, string>> = {
   live_map: "Trucks and drivers",
+  cameras: "Dash cams on your trucks",
   loads_map: "Every load moving",
   drivers_loads: "Drivers · Loads tabs",
   loads: "Broker load list",
@@ -229,6 +234,7 @@ export const MENU_ITEM_NOTE: Readonly<Record<MenuItemKey, string>> = {
 /** The plan feature behind an item; the item is locked when the plan doesn't have it. */
 export const MENU_ITEM_FEATURE: Readonly<Partial<Record<MenuItemKey, Feature>>> = {
   live_map: "live_map",
+  cameras: "cameras",
   loads_map: "loads_map",
   loads: "loads",
   vehicles: "vehicles",
@@ -242,9 +248,9 @@ export const MENU_ITEM_ALWAYS: readonly MenuItemKey[] = ["settings"];
 
 /** The starting layout for each menu style; the matrix changes it per plan. */
 export const DEFAULT_MENU_LAYOUT: Readonly<Record<PlanMenu, MenuLayout>> = {
-  carrier: { live_map: "top", loads_map: "more", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" },
-  broker: { live_map: "off", loads_map: "top", drivers_loads: "off", loads: "top", vehicles: "more", trip_history: "off", alerts: "top", reports: "more", settings: "more" },
-  full: { live_map: "top", loads_map: "top", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" }
+  carrier: { live_map: "top", cameras: "top", loads_map: "more", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" },
+  broker: { live_map: "off", cameras: "off", loads_map: "top", drivers_loads: "off", loads: "top", vehicles: "more", trip_history: "off", alerts: "top", reports: "more", settings: "more" },
+  full: { live_map: "top", cameras: "top", loads_map: "top", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" }
 };
 
 function isMenuPlace(v: unknown): v is MenuPlace {

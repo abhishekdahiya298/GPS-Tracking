@@ -37,16 +37,18 @@ describe("navigation respects RBAC", () => {
     const menu = (m: "full" | "carrier" | "broker") => buildNav(admin, undefined, { menu: m });
     const top = (m: "full" | "carrier" | "broker") => menu(m).filter((s) => s.kind !== "more").flatMap((s) => s.items.map((i) => i.label));
     const more = (m: "full" | "carrier" | "broker") => menu(m).find((s) => s.kind === "more")?.items.map((i) => i.label) ?? [];
-    expect(top("carrier")).toEqual(["Dashboard", "Live map", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
+    expect(top("carrier")).toEqual(["Dashboard", "Live map", "Cameras", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
     expect(more("carrier")).toEqual(["Live loads map", "Reports", "Settings"]);
     expect(top("broker")).toEqual(["Dashboard", "Live loads map", "Loads", "Alerts & zones"]);
     expect(more("broker")).toEqual(["Vehicles", "Reports", "Settings"]);
-    expect(top("full")).toEqual(["Dashboard", "Live map", "Live loads map", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
-    expect(menu("full").find((s) => s.title === "Fleet")?.items.map((i) => i.label)).toEqual(["Vehicles", "Trip history", "Alerts & zones"]);
+    expect(top("full")).toEqual(["Dashboard", "Live map", "Cameras", "Live loads map", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
+    // One straight list (A46): no "Fleet" heading any more.
+    expect(menu("full").find((s) => s.title === "Fleet")).toBeUndefined();
+    expect(menu("carrier")[0]!.items.find((i) => i.label === "Cameras")?.isNew).toBe(true);
   });
   it("a plan's own layout moves items between the menu, More and off", () => {
     const admin = { ...base, role: "ORG_ADMIN" as const };
-    const layout = { live_map: "top", loads_map: "off", drivers_loads: "top", loads: "off", vehicles: "more", trip_history: "top", alerts: "top", reports: "top", settings: "top" } as const;
+    const layout = { live_map: "top", cameras: "off", loads_map: "off", drivers_loads: "top", loads: "off", vehicles: "more", trip_history: "top", alerts: "top", reports: "top", settings: "top" } as const;
     const nav = buildNav(admin, undefined, { menu: "carrier", layout });
     expect(nav[0]!.items.map((i) => i.label)).toEqual(["Dashboard", "Live map", "Drivers & loads", "Trip history", "Alerts & zones", "Reports", "Settings"]);
     expect(nav.find((s) => s.kind === "more")?.items.map((i) => i.label)).toEqual(["Vehicles"]);
@@ -66,7 +68,7 @@ describe("navigation respects RBAC", () => {
     expect(items.find((i) => i.label === "Live loads map")).toBeUndefined();
     const more = nav.find((s) => s.kind === "more")!.items;
     expect(more.find((i) => i.label === "Alerts & zones")?.locked).toBe(true);
-    expect(nav.find((s) => s.title === "Fleet")?.items.map((i) => i.label)).not.toContain("Alerts & zones");
+    expect(nav[0]!.items.map((i) => i.label)).not.toContain("Alerts & zones");
   });
   it("Drivers & loads highlights on /loads pages but not on the loads map", () => {
     const item = { href: "/drivers", label: "D", icon: "driver" as const, match: ["/loads"], not: ["/loads/map"] };
