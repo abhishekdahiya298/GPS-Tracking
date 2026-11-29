@@ -5,6 +5,7 @@
  * pages, so a load looks and behaves the same everywhere. Esc or × closes and the list stays put.
  */
 import { haversineMeters } from "@rio-gps/core/geo";
+import { ROAD_FACTOR } from "@rio-gps/core/loads";
 import { AlertTriangle, Copy, Cpu, FileText, Lock, Mail, MessageSquareText, Search, Share2, Smartphone, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -22,14 +23,18 @@ import type { LoadSummaryDto } from "@/lib/loads";
 import { useAddress } from "@/lib/use-address";
 import { PaperworkPanel } from "./[id]/paperwork-panel";
 
-/** Pickup → delivery progress: straight-line total, what's left from the ETA. */
+/** Pickup → delivery progress: road distance when known (else straight line), what is left from the ETA. */
 export function progress(load: LoadSummaryDto) {
-  const total = haversineMeters([load.pickup.longitude, load.pickup.latitude], [load.delivery.longitude, load.delivery.latitude]);
+  const straight = haversineMeters([load.pickup.longitude, load.pickup.latitude], [load.delivery.longitude, load.delivery.latitude]);
+  // Road distance when we have it; the ETA's distance left is scaled the same way.
+  const total = load.routeDistanceM ?? straight * ROAD_FACTOR;
+  const ratio = straight > 0 ? total / straight : 1;
   const toDelivery = load.eta?.target === "delivery";
-  const left = load.status === "delivered" ? 0 : toDelivery ? Math.min(total, load.eta!.distanceM) : total;
+  // The ETA's distance already has the road allowance; take it off, then scale like the total.
+  const left = load.status === "delivered" ? 0 : toDelivery ? Math.min(total, (load.eta!.distanceM / ROAD_FACTOR) * ratio) : total;
   const done = Math.max(0, total - left);
   const pct = total > 0 ? Math.min(100, Math.max(toDelivery ? 3 : 0, (done / total) * 100)) : 0;
-  return { total, left, done, pct };
+  return { total, left, done, pct, road: load.routeDistanceM !== null };
 }
 
 

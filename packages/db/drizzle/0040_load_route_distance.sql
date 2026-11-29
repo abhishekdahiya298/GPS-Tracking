@@ -1,0 +1,1 @@
+ALTER TABLE "loads" ADD COLUMN "route_distance_m" integer;

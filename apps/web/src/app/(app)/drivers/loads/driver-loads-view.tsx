@@ -78,7 +78,7 @@ function toCsv(rows: LoadSummaryDto[]): string {
   ].join("\n");
 }
 
-export function DriverLoadsView({ loads, q, canWrite, tabs, notice }: { loads: LoadSummaryDto[]; q: string; canWrite: boolean; tabs: ReactNode; notice?: ReactNode }) {
+export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { loads: LoadSummaryDto[]; q: string; canWrite: boolean; tabs?: ReactNode; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string } }) {
   const router = useRouter();
   const t = useTime();
   const u = useUnits();
@@ -88,6 +88,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice }: { loads: L
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [popup, setPopup] = useState<Popup>(null);
   const [queue, setQueue] = useState<LoadSummaryDto[]>([]);
+  const [creating, setCreating] = useState(false);
   const refresh = () => router.refresh();
   const now = Date.now();
 
@@ -142,21 +143,31 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice }: { loads: L
   return (
     <>
       <PageHeader
-        icon={Users}
-        title="Drivers"
+        icon={broker ? Package : Users}
+        title={broker ? "Loads" : "Drivers"}
         description={`${windowed.length} load${windowed.length === 1 ? "" : "s"} ${when === "week" ? "this week" : when === "today" ? "today" : "in all"} · ${onRoad} on the road${needDriver ? ` · ${needDriver} need${needDriver === 1 ? "s" : ""} a driver` : ""}`}
         actions={
           <>
             <Button variant="secondary" onClick={() => exportCsv(rows)}>
               <Download /> Export
             </Button>
-            {canWrite && (
-              <Button asChild>
-                <Link href="/loads/new">
-                  <Plus /> New load
-                </Link>
+            {broker && (
+              <Button asChild variant="secondary">
+                <Link href="/loads/map">Live loads map</Link>
               </Button>
             )}
+            {canWrite &&
+              (broker ? (
+                <Button onClick={() => setCreating(true)}>
+                  <Plus /> New load
+                </Button>
+              ) : (
+                <Button asChild>
+                  <Link href="/loads/new">
+                    <Plus /> New load
+                  </Link>
+                </Button>
+              ))}
           </>
         }
       />
@@ -226,7 +237,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice }: { loads: L
               {picked.length} load{picked.length === 1 ? "" : "s"} selected
             </span>
             <span className="flex-1" />
-            {canWrite && (
+            {canWrite && !broker && (
               <button
                 type="button"
                 onClick={() => {
@@ -263,7 +274,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice }: { loads: L
                     <input type="checkbox" aria-label="Select all loads" className="size-4 accent-[var(--primary)]" checked={all} onChange={() => setChecked(all ? new Set() : new Set(rows.map((l) => l.id)))} />
                   </th>
                   <th className="px-2 py-2.5">Load</th>
-                  <th className="px-2 py-2.5">Driver · follows</th>
+                  <th className="px-2 py-2.5">{broker ? "Carrier · driver" : "Driver · follows"}</th>
                   <th className="px-2 py-2.5">Pickup → delivery</th>
                   <th className="px-2 py-2.5">Where it is</th>
                   <th className="px-2 py-2.5">ETA</th>
@@ -327,7 +338,8 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice }: { loads: L
                           <span className="flex min-w-0 items-center gap-2">
                             <DriverAvatar name={l.driverName ?? l.vehicle?.name ?? "?"} className="size-8 text-xs" />
                             <span className="min-w-0">
-                              <b className="block truncate text-[13px]">{l.driverName ?? l.vehicle?.name}</b>
+                              {broker && l.carrierName && <span className="block truncate text-[11.5px] font-semibold text-muted-foreground">{l.carrierName}</span>}
+                              <b className="block truncate text-[13px]">{l.driverName ?? l.vehicle?.name ?? l.driverPhone}</b>
                               <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
                                 {l.trackingMode === "vehicle" ? <Cpu className="size-3 shrink-0" aria-hidden="true" /> : <Smartphone className="size-3 shrink-0" aria-hidden="true" />}
                                 {l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} tracker` : "Phone"}
@@ -411,7 +423,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice }: { loads: L
                               <DropdownMenuItem onSelect={() => setPopup({ kind: "quick", load: l })}>
                                 <Eye aria-hidden="true" /> <MenuText title="Quick view" sub="Addresses, progress, paperwork" />
                               </DropdownMenuItem>
-                              {canWrite && !ended && (
+                              {canWrite && !ended && !broker && (
                                 <DropdownMenuItem onSelect={() => setPopup({ kind: "driver", load: l })}>
                                   <Users aria-hidden="true" /> <MenuText title={noDriver(l) ? "Assign driver" : "Change driver"} sub="Pick another driver or truck" />
                                 </DropdownMenuItem>
@@ -463,7 +475,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice }: { loads: L
         <LoadQuickView
           load={popup.load}
           onClose={close}
-          onChangeDriver={canWrite && !ENDED.includes(popup.load.status) ? () => setPopup({ kind: "driver", load: popup.load }) : undefined}
+          onChangeDriver={canWrite && !broker && !ENDED.includes(popup.load.status) ? () => setPopup({ kind: "driver", load: popup.load }) : undefined}
           onShare={() => setPopup({ kind: "share", load: popup.load })}
         />
       )}
@@ -472,6 +484,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice }: { loads: L
       {popup?.kind === "share" && <ShareLinkDialog load={popup.load} onClose={close} />}
       {popup?.kind === "edit" && <NewLoadDialog edit={popup.load} onClose={close} onCreated={refresh} />}
       {popup?.kind === "cancel" && <CancelLoadDialog load={popup.load} onClose={close} onDone={refresh} />}
+      {creating && broker && <NewLoadDialog broker={broker} onClose={() => setCreating(false)} onCreated={refresh} />}
     </>
   );
 }

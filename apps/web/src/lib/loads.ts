@@ -147,6 +147,8 @@ export interface LoadSummaryDto {
   customerName: string | null;
   /** Why it was cancelled, when it was. */
   cancelReason: string | null;
+  /** Road distance pickup -> delivery (metres) when a routing service worked it out; else null. */
+  routeDistanceM: number | null;
   driverName: string | null;
   driverPhone: string | null;
   trackingMode: "phone" | "vehicle";
@@ -212,6 +214,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     carrierName: r.carrierName,
     customerName: r.customerName,
     cancelReason: r.cancelReason,
+    routeDistanceM: r.routeDistanceM ?? null,
     driverName: r.driverName,
     driverPhone: r.driverPhone,
     trackingMode: r.trackingMode,
@@ -439,6 +442,8 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
     throw err;
   }
   await addEvent(ctx.organizationId, id, "created", ctx.userId, now, willText ? { driverTextConsent: true } : null);
+  // Road distance for progress and "N mi" (best effort, in the background; needs a routing key).
+  void import("./road-distance").then((m) => m.updateLoadRoadDistance(ctx.organizationId, id)).catch(() => undefined);
   // A vehicle-tracked load starts tracking at once, so it counts now (a phone load counts when the driver accepts).
   if (byVehicle) await recordBillableLoad(getDb(), { organizationId: ctx.organizationId, id, reference: input.reference }, now);
   await writeAudit({ action: "load.created", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { reference: input.reference, ...(willText ? { driverTextConsent: true } : {}) }, ...meta });
@@ -508,6 +513,7 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
     if (isUniqueViolation(err)) throw new ConflictError(`Load ${patch.reference} already exists`);
     throw err;
   }
+  if (patch.pickup || patch.delivery) void import("./road-distance").then((m) => m.updateLoadRoadDistance(ctx.organizationId, id)).catch(() => undefined);
   if (switching && mode === "vehicle" && !row.acceptedAt) await recordBillableLoad(getDb(), { organizationId: ctx.organizationId, id, reference: patch.reference ?? row.reference }, now);
   await addEvent(ctx.organizationId, id, "updated", ctx.userId, now, { fields: Object.keys(patch) });
   await writeAudit({ action: "load.updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { fields: Object.keys(patch) }, ...meta });
