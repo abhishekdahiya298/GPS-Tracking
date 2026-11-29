@@ -87,8 +87,11 @@ export function HistoryPanel({
   variant = "panel",
   mapSlot,
   vehiclePicker,
-  redrawKey = 0
+  redrawKey = 0,
+  driverId
 }: {
+  /** A12C: follow this driver across the trucks they drove (deviceId is then just a key). */
+  driverId?: string;
   /** Page variant: changes when the map's track layers are (re)created; the track is redrawn. */
   redrawKey?: number;
   map: MlMap | null;
@@ -207,7 +210,7 @@ export function HistoryPanel({
       const pts: LocationPoint[] = [];
       let next: string | null = null;
       do {
-        const qs = new URLSearchParams({ deviceId, from: fromUtc.toISOString(), limit: "5000", detail: "auto" });
+        const qs = new URLSearchParams({ ...(driverId ? { driverId } : { deviceId }), from: fromUtc.toISOString(), limit: "5000", detail: "auto" });
         if (to) qs.set("to", toUtc.toISOString());
         if (next) qs.set("cursor", next);
         const r = await fetch(`/api/locations/history?${qs}`, { cache: "no-store" });

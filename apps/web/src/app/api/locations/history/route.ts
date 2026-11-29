@@ -5,13 +5,15 @@ import { requirePermission, requireTenantContext } from "@/lib/authz";
 import { getServerEnv } from "@/lib/env";
 import { historyStartLimit } from "@/lib/entitlements";
 import { errorResponse, NotFoundError, ValidationError } from "@/lib/errors";
-import { decodeCursor, deviceBelongsToOrg, historyOverview, queryHistory } from "@/lib/locations";
+import { decodeCursor, deviceBelongsToOrg, driverSegments, historyOverview, queryHistory } from "@/lib/locations";
 
 export const dynamic = "force-dynamic";
 
 const DAY_MS = 86_400_000;
 const QuerySchema = z.object({
-  deviceId: z.string().uuid(),
+  deviceId: z.string().uuid().optional(),
+  /** A12C: one driver's day across the trucks they drove (and their phone in between). */
+  driverId: z.string().uuid().optional(),
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(5000).default(2000),
@@ -38,6 +40,7 @@ export async function GET(request: Request) {
       throw new ValidationError(friendlyZodMessage(parsed.error));
     }
     const q = parsed.data;
+    if (!q.deviceId && !q.driverId) throw new ValidationError("Choose a vehicle or a driver");
     const to = q.to ? new Date(q.to) : new Date();
     let from = q.from ? new Date(q.from) : new Date(to.getTime() - DAY_MS);
     const maxDays = getServerEnv().MAX_HISTORY_RANGE_DAYS;
@@ -50,20 +53,43 @@ export async function GET(request: Request) {
     const limitedFrom = earliest && from < earliest ? earliest : null;
     if (limitedFrom) from = limitedFrom;
     if (from >= to) {
-      return NextResponse.json({ deviceId: q.deviceId, from: from.toISOString(), to: to.toISOString(), count: 0, points: [], nextCursor: null, limitedFrom: limitedFrom?.toISOString() ?? null }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ deviceId: q.deviceId ?? null, from: from.toISOString(), to: to.toISOString(), count: 0, points: [], nextCursor: null, limitedFrom: limitedFrom?.toISOString() ?? null }, { headers: { "Cache-Control": "no-store" } });
     }
+    if (q.driverId) {
+      const segments = await driverSegments(ctx.organizationId, q.driverId, from, to);
+      const points: Awaited<ReturnType<typeof queryHistory>>["points"] = [];
+      for (const seg of segments) {
+        const part = await queryHistory({ organizationId: ctx.organizationId, deviceId: seg.deviceId, from: seg.from, to: seg.to, limit: 5000, cursor: null });
+        points.push(...part.points);
+        if (points.length >= 20_000) break;
+      }
+      return NextResponse.json(
+        {
+          driverId: q.driverId,
+          from: from.toISOString(),
+          to: to.toISOString(),
+          count: points.length,
+          points,
+          nextCursor: null,
+          segments: segments.map((x) => ({ deviceId: x.deviceId, vehicleName: x.vehicleName, from: x.from.toISOString(), to: x.to.toISOString() })),
+          limitedFrom: limitedFrom?.toISOString() ?? null
+        },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    const deviceId = q.deviceId!;
     const cursor = q.cursor ? decodeCursor(q.cursor) : null;
     if (q.cursor && !cursor) throw new ValidationError("Invalid cursor");
 
     // Same 404 for "doesn't exist" and "belongs to another org": no cross-tenant existence oracle.
-    if (!(await deviceBelongsToOrg(q.deviceId, ctx.organizationId))) throw new NotFoundError("Device not found");
+    if (!(await deviceBelongsToOrg(deviceId, ctx.organizationId))) throw new NotFoundError("Device not found");
 
     if (q.detail === "auto" && !cursor) {
-      const ov = await historyOverview({ organizationId: ctx.organizationId, deviceId: q.deviceId, from, to });
+      const ov = await historyOverview({ organizationId: ctx.organizationId, deviceId, from, to });
       if (ov) {
         return NextResponse.json(
           {
-            deviceId: q.deviceId,
+            deviceId,
             from: from.toISOString(),
             to: to.toISOString(),
             count: ov.points.length,
@@ -76,9 +102,9 @@ export async function GET(request: Request) {
         );
       }
     }
-    const result = await queryHistory({ organizationId: ctx.organizationId, deviceId: q.deviceId, from, to, limit: q.limit, cursor });
+    const result = await queryHistory({ organizationId: ctx.organizationId, deviceId, from, to, limit: q.limit, cursor });
     return NextResponse.json(
-      { deviceId: q.deviceId, from: from.toISOString(), to: to.toISOString(), count: result.points.length, ...result, limitedFrom: limitedFrom?.toISOString() ?? null },
+      { deviceId, from: from.toISOString(), to: to.toISOString(), count: result.points.length, ...result, limitedFrom: limitedFrom?.toISOString() ?? null },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {

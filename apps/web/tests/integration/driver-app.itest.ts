@@ -128,6 +128,12 @@ describe("driver app", () => {
     expect(noLoad.items.some((d) => d.id === driverId)).toBe(false);
     // Active drivers are the default view.
     expect(DriverListQuery.parse({}).state).toBe("active");
+    // Trip history by driver: their phone covers time without a truck; another org sees nothing.
+    const { driverSegments } = await import("@/lib/locations");
+    const segs = await driverSegments(orgId, driverId, new Date(Date.now() - 86_400_000), new Date());
+    expect(segs.length).toBeGreaterThan(0);
+    expect(segs.every((x) => x.to > x.from)).toBe(true);
+    expect(await driverSegments("00000000-0000-4000-8000-000000000000", driverId, new Date(Date.now() - 86_400_000), new Date())).toEqual([]);
   });
 
   it("the company can ask the driver to turn location on, once every 15 minutes", async () => {

@@ -39,8 +39,16 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
     if (extra) vehicles.unshift({ deviceId: extra.id, label: extra.driver ? `${extra.driver} · phone` : (extra.name ?? "Device") });
   }
   const deviceId = vehicles.find((v) => v.deviceId === wanted)?.deviceId ?? vehicles[0]?.deviceId ?? null;
+  // Drivers (A12C): their day across every truck they drove, and their phone in between.
+  const driverRows = await getDb().execute<{ id: string; name: string; vehicle: string | null }>(sql`
+    select d.id, d.name, v.name as vehicle from drivers d left join vehicles v on v.id = d.vehicle_id
+    where d.organization_id = ${rc.ctx.organizationId} and d.status = 'active' and (d.vehicle_id is not null or d.phone_device_id is not null)
+    order by lower(d.name)`);
+  const drivers = driverRows.map((d) => ({ id: d.id, label: d.vehicle ? `${d.name} · ${d.vehicle} now` : d.name }));
+  const wantedDriver = one("driver");
+  const driverId = drivers.find((d) => d.id === wantedDriver)?.id ?? null;
   const from = one("from");
   const to = one("to");
   const valid = (s: string | undefined) => (s && !Number.isNaN(Date.parse(s)) ? s : undefined);
-  return <TripsView vehicles={vehicles} deviceId={deviceId} initial={valid(from) ? { from: valid(from)!, to: valid(to) ?? new Date().toISOString() } : null} canExport={!rc.ctx.lockedFeatures?.includes("csv_export")} />;
+  return <TripsView drivers={drivers} driverId={driverId} vehicles={vehicles} deviceId={deviceId} initial={valid(from) ? { from: valid(from)!, to: valid(to) ?? new Date().toISOString() } : null} canExport={!rc.ctx.lockedFeatures?.includes("csv_export")} />;
 }
