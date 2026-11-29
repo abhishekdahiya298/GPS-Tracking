@@ -11,6 +11,7 @@ import { POST as driverLinkPOST } from "@/app/api/loads/[id]/driver-link/route";
 import { DELETE as shipperDELETE, POST as shipperPOST } from "@/app/api/loads/[id]/shipper-link/route";
 import { driverPhone } from "./driver-app-client";
 import { POST as trackPOST } from "@/app/api/track/view/route";
+import { GET as placesGET } from "@/app/api/loads/places/route";
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
@@ -107,6 +108,18 @@ describe("loads: broker side", () => {
     expect((await create("dispatch", newLoad())).res.status).toBe(409);
     const bad = await create("dispatch", newLoad({ reference: "L-x", driverPhone: "12345" }));
     expect(bad.res.status).toBe(400);
+  });
+
+  it("offers this company's earlier stops while typing, never another company's", async () => {
+    const mine = (await (await placesGET(req("GET", "/api/loads/places?q=acme", "dispatch"))).json()) as { places: { name: string | null; address: string }[] };
+    expect(mine.places.some((x) => x.name === "Acme DC" && x.address === PICKUP.address)).toBe(true);
+    const all = (await (await placesGET(req("GET", "/api/loads/places?q=", "dispatch"))).json()) as { places: { address: string }[] };
+    expect(all.places.map((x) => x.address)).toEqual(expect.arrayContaining([PICKUP.address, DELIVERY.address]));
+    const odd = (await (await placesGET(req("GET", "/api/loads/places?q=%25_%5C", "dispatch"))).json()) as { places: unknown[] };
+    expect(odd.places).toEqual([]);
+    const other = (await (await placesGET(req("GET", "/api/loads/places?q=acme", "bob"))).json()) as { places: unknown[] };
+    expect(other.places).toEqual([]);
+    expect((await placesGET(req("GET", "/api/loads/places?q=acme", "viewer"))).status).toBe(403);
   });
 
   it("is invisible to another organization", async () => {

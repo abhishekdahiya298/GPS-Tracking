@@ -15,7 +15,7 @@ import type { LoadDocumentDto, LoadPaperworkDto } from "@/lib/paperwork";
  * Load details → Paperwork (A40): what was sent at pickup and delivery, what's missing, the team's
  * upload, and the load packet (one PDF) to preview or email.
  */
-export function PaperworkPanel({ loadId, canWrite, reference }: { loadId: string; canWrite: boolean; reference: string }) {
+export function PaperworkPanel({ loadId, canWrite, reference, compact = false }: { loadId: string; canWrite: boolean; reference: string; /** Inside the load page's side panel: one column. */ compact?: boolean }) {
   const [pw, setPw] = useState<LoadPaperworkDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -78,7 +78,7 @@ export function PaperworkPanel({ loadId, canWrite, reference }: { loadId: string
   const stops = (["pickup", "delivery"] as const).map((s) => ({ s, items: pw?.items.filter((i) => i.stop === s) ?? [] })).filter((x) => x.items.length);
 
   return (
-    <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+    <div className={compact ? "grid gap-3" : "mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]"}>
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center gap-2">
           <CardTitle className="flex items-center gap-2">
@@ -126,7 +126,7 @@ export function PaperworkPanel({ loadId, canWrite, reference }: { loadId: string
                 <i className={cn("size-2.5 rounded-full", s === "pickup" ? "bg-success" : "bg-danger")} aria-hidden="true" />
                 {s === "pickup" ? "Pickup" : "Delivery"}
               </h3>
-              <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 xl:grid-cols-4">
+              <ul className={compact ? "m-0 grid list-none grid-cols-2 gap-2.5 p-0" : "m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 xl:grid-cols-4"}>
                 {items.map((i) => (
                   <li key={i.key} className="grid min-w-0 content-start gap-1.5">
                     {i.docs.length ? (

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/app/page-header";
+import { ErrorBoundary } from "@/components/app/error-boundary";
 import { EmptyState } from "@/components/app/states";
 import { Button } from "@/components/ui/button";
 import { preferredStyleUrl } from "@/lib/map-style";
@@ -92,6 +93,7 @@ export function TripsView({ vehicles, deviceId, initial, canExport, drivers = []
       {!key ? (
         <EmptyState icon={Truck} title="No vehicles with a tracker yet" description="Trip history shows once a vehicle has a GPS tracker or a driver's phone reporting." />
       ) : (
+        <ErrorBoundary label="Trip history">
         <HistoryPanel
           key={`${key}|${initial?.from ?? ""}`}
           variant="page"
@@ -152,6 +154,7 @@ export function TripsView({ vehicles, deviceId, initial, canExport, drivers = []
             </span>
           }
         />
+        </ErrorBoundary>
       )}
     </>
   );

@@ -1,4 +1,3 @@
-import { PlanStrip } from "@/components/app/plan/plan-strip";
 import { contextHasPermission, units, type TenantContext, type Units } from "@rio-gps/core";
 import { AlertTriangle, PieChart, Zap, CheckCircle2, CalendarClock, ArrowRight, Bell, BarChart3, Download, Hexagon, Map as MapIcon, Navigation, Package, Plus, Route, Siren, Truck, Users, WifiOff, Wrench } from "lucide-react";
 import Link from "next/link";
@@ -77,7 +76,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (brokerView && loadsDash) {
     return (
       <>
-        <PlanStrip />
         <BrokerDashboard hello={hello} dateLabel={dateLabel} d={loadsDash} activity={activity} carriers={carriers} canWrite={can("loads.write")} canTeam={can("users.manage")} timeZone={rc.timeZone} timeFormat={rc.timeFormat} now={now} />
       </>
     );
@@ -88,7 +86,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return (
       <>
         <DashHeader greeting={hello} sub={`${dateLabel} · ${loadsSummary}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`} actions={<>{open("loads_map") && <HeaderLink href="/loads/map" icon={MapIcon}>Loads map</HeaderLink>}{can("loads.write") && <HeaderLink href="/loads/new" icon={Plus} primary>New load</HeaderLink>}</>} />
-        <PlanStrip />
         <div className="mb-5">
           <LoadTiles d={loadsDash} />
         </div>
@@ -189,7 +186,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         }
       />
 
-      <PlanStrip />
       <section aria-label="Fleet summary" className="stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Tile label="Total vehicles" value={devices.length} icon={Truck} look="total" badge="All live" hint={unack > 0 ? `${unack} unread alert${unack === 1 ? "" : "s"}` : "All tracked"} href="/vehicles" className="col-span-2 md:col-span-1" />
         <Tile label="Moving" value={count("moving")} total={devices.length} icon={Navigation} look="moving" href="/vehicles?state=moving" />

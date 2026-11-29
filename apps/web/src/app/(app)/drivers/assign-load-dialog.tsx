@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { LoadSummaryDto } from "@/lib/loads";
+import { NewLoadDialog } from "../loads/new-load-dialog";
 
 const STATUS: Record<string, string> = { invited: "Waiting for driver", tracking: "Tracking", at_pickup: "At pickup", in_transit: "In transit", at_delivery: "At delivery" };
 
@@ -25,6 +26,8 @@ export interface AssignTarget {
   id?: string;
   /** Where the driver is now: loads needing a driver are sorted by distance to pickup. */
   position?: { latitude: number; longitude: number } | null;
+  /** The driver has the RIO GPS app (a new load shows there at once). Default true. */
+  hasApp?: boolean;
 }
 
 /**
@@ -37,6 +40,7 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
   const [q, setQ] = useState("");
   const [pick, setPick] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     api<{ loads: LoadSummaryDto[] }>("/api/loads?filter=active")
@@ -82,6 +86,16 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
       setBusy(false);
     }
   }
+
+  // "+ New load for …": the same quick popup, in place of this one.
+  if (creating && driver.id)
+    return (
+      <NewLoadDialog
+        driver={{ id: driver.id, name: driver.name, phone: driver.phone, vehicle: driver.vehicle, hasTracker: driver.hasTracker, hasApp: driver.hasApp ?? true, position: driver.position ?? null }}
+        onClose={onClose}
+        onCreated={() => onDone()}
+      />
+    );
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -146,9 +160,9 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
         {follow === "phone" && !driver.phone && <p className="m-0 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">Add {driver.name}&apos;s mobile number first: this load is tracked by phone.</p>}
         <DialogFooter>
           {driver.id && (
-            <Link href={`/loads/new?driver=${driver.id}`} className="mr-auto inline-flex items-center gap-1 text-sm font-semibold text-primary no-underline hover:underline">
+            <button type="button" onClick={() => setCreating(true)} className="mr-auto inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-sm font-semibold text-primary hover:underline">
               + New load for {driver.name.split(" ")[0]}
-            </Link>
+            </button>
           )}
           <Button variant="secondary" onClick={onClose}>
             Cancel
