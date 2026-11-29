@@ -152,7 +152,20 @@ export function HistoryPanel({
       map.off("remove", onRemove);
     };
   }, [map]);
-  const source = useCallback((id: string) => (map && alive.current ? (map.getSource(id) as GeoJSONSource | undefined) : undefined), [map]);
+  // A map whose style isn't there (still loading, or removed when the vehicle or driver changes)
+  // throws on getSource ("reading 'getSource'"): such calls are skipped, never crash the page.
+  const usable = useCallback(() => !!map && alive.current && !!(map as unknown as { style?: unknown }).style, [map]);
+  const source = useCallback(
+    (id: string) => {
+      if (!usable()) return undefined;
+      try {
+        return map!.getSource(id) as GeoJSONSource | undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    [map, usable]
+  );
 
   const draw = useCallback(
     (pts: LocationPoint[], evs: TimelineEvent[]) => {
@@ -165,13 +178,13 @@ export function HistoryPanel({
         type: "FeatureCollection",
         features: evs.filter((e) => e.kind !== "trip").map((e) => ({ type: "Feature", properties: { color: KIND[e.kind].color }, geometry: { type: "Point", coordinates: [e.lon, e.lat] } }))
       });
-      if (map && alive.current && pts.length > 0) {
+      if (map && usable() && pts.length > 0) {
         const b = new maplibregl.LngLatBounds();
         pts.forEach((p) => b.extend([p.longitude, p.latitude]));
         map.fitBounds(b, { padding: 60, maxZoom: 16, duration: 600 });
       }
     },
-    [map, source]
+    [map, source, usable]
   );
 
   const drawCursor = useCallback(
@@ -370,7 +383,7 @@ export function HistoryPanel({
         focusEvent={(e: TimelineEvent) => {
           setPlaying(false);
           setCursor(e.from);
-          if (map && alive.current) {
+          if (map && usable()) {
             const pts = track.slice(e.from, e.to + 1);
             if (pts.length > 1) {
               const b = new maplibregl.LngLatBounds();
@@ -380,7 +393,7 @@ export function HistoryPanel({
           }
         }}
         fitAll={() => {
-          if (map && alive.current && track.length > 0) {
+          if (map && usable() && track.length > 0) {
             const b = new maplibregl.LngLatBounds();
             track.forEach((x) => b.extend([x.longitude, x.latitude]));
             map.fitBounds(b, { padding: 60, maxZoom: 16, duration: 600 });
@@ -609,7 +622,7 @@ export function HistoryPanel({
                     onPick={() => {
                       setPlaying(false);
                       setCursor(e.from);
-                      if (map && alive.current) map.easeTo({ center: [e.lon, e.lat], zoom: Math.max(map.getZoom(), 12), duration: 500 });
+                      if (map && usable()) map.easeTo({ center: [e.lon, e.lat], zoom: Math.max(map.getZoom(), 12), duration: 500 });
                     }}
                   />
                 ))}
@@ -674,7 +687,7 @@ function TripHistoryPage(P: PageProps) {
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
       {/* Toolbar: vehicle, range, the window in words. */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-background p-2.5 shadow-card">
         {P.vehiclePicker}
@@ -742,10 +755,10 @@ function TripHistoryPage(P: PageProps) {
       {P.error && <Alert tone="warning">{P.error}</Alert>}
 
       {/* Six tiles */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
         {tiles.map(([l, v, Icon, c]) => (
-          <div key={l} className="flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5" style={{ background: `linear-gradient(120deg, var(--color-background) 40%, color-mix(in srgb, ${c} 12%, var(--color-background)))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${c} 22%, transparent)` }}>
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg text-white" style={{ background: c }}>
+          <div key={l} className="flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-1.5" style={{ background: `linear-gradient(120deg, var(--color-background) 40%, color-mix(in srgb, ${c} 12%, var(--color-background)))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${c} 22%, transparent)` }}>
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg text-white" style={{ background: c }}>
               <Icon className="size-4" aria-hidden="true" />
             </span>
             <span className="grid min-w-0 leading-tight">
@@ -756,9 +769,10 @@ function TripHistoryPage(P: PageProps) {
         ))}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      {/* Map and list fill the rest of the screen, so the player never needs a scroll. */}
+      <div className="grid gap-3 lg:h-[max(340px,calc(100dvh-380px))] lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Map card with legend and the player */}
-        <div className="relative h-[620px] min-w-0 overflow-hidden rounded-2xl border border-border bg-[#eef2f7] shadow-card dark:bg-muted">
+        <div className="relative h-[460px] min-w-0 lg:h-full overflow-hidden rounded-2xl border border-border bg-[#eef2f7] shadow-card dark:bg-muted">
           <div className="absolute inset-0">{P.mapSlot}</div>
           <div className="pointer-events-none absolute left-3 top-3 z-[1] flex flex-wrap gap-1.5">
             {[
@@ -879,7 +893,7 @@ function TripHistoryPage(P: PageProps) {
         </div>
 
         {/* Right column: trips and stops, or days for long windows. */}
-        <section aria-labelledby="trips-title" className="flex h-[620px] min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-card">
+        <section aria-labelledby="trips-title" className="flex h-[460px] min-w-0 flex-col overflow-hidden lg:h-full rounded-2xl border border-border bg-background shadow-card">
           <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
             <span className="grid size-8 place-items-center rounded-lg bg-[#ede5fd] text-[#5a1fc0] dark:bg-white/10 dark:text-foreground">
               <Route className="size-4" aria-hidden="true" />

@@ -58,3 +58,32 @@ export const loadDocuments = pgTable(
   },
   (t) => [index("load_documents_load_idx").on(t.loadId, t.createdAt), index("load_documents_driver_idx").on(t.driverId).where(sql`${t.driverId} is not null`)]
 );
+
+/**
+ * A hired driver's own paperwork that the carrier keeps on file (licence, medical card, contract,
+ * insurance...). Only the driver's company sees, adds or removes these; brokers never do.
+ */
+export const driverDocuments = pgTable(
+  "driver_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    driverId: uuid("driver_id")
+      .notNull()
+      .references(() => drivers.id, { onDelete: "cascade" }),
+    /** licence | medical | contract | id | insurance | other */
+    kind: text("kind").notNull(),
+    title: text("title"),
+    fileKey: text("file_key").notNull(),
+    fileName: text("file_name"),
+    contentType: text("content_type").notNull(),
+    bytes: integer("bytes").notNull(),
+    expiresOn: text("expires_on"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true })
+  },
+  (t) => [index("driver_documents_driver_idx").on(t.organizationId, t.driverId)]
+);

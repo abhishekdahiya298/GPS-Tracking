@@ -1,6 +1,6 @@
 "use client";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Car, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Smartphone, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Car, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AssignLoadDialog } from "./assign-load-dialog";
 import { NewLoadDialog } from "../loads/new-load-dialog";
@@ -29,9 +29,9 @@ import { StatusChip } from "@/components/app/status-chip";
 import { DensityToggle, useDensity } from "@/components/app/vehicle-tags";
 import { useTime } from "@/components/app/time-context";
 import { cn } from "@/lib/cn";
+import { shortPlace } from "@/lib/load-meta";
 import { Select } from "@/components/ui/input";
 import { placeText, useAddressState } from "@/lib/use-address";
-import { RouteCell } from "../loads/loads-view";
 
 /** Where the driver is: full address, and whether it comes from the truck's tracker or the phone. */
 function DriverWhere({ d }: { d: DriverRow }) {
@@ -40,15 +40,14 @@ function DriverWhere({ d }: { d: DriverRow }) {
   if (!w) return null;
   const text = placeText(a, w.latitude, w.longitude);
   const truck = d.vehicle?.name ?? "Truck";
+  // One line (rows stay the same height): where, then how and when as a tooltip and short tail.
+  const how = w.source === "tracker" ? (w.phoneOff ? `From ${truck} · phone off` : truck) : "Phone";
   return (
-    <span className="grid min-w-0 gap-0.5">
-      <span className="flex min-w-0 items-start gap-1 text-xs leading-4 text-foreground" title={a.address?.label ?? text}>
-        <MapPin className="mt-0.5 size-3 shrink-0 text-primary" aria-hidden="true" />
-        <span className="line-clamp-2 [overflow-wrap:anywhere]">{text}</span>
-      </span>
-      <span className={cn("flex items-center gap-1 text-[11px]", w.source === "tracker" && w.phoneOff ? "font-semibold text-danger" : "text-muted-foreground")}>
-        {w.source === "tracker" ? <Satellite className="size-3" aria-hidden="true" /> : <Smartphone className="size-3" aria-hidden="true" />}
-        {w.source === "tracker" ? (w.phoneOff ? `From ${truck} · phone off` : truck) : "Phone"} · <RelativeTime iso={w.at} />
+    <span className={cn("flex min-w-0 items-center gap-1 text-xs leading-4", w.source === "tracker" && w.phoneOff ? "text-danger" : "text-foreground")} title={`${a.address?.label ?? text} · ${how}`}>
+      {w.source === "tracker" ? <Satellite className="size-3 shrink-0 text-primary" aria-hidden="true" /> : <MapPin className="size-3 shrink-0 text-primary" aria-hidden="true" />}
+      <span className="min-w-0 truncate">{text}</span>
+      <span className="shrink-0 text-[11px] text-muted-foreground">
+        · <RelativeTime iso={w.at} />
       </span>
     </span>
   );
@@ -178,14 +177,14 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           <input
             type="checkbox"
             aria-label="Select all drivers on this page"
-            className="size-4 accent-[var(--primary)]"
+            className={cn("size-4 accent-[var(--primary)] transition-opacity", checked.size > 0 ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")}
             checked={allOnPage}
             onChange={() => setChecked(allOnPage ? new Set() : new Set(data.items.map((d) => d.id)))}
           />
         ),
         meta: { width: "40px" } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => (
-          <input type="checkbox" aria-label={`Select ${d.name}`} className="size-4 accent-[var(--primary)]" checked={checked.has(d.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(d.id)} />
+          <input type="checkbox" aria-label={`Select ${d.name}`} className={cn("size-4 accent-[var(--primary)] transition-opacity", checked.size > 0 ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")} checked={checked.has(d.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(d.id)} />
         )
       },
       {
@@ -268,11 +267,11 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
               {(d.app.state === "sharing" || d.app.state === "stale") && <Battery pct={d.app.batteryPct} charging={d.app.charging} />}
             </span>
           );
-          if (d.vehicle?.moving) return <span className="grid min-w-0 gap-1"><span className="flex flex-wrap items-center gap-1.5"><StatusChip status="moving" label={`Driving · ${u.fmtSpeed(d.vehicle.speedKph ?? 0)}`} />{app}</span>{where}</span>;
-          if (!d.vehicle?.deviceId && d.app.state === "sharing" && (d.app.speedKph ?? 0) >= 5) return <span className="grid min-w-0 gap-1"><span className="flex flex-wrap items-center gap-1.5"><StatusChip status="moving" label={`Driving · ${u.fmtSpeed(d.app.speedKph ?? 0)}`} />{app}</span>{where}</span>;
+          if (d.vehicle?.moving) return <span className="grid min-w-0 gap-1"><span className="flex min-w-0 items-center gap-1.5 overflow-hidden"><StatusChip status="moving" label={`Driving · ${u.fmtSpeed(d.vehicle.speedKph ?? 0)}`} />{app}</span>{where}</span>;
+          if (!d.vehicle?.deviceId && d.app.state === "sharing" && (d.app.speedKph ?? 0) >= 5) return <span className="grid min-w-0 gap-1"><span className="flex min-w-0 items-center gap-1.5 overflow-hidden"><StatusChip status="moving" label={`Driving · ${u.fmtSpeed(d.app.speedKph ?? 0)}`} />{app}</span>{where}</span>;
           return (
             <span className="grid min-w-0 gap-1">
-              <span className="flex flex-wrap items-center gap-1.5">
+              <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
                 {d.vehicle?.deviceId ? <StatusChip status="stopped" label="Not driving" /> : null}
                 {app}
               </span>
@@ -293,10 +292,16 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                 <b className="truncate text-primary">{d.load.reference}</b>
                 <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[10.5px] font-bold text-primary">{LOAD_STATUS[d.load.status] ?? d.load.status}</span>
               </Link>
-              <RouteCell load={d.load} />
+              <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" title={`${d.load.pickup.address} → ${d.load.delivery.address}`}>
+                <i className="size-2 shrink-0 rounded-full bg-[#15803d]" aria-hidden="true" />
+                <span className="truncate">{shortPlace(d.load.pickup.name, d.load.pickup.address)}</span>
+                <ArrowRight className="size-3 shrink-0" aria-label="to" />
+                <i className="size-2 shrink-0 rounded-full bg-[#b91c1c]" aria-hidden="true" />
+                <span className="truncate">{shortPlace(d.load.delivery.name, d.load.delivery.address)}</span>
+              </span>
             </div>
           ) : d.status === "active" && can.loads ? (
-            <span className="flex flex-wrap items-center gap-1.5">
+            <span className="flex flex-nowrap items-center gap-1.5">
               <Button
                 size="sm"
                 variant="secondary"

@@ -37,7 +37,7 @@ const DASHBOARD: Rule = { href: "/dashboard", label: "Dashboard", icon: "home" }
 const ITEMS: Record<Exclude<MenuItemKey, "settings">, Rule> = {
   live_map: { href: "/map", label: "Live map", icon: "map", permission: "locations.read" },
   /** Dash cams (A49): right after Live map for carriers. */
-  cameras: { href: "/cameras", label: "Cameras", icon: "camera", permission: "vehicles.read", isNew: true },
+  cameras: { href: "/cameras", label: "Cameras", icon: "camera", permission: "vehicles.read" },
   loads_map: { href: "/loads/map", label: "Live loads map", icon: "target", permission: "loads.read" },
   /** Carrier and full plans: drivers and their loads are one page (Drivers | Loads). */
   drivers_loads: { href: "/drivers", label: "Drivers & loads", icon: "driver", permission: "vehicles.read", match: ["/loads"], not: ["/loads/map"] },
@@ -109,9 +109,9 @@ export const PLATFORM_NAV: NavSection[] = [
 
 /**
  * The menu for this person (A46): Dashboard and the plan's "top" items as one straight list, then
- * More (it opens below, in the same style). An item whose feature isn't in the plan is never on top: it
- * goes to More with a lock (it opens the lock page) or is left out, as the platform chose for
- * that feature. The role still has to allow every item either way.
+ * More (it opens below, in the same style). An item whose feature isn't in the plan keeps its place
+ * with a lock (it opens the lock page with Upgrade) or is left out, as the platform chose for that
+ * feature, so nothing moves when a trial ends. The role still has to allow every item either way.
  */
 export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, FeatureRule>> = DEFAULT_FEATURE_RULES, opts: { menu?: PlanMenu; layout?: MenuLayout } = {}): NavSection[] {
   const layout = opts.layout ?? DEFAULT_MENU_LAYOUT[opts.menu ?? "full"];
@@ -136,9 +136,10 @@ export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, Fea
     const isLocked = lockedOf(key);
     if (isLocked && rules[feature!] === "hide") continue;
     if (rule.permission && !contextHasPermission(isLocked ? unlocked : ctx, rule.permission)) continue;
-    const item = toItem(rule, isLocked);
-    if (isLocked) moreLocked.push(item);
-    else if (place === "more") more.push(item);
+    // A locked item keeps its place with a lock (the menu looks the same after a trial ends);
+    // Cameras is locked for everyone until a company's cameras are connected.
+    const item = toItem(rule, isLocked || key === "cameras");
+    if (place === "more") (isLocked ? moreLocked : more).push(item);
     else main.push(item);
   }
   const settingsHref = settingsTabs(ctx)[0]!.href;

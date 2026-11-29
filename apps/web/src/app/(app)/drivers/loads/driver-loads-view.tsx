@@ -262,9 +262,9 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1120px] border-collapse text-sm">
               <thead>
-                <tr className="border-b border-border bg-canvas/60 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                <tr className="group/row border-b border-border bg-canvas/60 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
                   <th className="w-10 px-3 py-2.5">
-                    <input type="checkbox" aria-label="Select all loads" className="size-4 accent-[var(--primary)]" checked={all} onChange={() => setChecked(all ? new Set() : new Set(rows.map((l) => l.id)))} />
+                    <input type="checkbox" aria-label="Select all loads" className={cn("size-4 accent-[var(--primary)] transition-opacity", checked.size > 0 ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")} checked={all} onChange={() => setChecked(all ? new Set() : new Set(rows.map((l) => l.id)))} />
                   </th>
                   <th className="px-2 py-2.5">Load</th>
                   <th className="px-2 py-2.5">{broker ? "Carrier · driver" : "Driver · follows"}</th>
@@ -285,12 +285,12 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
                   const pw = l.paperwork;
                   const delivered = l.status === "delivered";
                   return (
-                    <tr key={l.id} onClick={() => setPopup({ kind: "quick", load: l })} className={cn("cursor-pointer transition-colors hover:bg-primary-soft/30", checked.has(l.id) && "bg-primary-soft/40", late && "bg-danger-soft/25")}>
+                    <tr key={l.id} onClick={() => setPopup({ kind: "quick", load: l })} className={cn("group/row cursor-pointer transition-colors hover:bg-primary-soft/30", checked.has(l.id) && "bg-primary-soft/40", late && "bg-danger-soft/25")}>
                       <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           aria-label={`Select ${l.reference}`}
-                          className="size-4 accent-[var(--primary)]"
+                          className={cn("size-4 accent-[var(--primary)] transition-opacity", checked.size > 0 ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")}
                           checked={checked.has(l.id)}
                           onChange={() =>
                             setChecked((cur) => {

@@ -1,5 +1,5 @@
 "use client";
-import { FEATURE_GROUPS, FEATURE_LABEL, FEATURES, LIMIT_LABEL, type Feature, type LimitKey, type PlanLimits } from "@rio-gps/core/plan-features";
+import { FEATURE_GROUPS, FEATURE_LABEL, FEATURES, featureFitsMenu, LIMIT_LABEL, type Feature, type LimitKey, type PlanLimits, type PlanMenu } from "@rio-gps/core/plan-features";
 import { CheckCircle2, Hourglass, Lock, Mail, MessageCircle, Phone, Sparkles } from "lucide-react";
 import { IconTitle } from "@/components/app/icon-title";
 import { RequestUpgradeButton } from "@/components/app/plan/plan-ui";
@@ -14,6 +14,7 @@ export interface OfferedPlan {
   lockedFeatures: Feature[];
   limits: PlanLimits;
   includedLoads: number;
+  menu: PlanMenu;
   current: boolean;
 }
 
@@ -21,8 +22,11 @@ const USAGE_KEYS: Exclude<LimitKey, "historyDays">[] = ["vehicles", "drivers", "
 
 /** What's in the plan, the limits with today's usage, the other plans and how to reach RIO. */
 export function PlanFeaturesSection({ access, plans, trialDaysLeft }: { access: PlanAccessDto; plans: OfferedPlan[]; trialDaysLeft: number | null }) {
-  const included = FEATURES.filter((f) => !access.lockedFeatures.includes(f));
-  const locked = access.lockedFeatures.filter((f) => access.lockShown.includes(f));
+  // Only what fits this kind of company (no Live loads map for a carrier, no trackers for a broker).
+  const fits = (f: Feature) => featureFitsMenu(f, access.menu);
+  // Cameras are locked for everyone until a company's cameras are connected.
+  const included = FEATURES.filter((f) => fits(f) && f !== "cameras" && !access.lockedFeatures.includes(f));
+  const locked = [...access.lockedFeatures.filter((f) => fits(f) && f !== "cameras" && access.lockShown.includes(f)), ...(fits("cameras") ? (["cameras"] as Feature[]) : [])];
   const limited = USAGE_KEYS.filter((k) => access.limits[k] !== undefined);
   const days = access.limits.historyDays;
   const c = access.contact;
@@ -55,7 +59,7 @@ export function PlanFeaturesSection({ access, plans, trialDaysLeft }: { access: 
             </div>
             {locked.length > 0 && (
               <div>
-                <p className="m-0 mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">With a paid plan</p>
+                <p className="m-0 mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Locked for now</p>
                 <ul className="m-0 grid list-none gap-1.5 p-0 text-sm text-muted-foreground">
                   {locked.map((f) => (
                     <li key={f} className="flex items-center gap-2">
@@ -103,15 +107,15 @@ export function PlanFeaturesSection({ access, plans, trialDaysLeft }: { access: 
         )}
       </div>
 
-      {plans.length > 1 && (
+      {plans.length > 0 && (
         <section aria-labelledby="plans-h" className="grid gap-3">
           <div>
             <h2 id="plans-h" className="m-0 text-base font-bold">
               Plans
             </h2>
-            <p className="m-0 text-sm text-muted-foreground">Plans and prices are set by RIO GPS. Large fleets: ask about volume pricing.</p>
+            <p className="m-0 text-sm text-muted-foreground">Two plans: RIO Fleet for carriers and RIO Broker for brokers. Large fleets: ask about volume pricing.</p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2">
             {plans.map((p) => (
               <Card key={p.id} className={cn("flex flex-col gap-3 p-4", p.current && "border-primary ring-2 ring-primary/20")}>
                 <div className="flex items-center justify-between gap-2">
@@ -126,9 +130,9 @@ export function PlanFeaturesSection({ access, plans, trialDaysLeft }: { access: 
                     </li>
                   ))}
                 </ul>
-                {!p.current && (
-                  <RequestUpgradeButton variant="secondary" size="sm">
-                    Request {p.name}
+                {(!p.current || trialDaysLeft !== null) && (
+                  <RequestUpgradeButton variant={p.menu === (access.menu === "broker" ? "broker" : "carrier") ? "primary" : "secondary"} size="sm">
+                    {p.current ? `Keep ${p.name}` : `Choose ${p.name}`}
                   </RequestUpgradeButton>
                 )}
               </Card>
@@ -169,13 +173,14 @@ export function PlanFeaturesSection({ access, plans, trialDaysLeft }: { access: 
 function planHighlights(p: OfferedPlan): string[] {
   const out: string[] = [];
   const l = p.limits;
-  out.push(l.vehicles === undefined ? "Unlimited trucks" : `${l.vehicles} truck${l.vehicles === 1 ? "" : "s"}`);
+  if (p.menu === "broker") out.push("Unlimited drivers and loads");
+  else out.push(l.vehicles === undefined ? "Unlimited trucks and drivers" : `${l.vehicles} truck${l.vehicles === 1 ? "" : "s"}`);
   if (l.loadsPerMonth !== undefined) out.push(`${l.loadsPerMonth} loads / month`);
   else if (p.includedLoads > 0) out.push(`${p.includedLoads} included loads / month`);
   if (l.historyDays !== undefined) out.push(l.historyDays <= 1 ? "Today's trips only" : `${l.historyDays} days of history`);
   else if (!p.lockedFeatures.includes("trip_history")) out.push("Full trip history");
   for (const g of FEATURE_GROUPS)
     for (const f of g.features)
-      if (!p.lockedFeatures.includes(f) && ["gps_trackers", "alerts", "zones", "reports", "shipper_links"].includes(f)) out.push(FEATURE_LABEL[f]);
+      if (!p.lockedFeatures.includes(f) && featureFitsMenu(f, p.menu) && ["gps_trackers", "loads_map", "alerts", "zones", "reports", "shipper_links", "load_paperwork"].includes(f)) out.push(FEATURE_LABEL[f]);
   return out.slice(0, 6);
 }

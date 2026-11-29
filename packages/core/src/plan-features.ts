@@ -67,6 +67,17 @@ export const FEATURE_LABEL: Readonly<Record<Feature, string>> = {
 };
 
 /** One line under the feature name on lock screens. */
+/** Features that belong to one kind of company only (Plans v2): shown, listed and offered only there. */
+const BROKER_ONLY: readonly Feature[] = ["loads_map", "broker_dashboard", "send_any_driver"];
+const CARRIER_ONLY: readonly Feature[] = ["live_map", "cameras", "gps_trackers", "vehicles", "maintenance", "carrier_requests", "trip_history"];
+
+/** Whether a feature means anything for a company with this side menu (full = both kinds). */
+export function featureFitsMenu(feature: Feature, menu: PlanMenu): boolean {
+  if (menu === "carrier") return !BROKER_ONLY.includes(feature);
+  if (menu === "broker") return !CARRIER_ONLY.includes(feature);
+  return true;
+}
+
 export const FEATURE_PITCH: Readonly<Record<Feature, string>> = {
   live_map: "See every truck on one map",
   cameras: "Dash cam video next to the map",
@@ -248,7 +259,7 @@ export const MENU_ITEM_ALWAYS: readonly MenuItemKey[] = ["settings"];
 
 /** The starting layout for each menu style; the matrix changes it per plan. */
 export const DEFAULT_MENU_LAYOUT: Readonly<Record<PlanMenu, MenuLayout>> = {
-  carrier: { live_map: "top", cameras: "top", loads_map: "more", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" },
+  carrier: { live_map: "top", cameras: "top", loads_map: "off", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" },
   broker: { live_map: "off", cameras: "off", loads_map: "top", drivers_loads: "off", loads: "top", vehicles: "more", trip_history: "off", alerts: "top", reports: "more", settings: "more" },
   full: { live_map: "top", cameras: "top", loads_map: "top", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" }
 };

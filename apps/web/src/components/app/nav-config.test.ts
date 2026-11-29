@@ -38,13 +38,15 @@ describe("navigation respects RBAC", () => {
     const top = (m: "full" | "carrier" | "broker") => menu(m).filter((s) => s.kind !== "more").flatMap((s) => s.items.map((i) => i.label));
     const more = (m: "full" | "carrier" | "broker") => menu(m).find((s) => s.kind === "more")?.items.map((i) => i.label) ?? [];
     expect(top("carrier")).toEqual(["Dashboard", "Live map", "Cameras", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
-    expect(more("carrier")).toEqual(["Live loads map", "Reports", "Settings"]);
+    // No Live loads map for carriers.
+    expect(more("carrier")).toEqual(["Reports", "Settings"]);
     expect(top("broker")).toEqual(["Dashboard", "Live loads map", "Loads", "Alerts & zones"]);
     expect(more("broker")).toEqual(["Vehicles", "Reports", "Settings"]);
     expect(top("full")).toEqual(["Dashboard", "Live map", "Cameras", "Live loads map", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
     // One straight list (A46): no "Fleet" heading any more.
     expect(menu("full").find((s) => s.title === "Fleet")).toBeUndefined();
-    expect(menu("carrier")[0]!.items.find((i) => i.label === "Cameras")?.isNew).toBe(true);
+    // Cameras shows with a lock until the company's cameras are connected.
+    expect(menu("carrier")[0]!.items.find((i) => i.label === "Cameras")?.locked).toBe(true);
   });
   it("a plan's own layout moves items between the menu, More and off", () => {
     const admin = { ...base, role: "ORG_ADMIN" as const };
@@ -61,14 +63,12 @@ describe("navigation respects RBAC", () => {
     expect(labels).toContain("Loads");
     expect(nav.find((s) => s.title === "Fleet")).toBeUndefined();
   });
-  it("hidden features leave the menu, locked ones go to More with a lock (never on top)", () => {
+  it("hidden features leave the menu, locked ones keep their place with a lock", () => {
     const admin = { ...base, role: "ORG_ADMIN" as const, lockedFeatures: ["loads_map", "alerts"] as never };
     const nav = buildNav(admin, undefined, { menu: "full" });
     const items = nav.flatMap((s) => s.items);
     expect(items.find((i) => i.label === "Live loads map")).toBeUndefined();
-    const more = nav.find((s) => s.kind === "more")!.items;
-    expect(more.find((i) => i.label === "Alerts & zones")?.locked).toBe(true);
-    expect(nav[0]!.items.map((i) => i.label)).not.toContain("Alerts & zones");
+    expect(nav[0]!.items.find((i) => i.label === "Alerts & zones")?.locked).toBe(true);
   });
   it("Drivers & loads highlights on /loads pages but not on the loads map", () => {
     const item = { href: "/drivers", label: "D", icon: "driver" as const, match: ["/loads"], not: ["/loads/map"] };

@@ -46,21 +46,28 @@ export default async function PlanPage() {
       ].filter((x): x is NonNullable<typeof x> => x !== null)
     : [];
 
-  const limited = !!access && (access.lockedFeatures.length > 0 || Object.keys(access.limits).length > 0);
+  // A paid plan (RIO Fleet / RIO Broker) is never "limited": no Request upgrade there, even though
+  // it locks the other kind of company's features (a carrier never needs the broker pages).
+  const onPaid = !!access?.offers.some((o) => o.current) && !access?.trialEndsAt;
+  const limited = !!access && !onPaid && (access.lockedFeatures.length > 0 || Object.keys(access.limits).length > 0);
   // A free plan with limits: the page above says it all (no prices, no bill).
   const freeOnly = limited && !!plan && plan.monthlyFeeCents === 0 && plan.perTrackerCents === 0 && plan.extraLoadCents === 0;
   const trialDaysLeft = access?.trialEndsAt ? Math.max(0, Math.ceil((Date.parse(access.trialEndsAt) - now.getTime()) / 86_400_000)) : null;
+  // Plans v2: only the plans for sale (RIO Fleet, RIO Broker), the company's own type first.
+  // Prices show only when the platform turned them on for that plan; else "Ask for price".
+  const paidPlan = (p: (typeof catalog)[number]) => p.monthlyFeeCents > 0 || p.perTrackerCents > 0 || p.perTrailerCents > 0 || p.perDriverCents > 0;
+  const myMenu = access?.menu === "broker" ? "broker" : "carrier";
   const offered: OfferedPlan[] = catalog
-    .filter((p) => p.active && (p.visibility !== "hidden" || p.id === plan?.planId))
+    .filter((p) => p.active && p.visibility !== "hidden" && paidPlan(p) && p.menu !== "full")
+    .sort((a, b) => Number(b.menu === myMenu) - Number(a.menu === myMenu))
     .map((p) => ({
       id: p.id,
       name: p.name,
-      // Catalog prices are never shown to customers: free plans say Free, the rest "Talk to us"
-      // (RIO sets the price with them). The platform can write its own line instead (Plans → Shown as).
-      priceText: p.priceNote || (p.monthlyFeeCents === 0 && p.perTrackerCents === 0 && p.extraLoadCents === 0 && p.perTrailerCents === 0 && p.perDriverCents === 0 ? "Free" : "Talk to us"),
+      priceText: p.showPrice && p.monthlyFeeCents > 0 ? `$${(p.monthlyFeeCents / 100).toFixed(p.monthlyFeeCents % 100 ? 2 : 0)} / month` : p.priceNote || "Ask for price",
       lockedFeatures: p.lockedFeatures,
       limits: p.limits,
       includedLoads: p.includedLoads,
+      menu: p.menu,
       current: p.id === plan?.planId
     }));
 
