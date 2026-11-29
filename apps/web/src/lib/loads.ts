@@ -8,6 +8,7 @@ import {
   LOAD_RADIUS_MIN_M,
   LOAD_STATUSES,
   estimateLoadEta,
+  etaPositionFresh,
   isLoadEnded,
   isLoadPositionStale,
   isLoadTracking,
@@ -206,7 +207,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
       : null;
   const pickup = { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt };
   const delivery = { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt };
-  const eta = last && r.lastPositionAt && !r.sharingStoppedAt ? estimateLoadEta(r.status, last, r.lastPositionAt, pickup, delivery) : null;
+  const eta = last && r.lastPositionAt && !r.sharingStoppedAt && etaPositionFresh(r.lastPositionAt, now) ? estimateLoadEta(r.status, last, r.lastPositionAt, pickup, delivery) : null;
   return {
     id: r.id,
     reference: r.reference,

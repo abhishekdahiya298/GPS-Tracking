@@ -9,6 +9,7 @@ import { haversineMeters } from "@rio-gps/core/geo";
 import { LOAD_RADIUS_DEFAULT_M } from "@rio-gps/core/loads";
 import { toWallTime, wallTimeToUtc } from "@rio-gps/core/timezones";
 import type { LoadSummaryDto } from "@/lib/loads";
+import Link from "next/link";
 import * as D from "@radix-ui/react-dialog";
 import { Cpu, Info, Package, Smartphone, Truck, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -321,6 +322,11 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 <span className="truncate">{edit ? `${first} sees the changes in the app.` : broker ? "The driver gets a request in the app and taps Accept." : driver.hasApp ? `Shows in ${first}'s app right away.` : follow === "vehicle" ? "Tracking starts on the truck's tracker." : `${first} doesn't have the app yet.`}</span>
               </span>
               <span className="flex-1" />
+              {edit && (
+                <Link href={`/loads/${edit.id}/edit`} className="text-[12.5px] font-semibold text-primary no-underline hover:underline">
+                  All fields
+                </Link>
+              )}
               <Button type="button" variant="secondary" onClick={onClose}>
                 Cancel
               </Button>

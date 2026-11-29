@@ -122,6 +122,15 @@ export interface LoadEta {
  * A simple arrival estimate from the last position: straight line × ROAD_FACTOR at
  * ETA_AVERAGE_KPH. Only meaningful while heading to a stop (tracking or in transit).
  */
+/** No ETA from a position farther than this from the stop (straight line; North America is ~5,500 km wide). */
+export const ETA_MAX_STRAIGHT_KM = 6000;
+/** No ETA on screen from a position older than this: it would be a guess, not an estimate. */
+export const ETA_MAX_AGE_HOURS = 12;
+
+export function etaPositionFresh(lastPositionAt: Date, now: Date): boolean {
+  return now.getTime() - lastPositionAt.getTime() <= ETA_MAX_AGE_HOURS * 3_600_000;
+}
+
 export function estimateLoadEta(
   status: LoadStatus,
   from: { latitude: number; longitude: number },
@@ -132,7 +141,10 @@ export function estimateLoadEta(
   const target = status === "tracking" ? "pickup" : status === "in_transit" ? "delivery" : null;
   if (!target) return null;
   const stop = target === "pickup" ? pickup : delivery;
-  const distanceM = Math.round(distanceToStopM(from, stop) * ROAD_FACTOR);
+  const straightM = distanceToStopM(from, stop);
+  // A ping from another continent (a test phone, a wrong fix) gives a meaningless ETA.
+  if (straightM > ETA_MAX_STRAIGHT_KM * 1000) return null;
+  const distanceM = Math.round(straightM * ROAD_FACTOR);
   const eta = new Date(fromAt.getTime() + (distanceM / 1000 / ETA_AVERAGE_KPH) * 3_600_000);
   const lateByMinutes = stop.appointmentAt ? Math.round((eta.getTime() - stop.appointmentAt.getTime()) / 60_000) : null;
   return { target, distanceM, eta, lateByMinutes, late: lateByMinutes !== null && lateByMinutes > LATE_GRACE_MINUTES };

@@ -1,8 +1,8 @@
 "use client";
 import { CancelLoadDialog } from "../load-popups";
+import { NewLoadDialog } from "../new-load-dialog";
 import { isLoadEnded } from "@rio-gps/core/loads";
-import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, Truck, XCircle } from "lucide-react";
-import Link from "next/link";
+import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, XCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { LoadMap } from "@/components/app/load-map";
@@ -29,30 +29,25 @@ type DetailTab = "overview" | "paperwork" | "timeline";
 
 function StopCard({ title, color, stop, arrivedAt, departedAt }: { title: string; color: string; stop: LoadStopDto; arrivedAt?: string; departedAt?: string }) {
   const t = useTime();
+  const name = shortPlace(stop.name, stop.address);
+  const when = [stop.appointmentAt ? `Appt ${t.dateTime(stop.appointmentAt)}` : "No appointment", arrivedAt ? `Arrived ${t.time(arrivedAt)}` : null, departedAt ? `Left ${t.time(departedAt)}` : null].filter(Boolean).join(" · ");
   return (
-    <div className="grid gap-1">
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        <span aria-hidden="true" className="inline-block size-2.5 rounded-full" style={{ background: color }} />
-        {title}
-      </div>
-      <p className="m-0 font-medium">{shortPlace(stop.name, stop.address)}</p>
-      {shortPlace(stop.name, stop.address) !== stop.address && <p className="m-0 text-sm text-muted-foreground">{stop.address}</p>}
-      <p className="m-0 text-sm">
-        {stop.appointmentAt ? (
-          <>
-            Appointment <span className="tabular-nums">{t.dateTime(stop.appointmentAt)}</span>
-          </>
-        ) : (
-          <span className="text-muted-foreground">No appointment</span>
-        )}
-      </p>
-      {(arrivedAt || departedAt) && (
-        <p className="m-0 text-sm text-muted-foreground">
-          {arrivedAt && <>Arrived {t.dateTime(arrivedAt)}</>}
-          {arrivedAt && departedAt && " · "}
-          {departedAt && <>Left {t.dateTime(departedAt)}</>}
+    <div className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-2 leading-snug">
+      <span aria-hidden="true" className="mt-1 size-3 rounded-full border-[3px] bg-background" style={{ borderColor: color }} />
+      <div className="min-w-0">
+        <span className="text-[10.5px] font-bold uppercase tracking-wide" style={{ color }}>
+          {title}
+        </span>
+        <p className="m-0 truncate text-[13.5px] font-semibold" title={stop.address}>
+          {name}
         </p>
-      )}
+        {name !== stop.address && (
+          <p className="m-0 truncate text-[12px] text-muted-foreground" title={stop.address}>
+            {stop.address}
+          </p>
+        )}
+        <p className={cn("m-0 truncate text-[12px] tabular-nums", arrivedAt ? "text-success" : "text-foreground/80")}>{when}</p>
+      </div>
     </div>
   );
 }
@@ -67,6 +62,7 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
   const [dialog, setDialog] = useState<LinkDialog>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<DetailTab>("overview");
+  const [editing, setEditing] = useState(false);
   const [shipperBusy, setShipperBusy] = useState(false);
   const ended = isLoadEnded(load.status);
 
@@ -155,10 +151,10 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
         <DropdownMenuContent>
           {!ended && (
             <>
-              <DropdownMenuItem asChild>
-                <Link href={`/loads/${load.id}/edit`}>
+              <DropdownMenuItem onSelect={() => setEditing(true)}>
+                <span className="contents">
                   <Pencil className="size-4" aria-hidden="true" /> Edit load
-                </Link>
+                </span>
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setConfirm("delivered")}>
                 <CheckCircle2 className="size-4" aria-hidden="true" /> Mark delivered
@@ -186,8 +182,6 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
     ? { tone: "info" as const, title: "Waiting for the driver to accept.", text: load.inviteSentAt ? `Sent to their app ${t.dateTime(load.inviteSentAt)}.` : "If they don't have the app yet, send them the app link." }
     : load.sharingStopped
       ? { tone: "warning" as const, title: "The driver paused location sharing.", text: "Call them; tracking continues when they tap Resume." }
-      : load.stale
-        ? { tone: "warning" as const, title: "No location in 30 minutes.", text: load.trackingMode === "vehicle" ? "The tracker may be parked with the engine off, or out of coverage." : "Their phone may be offline; positions arrive when it reconnects." }
         : null;
 
   return (
@@ -229,31 +223,31 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {tab === "overview" && (
-              <div className="grid gap-4">
+              <div className="grid gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <LoadStatusCell load={load} />
                 </div>
                 {notice && (
-                  <p role="status" className={cn("m-0 flex items-start gap-2 rounded-lg px-3 py-2 text-[13px]", notice.tone === "info" ? "bg-info-soft text-info" : "bg-warning-soft text-warning")}>
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <p role="status" title={notice.text} className={cn("m-0 flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] leading-snug", notice.tone === "info" ? "bg-info-soft text-info" : "bg-warning-soft text-warning")}>
+                    <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
                     <span>
-                      <b className="font-semibold">{notice.title}</b> <span className="text-foreground/80">{notice.text}</span>
+                      <b className="font-semibold">{notice.title}</b> <span className="text-foreground/75">{notice.text}</span>
                     </span>
                   </p>
                 )}
-                <dl className="m-0 grid grid-cols-2 gap-2">
+                <dl className="m-0 grid grid-cols-2 gap-1.5">
                   {(
                     [
-                      ["Remaining", load.eta ? fmtDistanceM(load.eta.distanceM, u.system === "imperial") : ended ? (load.status === "delivered" ? "Delivered" : load.status === "cancelled" ? "Cancelled" : "Ended") : "—", Route],
+                      ["Remaining", load.eta ? fmtDistanceM(load.eta.distanceM, u.system === "imperial") : ended ? (load.status === "delivered" ? "Delivered" : load.status === "cancelled" ? "Cancelled" : "Ended") : load.lastPosition ? "No fresh ping" : "—", Route],
                       [load.eta?.target === "pickup" ? "ETA to pickup" : "ETA", load.eta ? t.time(load.eta.at) : "—", Clock],
                       ["Deliver by", load.delivery.appointmentAt ? t.dateTime(load.delivery.appointmentAt) : "No appointment", CalendarClock],
                       ["Last location", load.lastPosition ? <RelativeTime key="rt" iso={load.lastPosition.at} /> : "None yet", MapPin]
                     ] as const
                   ).map(([label, value, Icon]) => (
-                    <div key={label} className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2">
+                    <div key={label} className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-1.5" title={label.startsWith("ETA") && load.eta ? "An estimate from distance and average truck speed." : undefined}>
                       <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
                       <span className="min-w-0">
-                        <dd className="m-0 truncate text-[13.5px] font-semibold tabular-nums" style={label.startsWith("ETA") && load.eta?.late ? { color: "#b91c1c" } : undefined}>
+                        <dd className="m-0 truncate text-[13px] font-semibold tabular-nums" style={label.startsWith("ETA") && load.eta?.late ? { color: "#b91c1c" } : undefined}>
                           {value}
                         </dd>
                         <dt className="truncate text-[11px] text-muted-foreground">{label}</dt>
@@ -261,32 +255,35 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
                     </div>
                   ))}
                 </dl>
-                {load.endedAt && <p className="m-0 text-xs text-muted-foreground">Ended {t.dateTime(load.endedAt)}</p>}
-                <div className="grid gap-3 rounded-xl border border-border p-3">
+                <div className="grid gap-2.5 rounded-xl border border-border p-2.5">
                   <StopCard title="Pickup" color="#0e7c66" stop={load.pickup} arrivedAt={firstAt("arrived_pickup")} departedAt={firstAt("departed_pickup")} />
                   <StopCard title="Delivery" color="#d81e2c" stop={load.delivery} arrivedAt={firstAt("arrived_delivery")} departedAt={firstAt("departed_delivery")} />
                 </div>
-                <div className="grid gap-1 text-sm">
-                  {load.vehicle && (
-                    <p className="m-0 flex items-center gap-1.5">
-                      <Truck className="size-4 text-muted-foreground" aria-hidden="true" />
-                      <span>
-                        Tracked by <span className="font-medium">{load.vehicle.name}</span>&apos;s RIO tracker
-                      </span>
-                    </p>
-                  )}
-                  <p className="m-0 font-medium">{load.driverName ?? "Driver"}</p>
+                <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-muted/50 px-2.5 py-2 text-[12.5px]">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-[11px] font-bold text-white" aria-hidden="true">
+                    {(load.driverName ?? "D")
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((w) => w[0]?.toUpperCase())
+                      .join("")}
+                  </span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <b className="block truncate text-[13px]">{load.driverName ?? "Driver"}</b>
+                    <span className="block truncate text-muted-foreground">{[load.vehicle ? `${load.vehicle.name} tracker` : load.trackingMode === "phone" ? "Driver's phone" : null, load.carrierName, load.customerName ? `For ${load.customerName}` : null].filter(Boolean).join(" · ")}</span>
+                  </span>
                   {load.driverPhone && (
-                    <a href={`tel:${load.driverPhone}`} className="inline-flex w-fit items-center gap-1.5 text-primary no-underline hover:underline">
-                      <Phone className="size-3.5" aria-hidden="true" /> {load.driverPhone}
+                    <a href={`tel:${load.driverPhone}`} aria-label={`Call ${load.driverPhone}`} title={load.driverPhone} className="grid size-8 shrink-0 place-items-center rounded-lg bg-background text-primary ring-1 ring-inset ring-border hover:bg-primary-soft">
+                      <Phone className="size-4" aria-hidden="true" />
                     </a>
                   )}
-                  {load.carrierName && <p className="m-0 text-muted-foreground">{load.carrierName}</p>}
-                  {load.customerName && <p className="m-0 text-muted-foreground">For {load.customerName}</p>}
-                  {load.status === "cancelled" && load.cancelReason && <p className="m-0 mt-1 rounded-lg bg-muted px-2.5 py-1.5">Cancelled: {load.cancelReason}</p>}
-                  {load.notes && <p className="m-0 mt-1 whitespace-pre-wrap border-t border-border pt-2 text-muted-foreground">{load.notes}</p>}
                 </div>
-                {load.eta && <p className="m-0 text-[11.5px] text-muted-foreground">ETA is an estimate from distance and average truck speed.</p>}
+                {load.endedAt && <p className="m-0 text-xs text-muted-foreground">Ended {t.dateTime(load.endedAt)}</p>}
+                {load.status === "cancelled" && load.cancelReason && <p className="m-0 rounded-lg bg-muted px-2.5 py-1.5 text-[12.5px]">Cancelled: {load.cancelReason}</p>}
+                {load.notes && (
+                  <p className="m-0 line-clamp-3 whitespace-pre-wrap text-[12.5px] text-muted-foreground" title={load.notes}>
+                    Note: {load.notes}
+                  </p>
+                )}
               </div>
             )}
             {tab === "paperwork" && <PaperworkPanel loadId={load.id} reference={load.reference} canWrite={canWrite} compact />}
@@ -306,6 +303,17 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
           </div>
         </Card>
       </div>
+
+      {editing && (
+        <NewLoadDialog
+          edit={load}
+          onClose={() => setEditing(false)}
+          onCreated={() => {
+            setEditing(false);
+            void refresh();
+          }}
+        />
+      )}
 
       <Dialog open={confirm === "driver-link"} onOpenChange={(o) => !o && setConfirm(null)}>
         <DialogContent title="Send to the driver" description="Drivers with the RIO GPS app get a notification. Everyone else gets a link to install the app, where the load is waiting.">
