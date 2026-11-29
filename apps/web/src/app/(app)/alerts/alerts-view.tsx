@@ -51,7 +51,7 @@ function AlertTile({ type, color }: { type: string; color: string }) {
 
 type Ref = { id: string; name: string };
 
-export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, canMap, canZones = false }: { data: AlertPage; query: AlertListQuery; rules: AlertRuleDto[]; geofences: Ref[]; vehicles: Ref[]; canWrite: boolean; canMap: boolean; canZones?: boolean }) {
+export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, canMap, canZones: _canZones = false }: { data: AlertPage; query: AlertListQuery; rules: AlertRuleDto[]; geofences: Ref[]; vehicles: Ref[]; canWrite: boolean; canMap: boolean; canZones?: boolean }) {
   const u = useUnits();
   const { set, refresh, pending } = useListParams();
   const [detail, setDetail] = useState<AlertEventDto | null>(null);
@@ -124,14 +124,6 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
         description={data.counts.unack > 0 ? `${data.counts.unack} new since you last looked` : "Speeding, zone, offline and load alerts for your fleet, and the rules that create them."}
         actions={
           <>
-            {/* Alerts & zones are one menu item; zones open from here. */}
-            {canZones && (
-              <Button variant="secondary" asChild>
-                <Link href="/geofences">
-                  <Hexagon /> Zones
-                </Link>
-              </Button>
-            )}
             {canWrite && data.counts.unack > 0 && (
               <Button variant="secondary" loading={busy} onClick={() => ack("all")}>
                 <CheckCheck /> Mark all as seen

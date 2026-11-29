@@ -66,6 +66,8 @@ export const TILE_LOOK = {
 export function Tile({ label, value, total, icon: Icon, look, hint, badge, href, className, totalNoun = "fleet" }: { label: string; value: number | string; total?: number; icon: typeof Truck; look: keyof typeof TILE_LOOK; /** Tooltip, and the pill when there is no share to show. */ hint?: string; /** Pill text instead of the share, e.g. "All" or "Today". */ badge?: string; href: string; className?: string; /** "34% of fleet" / "34% of active loads" (tooltip and screen readers). */ totalNoun?: string }) {
   const pct = total && typeof value === "number" ? Math.round((value / total) * 100) : null;
   const pill = badge ?? (pct !== null ? `${pct}%` : hint);
+  // Short pills ("34%", "All", "Today") sit beside the number; longer text goes under it.
+  const shortPill = Boolean(pill) && String(pill).length <= 8;
   const longText = pct !== null ? `${pct}% of ${totalNoun}${hint ? ` · ${hint}` : ""}` : hint;
   return (
     <Link
@@ -79,10 +81,12 @@ export function Tile({ label, value, total, icon: Icon, look, hint, badge, href,
       </span>
       <span className="relative min-w-0 flex-1">
         <span className="block truncate text-[13px] font-semibold text-white/95">{label}</span>
-        <span className="mt-0.5 flex items-center justify-between gap-2">
-          <span className="text-[28px] font-bold leading-8 tabular-nums">{value}</span>
-          {pill && <span className="shrink-0 truncate rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-white/25">{pill}</span>}
+        <span className="mt-0.5 flex min-w-0 items-center justify-between gap-2">
+          <span className="truncate text-[28px] font-bold leading-8 tabular-nums">{value}</span>
+          {pill && shortPill && <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-white/25">{pill}</span>}
         </span>
+        {/* A long hint ("6 paying customers") gets its own line, so it is never cut off by the tile. */}
+        {pill && !shortPill && <span className="block truncate text-xs font-medium text-white/85">{pill}</span>}
       </span>
       {longText && <span className="sr-only">{longText}</span>}
     </Link>

@@ -462,7 +462,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
     <>
       <PageHeader
         icon={Users}
-        title="Drivers"
+        title="Drivers & loads"
         description={`${c.active ?? 0} driver${c.active === 1 ? "" : "s"} · ${c.sharing ?? 0} sharing now${can.loads ? ` · ${c.no_load ?? 0} without a load` : ""}${c.location_off ? ` · ${c.location_off} location off` : ""}`}
         actions={
           <>

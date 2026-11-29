@@ -8,6 +8,7 @@ import {
   type FeatureRule,
   type LimitKey,
   type PlanLimits,
+  type MenuLayout,
   type PlanMenu,
   type TenantContext
 } from "@rio-gps/core";
@@ -186,6 +187,8 @@ export interface PlanAccessDto {
   loadsInMenu: boolean;
   /** Which side menu the customer gets (full / carrier / broker). */
   menu: PlanMenu;
+  /** Top / More / Off per side-menu item (C23). */
+  menuLayout: MenuLayout;
   planName: string;
   trialEndsAt: string | null;
   lockedFeatures: Feature[];
@@ -205,6 +208,7 @@ export async function planAccessFor(organizationId: string): Promise<PlanAccessD
     planName: access.planName,
     loadsInMenu: access.loadsInMenu,
     menu: access.menu,
+    menuLayout: access.menuLayout,
     trialEndsAt: access.trialEndsAt?.toISOString() ?? null,
     lockedFeatures: access.lockedFeatures,
     lockShown: access.lockedFeatures.filter((f) => rules[f] === "lock"),

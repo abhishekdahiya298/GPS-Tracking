@@ -424,7 +424,7 @@ export function CancelLoadDialog({ load, onClose, onDone }: { load: LoadSummaryD
           {reason === "Other" && <Input autoFocus value={other} onChange={(e) => setOther(e.target.value)} maxLength={300} placeholder="What happened" aria-label="Other reason" />}
         </div>
         <p className="m-0 mt-1 rounded-lg bg-muted/60 px-3 py-2 text-[13px] text-muted-foreground">
-          {load.driverName ? `${load.driverName} is told in the app that ${load.reference} is cancelled. ` : ""}Tracking stops, and paperwork already sent stays in the load history.
+          {load.driverName && load.trackingMode === "phone" ? `${load.driverName} is told in the app that ${load.reference} is cancelled. ` : ""}Tracking stops, and paperwork already sent stays in the load history.
         </p>
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>
@@ -437,4 +437,90 @@ export function CancelLoadDialog({ load, onClose, onDone }: { load: LoadSummaryD
       </DialogContent>
     </Dialog>
   );
+}
+
+/**
+ * "New load" without a driver yet (Drivers & loads → Loads): pick who drives it, then the same
+ * New load popup opens for that driver. Free drivers first; "More details" keeps the full page.
+ */
+export function PickDriverDialog({ onClose, onPick }: { onClose: () => void; onPick: (driver: NewLoadDriverPick) => void }) {
+  const [drivers, setDrivers] = useState<MapDriverDto[] | null>(null);
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    api<{ drivers: MapDriverDto[] }>("/api/drivers/map")
+      .then((r) => setDrivers(r.drivers))
+      .catch((e) => {
+        toast.error(errorMessage(e));
+        setDrivers([]);
+      });
+  }, []);
+  const rows = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return (drivers ?? [])
+      .filter((d) => !s || d.name.toLowerCase().includes(s) || (d.vehicle?.name ?? "").toLowerCase().includes(s))
+      .sort((a, b) => Number(!a.load) === Number(!b.load) ? a.name.localeCompare(b.name) : Number(!b.load) - Number(!a.load));
+  }, [drivers, q]);
+  const pick = (d: MapDriverDto) =>
+    onPick({
+      id: d.id,
+      name: d.name,
+      phone: d.phone,
+      vehicle: d.vehicle,
+      hasTracker: d.source === "tracker",
+      hasApp: d.app.state !== "no_app" && d.app.state !== "signed_out",
+      position: d.position ? { latitude: d.position.latitude, longitude: d.position.longitude } : null,
+      status: d.load ? undefined : "free now"
+    });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title="New load · who drives it?" description="Pick the driver. Their truck's tracker follows the load when it has one, otherwise their phone." className="sm:max-w-[480px]">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search drivers or trucks…" aria-label="Search drivers" className="pl-9" />
+        </div>
+        <ul className="m-0 grid max-h-[320px] list-none gap-2 overflow-y-auto p-0 pr-1">
+          {drivers === null && <li className="py-6 text-center text-sm text-muted-foreground">Loading drivers…</li>}
+          {drivers !== null && rows.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">No drivers match.</li>}
+          {rows.map((d) => (
+            <li key={d.id}>
+              <button type="button" onClick={() => pick(d)} className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-background p-2.5 text-left transition-colors hover:border-primary/60">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-xs font-bold text-white" aria-hidden="true">
+                  {initialsOf(d.name)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{d.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{[d.vehicle?.name ?? "Phone only", d.load ? `on ${d.load.reference}` : "free now"].join(" · ")}</span>
+                </span>
+                {d.load ? (
+                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Busy</span>
+                ) : (
+                  <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">Free</span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <DialogFooter>
+          <Link href="/loads/new" className="mr-auto self-center text-sm font-semibold text-primary no-underline hover:underline">
+            No driver yet · full form
+          </Link>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The driver a new load is for (the same shape as the New load popup's driver). */
+export interface NewLoadDriverPick {
+  id: string;
+  name: string;
+  phone: string | null;
+  vehicle: { id: string; name: string } | null;
+  hasTracker: boolean;
+  hasApp: boolean;
+  position?: { latitude: number; longitude: number } | null;
+  status?: string;
 }

@@ -1,4 +1,4 @@
-import { contextHasPermission, DEFAULT_FEATURE_RULES, type Feature, type FeatureRule, type Permission, type PlanMenu, type TenantContext } from "@rio-gps/core";
+import { contextHasPermission, DEFAULT_FEATURE_RULES, DEFAULT_MENU_LAYOUT, MENU_ITEM_FEATURE, type Feature, type FeatureRule, type MenuItemKey, type MenuLayout, type Permission, type PlanMenu, type TenantContext } from "@rio-gps/core";
 
 /**
  * Single source of truth for the application menu. Items are filtered on the
@@ -22,37 +22,31 @@ export interface NavItem {
 }
 export interface NavSection {
   title?: string;
+  /** "more": the items in the More pop-out at the end of the menu (C18e), not a list. */
+  kind?: "more";
   items: NavItem[];
 }
 
 type Rule = NavItem & { permission?: Permission; superAdminOnly?: boolean; feature?: Feature };
 
-// The pieces every menu is built from (C18 / A33B).
+// The pieces every customer menu is built from (C18 / C23). GPS devices and Maintenance are tabs
+// inside Vehicles, Zones inside Alerts & zones, Emailed reports inside Reports.
 const DASHBOARD: Rule = { href: "/dashboard", label: "Dashboard", icon: "home" };
-const LIVE_MAP: Rule = { href: "/map", label: "Live map", icon: "map", permission: "locations.read", feature: "live_map" };
-const LOADS_MAP: Rule = { href: "/loads/map", label: "Live loads map", icon: "target", permission: "loads.read", feature: "loads_map" };
-/** Carrier and full plans: drivers and their loads are one page (Drivers | Loads). */
-const DRIVERS_LOADS: Rule = { href: "/drivers", label: "Drivers & loads", icon: "driver", permission: "vehicles.read", match: ["/loads"], not: ["/loads/map"] };
-/** Broker plans: loads are the main list. */
-const LOADS: Rule = { href: "/loads", label: "Loads", icon: "package", permission: "loads.read", feature: "loads", not: ["/loads/map"] };
-const FLEET = {
-  title: "Fleet",
-  items: [
-    { href: "/vehicles", label: "Vehicles", icon: "truck", permission: "vehicles.read" },
-    { href: "/devices", label: "GPS devices", icon: "cpu", permission: "devices.read", feature: "gps_trackers" },
-    { href: "/maintenance", label: "Maintenance", icon: "wrench", permission: "maintenance.read", feature: "maintenance" }
-  ] as Rule[]
+const ITEMS: Record<Exclude<MenuItemKey, "settings">, Rule> = {
+  live_map: { href: "/map", label: "Live map", icon: "map", permission: "locations.read" },
+  loads_map: { href: "/loads/map", label: "Live loads map", icon: "target", permission: "loads.read" },
+  /** Carrier and full plans: drivers and their loads are one page (Drivers | Loads). */
+  drivers_loads: { href: "/drivers", label: "Drivers & loads", icon: "driver", permission: "vehicles.read", match: ["/loads"], not: ["/loads/map"] },
+  /** Broker plans: loads are the main list. */
+  loads: { href: "/loads", label: "Loads", icon: "package", permission: "loads.read", not: ["/loads/map"] },
+  vehicles: { href: "/vehicles", label: "Vehicles", icon: "truck", permission: "vehicles.read", match: ["/devices", "/maintenance"] },
+  trip_history: { href: "/trips", label: "Trip history", icon: "history", permission: "history.read" },
+  alerts: { href: "/alerts", label: "Alerts & zones", icon: "bell", permission: "alerts.read", match: ["/geofences", "/zones"] },
+  reports: { href: "/reports", label: "Reports", icon: "reports", permission: "history.read" }
 };
-const ALERTS: Rule = { href: "/alerts", label: "Alerts & zones", icon: "bell", permission: "alerts.read", match: ["/geofences", "/zones"], feature: "alerts" };
-const REPORTS: Rule = { href: "/reports", label: "Reports", icon: "reports", permission: "history.read", feature: "reports" };
-/** A12: every trip and stop of one vehicle, with replay. */
-const TRIPS: Rule = { href: "/trips", label: "Trip history", icon: "history", permission: "history.read", feature: "trip_history" };
-
-const MENUS: Record<PlanMenu, { title?: string; items: Rule[] }[]> = {
-  full: [{ items: [DASHBOARD, LIVE_MAP, LOADS_MAP, DRIVERS_LOADS] }, FLEET, { title: "Alerts & reports", items: [ALERTS, TRIPS, REPORTS] }],
-  carrier: [{ items: [DASHBOARD, LIVE_MAP, DRIVERS_LOADS] }, FLEET, { title: "Alerts & reports", items: [ALERTS, TRIPS, REPORTS] }],
-  broker: [{ items: [DASHBOARD, LOADS_MAP, LOADS] }, { title: "Alerts & reports", items: [ALERTS, REPORTS] }]
-};
+/** On top, these three sit under a "Fleet" heading when Vehicles is on the menu. */
+const FLEET_KEYS: readonly MenuItemKey[] = ["vehicles", "trip_history", "alerts"];
+const TOP_ORDER: readonly Exclude<MenuItemKey, "settings">[] = ["live_map", "loads_map", "drivers_loads", "loads", "vehicles", "trip_history", "alerts", "reports"];
 
 /** Team, Plan & billing and My account are tabs inside Settings: one menu item, first page the person may open. */
 const SETTINGS_TABS: { href: string; label: string; permission?: Permission }[] = [
@@ -99,7 +93,8 @@ export const PLATFORM_NAV: NavSection[] = [
     ]
   },
   {
-    title: "Platform",
+    // In the More pop-out, so the console menu fits a laptop screen without scrolling.
+    kind: "more",
     items: [
       { href: "/admin/app", label: "Mobile app", icon: "smartphone" },
       { href: "/admin/maps", label: "Maps & addresses", icon: "map" },
@@ -111,32 +106,94 @@ export const PLATFORM_NAV: NavSection[] = [
 ];
 
 /**
- * The menu for this person. The plan picks the menu (full / carrier / broker); an item whose
- * feature isn't in the plan is shown with a lock (it opens the lock page) or left out, as the
- * platform chose for that feature; the role still has to allow it either way.
+ * The menu for this person (C18): Dashboard, the plan's "top" items (Vehicles, Trip history and
+ * Alerts under "Fleet"), then More. An item whose feature isn't in the plan is never on top: it
+ * goes to More with a lock (it opens the lock page) or is left out, as the platform chose for
+ * that feature. The role still has to allow every item either way.
  */
-export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, FeatureRule>> = DEFAULT_FEATURE_RULES, opts: { menu?: PlanMenu } = {}): NavSection[] {
-  const menu = MENUS[opts.menu ?? "full"];
-  const settingsHref = settingsTabs(ctx)[0]!.href;
-  const settings: Rule = { href: settingsHref, label: "Settings", icon: "settings", match: ["/settings"] };
-  const sections = [...menu, { items: [settings] }, ...(ctx.isSuperAdmin ? [{ title: "Platform", items: [PLATFORM_LINK] }] : [])];
+export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, FeatureRule>> = DEFAULT_FEATURE_RULES, opts: { menu?: PlanMenu; layout?: MenuLayout } = {}): NavSection[] {
+  const layout = opts.layout ?? DEFAULT_MENU_LAYOUT[opts.menu ?? "full"];
   const unlocked: TenantContext = { ...ctx, lockedFeatures: [] };
-  return sections
-    .map((s) => ({
-      title: s.title,
-      items: s.items.flatMap(({ href, label, icon, match, exact, not, permission, superAdminOnly, feature }) => {
-        if (superAdminOnly && !ctx.isSuperAdmin) return [];
-        const isLocked = !!feature && !!ctx.lockedFeatures?.includes(feature);
-        if (isLocked && rules[feature!] === "hide") return [];
-        if (permission && !contextHasPermission(isLocked ? unlocked : ctx, permission)) return [];
-        return [{ href, label, icon, ...(match ? { match } : {}), ...(exact ? { exact } : {}), ...(not ? { not } : {}), ...(isLocked ? { locked: true } : {}) }];
-      })
-    }))
-    .filter((s) => s.items.length > 0);
+  const toItem = ({ href, label, icon, match, exact, not }: Rule, locked: boolean): NavItem => ({ href, label, icon, ...(match ? { match } : {}), ...(exact ? { exact } : {}), ...(not ? { not } : {}), ...(locked ? { locked: true } : {}) });
+
+  const main: NavItem[] = [toItem(DASHBOARD, false)];
+  const fleet: NavItem[] = [];
+  const more: NavItem[] = [];
+  const moreLocked: NavItem[] = [];
+  const fleetHeading = layout.vehicles === "top";
+  for (const key of TOP_ORDER) {
+    const place = layout[key];
+    if (place === "off") continue;
+    const rule = ITEMS[key];
+    const feature = MENU_ITEM_FEATURE[key];
+    const isLocked = !!feature && !!ctx.lockedFeatures?.includes(feature);
+    if (isLocked && rules[feature!] === "hide") continue;
+    if (rule.permission && !contextHasPermission(isLocked ? unlocked : ctx, rule.permission)) continue;
+    const item = toItem(rule, isLocked);
+    if (isLocked) moreLocked.push(item);
+    else if (place === "more") more.push(item);
+    else if (fleetHeading && FLEET_KEYS.includes(key)) fleet.push(item);
+    else main.push(item);
+  }
+  const settingsHref = settingsTabs(ctx)[0]!.href;
+  const settings = toItem({ href: settingsHref, label: "Settings", icon: "settings", match: ["/settings"] }, false);
+  if (layout.settings === "top") main.push(settings);
+  else more.push(settings);
+
+  const sections: NavSection[] = [{ items: main }];
+  if (fleet.length) sections.push({ title: "Fleet", items: fleet });
+  if (more.length || moreLocked.length) sections.push({ kind: "more", items: [...more, ...moreLocked] });
+  if (ctx.isSuperAdmin) sections.push({ title: "Platform", items: [toItem(PLATFORM_LINK, false)] });
+  return sections;
 }
 
 export function isActive(pathname: string, item: NavItem): boolean {
   if (item.exact) return pathname === item.href;
   if (item.not?.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return false;
   return [item.href, ...(item.match ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+/** Pages inside one menu item, shown as tabs under the page header (see page-tabs.tsx). */
+type TabRule = { href: string; label: string; permission?: Permission; feature?: Feature };
+const TAB_GROUPS: Record<"fleet" | "alerts" | "reports", { title: string; icon: "truck" | "bell" | "reports"; tabs: TabRule[] }> = {
+  fleet: {
+    title: "Vehicles",
+    icon: "truck",
+    tabs: [
+      { href: "/vehicles", label: "Vehicles", permission: "vehicles.read" },
+      { href: "/devices", label: "GPS devices", permission: "devices.read", feature: "gps_trackers" },
+      { href: "/maintenance", label: "Maintenance", permission: "maintenance.read", feature: "maintenance" },
+      { href: "/maintenance/renewals", label: "Renewals", permission: "maintenance.read", feature: "maintenance" }
+    ]
+  },
+  alerts: {
+    title: "Alerts & zones",
+    icon: "bell",
+    tabs: [
+      { href: "/alerts", label: "Alerts", permission: "alerts.read", feature: "alerts" },
+      { href: "/geofences", label: "Zones", permission: "geofences.read", feature: "zones" }
+    ]
+  },
+  reports: {
+    title: "Reports",
+    icon: "reports",
+    tabs: [
+      { href: "/reports", label: "Reports", permission: "history.read", feature: "reports" },
+      { href: "/reports/schedules", label: "Emailed reports", permission: "reports.manage", feature: "emailed_reports" }
+    ]
+  }
+};
+
+/** A tab group for this person: tabs their role allows; plan-locked ones with a lock, or left out when hidden. */
+export function tabGroup(name: keyof typeof TAB_GROUPS | "settings", ctx: TenantContext, rules: Readonly<Record<Feature, FeatureRule>> = DEFAULT_FEATURE_RULES) {
+  if (name === "settings") return { title: "Settings", icon: "settings" as const, tabs: settingsTabs(ctx) };
+  const g = TAB_GROUPS[name];
+  const unlocked: TenantContext = { ...ctx, lockedFeatures: [] };
+  const tabs = g.tabs.flatMap(({ href, label, permission, feature }) => {
+    const isLocked = !!feature && !!ctx.lockedFeatures?.includes(feature);
+    if (isLocked && rules[feature!] === "hide") return [];
+    if (permission && !contextHasPermission(isLocked ? unlocked : ctx, permission)) return [];
+    return [{ href, label, ...(isLocked ? { locked: true } : {}) }];
+  });
+  return { title: g.title, icon: g.icon, tabs };
 }

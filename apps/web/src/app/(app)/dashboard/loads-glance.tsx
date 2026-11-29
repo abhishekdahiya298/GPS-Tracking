@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
+import { mainCluster } from "@/lib/map-fit";
 import { preferredStyleUrl } from "@/lib/map-style";
 import { loadLook, shortPlace, type LoadLook } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
@@ -198,7 +199,7 @@ function GlanceMap({ rows }: { rows: { l: LoadSummaryDto; look: LoadLook }[] }) 
     if (!fitted.current && withPos.length > 0) {
       fitted.current = true;
       const b = new ml.LngLatBounds();
-      withPos.forEach(({ l }) => b.extend([l.lastPosition!.longitude, l.lastPosition!.latitude]));
+      mainCluster(withPos.map(({ l }) => [l.lastPosition!.longitude, l.lastPosition!.latitude] as [number, number])).forEach((p) => b.extend(p));
       m.fitBounds(b, { padding: { top: 70, bottom: 30, left: 60, right: 60 }, maxZoom: 10, duration: 0 });
     }
   }, [rows, ready]);

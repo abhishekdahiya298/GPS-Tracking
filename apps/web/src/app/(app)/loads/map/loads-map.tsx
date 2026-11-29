@@ -21,6 +21,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
+import { mainCluster } from "@/lib/map-fit";
 import { LOAD_STATUS_META, loadLook, loadMotion, MOTION_META, needsAttention, shortPlace, type LoadLook, type LoadMotion } from "@/lib/load-meta";
 import type { LoadDetailDto, LoadSummaryDto } from "@/lib/loads";
 import { progress, ProgressLine, ShareLinkDialog, StopsTimeline } from "../load-popups";
@@ -280,7 +281,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
       const pts = rows.filter((r) => r.load.lastPosition).map((r) => [r.load.lastPosition!.longitude, r.load.lastPosition!.latitude] as [number, number]);
       if (!m || pts.length === 0) return;
       const b = new maplibregl.LngLatBounds();
-      pts.forEach((p) => b.extend(p));
+      mainCluster(pts).forEach((p) => b.extend(p));
       m.fitBounds(b, { padding: fitPadding(70, legendOpen), maxZoom: 11, duration: animate ? 600 : 0 });
     },
     [rows, legendOpen]

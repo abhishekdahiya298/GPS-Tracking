@@ -22,7 +22,7 @@ import { cn } from "@/lib/cn";
 import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { DriverAvatar } from "../drivers-view";
-import { CancelLoadDialog, ChangeDriverDialog, LoadQuickView, PaperworkDialog, progress, ShareLinkDialog } from "../../loads/load-popups";
+import { CancelLoadDialog, ChangeDriverDialog, LoadQuickView, PaperworkDialog, PickDriverDialog, progress, ShareLinkDialog, type NewLoadDriverPick } from "../../loads/load-popups";
 import { NewLoadDialog } from "../../loads/new-load-dialog";
 
 type Chip = "all" | "road" | "pickup" | "nodriver" | "later" | "delivered" | "paperwork";
@@ -89,6 +89,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
   const [popup, setPopup] = useState<Popup>(null);
   const [queue, setQueue] = useState<LoadSummaryDto[]>([]);
   const [creating, setCreating] = useState(false);
+  const [newFor, setNewFor] = useState<NewLoadDriverPick | null>(null);
   const refresh = () => router.refresh();
   const now = Date.now();
 
@@ -144,7 +145,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
     <>
       <PageHeader
         icon={broker ? Package : Users}
-        title={broker ? "Loads" : "Drivers"}
+        title={broker ? "Loads" : "Drivers & loads"}
         description={`${windowed.length} load${windowed.length === 1 ? "" : "s"} ${when === "week" ? "this week" : when === "today" ? "today" : "in all"} · ${onRoad} on the road${needDriver ? ` · ${needDriver} need${needDriver === 1 ? "s" : ""} a driver` : ""}`}
         actions={
           <>
@@ -157,17 +158,9 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
               </Button>
             )}
             {canWrite &&
-              (broker ? (
-                <Button onClick={() => setCreating(true)}>
-                  <Plus /> New load
-                </Button>
-              ) : (
-                <Button asChild>
-                  <Link href="/loads/new">
-                    <Plus /> New load
-                  </Link>
-                </Button>
-              ))}
+              <Button onClick={() => setCreating(true)}>
+                <Plus /> New load
+              </Button>}
           </>
         }
       />
@@ -348,7 +341,9 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
                           </span>
                         )}
                       </td>
-                      <td className="max-w-[260px] px-2 py-2.5">
+                      <td className="px-2 py-2.5">
+                        {/* A fixed-width block: table cells ignore max-width, so long names would run into the next column. */}
+                        <div className="w-[260px]">
                         {(
                           [
                             [l.pickup, "#15803d"],
@@ -361,6 +356,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
                             {s.appointmentAt && <span className="shrink-0 text-[11.5px] text-muted-foreground">{t.date(s.appointmentAt) === t.date(new Date().toISOString()) ? `Today ${t.time(s.appointmentAt)}` : `${t.date(s.appointmentAt)} ${t.time(s.appointmentAt)}`}</span>}
                           </span>
                         ))}
+                        </div>
                       </td>
                       <td className="w-[200px] px-2 py-2.5">
                         <span className="flex items-center justify-between gap-2">
@@ -448,7 +444,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
                                 <>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem destructive onSelect={() => setPopup({ kind: "cancel", load: l })}>
-                                    <Trash2 aria-hidden="true" /> <MenuText title="Cancel load" sub="Driver is told in the app" />
+                                    <Trash2 aria-hidden="true" /> <MenuText title="Cancel load" sub="Asks why; tracking stops" />
                                   </DropdownMenuItem>
                                 </>
                               )}
@@ -485,6 +481,16 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
       {popup?.kind === "edit" && <NewLoadDialog edit={popup.load} onClose={close} onCreated={refresh} />}
       {popup?.kind === "cancel" && <CancelLoadDialog load={popup.load} onClose={close} onDone={refresh} />}
       {creating && broker && <NewLoadDialog broker={broker} onClose={() => setCreating(false)} onCreated={refresh} />}
+      {creating && !broker && (
+        <PickDriverDialog
+          onClose={() => setCreating(false)}
+          onPick={(d) => {
+            setCreating(false);
+            setNewFor(d);
+          }}
+        />
+      )}
+      {newFor && <NewLoadDialog driver={newFor} onClose={() => setNewFor(null)} onCreated={refresh} />}
     </>
   );
 }

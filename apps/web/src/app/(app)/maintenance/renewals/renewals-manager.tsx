@@ -27,7 +27,6 @@ import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { RenewalDto } from "@/lib/renewals";
-import { MaintenanceTabs } from "../maintenance-tabs";
 
 type Opt = { id: string; label: string };
 type Filter = "all" | "overdue" | "due_soon" | "ok";
@@ -89,7 +88,6 @@ export function RenewalsManager(props: { initial: RenewalDto[]; vehicles: Opt[];
           )
         }
       />
-      <MaintenanceTabs active="renewals" renewalsDue={counts.overdue + counts.due_soon} />
 
       {items.length === 0 ? (
         <Card>

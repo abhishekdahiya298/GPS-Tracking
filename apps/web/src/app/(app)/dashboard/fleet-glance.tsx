@@ -12,6 +12,7 @@ import { preferredStyleUrl } from "@/lib/map-style";
 import { Maximize2, Radio } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
+import { mainCluster } from "@/lib/map-fit";
 import { useEffect, useRef, useState } from "react";
 import { useUnits } from "@/components/app/units-context";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -171,7 +172,8 @@ function GlanceMap({ offlineSeconds, filter, onDevices }: { offlineSeconds: numb
     if (!m || fitted.current || list.length === 0) return;
     fitted.current = true;
     let [w, s, e, n] = [180, 90, -180, -90];
-    for (const p of list) {
+    const main = new Set(mainCluster(list.map((p) => p.lngLat as [number, number])));
+    for (const p of list.filter((x) => main.has(x.lngLat as [number, number]))) {
       w = Math.min(w, p.lngLat[0]);
       e = Math.max(e, p.lngLat[0]);
       s = Math.min(s, p.lngLat[1]);

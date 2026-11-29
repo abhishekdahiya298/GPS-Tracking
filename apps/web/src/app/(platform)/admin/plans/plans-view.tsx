@@ -69,7 +69,7 @@ export function PlansView({ plans, rules }: { plans: PlanDto[]; rules: Record<Fe
         description="Three plans, each with a free version: RIO Fleet for carriers, RIO Loads for brokers, RIO Complete for both. Customers never see prices; they ask for an upgrade."
         actions={
           <div className="flex items-center gap-2">
-            <div role="tablist" aria-label="View" className="inline-flex rounded-lg bg-white/15 p-0.5">
+            <div role="tablist" aria-label="View" className="inline-flex rounded-lg bg-muted p-0.5 ring-1 ring-border">
               {(["cards", "matrix"] as const).map((v) => (
                 <button
                   key={v}
@@ -77,7 +77,7 @@ export function PlansView({ plans, rules }: { plans: PlanDto[]; rules: Record<Fe
                   role="tab"
                   aria-selected={view === v}
                   onClick={() => setView(v)}
-                  className={`h-8 cursor-pointer rounded-md border-0 px-3 text-sm font-semibold capitalize ${view === v ? "bg-white text-[#0a2463]" : "bg-transparent text-white"}`}
+                  className={`h-8 cursor-pointer rounded-md border-0 px-3 text-sm font-semibold capitalize ${view === v ? "bg-background text-[#0a2463] shadow-sm dark:text-foreground" : "bg-transparent text-muted-foreground hover:text-foreground"}`}
                 >
                   {v}
                 </button>

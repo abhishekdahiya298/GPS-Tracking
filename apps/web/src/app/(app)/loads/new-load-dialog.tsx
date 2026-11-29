@@ -161,7 +161,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
 
   const trip = pickup && delivery ? haversineMeters([pickup.longitude, pickup.latitude], [delivery.longitude, delivery.latitude]) : null;
   const toPickup = pickup && driver.position ? haversineMeters([driver.position.longitude, driver.position.latitude], [pickup.longitude, pickup.latitude]) : null;
-  const noPhone = !edit && follow === "phone" && !driver.phone;
+  const noPhone = !edit && !broker && follow === "phone" && !driver.phone;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -271,13 +271,13 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                       <span className="text-[11px] font-bold uppercase tracking-wide" style={{ color }}>
                         {title}
                       </span>
-                      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_212px]">
+                      <div className="grid gap-3">
                         <PlaceField id={`nl-${key}`} label="Place or address" value={place} onChange={setPlace} invalid={tried && !place} />
                         <div className="grid content-start gap-1">
                           <label htmlFor={`nl-${key}-at`} className="text-[13px] font-semibold">
                             {atLabel} <span className="font-normal text-muted-foreground">({t.abbr()})</span>
                           </label>
-                          <Input id={`nl-${key}-at`} type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className="w-full min-w-0 px-2 text-[13px]" />
+                          <Input id={`nl-${key}-at`} type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className="w-full min-w-0 max-w-[240px] px-2 text-[13px]" />
                           <p className="m-0 text-[11.5px] text-muted-foreground">Optional · for on time / late</p>
                         </div>
                       </div>
@@ -397,14 +397,15 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                     </span>
                   </label>
                 )}
-                {error && (
-                  <p role="alert" className="m-0 flex items-start gap-1.5 rounded-lg bg-danger-soft px-3 py-2 text-[12.5px] text-danger">
-                    <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-                    {error}
-                  </p>
-                )}
               </div>
             </div>
+            {/* The error sits above the buttons so it is never hidden in a scrolled column. */}
+            {error && (
+              <p role="alert" className="m-0 mx-5 mt-2 flex items-start gap-1.5 rounded-lg bg-danger-soft px-3 py-2 text-[12.5px] text-danger">
+                <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                {error}
+              </p>
+            )}
 
             <footer className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
               <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
