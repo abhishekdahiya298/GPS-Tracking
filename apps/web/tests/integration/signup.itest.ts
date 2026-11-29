@@ -42,7 +42,7 @@ let cookie = "";
 let orgId = "";
 
 describe("public sign-up", () => {
-  it("a fleet owner opens a company on Free Basic and is signed in", async () => {
+  it("a fleet owner opens a company on RIO Fleet Free and is signed in", async () => {
     const res = await startPOST(post("/api/signup/start", company()));
     expect(res.status).toBe(201);
     expect(((await res.json()) as { signedIn: boolean }).signedIn).toBe(true);
@@ -52,9 +52,11 @@ describe("public sign-up", () => {
     orgId = org!.id;
     expect(org).toMatchObject({ name: "Dhillon Transport", signupRole: "fleet" });
     expect(org!.joinCode).toMatch(/^DHILLON-\d{4}$/);
-    expect((await organizationPlanAccess(orgId))!.planName).toBe("Free Basic");
+    // What they picked decides the plan: "I run trucks" starts on RIO Fleet Free (fleet side menu).
+    const access = (await organizationPlanAccess(orgId))!;
+    expect(access.planName).toBe("RIO Fleet Free");
     const [lead] = await getDb().select().from(schema.leads).where(eq(schema.leads.organizationId, orgId));
-    expect(lead).toMatchObject({ source: "signup", planName: "Free Basic" });
+    expect(lead).toMatchObject({ source: "signup", planName: "RIO Fleet Free" });
   });
 
   it("the same email or the same phone can't open a second company", async () => {
@@ -71,9 +73,11 @@ describe("public sign-up", () => {
     expect(JSON.stringify(await res.json())).toMatch(/phone number like|10 characters|agree/);
   });
 
-  it("brokers are closed by default", async () => {
-    const res = await startPOST(post("/api/signup/start", company({ role: "broker", email: "b@b.test", phone: "(416) 555-0100" })));
-    expect(res.status).toBe(403);
+  it("a broker starts on RIO Loads Free", async () => {
+    const res = await startPOST(post("/api/signup/start", company({ role: "broker", company: "Maple Brokerage", email: "b@b.test", phone: "(416) 555-0100" })));
+    expect(res.status).toBe(201);
+    const [org] = await getDb().select().from(schema.organizations).where(eq(schema.organizations.signupPhone, "+14165550100"));
+    expect((await organizationPlanAccess(org!.id))!.planName).toBe("RIO Loads Free");
   });
 
   it("a driver joins with the company code (counts against the plan's drivers)", async () => {
@@ -85,15 +89,17 @@ describe("public sign-up", () => {
     expect(drivers.map((d) => d.phone)).toEqual(["+14165550142"]);
     // Joining again with the same phone doesn't add a duplicate.
     expect((await joinPOST(post("/api/signup/join", { code: org!.code!, name: "Harjit", phone: "4165550142" }))).status).toBe(201);
-    // Free Basic allows 2 drivers.
+    // RIO Fleet Free allows 3 drivers.
     expect((await joinPOST(post("/api/signup/join", { code: org!.code!, name: "Bo", phone: "4165550143" }))).status).toBe(201);
-    expect((await joinPOST(post("/api/signup/join", { code: org!.code!, name: "Cy", phone: "4165550144" }))).status).toBe(403);
+    expect((await joinPOST(post("/api/signup/join", { code: org!.code!, name: "Cy", phone: "4165550144" }))).status).toBe(201);
+    expect((await joinPOST(post("/api/signup/join", { code: org!.code!, name: "Ed", phone: "4165550146" }))).status).toBe(403);
     expect((await joinPOST(post("/api/signup/join", { code: "NOPE-0000", name: "Di", phone: "4165550145" }))).status).toBe(400);
   });
 
   it("archives free companies nobody signs in to", async () => {
     expect(await archiveInactiveFreeCompanies(new Date())).toBe(0); // brand new
-    expect(await archiveInactiveFreeCompanies(new Date(Date.now() + 120 * 86_400_000))).toBe(1);
+    // Both free companies (the fleet and the broker) are archived after 90 days without a sign-in.
+    expect(await archiveInactiveFreeCompanies(new Date(Date.now() + 120 * 86_400_000))).toBe(2);
     await getDb().update(schema.organizations).set({ status: "active" }).where(eq(schema.organizations.id, orgId));
   });
 

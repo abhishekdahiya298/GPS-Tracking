@@ -29,7 +29,6 @@ export function SignupSettingsView({ signup, contact, plans, requests, smsReady,
   const [s, setS] = useState(signup);
   const [c, setC] = useState({ phone: contact.phone ?? "", whatsapp: contact.whatsapp ?? "", email: contact.email ?? "", message: contact.message ?? "", trialDays: String(contact.trialDays) });
   const [busy, setBusy] = useState(false);
-  const publicPlan = plans.find((p) => p.visibility === "public");
   const role = (k: (typeof ROLES)[number]["key"]) => s.roles[k];
   const setRole = (k: (typeof ROLES)[number]["key"], patch: Partial<SignupSettings["roles"]["fleet"]>) => setS((x) => ({ ...x, roles: { ...x.roles, [k]: { ...x.roles[k], ...patch } } }));
 
@@ -75,7 +74,7 @@ export function SignupSettingsView({ signup, contact, plans, requests, smsReady,
                   ) : (
                     <div className="flex items-center gap-2">
                       <Select aria-label={`${r.label} starts on`} className="h-9 min-w-[190px]" value={role(r.key).planId ?? ""} onChange={(e) => setRole(r.key, { planId: e.target.value || null })}>
-                        <option value="">{publicPlan ? `${publicPlan.name} · public` : "The public plan"}</option>
+                        <option value="">{r.key === "broker" ? "RIO Loads Free (default for brokers)" : "RIO Fleet Free (default for fleets)"}</option>
                         {plans.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name}

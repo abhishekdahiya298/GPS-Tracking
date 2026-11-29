@@ -38,7 +38,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <AuthTabs active="signup" />
-      <SignupFlow open={opts.open} phoneCheck={opts.phoneCheck} emailCheck={opts.emailCheck} initialRole={sp.role === "driver" || sp.code ? "driver" : null} initialCode={sp.code ?? ""} defaults={await signupDefaults()} />
+      <SignupFlow open={opts.open} phoneCheck={opts.phoneCheck} emailCheck={opts.emailCheck} initialRole={sp.role === "driver" || sp.code ? "driver" : null} initialCode={sp.code ?? ""} plans={opts.plans} defaults={await signupDefaults()} />
     </>
   );
 }

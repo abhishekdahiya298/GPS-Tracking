@@ -30,7 +30,7 @@ type Step = { s: "role" } | { s: "details" } | { s: "code"; token: string; sentT
  * 6-digit code, sent to the email and (when texts work) the phone, typed once. The company opens
  * on the plan RIO chose for that role.
  */
-export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialCode, defaults = { country: "CA", timeZone: "America/Toronto" } }: { open: Record<Role, boolean>; phoneCheck: boolean; emailCheck: boolean; initialRole: Role | null; initialCode: string; defaults?: { country: "CA" | "US"; timeZone: string } }) {
+export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialCode, plans = {}, defaults = { country: "CA", timeZone: "America/Toronto" } }: { open: Record<Role, boolean>; phoneCheck: boolean; emailCheck: boolean; initialRole: Role | null; initialCode: string; /** The plan each role starts on (RIO Fleet Free, RIO Loads Free). */ plans?: Partial<Record<Role, string | null>>; defaults?: { country: "CA" | "US"; timeZone: string } }) {
   const roles = ROLES.filter((r) => open[r.key]);
   const [role, setRole] = useState<Role>(initialRole && open[initialRole] ? initialRole : roles[0]!.key);
   const [step, setStep] = useState<Step>(initialRole && open[initialRole] ? { s: "details" } : { s: "role" });
@@ -173,7 +173,7 @@ export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialC
         </p>
         {role !== "driver" && (
           <ul className="m-0 grid list-none gap-1.5 rounded-xl bg-muted/60 p-3 text-sm">
-            <li>✓ Your company opens on the Free Basic plan</li>
+            <li>✓ Your company opens on {plans[role] ?? "a free plan"}</li>
             <li>✓ A short checklist helps you add a truck and a driver</li>
             <li>✓ Our team can show you the paid features</li>
           </ul>
@@ -203,6 +203,7 @@ export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialC
               <span className="min-w-0">
                 <b className="block text-[15px]">{r.title}</b>
                 <span className="block text-xs text-muted-foreground">{r.hint}</span>
+                {r.key !== "driver" && plans[r.key] && <span className="mt-1 inline-block rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary">Starts on {plans[r.key]}</span>}
               </span>
             </button>
           ))}

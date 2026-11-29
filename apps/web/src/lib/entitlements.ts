@@ -155,7 +155,7 @@ const roleSetting = (open: boolean) =>
 
 export const SignupSettingsSchema = z.object({
   roles: z
-    .object({ fleet: roleSetting(true), operator: roleSetting(true), broker: roleSetting(false), driver: roleSetting(true) })
+    .object({ fleet: roleSetting(true), operator: roleSetting(true), broker: roleSetting(true), driver: roleSetting(true) })
     .default({}),
   /** One sign-up code goes to the email (when on) and the phone (when on and texts work). */
   emailCheck: z.boolean().default(true),
