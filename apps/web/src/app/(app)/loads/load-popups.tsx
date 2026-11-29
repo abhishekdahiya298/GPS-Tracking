@@ -423,7 +423,7 @@ export function CancelLoadDialog({ load, onClose, onDone }: { load: LoadSummaryD
           </div>
           {reason === "Other" && <Input autoFocus value={other} onChange={(e) => setOther(e.target.value)} maxLength={300} placeholder="What happened" aria-label="Other reason" />}
         </div>
-        <p className="m-0 text-sm">
+        <p className="m-0 mt-1 rounded-lg bg-muted/60 px-3 py-2 text-[13px] text-muted-foreground">
           {load.driverName ? `${load.driverName} is told in the app that ${load.reference} is cancelled. ` : ""}Tracking stops, and paperwork already sent stays in the load history.
         </p>
         <DialogFooter>
