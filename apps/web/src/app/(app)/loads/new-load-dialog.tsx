@@ -155,6 +155,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [carrier, setCarrier] = useState("");
+  const [customer, setCustomer] = useState(edit?.customerName ?? "");
   const [bPhone, setBPhone] = useState("");
   const [bName, setBName] = useState("");
 
@@ -178,7 +179,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     setError(null);
     if (edit) {
       try {
-        await api(`/api/loads/${edit.id}`, { method: "PATCH", json: { reference: reference.trim(), pickup: { ...stop(pickup, pickupAt), radiusM: edit.pickup.radiusM }, delivery: { ...stop(delivery, deliveryAt), radiusM: edit.delivery.radiusM } } });
+        await api(`/api/loads/${edit.id}`, { method: "PATCH", json: { customerName: customer.trim() || null, reference: reference.trim(), pickup: { ...stop(pickup, pickupAt), radiusM: edit.pickup.radiusM }, delivery: { ...stop(delivery, deliveryAt), radiusM: edit.delivery.radiusM } } });
         toast.success(`${reference.trim()} saved`);
         onCreated?.({ id: edit.id, reference: reference.trim() });
         onClose();
@@ -196,6 +197,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
           reference: reference.trim(),
           ...(broker ? { driverName: bName.trim() || null, driverPhone: bPhone.trim(), carrierName: carrier.trim() || null } : { driverName: driver.name, driverPhone: driver.phone }),
           trackingMode: broker ? "phone" : follow,
+          customerName: customer.trim() || null,
           ...(follow === "vehicle" ? { vehicleId: driver.vehicle!.id } : {}),
           notes: notes.trim() || null,
           pickup: stop(pickup, pickupAt),
@@ -297,6 +299,12 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
 
               {/* Extras: how we follow it, paperwork, note. */}
               <div className="grid content-start gap-3.5 bg-canvas/40 px-5 py-4">
+                <div className="grid gap-1">
+                  <label htmlFor="nl-customer" className="text-[13px] font-semibold">
+                    Customer · their ref <span className="font-normal text-muted-foreground">(optional)</span>
+                  </label>
+                  <Input id="nl-customer" value={customer} onChange={(e) => setCustomer(e.target.value)} maxLength={120} placeholder="Metro Foods · PO 88213" />
+                </div>
                 {broker && !edit ? (
                   <>
                     <div className="grid gap-1">

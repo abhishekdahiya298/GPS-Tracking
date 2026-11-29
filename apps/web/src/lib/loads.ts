@@ -83,6 +83,8 @@ const StopSchema = z.object({
 const LoadFields = z.object({
   reference: z.string().trim().min(1).max(40),
   carrierName: optionalText(120),
+  /** Who the load is for (shipper / customer), with their reference if any. */
+  customerName: optionalText(120),
   driverName: optionalText(80),
   driverPhone: PhoneSchema.nullish().transform((v) => v ?? null),
   notes: optionalText(1_000),
@@ -124,7 +126,7 @@ export const LoadPatchSchema = LoadFields.extend({
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 
-export const LoadActionSchema = z.object({ action: z.enum(["delivered", "cancel"]) });
+export const LoadActionSchema = z.object({ action: z.enum(["delivered", "cancel"]), reason: z.string().trim().max(300).nullish() });
 
 export const LOAD_LIST_FILTERS = ["active", "ended", "all"] as const;
 
@@ -142,6 +144,9 @@ export interface LoadSummaryDto {
   reference: string;
   status: LoadStatus;
   carrierName: string | null;
+  customerName: string | null;
+  /** Why it was cancelled, when it was. */
+  cancelReason: string | null;
   driverName: string | null;
   driverPhone: string | null;
   trackingMode: "phone" | "vehicle";
@@ -205,6 +210,8 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     reference: r.reference,
     status: r.status,
     carrierName: r.carrierName,
+    customerName: r.customerName,
+    cancelReason: r.cancelReason,
     driverName: r.driverName,
     driverPhone: r.driverPhone,
     trackingMode: r.trackingMode,
@@ -236,7 +243,7 @@ export async function listLoads(organizationId: string, opts: { filter?: (typeof
       and(
         eq(l.organizationId, organizationId),
         opts.filter === "ended" ? inArray(l.status, ENDED) : opts.filter === "all" ? undefined : notInArray(l.status, ENDED),
-        like ? or(ilike(l.reference, like), ilike(l.driverName, like), ilike(l.carrierName, like), ilike(l.pickupAddress, like), ilike(l.deliveryAddress, like), ilike(l.driverPhone, like), ilike(schema.vehicles.name, like)) : undefined
+        like ? or(ilike(l.reference, like), ilike(l.driverName, like), ilike(l.carrierName, like), ilike(l.customerName, like), ilike(l.pickupAddress, like), ilike(l.deliveryAddress, like), ilike(l.driverPhone, like), ilike(schema.vehicles.name, like)) : undefined
       )
     )
     .orderBy(desc(l.createdAt))
@@ -409,6 +416,7 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
         organizationId: ctx.organizationId,
         reference: input.reference,
         carrierName: input.carrierName,
+        customerName: input.customerName,
         driverName: input.driverName,
         driverPhone: input.driverPhone,
         trackingMode: input.trackingMode,
@@ -488,7 +496,7 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   const newDriver = mode === "phone" && ((switching && Boolean(patch.driverPhone ?? row.driverPhone)) || (patch.driverPhone !== undefined && patch.driverPhone !== null && patch.driverPhone !== row.driverPhone));
   if (newDriver) Object.assign(set, { acceptedAt: null, sharingStoppedAt: null, ...(row.status === "tracking" ? { status: "invited" } : {}) });
   if (patch.vehicleId !== undefined) set.vehicleId = patch.vehicleId;
-  for (const k of ["reference", "carrierName", "driverName", "driverPhone", "notes"] as const) if (patch[k] !== undefined) set[k] = patch[k];
+  for (const k of ["reference", "carrierName", "customerName", "driverName", "driverPhone", "notes"] as const) if (patch[k] !== undefined) set[k] = patch[k];
   if (patch.pickup) Object.assign(set, stopColumns("pickup", patch.pickup));
   if (patch.delivery) Object.assign(set, stopColumns("delivery", patch.delivery));
   try {
@@ -521,17 +529,17 @@ export async function reissueDriverLink(ctx: TenantContext, id: string, opts: { 
 }
 
 /** Ends a load by hand. Tracking stops; the driver link stops accepting positions. */
-export async function setLoadOutcome(ctx: TenantContext, id: string, action: z.infer<typeof LoadActionSchema>["action"], meta: Meta, now = new Date()): Promise<void> {
+export async function setLoadOutcome(ctx: TenantContext, id: string, action: z.infer<typeof LoadActionSchema>["action"], meta: Meta, now = new Date(), reason?: string | null): Promise<void> {
   const row = await loadRow(ctx.organizationId, id);
   if (isLoadEnded(row.status)) throw new ValidationError("This load has already ended");
   const status: LoadStatus = action === "delivered" ? "delivered" : "cancelled";
   const [updated] = await getDb()
     .update(schema.loads)
-    .set({ status, endedAt: now, updatedAt: now })
+    .set({ status, endedAt: now, updatedAt: now, ...(status === "cancelled" ? { cancelReason: reason?.trim() || null } : {}) })
     .where(and(eq(schema.loads.id, id), eq(schema.loads.organizationId, ctx.organizationId), notInArray(schema.loads.status, ENDED)))
     .returning({ id: schema.loads.id });
   if (!updated) throw new ValidationError("This load has already ended");
-  await addEvent(ctx.organizationId, id, action === "delivered" ? "delivered" : "cancelled", ctx.userId, now, { manual: true });
+  await addEvent(ctx.organizationId, id, action === "delivered" ? "delivered" : "cancelled", ctx.userId, now, { manual: true, ...(status === "cancelled" && reason?.trim() ? { reason: reason.trim() } : {}) });
   if (status === "delivered") void import("./paperwork").then((m) => m.maybeSendPacket(ctx.organizationId, id, "delivered"));
   await writeAudit({ action: `load.${status}`, actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, ...meta });
 }

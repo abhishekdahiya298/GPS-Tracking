@@ -97,7 +97,7 @@ export function LoadQuickView({ load, driverName, onClose, onChangeDriver, onSha
       <DialogContent
         className="max-w-[440px]"
         title={`${load.reference} · ${LOAD_STATUS_META[load.status]?.label ?? load.status}`}
-        description={[driverName ?? load.driverName ?? "No driver yet", load.vehicle ? `${load.vehicle.name}${load.trackingMode === "vehicle" ? " tracker" : ""}` : "phone", load.delivery.name].filter(Boolean).join(" · ")}
+        description={[load.customerName, driverName ?? load.driverName ?? "No driver yet", load.vehicle ? `${load.vehicle.name}${load.trackingMode === "vehicle" ? " tracker" : ""}` : "phone", load.delivery.name].filter(Boolean).join(" · ")}
       >
         <div className="grid gap-3 px-5 py-4">
           <StopsTimeline load={load} />
@@ -379,13 +379,18 @@ export function ShareLinkDialog({ load, onClose }: { load: LoadSummaryDto; onClo
 
 // ---------- cancel ----------
 
+const CANCEL_REASONS = ["Customer cancelled", "Rescheduled", "Truck problem", "Driver not available", "Booked by mistake"];
+
 export function CancelLoadDialog({ load, onClose, onDone }: { load: LoadSummaryDto; onClose: () => void; onDone: () => void }) {
   const t = useTime();
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState("");
+  const [other, setOther] = useState("");
+  const text = reason === "Other" ? other.trim() : reason;
   async function cancel() {
     setBusy(true);
     try {
-      await api(`/api/loads/${load.id}/status`, { method: "POST", json: { action: "cancel" } });
+      await api(`/api/loads/${load.id}/status`, { method: "POST", json: { action: "cancel", reason: text || null } });
       toast.success(`${load.reference} cancelled. Tracking has stopped.`);
       onDone();
       onClose();
@@ -402,6 +407,17 @@ export function CancelLoadDialog({ load, onClose, onDone }: { load: LoadSummaryD
         description={`${shortPlace(load.pickup.name, load.pickup.address)} → ${shortPlace(load.delivery.name, load.delivery.address)}${load.pickup.appointmentAt ? ` · ${t.date(load.pickup.appointmentAt)} ${t.time(load.pickup.appointmentAt)}` : ""}`}
         className="sm:max-w-[480px]"
       >
+        <div className="grid gap-2">
+          <span className="text-[13px] font-semibold">Why? <span className="font-normal text-muted-foreground">(kept in the load history)</span></span>
+          <div role="radiogroup" aria-label="Reason" className="flex flex-wrap gap-1.5">
+            {[...CANCEL_REASONS, "Other"].map((r) => (
+              <button key={r} type="button" role="radio" aria-checked={reason === r} onClick={() => setReason(reason === r ? "" : r)} className={cn("h-8 cursor-pointer rounded-full border px-3 text-[13px] font-semibold transition-colors", reason === r ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-primary/50")}>
+                {r}
+              </button>
+            ))}
+          </div>
+          {reason === "Other" && <Input autoFocus value={other} onChange={(e) => setOther(e.target.value)} maxLength={300} placeholder="What happened" aria-label="Other reason" />}
+        </div>
         <p className="m-0 text-sm">
           {load.driverName ? `${load.driverName} is told in the app that ${load.reference} is cancelled. ` : ""}Tracking stops, and paperwork already sent stays in the load history.
         </p>

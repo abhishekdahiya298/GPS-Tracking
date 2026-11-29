@@ -67,11 +67,11 @@ const STATUS_PILL: Record<string, string> = {
 
 function toCsv(rows: LoadSummaryDto[]): string {
   const esc = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
-  const head = ["Load", "Status", "Driver", "Follows", "Pickup", "Pickup time", "Delivery", "Delivery time", "ETA", "Paperwork"];
+  const head = ["Load", "Customer", "Status", "Driver", "Follows", "Pickup", "Pickup time", "Delivery", "Delivery time", "ETA", "Paperwork"];
   return [
     head.join(","),
     ...rows.map((l) =>
-      [l.reference, LOAD_STATUS_META[l.status]?.label, l.driverName, l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? ""} tracker` : "Phone", l.pickup.address, l.pickup.appointmentAt, l.delivery.address, l.delivery.appointmentAt, l.eta?.at, l.paperwork ? `${l.paperwork.requiredDone}/${l.paperwork.requiredCount}` : ""]
+      [l.reference, l.customerName, LOAD_STATUS_META[l.status]?.label, l.driverName, l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? ""} tracker` : "Phone", l.pickup.address, l.pickup.appointmentAt, l.delivery.address, l.delivery.appointmentAt, l.eta?.at, l.paperwork ? `${l.paperwork.requiredDone}/${l.paperwork.requiredCount}` : ""]
         .map(esc)
         .join(",")
     )
@@ -302,7 +302,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice }: { loads: L
                         <Link href={`/loads/${l.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-bold text-primary no-underline hover:underline">
                           {l.reference}
                         </Link>
-                        <span className="block truncate text-xs text-muted-foreground">{l.carrierName ?? l.delivery.name ?? shortPlace(null, l.delivery.address)}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{l.customerName ?? l.carrierName ?? l.delivery.name ?? shortPlace(null, l.delivery.address)}</span>
                       </td>
                       <td className="max-w-[190px] px-2 py-2.5">
                         {noDriver(l) ? (

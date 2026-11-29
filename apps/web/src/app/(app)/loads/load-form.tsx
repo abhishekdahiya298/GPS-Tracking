@@ -361,6 +361,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
     const body = {
       reference: String(f.get("reference") ?? "").trim(),
       carrierName: String(f.get("carrierName") ?? "").trim() || null,
+      customerName: String(f.get("customerName") ?? "").trim() || null,
       driverName: String(f.get("driverName") ?? "").trim() || null,
       driverPhone: String(f.get("driverPhone") ?? "").trim() || null,
       ...(mode === "vehicle" ? { vehicleId: vehicleId || null } : {}),
@@ -465,6 +466,9 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
           )}
           <Field id="reference" label="Load number" required>
             <Input id="reference" name="reference" required maxLength={40} defaultValue={initial?.reference} placeholder="L-10432" autoFocus={!initial} />
+          </Field>
+          <Field id="customerName" label="Customer · their ref">
+            <Input id="customerName" name="customerName" maxLength={120} defaultValue={initial?.customerName ?? ""} placeholder="Metro Foods · PO 88213" />
           </Field>
           <Field id="carrierName" label="Carrier">
             <Input id="carrierName" name="carrierName" maxLength={120} defaultValue={initial?.carrierName ?? ""} />

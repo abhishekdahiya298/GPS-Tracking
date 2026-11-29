@@ -634,6 +634,7 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
       <span className="flex min-w-0 items-center gap-1.5 text-[12.5px]">
         <span className="min-w-0 truncate">
           <b>{l.carrierName ?? "No carrier"}</b>
+          {l.customerName ? <span className="text-muted-foreground"> · for {l.customerName}</span> : null}
           {l.driverName ? <span className="text-muted-foreground"> · {l.driverName}</span> : null}
         </span>
         <span className="ml-auto shrink-0">

@@ -1,4 +1,5 @@
 "use client";
+import { CancelLoadDialog } from "../load-popups";
 import { isLoadEnded } from "@rio-gps/core/loads";
 import { CalendarClock, CheckCircle2, Clock, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, Truck, XCircle } from "lucide-react";
 import Link from "next/link";
@@ -287,6 +288,8 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
                 </a>
               )}
               {load.carrierName && <p className="m-0 text-muted-foreground">{load.carrierName}</p>}
+              {load.customerName && <p className="m-0 text-muted-foreground">For {load.customerName}</p>}
+              {load.status === "cancelled" && load.cancelReason && <p className="m-0 mt-2 rounded-lg bg-muted px-2.5 py-1.5 text-sm">Cancelled: {load.cancelReason}</p>}
               {load.notes && <p className="m-0 mt-2 whitespace-pre-wrap border-t border-border pt-2 text-muted-foreground">{load.notes}</p>}
             </CardContent>
           </Card>
@@ -348,14 +351,14 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
       </Dialog>
 
       <ConfirmDialog
-        open={confirm === "delivered" || confirm === "cancel"}
+        open={confirm === "delivered"}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title={confirm === "delivered" ? "Mark this load delivered?" : "Cancel this load?"}
+        title="Mark this load delivered?"
         description="Tracking stops and the driver's app stops sending locations for this load. This can't be undone."
-        confirmLabel={confirm === "delivered" ? "Mark delivered" : "Cancel load"}
-        destructive={confirm === "cancel"}
-        onConfirm={() => outcome(confirm === "delivered" ? "delivered" : "cancel")}
+        confirmLabel="Mark delivered"
+        onConfirm={() => outcome("delivered")}
       />
+      {confirm === "cancel" && <CancelLoadDialog load={load} onClose={() => setConfirm(null)} onDone={() => router.refresh()} />}
       <ConfirmDialog
         open={confirm === "delete"}
         onOpenChange={(o) => !o && setConfirm(null)}

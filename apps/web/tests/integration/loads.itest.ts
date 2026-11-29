@@ -1,6 +1,6 @@
 import "./setup-env";
 import { closeDb, getDb, schema } from "@rio-gps/db";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
@@ -89,10 +89,17 @@ describe("loads: broker side", () => {
     const [{ n }] = (await getDb().execute(sql`select count(*)::int as n from drivers d join organizations o on o.id = d.organization_id where o.slug = 'broker-a'`)) as unknown as [{ n: number }];
     expect(n).toBe(0);
     // A second load to the same driver: they have the app now (notification, no new sign-in link).
-    const again = await create("dispatch", newLoad({ reference: "L-100B" }));
+    const again = await create("dispatch", newLoad({ reference: "L-100B", customerName: "  Metro Foods · PO 88213 " }));
     expect(again.json.hasApp).toBe(true);
     expect(again.json.driverLink).toBe("http://localhost:3000/driver-app");
-    await statusPOST(req("POST", `/api/loads/${json.id}/status`, "dispatch", { action: "cancel" }), p(json.id));
+    // Who the load is for is kept; a cancel keeps its reason (and the timeline says why).
+    await statusPOST(req("POST", `/api/loads/${json.id}/status`, "dispatch", { action: "cancel", reason: "Customer cancelled" }), p(json.id));
+    const [cancelled] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, json.id));
+    expect(cancelled).toMatchObject({ status: "cancelled", cancelReason: "Customer cancelled" });
+    const [ev] = await getDb().select().from(schema.loadEvents).where(eq(schema.loadEvents.loadId, json.id)).orderBy(desc(schema.loadEvents.at)).limit(1);
+    expect(ev!.detail).toMatchObject({ reason: "Customer cancelled" });
+    const [withCustomer] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, again.json.id));
+    expect(withCustomer!.customerName).toBe("Metro Foods · PO 88213");
     await statusPOST(req("POST", `/api/loads/${again.json.id}/status`, "dispatch", { action: "cancel" }), p(again.json.id));
   });
 
