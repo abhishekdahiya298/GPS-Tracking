@@ -120,13 +120,21 @@ export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, Fea
   const fleet: NavItem[] = [];
   const more: NavItem[] = [];
   const moreLocked: NavItem[] = [];
-  const fleetHeading = layout.vehicles === "top";
+  const lockedOf = (key: MenuItemKey) => {
+    const f = MENU_ITEM_FEATURE[key];
+    return !!f && !!ctx.lockedFeatures?.includes(f);
+  };
+  // "Fleet" heads Vehicles, Trip history and Alerts only when Vehicles itself is on the menu.
+  const fleetHeading = layout.vehicles === "top" && !lockedOf("vehicles") && contextHasPermission(ctx, "vehicles.read");
+  // A loads-only company can't open Drivers & loads: its Loads list takes that place.
+  const effective = { ...layout };
+  if (effective.drivers_loads !== "off" && effective.loads === "off" && !contextHasPermission(ctx, "vehicles.read")) effective.loads = effective.drivers_loads;
   for (const key of TOP_ORDER) {
-    const place = layout[key];
+    const place = effective[key];
     if (place === "off") continue;
     const rule = ITEMS[key];
     const feature = MENU_ITEM_FEATURE[key];
-    const isLocked = !!feature && !!ctx.lockedFeatures?.includes(feature);
+    const isLocked = lockedOf(key);
     if (isLocked && rules[feature!] === "hide") continue;
     if (rule.permission && !contextHasPermission(isLocked ? unlocked : ctx, rule.permission)) continue;
     const item = toItem(rule, isLocked);

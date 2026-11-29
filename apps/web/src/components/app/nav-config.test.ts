@@ -52,6 +52,13 @@ describe("navigation respects RBAC", () => {
     expect(nav.find((s) => s.kind === "more")?.items.map((i) => i.label)).toEqual(["Vehicles"]);
     expect(nav.find((s) => s.title === "Fleet")).toBeUndefined();
   });
+  it("a loads-only company on a full menu gets Loads in place of Drivers & loads, and no Fleet heading", () => {
+    const broker = { ...base, role: "ORG_ADMIN" as const, modules: ["loads"] as never, lockedFeatures: ["vehicles", "live_map"] as never };
+    const nav = buildNav(broker, undefined, { menu: "full" });
+    const labels = nav.flatMap((s) => s.items.map((i) => i.label));
+    expect(labels).toContain("Loads");
+    expect(nav.find((s) => s.title === "Fleet")).toBeUndefined();
+  });
   it("hidden features leave the menu, locked ones go to More with a lock (never on top)", () => {
     const admin = { ...base, role: "ORG_ADMIN" as const, lockedFeatures: ["loads_map", "alerts"] as never };
     const nav = buildNav(admin, undefined, { menu: "full" });

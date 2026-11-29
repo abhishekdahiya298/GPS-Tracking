@@ -3,7 +3,6 @@ import { CancelLoadDialog } from "../load-popups";
 import { isLoadEnded } from "@rio-gps/core/loads";
 import { CalendarClock, CheckCircle2, Clock, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, Truck, XCircle } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { LoadMap } from "@/components/app/load-map";
@@ -60,7 +59,6 @@ function StopCard({ title, color, stop, arrivedAt, departedAt }: { title: string
 type LinkDialog = { kind: "driver"; link: string; sms: SmsResult | null; share: DriverShare } | { kind: "shipper"; link: string } | null;
 
 export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canWrite: boolean }) {
-  const router = useRouter();
   const t = useTime();
   const u = useUnits();
   const [load, setLoad] = useState(initial);
@@ -370,8 +368,8 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
           try {
             await api(`/api/loads/${load.id}`, { method: "DELETE" });
             toast.success(`Load ${load.reference} deleted.`);
-            // replace (not push + refresh): a refresh right after push can keep Next on this page.
-            router.replace("/loads");
+            // A full load of the list: the client cache would still show the deleted load.
+            window.location.assign("/loads");
           } catch (err) {
             toast.error(errorMessage(err));
           }
