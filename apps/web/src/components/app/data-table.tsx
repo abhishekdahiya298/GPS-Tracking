@@ -128,7 +128,7 @@ export function DataTable<T>({
             <table className={cn("w-full border-collapse text-sm", layout === "fixed" && "table-fixed")} style={minWidth ? { minWidth } : undefined}>
               <thead className="bg-primary-soft/70">
                 {table.getHeaderGroups().map((hg) => (
-                  <tr key={hg.id}>
+                  <tr key={hg.id} className="group/row">
                     {hg.headers.map((h) => {
                       const meta = h.column.columnDef.meta as ColumnMeta | undefined;
                       const active = meta?.sortKey && meta.sortKey === sort;
@@ -167,7 +167,7 @@ export function DataTable<T>({
                       if ((e.target as HTMLElement).closest("button, a, input, [role=menuitem]")) return;
                       onRowClick(row.original);
                     } : undefined}
-                    className={cn("border-b border-border last:border-b-0", "hover:bg-primary-soft/40", onRowClick && "cursor-pointer")}
+                    className={cn("group/row border-b border-border last:border-b-0", "hover:bg-primary-soft/40", onRowClick && "cursor-pointer")}
                   >
                     {row.getVisibleCells().map((cell) => (
                       <td

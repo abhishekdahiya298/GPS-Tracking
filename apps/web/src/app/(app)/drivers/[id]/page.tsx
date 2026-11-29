@@ -47,7 +47,9 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
         update: contextHasPermission(ctx, "vehicles.update"),
         loads: canLoads && contextHasPermission(ctx, "loads.write"),
         seeLoads: canLoads,
-        map: contextHasPermission(ctx, "locations.read")
+        map: contextHasPermission(ctx, "locations.read"),
+        // Driver documents belong to carriers (companies with their own fleet), never brokers.
+        docs: (!ctx.modules || ctx.modules.includes("gps")) && contextHasPermission(ctx, "vehicles.read")
       }}
     />
   );

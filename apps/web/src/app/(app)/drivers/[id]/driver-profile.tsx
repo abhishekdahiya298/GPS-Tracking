@@ -7,6 +7,7 @@
 import { BatteryMedium, Clock, Cpu, Download, FileText, History, IdCard, Map as MapIcon, MessageSquare, Navigation, Package, Pencil, Phone, Plus, Route, Share2, Smartphone, Truck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { DriverDocsCard } from "./driver-docs-card";
 import { useMemo, useState, type ReactNode } from "react";
 import { LoadMap } from "@/components/app/load-map";
 import { RelativeTime } from "@/components/app/local-time";
@@ -48,7 +49,7 @@ export function DriverProfile({
   vehicleModel: string | null;
   paperworkLabels: Record<string, string>;
   vehicles: VehicleOption[];
-  can: { update: boolean; loads: boolean; seeLoads: boolean; map: boolean };
+  can: { update: boolean; loads: boolean; seeLoads: boolean; map: boolean; docs: boolean };
 }) {
   const router = useRouter();
   const t = useTime();
@@ -286,11 +287,17 @@ export function DriverProfile({
           )}
 
           {can.seeLoads && <LoadHistory loads={history.slice(0, 5)} total={history.length} range={range} setRange={setRange} onExport={exportCsv} onAll={() => setTab("loads")} onPaperwork={(l) => setPopup({ kind: "paperwork", load: l })} />}
+          {can.docs && <DriverDocsCard driverId={d.id} driverName={d.name} canWrite={can.update} />}
           <Documents docs={record.documents.slice(0, 6)} labels={paperworkLabels} total={record.documents.length} onAll={() => setTab("paperwork")} licence={{ number: d.licenseNumber, until: d.licenseExpiresOn, days: licDays }} />
         </div>
       )}
       {tab === "loads" && <LoadHistory loads={history} total={history.length} range={range} setRange={setRange} onExport={exportCsv} onPaperwork={(l) => setPopup({ kind: "paperwork", load: l })} />}
-      {tab === "paperwork" && <Documents docs={record.documents} labels={paperworkLabels} total={record.documents.length} licence={{ number: d.licenseNumber, until: d.licenseExpiresOn, days: licDays }} />}
+      {tab === "paperwork" && (
+        <div className="grid gap-4">
+          {can.docs && <DriverDocsCard driverId={d.id} driverName={d.name} canWrite={can.update} />}
+          <Documents docs={record.documents} labels={paperworkLabels} total={record.documents.length} licence={{ number: d.licenseNumber, until: d.licenseExpiresOn, days: licDays }} />
+        </div>
+      )}
       {tab === "vehicles" && (
         <Card className="overflow-hidden">
           <table className="w-full border-collapse text-sm">
@@ -526,7 +533,7 @@ function Documents({ docs, labels, total, onAll, licence }: { docs: DriverRecord
         <span className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary">
           <FileText className="size-4" aria-hidden="true" />
         </span>
-        <h2 className="m-0 text-base font-semibold">Latest paperwork</h2>
+        <h2 className="m-0 text-base font-semibold">Load paperwork from the app</h2>
         {onAll && total > docs.length && (
           <button type="button" onClick={onAll} className="ml-auto cursor-pointer border-0 bg-transparent text-sm font-semibold text-primary hover:underline">
             All {total}
