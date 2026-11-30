@@ -261,7 +261,7 @@ function CheckCard({ check }: { check: HealthCheck }) {
   );
 }
 
-/** Hour strip (green = GPS, amber = reports without GPS, grey = silent) plus satellites and voltage charts. */
+/** Hour strip (green = GPS, blue = asleep while parked, amber = reports without GPS, grey = silent) plus satellites and voltage charts. */
 function Timeline({
   buckets,
   hours,
@@ -277,10 +277,13 @@ function Timeline({
     b.reports === 0
       ? "bg-muted"
       : b.fixes > 0
-        ? b.fixes === b.reports
+        ? b.fixes + b.asleep === b.reports
           ? "bg-success"
           : "bg-success/60"
-        : "bg-warning";
+        : b.asleep === b.reports
+          ? "bg-info/60"
+          : "bg-warning";
+  const asleep = buckets.reduce((n, b) => n + b.asleep, 0);
   const sats = buckets.map((b) => b.maxSatellites);
   const ext = buckets.map((b) => b.minExternalV);
   const bat = buckets.map((b) => b.minBatteryV);
@@ -293,6 +296,7 @@ function Timeline({
         <p className="m-0 text-[13px] text-muted-foreground">
           {totals.reports.toLocaleString()} reports ·{" "}
           {totals.fixes.toLocaleString()} with GPS
+          {asleep ? ` · ${asleep.toLocaleString()} asleep` : ""}
           {totals.truncated ? " · showing the newest only" : ""}
         </p>
       </div>
@@ -310,7 +314,7 @@ function Timeline({
                 {time.dateTime(b.start)}:{" "}
                 {b.reports === 0
                   ? "no reports"
-                  : `${b.reports} reports, ${b.fixes} with GPS`}
+                  : `${b.reports} reports, ${b.fixes} with GPS${b.asleep ? `, ${b.asleep} asleep (GPS off while parked)` : ""}`}
                 {b.maxSatellites !== null
                   ? `, up to ${b.maxSatellites} satellites`
                   : ""}
@@ -339,7 +343,8 @@ function Timeline({
       </div>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <Legend className="bg-success" label="Reporting with GPS" />
-        <Legend className="bg-warning" label="Reporting, no GPS" />
+        <Legend className="bg-info/60" label="Asleep, parked (GPS off to save battery)" />
+        <Legend className="bg-warning" label="Reporting, no GPS (problem)" />
         <Legend className="bg-muted" label="No reports" />
       </div>
       <div className="mt-4 grid gap-4 md:grid-cols-2">

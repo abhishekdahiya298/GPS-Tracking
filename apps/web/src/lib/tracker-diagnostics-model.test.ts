@@ -82,11 +82,11 @@ describe("health checks", () => {
     expect(by.gps!.value).toBe("0 satellites");
     expect(by.gps!.detail).toContain("moved or bumped while parked");
     expect(by.gps!.detail).toContain("3 d 19 h");
-    expect(by.power!.level).toBe("warn");
+    expect(by.power!.level).toBe("bad");
     expect(by.battery!.level).toBe("ok");
     const v = overallVerdict(checks);
     expect(v.level).toBe("bad");
-    expect(v.title).toBe("Needs attention: GPS");
+    expect(v.title).toBe("Needs attention: GPS, External power");
   });
 
   it("a silent tracker (TRUCK-203) shows the connection as the problem", () => {
@@ -199,10 +199,42 @@ describe("parked trackers asleep are healthy", () => {
     const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-22T21:00:00Z", offlineSeconds: 16_200, isTrailer: true });
     expect(checks.find((c) => c.id === "gps")!.level).toBe("bad");
   });
-  it("a truck with no power still warns", () => {
+  it("a truck with no power is a problem", () => {
     const r = { ...base, fix: true, satellites: 20, gnssState: 1, externalV: 0.2, ignition: false, motion: false } as unknown as DiagReport;
     const checks = healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [r], lastFixAt: "2026-11-28T15:57:00Z", offlineSeconds: 16_200, isTrailer: false });
-    expect(checks.find((c) => c.id === "power")!.level).toBe("warn");
+    expect(checks.find((c) => c.id === "power")!.level).toBe("bad");
+  });
+
+  const at = (v: number, trailer = false) =>
+    healthChecks({ now, lastSeenAt: "2026-11-28T15:57:01Z", reports: [{ ...base, fix: true, satellites: 20, gnssState: 1, externalV: v, ignition: false, motion: false } as unknown as DiagReport], lastFixAt: "2026-11-28T15:57:00Z", offlineSeconds: 16_200, isTrailer: trailer }).find((c) => c.id === "power")!;
+  it("warns about a low truck battery (Truck 205 at 8.3 V)", () => {
+    expect(at(8.3)).toMatchObject({ level: "warn" });
+    expect(at(8.3).detail).toContain("Truck battery low");
+  });
+  it("tells engine running from engine off", () => {
+    expect(at(14.2).detail).toContain("Engine running");
+    expect(at(12.6)).toMatchObject({ level: "ok" });
+    expect(at(12.6).detail).toContain("Engine off");
+  });
+  it("a hooked trailer at 10.2 V is fine (powered by the tractor)", () => {
+    expect(at(10.2, true)).toMatchObject({ level: "ok" });
+  });
+});
+
+describe("parked and asleep look the same for every tracker", () => {
+  const now = Date.parse("2026-11-28T16:00:00Z");
+  const base = { at: "2026-11-28T15:57:00Z", receivedAt: "2026-11-28T15:57:01Z", latitude: null, longitude: null, speedKph: 0, course: null, hdop: null, batteryV: 3.98, signal: 4, protocol: "teltonika", result: null, satellites: 0, externalV: 12.6, ignition: false } as const;
+  it("counts asleep reports apart from GPS problems in the hour strip", () => {
+    const asleep = { ...base, at: "2026-11-28T15:10:00Z", fix: false, gnssState: 0, motion: false } as unknown as DiagReport;
+    const fault = { ...base, at: "2026-11-28T15:20:00Z", fix: false, gnssState: 2, motion: true } as unknown as DiagReport;
+    const [b] = hourlyBuckets([asleep, fault], new Date("2026-11-28T15:00:00Z"), new Date("2026-11-28T16:00:00Z"));
+    expect(b).toMatchObject({ reports: 2, fixes: 0, asleep: 1 });
+  });
+  it("says a parked tracker checks in every 4 hours", () => {
+    const r = { ...base, at: "2026-11-28T13:00:00Z", fix: true, satellites: 30, gnssState: 1, speedKph: 0 } as unknown as DiagReport;
+    const c = healthChecks({ now, lastSeenAt: new Date(now - 3 * 3_600_000).toISOString(), reports: [r], lastFixAt: r.at, offlineSeconds: 16_200, isTrailer: false })[0]!;
+    expect(c.level).toBe("ok");
+    expect(c.detail).toContain("every 4 hours");
   });
 });
 

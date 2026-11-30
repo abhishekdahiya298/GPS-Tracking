@@ -95,7 +95,7 @@ describe("tracker diagnostics (Platform console)", () => {
     expect(d.traccar).toMatchObject({ connected: true, protocol: "teltonika", error: null });
     expect(d.verdict.level).toBe("bad");
     const by = Object.fromEntries(d.checks.map((c: { id: string; level: string }) => [c.id, c.level]));
-    expect(by).toEqual({ connection: "ok", gps: "bad", power: "warn", battery: "ok", signal: "ok" });
+    expect(by).toEqual({ connection: "ok", gps: "bad", power: "bad", battery: "ok", signal: "ok" });
     expect(d.totals).toEqual({ reports: 3, fixes: 0, truncated: false });
     expect(d.buckets.length).toBeGreaterThanOrEqual(6);
     expect(d.buckets.length).toBeLessThanOrEqual(7); // a window not starting on the hour spans one extra partial hour
