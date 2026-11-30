@@ -128,9 +128,16 @@ export interface HourBucket {
   start: string;
   reports: number;
   fixes: number;
+  /** Reports sent asleep: GPS switched off to save battery while parked (no position by design). */
+  asleep: number;
   maxSatellites: number | null;
   minExternalV: number | null;
   minBatteryV: number | null;
+}
+
+/** A report sent in online sleep: no fix because the GPS is switched off on purpose (parked). */
+export function isAsleep(r: DiagReport): boolean {
+  return !r.fix && r.gnssState === 0 && r.motion !== true;
 }
 
 /** Reports per hour over [from, to): what the timeline strip and charts draw. */
@@ -138,13 +145,14 @@ export function hourlyBuckets(reports: DiagReport[], from: Date, to: Date): Hour
   const HOUR = 3_600_000;
   const first = Math.floor(from.getTime() / HOUR) * HOUR;
   const n = Math.max(1, Math.ceil((to.getTime() - first) / HOUR));
-  const buckets: HourBucket[] = Array.from({ length: n }, (_, i) => ({ start: new Date(first + i * HOUR).toISOString(), reports: 0, fixes: 0, maxSatellites: null, minExternalV: null, minBatteryV: null }));
+  const buckets: HourBucket[] = Array.from({ length: n }, (_, i) => ({ start: new Date(first + i * HOUR).toISOString(), reports: 0, fixes: 0, asleep: 0, maxSatellites: null, minExternalV: null, minBatteryV: null }));
   for (const r of reports) {
     const i = Math.floor((Date.parse(r.at) - first) / HOUR);
     const b = buckets[i];
     if (!b) continue;
     b.reports++;
     if (r.fix) b.fixes++;
+    else if (isAsleep(r)) b.asleep++;
     if (r.satellites !== null) b.maxSatellites = Math.max(b.maxSatellites ?? 0, r.satellites);
     if (r.externalV !== null) b.minExternalV = b.minExternalV === null ? r.externalV : Math.min(b.minExternalV, r.externalV);
     if (r.batteryV !== null) b.minBatteryV = b.minBatteryV === null ? r.batteryV : Math.min(b.minBatteryV, r.batteryV);
@@ -178,6 +186,12 @@ export interface DiagnoseInput {
 
 /** Voltage under which a vehicle's external power counts as cut. */
 export const EXTERNAL_POWER_MIN_V = 6;
+/** 12 V vehicle battery: below this with the engine off it is low (a healthy one rests at 12.4–12.7 V). */
+export const VEHICLE_BATTERY_LOW_V = 11.8;
+/** At or above this the engine is running and charging the battery. */
+export const CHARGING_V = 13.2;
+/** How often a parked tracker checks in (RIO standard configs: 14400 s). */
+export const PARKED_REPORT_MS = 4 * 3_600_000;
 /** Internal battery voltage under which it is running low (Li-ion, ~20 %). */
 export const BATTERY_LOW_V = 3.6;
 /** How long without a fix while reporting before GPS counts as failing. */
@@ -214,7 +228,16 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
     seenMs === null
       ? { id: "connection", label: "Connection", level: "unknown", value: "Never", detail: "This tracker has never reported to RIO." }
       : online
-        ? { id: "connection", label: "Connection", level: "ok", value: agoText(seenMs), detail: "Reporting normally to the server." }
+        ? {
+            id: "connection",
+            label: "Connection",
+            level: "ok",
+            value: agoText(seenMs),
+            detail:
+              seenMs > 20 * 60_000 && (latest?.speedKph ?? 0) < 5
+                ? `Parked: it checks in every 4 hours to save data and battery${seenMs < PARKED_REPORT_MS ? `, next within about ${ago(PARKED_REPORT_MS - seenMs)}` : ""}. It reports at once when it moves.`
+                : "Reporting normally to the server."
+          }
         : {
             id: "connection",
             label: "Connection",
@@ -263,9 +286,15 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
       ? { id: "power", label: "External power", level: "unknown", value: "Not reported", detail: "Not in the tracker's reports. Use the Power and battery command." }
       : v < EXTERNAL_POWER_MIN_V && input.isTrailer
         ? { id: "power", label: "External power", level: "ok", value: "Unhooked", detail: "No power from a tractor: running on its own battery. Normal for a parked trailer." }
-        : v < EXTERNAL_POWER_MIN_V
-        ? { id: "power", label: "External power", level: "warn", value: `${v.toFixed(1)} V`, detail: "No power from the vehicle: running on its internal battery." }
-        : { id: "power", label: "External power", level: "ok", value: `${v.toFixed(1)} V`, detail: "Powered by the vehicle." };
+        : input.isTrailer
+          ? { id: "power", label: "External power", level: "ok", value: `${v.toFixed(1)} V`, detail: "Hooked: powered by the tractor and charging its battery." }
+          : v < EXTERNAL_POWER_MIN_V
+            ? { id: "power", label: "External power", level: "bad", value: `${v.toFixed(1)} V`, detail: "Almost no power from the truck: its battery is switched off (isolator), flat, or the tracker's power wire is loose. The tracker is running on its own battery." }
+            : v < VEHICLE_BATTERY_LOW_V
+              ? { id: "power", label: "External power", level: "warn", value: `${v.toFixed(1)} V`, detail: `Truck battery low: a healthy 12 V battery rests at 12.4–12.7 V. At ${v.toFixed(1)} V it may not start the engine; check the battery and what is draining it.` }
+              : v >= CHARGING_V
+                ? { id: "power", label: "External power", level: "ok", value: `${v.toFixed(1)} V`, detail: "Engine running: the truck is charging its battery." }
+                : { id: "power", label: "External power", level: "ok", value: `${v.toFixed(1)} V`, detail: "Engine off, truck battery fine." };
 
   const b = [...reports].reverse().find((r) => r.batteryV !== null)?.batteryV ?? null;
   const battery: HealthCheck =
