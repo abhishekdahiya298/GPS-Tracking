@@ -1,5 +1,7 @@
 # Onboarding a Teltonika FMM230 (or any additional Teltonika device)
 
+> **Obsolete (2026-10-12):** the FMM230 was not chosen (no IC/PTCRB listing for Canada). RIO uses Teltonika FTM880-Q2AB0 and FTM164. See `docs/handover/07-hardware-and-trackers.md`. Kept for history.
+
 The FMM230 speaks the same Teltonika protocol as the FTM880. It uses the same Traccar port (`5027`) and the same ingest path. RIO needs no code changes.
 
 This runbook follows the FTM880 bring-up (2026-09-23/24). Every value comes from the real device and SIM; nothing is guessed.

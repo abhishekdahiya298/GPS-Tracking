@@ -17,3 +17,6 @@ Thumbs.db
 
 # Redis snapshots from local test runs
 dump.rdb
+
+# Local scratch from Claude sessions (logins, bundles, patches); never commit
+Claude outputs/
