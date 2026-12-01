@@ -1,0 +1,82 @@
+# 03. Decisions log
+
+Newest first inside each area. "Owner" = decided by the business owner. "Tech" = engineering decision accepted by the owner. A later decision overrides an earlier one in the same row group; superseded ones are kept and marked so you know why things look the way they do.
+
+## Product and business
+
+| Date | Decision | Why / notes |
+|---|---|---|
+| 2026-11-30 | Only two plans for sale: **RIO Fleet $50/mo** (carriers) and **RIO Broker $100/mo**, each with a Free plan. Prices hidden ("Ask for price"). | Owner. Simpler offer. Older plans turned off; all companies moved (migration 0041). |
+| 2026-11-30 | New companies get the paid plan of their type free for **30 days**, then Free. Nothing is deleted or blocked after the trial. Free history 90 days, paid 365. | Owner. Engagement first, upsell later. |
+| 2026-11-30 | Carriers don't get the Live loads map. Cameras shows locked in the menu (dash cams not built). Locked items keep their place in the menu. | Owner. |
+| 2026-11-30 | Broker load allowance and per-load price = 0 for now. | Owner sets later in Console → Plans. |
+| 2026-11-29 | Sign-up plan follows the role: fleet / owner-operator → RIO Fleet (Free), broker → RIO Broker (Free). Customers keep seeing their estimated bill. | Owner. |
+| 2026-11-29 | Lead stages New → Contacted → Demo booked → Trial → Won / Lost, with notes. Invoice status draft / sent / paid / void per customer per month. | Owner. Manual invoicing until a payment provider is chosen. |
+| 2026-11-29 | Loads get a "Customer · their ref" field; cancelling asks for a reason. | Owner. |
+| 2026-11-28 | Three plan families (Fleet, Loads, Complete) with Loads in menu per plan. | **Superseded** by the 30 Nov two-plan decision. |
+| 2026-11-28 | **Drivers are free forever** (they are the distribution network). | Owner. |
+| 2026-11-28 | Load paperwork per company: each item Off / Optional / Required; scanner first; time and place stamped; missing items never block a load; PDF packet emailed on delivery to configurable recipients. | Owner. |
+| 2026-11-28 | Brokers see only documents of their own loads. No carrier → broker sharing feature. | Owner. Many brokers aren't on RIO. |
+| 2026-11-28 | Driver lookup by phone on New load to skip SMS when the driver is already on the app; full name only if worked with before, else "First L."; rate-limited. | Owner idea, saves SMS cost. |
+| 2026-11-28 | Phone numbers: Canada/US only, +1, 10 digits, area code and exchange start 2–9, stored E.164; one shared schema (`@rio-gps/core/phone`). | Owner. |
+| 2026-11-26 | **Driver-first model:** any driver joins free with a phone number; carriers send work requests, brokers send load requests; nothing is shared until the driver accepts; driver can leave any time; driver's carrier is notified when the driver takes an outside load. **No browser driver link.** | Owner. Replaces the browser driver page (`/d#token`). |
+| 2026-11-26 | Until Twilio is approved, sign-in codes go to the driver's email on file, or the company sends a one-tap app link. No bypass. | Tech. A bypass would let anyone sign in as a driver. |
+| 2026-11-25 | Driver location is shared all the time while signed in (family-locator style); no on-duty / off-duty. Phone battery shown everywhere. No driver web login. | Owner. |
+| 2026-11-25 | Twilio toll-free number +1 (877) 852-2108 bought; dispatcher must tick "driver agreed to receive a text"; texts end with "Reply STOP to opt out." | Owner / compliance. |
+| 2026-11-21 | "Don't give much in free; every plan is configurable by the super admin." | Owner. |
+| 2026-11-20 | Freemium with self sign-up (fleet, operator, broker). Phase 1 upgrade by contacting RIO; phase 2 automatic billing. | Owner. |
+| 2026-11-01 | Plans per organization gate modules. Over the load allowance: allow and bill extra. Manual invoices first. Archived/test customers never billed. | Owner. Partly superseded by plans v2. |
+| 2026-10-29 | Pricing suggestion $19.99 truck / $14.99 trailer per month, 12-month term; hardware owned by RIO GPS. | Suggestion only, never confirmed. Superseded. |
+| 2026-10-28 | Build the broker Loads product inside the same web app first; driver mode in the mobile app after the app is published. | Owner. |
+| 2026-10-19 | Rollout of 100 trackers: one master config through Teltonika FOTA WEB + bulk IMEI import in RIO; no per-unit USB or SMS. | Owner. |
+| 2026-10-07 | Public website is a separate project (Vercel); the app has no public marketing pages. | Tech. Different deploy cadence, free hosting. |
+| 2026-10-05 | Phase 11 scope: close FleetHunt gaps that need no new hardware. Out of scope: ELD, dash cams, fuel/engine data, IFTA. | Owner. |
+| 2026-09-30 | RIO California default time zone America/Toronto; units per organization, default miles/mph. | Owner. |
+
+## Architecture and engineering
+
+| Date | Decision | Why / notes |
+|---|---|---|
+| 2026-11-28 | Paperwork files on a private Docker volume (`documents-data`), in the nightly backup. Move to DO Spaces later ($5/month, owner to buy). | Tech. |
+| 2026-11-27 | Parked vehicles flagged only after 4 h 30 min; "Offline" renamed "No signal"; offline alerts parked-aware. | Tech. Trackers sleep and report every 4 h when parked. |
+| 2026-11-27 | Tracker commands from the console are an allowlist only; restart needs confirmation; audited; 10/min per tracker. | Tech. Remote commands can break a unit. |
+| 2026-11-18 | Never show Moving/Idling from a stale fix; "No GPS" badge when heartbeats arrive without a fix. | Tech (PR #39). |
+| 2026-11-15 | Status colours (contrast-checked): moving #136c35, idling #a3470a, stopped #ad1f1f, parked #6526d1, offline #4b5563. Same in web, app and designs. | Owner approved. |
+| 2026-11-14 | Calm design: white/light, navy and blue brand, colour only for status, no gradients or 3D icon tiles. Live Map is the first screen in the app. Apple Maps on iPhone, MapLibre on Android. | Owner. Replaced the colourful 1.2 design (PR #26 closed). |
+| 2026-11-14 | Address provider: Geoapify recommended behind a `geocoder` adapter. | Recommended; key not yet set in production. |
+| 2026-11-02 | No Coolify / Kamal. GitHub Actions CI + one-click Deploy workflow with automatic rollback, server script behind a restricted SSH key. | Tech. One server with raw TCP tracker ports; a PaaS layer adds risk for little gain. |
+| 2026-11-02 | Traccar positions kept 30 days (retention timer); RIO's own history is the long-term store. | Tech. |
+| 2026-11-01 | Usage ledger never removes a counted load or tracker; months in the customer's time zone. | Tech. Anti-gaming. |
+| 2026-10-31 | Platform admins are never organization members; enter customers through audited "View as". Customer suspend/archive are soft and restorable; no purge in the app. | Owner + tech. |
+| 2026-10-31 | Tracker lifecycle: stock → assign → move → return → retire; history stays with the customer it was recorded for. One SIM per tracker. | Owner + tech. |
+| 2026-10-27 | Mobile bundle id `com.riogps.app` for both stores (cannot change after release). | Owner. |
+| 2026-10-09 | Mobile stack: Expo (React Native) + TypeScript in `apps/mobile`, shared `packages/core`, `/api/v1` + bearer token, MapLibre, Expo push. Mobile not in the pnpm workspace. | Owner + tech. React Native's tree broke the web type check inside the workspace. |
+| 2026-10-07 | Share links: 256-bit token, only its hash stored, token in the URL fragment, mandatory expiry (24 h default, 30 days max), field allowlist pinned by a test. | Tech. First unauthenticated page with location data. |
+| 2026-09-25 | Two-step sign-in via Better Auth TOTP + backup codes; no "trust this device". | Tech. |
+| 2026-09-24 | Auth: **Better Auth** (Drizzle adapter, DB sessions). Maps: **MapLibre + OpenFreeMap**. Backups: **DO Spaces**. Email: **Resend**. | Owner. |
+| 2026-09-24 | Coordinates `numeric(10,7)`; history dedupe key = sha256(device, fixTime, lat, lon, speed, course, ignition); ingest in one transaction, Redis publish after commit (Postgres is the truth). | Tech. |
+| 2026-09-24 | Users are global accounts with `memberships(user, org, role)`; super admin is a platform flag; one repository layer takes `TenantContext`; RLS deferred. | Tech. |
+| 2026-09-24 | No BullMQ yet; worker stays thin. | Tech. Add a queue only when needed. |
+| 2026-09-04 | Standalone product: no code, DB or deploy shared with the RIO TMS. Traccar behind a webhook boundary; IMEI is the external id; `gps_providers` is a table so other providers can be added. | Tech (v0). |
+
+## Hardware
+
+| Date | Decision | Why / notes |
+|---|---|---|
+| 2026-11-30 | Trailer 203 (FTM164 …7552) GNSS failed: swap with a spare and RMA (Teltonika ticket 647138). | Evidence: 0 satellites 20 min after a cold start while driving. |
+| 2026-11-29 | Teltonika firmware 3.7.3 on all FTM164s through FOTA (Teltonika's advice). FTM880 stays on 2.1.4 until Teltonika gives a path. | Tech. |
+| 2026-11-27 | Standard config files v2: `RIO-GPS-FTM880-v2.cfg` (trucks), `RIO-GPS-FTM164-truck-v2.cfg`, `RIO-GPS-FTM164-trailer-v2.cfg`. Push to one unit first. | Tech + owner. See [07](07-hardware-and-trackers.md). |
+| 2026-11-14 | FOTA device groups Trucks and Trailers, with separate configs. | Trailers run on battery when unhooked. |
+| 2026-11-08 | Low-data config (60 s / 1000 m / 25°, no speed-change rule) cuts SIM data from 2–4 MB to ~0.5 MB per driving day. | Cost. |
+| 2026-10-31 | FTM164 accepted as a second model (big battery, good for trailers). | Tech. |
+| 2026-10-12 | **Teltonika FTM880-Q2AB0** (North American version) for trucks and trailers; never Q3AB0 (EU only). FMM230 rejected (no IC / PTCRB listed). Trailers wired to the 7-way blue (auxiliary) pin. Other brands paused. | Owner. |
+| 2026-11-19 | Kingwo NT28E accepted for testing (upro protocol, port 5095). | Owner. |
+| 2026-10-22 | New units always point to `tracker.riogps.com:5027`. | Domain move to riogps.com. |
+
+## Process (how the owner wants work done)
+
+- Inspect first; small phases; one PR per item; typecheck, lint, tests and diff review per phase.
+- Additive migrations only; tenant-scoped queries; RBAC on every API.
+- Design on the canvas → owner approves → build → owner tests locally or on production → owner merges and runs Deploy.
+- Claude agents could not push, merge or deploy (safety rules); the owner did those. A human developer or Codex with credentials follows the normal GitHub flow but still needs the owner's go-ahead for production.
+- Store submissions, legal attestations, passwords and payments are always done by the owner.

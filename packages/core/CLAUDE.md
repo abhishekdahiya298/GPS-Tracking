@@ -1,0 +1,30 @@
+# packages/core: shared domain logic
+
+Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imports it through `file:../../packages/core`).
+
+## Rules
+
+- **No I/O**: no database, network, Redis, Node-only or React Native-only APIs. Inputs in, values out. This keeps it importable by the phone app.
+- Every module has a `*.test.ts` next to it (vitest). Change behaviour → change or add tests in the same PR.
+- Changing a rule here changes web and app at once; the app only gets it with its next store build, so keep wire formats backward compatible.
+
+## Modules
+
+| File | What |
+|---|---|
+| `rbac.ts` | `ORG_ROLES`, `PERMISSIONS`, `ROLE_PERMISSIONS`, `MODULES`, `MODULE_PERMISSIONS`, `TenantContext` helpers |
+| `plan-features.ts` | FEATURES, FEATURE_GROUPS, LIMITS (`vehicles`, `drivers`, `members`, `trackers`, `loadsPerMonth`, `historyDays`), FEATURE_PERMISSIONS (a locked feature removes permissions), `DEFAULT_MENU_LAYOUT` (PR #84) |
+| `trips.ts` | Trip detection (`TRIP_ENGINE_VERSION` 3: driving = ignition on OR ≥ 5 km/h; trip ≥ 200 m; stop ≥ 5 min; gap 20 min). Bump the version when results change: daily stats rebuild themselves |
+| `activity.ts` | Stops, idling, speeding, mileage per local day |
+| `freshness.ts` | Stale fix / parked / no-signal rules shared by map, dashboard and app |
+| `gps.ts`, `geo.ts`, `units.ts` | Position normalisation helpers, distances, unit conversion |
+| `loads.ts` | Load status machine and ETA (`estimateLoadEta`; since PR #87 also `etaPositionFresh`: no ETA if the ping is > 12 h old or > 6,000 km away) |
+| `alerts.ts` | Alert rule evaluation helpers |
+| `phone.ts` | Canada/US +1 phone rules shared by server, web and app: `checkPhone`, `toE164`, `formatNational`, `displayPhone`, `countryOfAreaCode` (the web's `lib/phone.ts` `normalizePhone` wraps it) |
+| `timezones.ts` | Effective zone, DST-safe day ranges, curated Canada/US abbreviations |
+| `renewals.ts`, `maintenance.ts`, `schedule.ts` | Due states and schedules |
+| `channels.ts` | Redis channel names: `rio:org:<id>:locations`, `:alerts`, `:seen` |
+| `identity.ts` | IMEI checks |
+| `app-version.ts` | Mobile version compare for the update gate |
+
+Run: `pnpm --filter @rio-gps/core test` and `pnpm --filter @rio-gps/core typecheck`.

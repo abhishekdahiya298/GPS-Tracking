@@ -1,5 +1,7 @@
 # Loads (broker tracking)
 
+> **Update 2026-11-26:** the browser driver page (`/d#token`) described below was removed. Loads now go to the driver's RIO GPS app as a load request the driver accepts; `/d` only shows "Your load is in the RIO GPS app". See `docs/handover/02-architecture.md` (Loads, Drivers) and `docs/handover/03-decisions-log.md`.
+
 A broker tracks a shipment through the driver's phone, with the driver's consent, from pickup to delivery.
 
 ## Flow
