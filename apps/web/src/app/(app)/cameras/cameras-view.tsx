@@ -1,5 +1,5 @@
 "use client";
-import { Cctv, Send, Truck } from "lucide-react";
+import { Cctv, Lock, Send, Truck } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,15 @@ export function CamerasView({ vehicles }: { vehicles: { id: string; name: string
   return (
     <>
       <PageHeader icon={Cctv} title="Cameras" description={vehicles.length ? `Dash cams on your trucks, next to the live map. 0 of ${vehicles.length} connected.` : "Dash cams on your trucks, next to the live map."} />
+      <div role="status" className="mb-4 flex items-start gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-[13.5px] text-warning">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-background/70" aria-hidden="true">
+          <Lock className="size-4" />
+        </span>
+        <span className="min-w-0 text-foreground/85">
+          <b className="block text-warning">Cameras are locked for now.</b>
+          This feature switches on once your dash cams are connected. Tell us which cameras you use and we&apos;ll set it up with you.
+        </span>
+      </div>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section aria-label="Trucks" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {vehicles.length === 0 && (
