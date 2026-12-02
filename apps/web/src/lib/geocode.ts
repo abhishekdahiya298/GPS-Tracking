@@ -167,7 +167,14 @@ async function liveSuggestions(query: string, fetchImpl: typeof fetch, near: Nea
     });
     if (found.length) return found;
   }
-  return photonSuggestions(query, fetchImpl, near);
+  const photon = await photonSuggestions(query, fetchImpl, near).catch((err: unknown) => {
+    logger.warn("geosuggest.photon_failed", {}, err);
+    return [] as GeocodeResult[];
+  });
+  if (photon.length) return photon;
+  // Last try for a street number ("6300 kennedy"): the full address search (Enter in the box).
+  if (/^\d/.test(query)) return (await geocode(query, fetchImpl)).map((r) => ({ ...r, kind: r.kind ?? ("address" as const) }));
+  return [];
 }
 
 async function geoapifySuggestions(query: string, fetchImpl: typeof fetch, near: Near | null, key: string): Promise<GeocodeResult[]> {
@@ -178,9 +185,11 @@ async function geoapifySuggestions(query: string, fetchImpl: typeof fetch, near:
   return rows
     .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon) && (r.formatted || r.address_line1))
     .map((r) => {
-      const isPlace = r.result_type === "amenity" || r.result_type === "building";
       const isTown = r.result_type === "city" || r.result_type === "postcode";
-      return { name: isPlace && r.name ? r.name : null, label: (isPlace && r.address_line2) || r.formatted || r.address_line1 || "", latitude: r.lat!, longitude: r.lon!, kind: isTown ? ("town" as const) : isPlace ? ("place" as const) : ("address" as const) };
+      // A named business or landmark ("Fairmont Royal York"): the name, then its full address.
+      // Anything else: the full address ("100 Front Street West, Toronto, ON …").
+      const named = Boolean(r.name) && (r.result_type === "amenity" || r.result_type === "building");
+      return { name: named ? r.name! : null, label: (named && r.address_line2) || r.formatted || r.address_line1 || "", latitude: r.lat!, longitude: r.lon!, kind: isTown ? ("town" as const) : named ? ("place" as const) : ("address" as const) };
     });
 }
 
@@ -207,7 +216,7 @@ export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, 
   const streetFirst = /^\d/.test(query);
   const towns: GeocodeResult[] = streetFirst ? [] : searchTowns(query, 3).map((t) => ({ name: null, label: townLabel(t), latitude: t.latitude, longitude: t.longitude, kind: "town" as const }));
   if (query.length < 3) return { live: true, results: towns };
-  const cacheKey = `geosuggest:v3:${process.env.RIO_GEOAPIFY_KEY ? "g" : "p"}:${near ? `${near.latitude},${near.longitude}` : "-"}:${query.toLowerCase()}`;
+  const cacheKey = `geosuggest:v4:${process.env.RIO_GEOAPIFY_KEY ? "g" : "p"}:${near ? `${near.latitude},${near.longitude}` : "-"}:${query.toLowerCase()}`;
   let live: GeocodeResult[] | null = null;
   try {
     const cached = await (await getReadyRedisPublisher()).get(cacheKey);
