@@ -64,5 +64,10 @@ export function StopsPreviewMap({ pickup, delivery, driver }: { pickup: Pt | nul
     // eslint-disable-next-line react-hooks/exhaustive-deps -- redraw only when a spot actually moves
   }, [loaded, pickup?.latitude, pickup?.longitude, delivery?.latitude, delivery?.longitude, driver?.latitude, driver?.longitude]);
 
-  return <div ref={div} className="absolute inset-0" />;
+  // maplibre makes its container position:relative, so the box that fills the panel is a wrapper.
+  return (
+    <div className="absolute inset-0">
+      <div ref={div} className="h-full w-full" />
+    </div>
+  );
 }

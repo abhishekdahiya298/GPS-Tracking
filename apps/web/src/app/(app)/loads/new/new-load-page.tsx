@@ -39,7 +39,16 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
           <NewLoadDialog
             key={other ? "other" : "driver"}
             inline
-            top={<div className="border-b border-border px-5 py-3">{picker}</div>}
+            top={
+              drivers.length ? (
+                <div className="border-b border-border px-5 py-3">{picker}</div>
+              ) : (
+                <div className="border-b border-border px-5 py-3">
+                  <h2 className="m-0 text-[15px] font-bold text-foreground">Load for a driver, by mobile number</h2>
+                  <p className="m-0 text-[12px] text-muted-foreground">They get it in the RIO GPS app and accept it; tracking starts then.</p>
+                </div>
+              )
+            }
             driver={driver ?? undefined}
             broker={other ? { orgName } : undefined}
             onStops={(pickup, delivery) => setStops({ pickup, delivery })}
@@ -54,7 +63,7 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
         )}
         <aside aria-label="Map of the stops" className="relative min-h-[320px] overflow-hidden rounded-2xl border border-border bg-muted">
           <StopsPreviewMap pickup={stops.pickup} delivery={stops.delivery} driver={driver?.position ?? null} />
-          <p className="absolute bottom-3 left-3 right-3 m-0 w-fit max-w-[calc(100%-1.5rem)] rounded-xl bg-background/95 px-3 py-2 text-[12.5px] shadow-pop">
+          <p className="absolute left-3 top-3 m-0 w-fit max-w-[calc(100%-4.5rem)] rounded-xl bg-background/95 px-3 py-2 text-[12.5px] shadow-pop">
             {trip !== null ? (
               <>
                 <b>About {u.fmtDist((trip * 1.2) / 1000, 0)}</b> pickup to delivery

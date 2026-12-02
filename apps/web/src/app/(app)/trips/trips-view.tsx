@@ -60,8 +60,11 @@ export function TripsView({ vehicles, deviceId, initial, canExport, drivers = []
 
   const exportHref = (() => {
     if (!deviceId || byDriver) return null;
-    const to = initial?.to ?? new Date().toISOString();
-    const from = initial?.from ?? new Date(Date.now() - 24 * 3_600_000).toISOString();
+    // Whole 5 minutes, so the server and the browser build the same link (no hydration mismatch).
+    const step = 5 * 60_000;
+    const end = Math.ceil(Date.now() / step) * step;
+    const to = initial?.to ?? new Date(end).toISOString();
+    const from = initial?.from ?? new Date(end - 24 * 3_600_000).toISOString();
     return `/api/reports/trips?deviceId=${deviceId}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&format=csv`;
   })();
 
