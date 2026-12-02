@@ -39,6 +39,17 @@ describe("suggestPlaces", () => {
     expect(url).toContain("lat=43.7");
     expect(url).toContain("lon=-79.7");
   });
+  it("asks Photon when Geoapify finds nothing", async () => {
+    process.env.RIO_GEOAPIFY_KEY = "test-key";
+    const f = vi.fn(async (url: string) =>
+      String(url).includes("geoapify")
+        ? new Response(JSON.stringify({ results: [] }), { status: 200 })
+        : new Response(JSON.stringify({ features: [{ geometry: { coordinates: [-79.68, 43.64] }, properties: { street: "Kennedy Road", housenumber: "6300", city: "Mississauga", state: "Ontario", country: "Canada", countrycode: "CA", type: "house" } }] }), { status: 200 })
+    ) as unknown as typeof fetch;
+    const r = await suggestPlaces("6300 kennedy", f);
+    expect(r.results[0]!.label).toContain("6300 Kennedy Road");
+    delete process.env.RIO_GEOAPIFY_KEY;
+  });
   it("keeps the towns when the address service fails", async () => {
     const f = vi.fn(async () => new Response("busy", { status: 503 })) as unknown as typeof fetch;
     const r = await suggestPlaces("toron", f);
