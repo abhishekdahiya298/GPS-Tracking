@@ -98,7 +98,9 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
   const options: Option[] = [
     ...saved.map((p, i) => ({ key: `s${i}`, kind: "saved" as const, name: p.name, label: p.address, latitude: p.latitude, longitude: p.longitude })),
     ...(found ?? []).filter((r) => !saved.some((p) => p.address === r.label)).map((r, i) => ({ key: `a${i}`, kind: "address" as const, what: r.kind, name: r.name ?? null, label: r.label, latitude: r.latitude, longitude: r.longitude })),
-    ...(s.length >= 3 && !live ? [{ key: "search", kind: "search" as const, name: null, label: s }] : []),
+    // Search the full address (like pressing Enter) when type-ahead has no street for it, e.g. a
+    // house number the suggestion index doesn't know ("6300 kennedy rd").
+    ...(s.length >= 3 && (!live || (!busy && !(found ?? []).some((r) => r.kind !== "town"))) ? [{ key: "search", kind: "search" as const, name: null, label: s }] : []),
     ...(s.length >= 3 ? [{ key: "typed", kind: "typed" as const, name: s, label: s }] : [])
   ];
 
