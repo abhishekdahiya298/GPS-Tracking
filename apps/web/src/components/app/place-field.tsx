@@ -1,5 +1,6 @@
 "use client";
-import { Check, History, Loader2, MapPin, PenLine, Search, X } from "lucide-react";
+import { Building2, Check, History, Loader2, MapPin, PenLine, Search, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { api, errorMessage } from "@/lib/client/api";
@@ -17,6 +18,8 @@ export interface Place {
 interface Option {
   key: string;
   kind: "saved" | "address" | "search" | "typed";
+  /** For suggestions: a town, a street address or a business. */
+  what?: GeocodeResult["kind"];
   name: string | null;
   label: string;
   latitude?: number;
@@ -29,7 +32,7 @@ interface Option {
  * "Use as typed" keeps your words as the stop's name and pins the best address match. Once a
  * place is picked its name stays editable (e.g. "Costco DC, dock 4"); the map spot stays put.
  */
-export function PlaceField({ id, label, value, onChange, invalid, placeholder = "Company, street and city…" }: { id: string; label: string; value: Place | null; onChange: (p: Place | null) => void; invalid?: boolean; placeholder?: string }) {
+export function PlaceField({ id, label, value, onChange, invalid, placeholder = "Company, street and city…", near }: { id: string; label: string; value: Place | null; onChange: (p: Place | null) => void; invalid?: boolean; placeholder?: string; /** Look here first (the driver, the other stop); else around your saved places. */ near?: { latitude: number; longitude: number } | null }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState<SavedPlace[]>([]);
@@ -41,6 +44,11 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
+  // Where to look first: the given spot, else around the company's own places.
+  const home = useRef<{ latitude: number; longitude: number } | null>(null);
+  if (!home.current && saved[0]) home.current = { latitude: saved[0].latitude, longitude: saved[0].longitude };
+  const nearRef = useRef(near);
+  nearRef.current = near;
 
   // Suggestions while typing (no place picked yet).
   useEffect(() => {
@@ -53,22 +61,29 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
         .catch(() => n === seq.current && setSaved([]));
     }, 150);
     let t2: ReturnType<typeof setTimeout> | undefined;
-    if (s.length >= 3 && live) {
+    let t3: ReturnType<typeof setTimeout> | undefined;
+    const bias = nearRef.current ?? home.current;
+    const ask = (again: boolean) =>
+      api<{ live: boolean; results: GeocodeResult[] }>(`/api/geocode?suggest=1&q=${encodeURIComponent(s)}${bias ? `&near=${bias.latitude.toFixed(1)},${bias.longitude.toFixed(1)}` : ""}`)
+        .then((r) => {
+          if (n !== seq.current) return;
+          setLive(r.live);
+          setFound(r.live ? r.results : null);
+          // Only towns so far (the street service was slow): it is still looking, so ask once more.
+          if (again && s.length >= 3 && r.results.every((x) => x.kind === "town")) t3 = setTimeout(() => void ask(false), 2_000);
+        })
+        .catch(() => n === seq.current && setFound(null))
+        .finally(() => n === seq.current && setBusy(false));
+    if (s.length >= 2 && live) {
       t2 = setTimeout(() => {
         setBusy(true);
-        api<{ live: boolean; results: GeocodeResult[] }>(`/api/geocode?suggest=1&q=${encodeURIComponent(s)}`)
-          .then((r) => {
-            if (n !== seq.current) return;
-            setLive(r.live);
-            setFound(r.live ? r.results : null);
-          })
-          .catch(() => n === seq.current && setFound(null))
-          .finally(() => n === seq.current && setBusy(false));
-      }, 350);
+        void ask(true);
+      }, 250);
     } else setFound(null);
     return () => {
       clearTimeout(t1);
       if (t2) clearTimeout(t2);
+      if (t3) clearTimeout(t3);
     };
   }, [q, open, value, live]);
 
@@ -82,7 +97,7 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
   const s = q.trim();
   const options: Option[] = [
     ...saved.map((p, i) => ({ key: `s${i}`, kind: "saved" as const, name: p.name, label: p.address, latitude: p.latitude, longitude: p.longitude })),
-    ...(found ?? []).filter((r) => !saved.some((p) => p.address === r.label)).map((r, i) => ({ key: `a${i}`, kind: "address" as const, name: r.name ?? null, label: r.label, latitude: r.latitude, longitude: r.longitude })),
+    ...(found ?? []).filter((r) => !saved.some((p) => p.address === r.label)).map((r, i) => ({ key: `a${i}`, kind: "address" as const, what: r.kind, name: r.name ?? null, label: r.label, latitude: r.latitude, longitude: r.longitude })),
     ...(s.length >= 3 && !live ? [{ key: "search", kind: "search" as const, name: null, label: s }] : []),
     ...(s.length >= 3 ? [{ key: "typed", kind: "typed" as const, name: s, label: s }] : [])
   ];
@@ -209,12 +224,12 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
       </div>
       {err && <p className="m-0 text-[11.5px] text-danger">{err}</p>}
       {open && options.length > 0 && (
-        <ul id={`${id}-list`} role="listbox" aria-label={`${label} suggestions`} className="absolute left-0 right-0 top-11 z-20 m-0 max-h-60 list-none overflow-auto rounded-xl border border-border bg-background p-1 shadow-pop">
+        <ul id={`${id}-list`} role="listbox" aria-label={`${label} suggestions`} className="absolute left-0 right-0 top-11 z-20 m-0 max-h-72 list-none overflow-auto rounded-xl border border-border bg-background p-1 shadow-pop">
           {options.map((o, i) => {
             const head = (o.kind === "saved" && i === 0) || (o.kind === "address" && options[i - 1]?.kind !== "address");
             return (
               <li key={o.key} role="presentation">
-                {head && <p className="m-0 px-2.5 pb-0.5 pt-1.5 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">{o.kind === "saved" ? "Your places" : "Addresses"}</p>}
+                {head && <p className="m-0 px-2.5 pb-0.5 pt-1.5 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">{o.kind === "saved" ? "Your places" : "Places"}</p>}
                 {(o.kind === "search" || o.kind === "typed") && options[i - 1] && (o.kind === "search" || options[i - 1]!.kind !== "search") && <hr className="my-1 border-0 border-t border-border" />}
                 <button
                   id={`${id}-${o.key}`}
@@ -225,7 +240,7 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
                   onClick={() => choose(o)}
                   className={cn("flex w-full cursor-pointer items-start gap-2 rounded-lg border-0 px-2.5 py-1.5 text-left text-[13px]", i === active ? "bg-primary-soft" : "bg-transparent")}
                 >
-                  {o.kind === "saved" ? <History className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.kind === "search" ? <Search className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.kind === "typed" ? <PenLine className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                  {o.kind === "saved" ? <History className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.kind === "search" ? <Search className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.kind === "typed" ? <PenLine className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.what === "town" ? <Building2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" /> : <MapPin className="mt-0.5 size-4 shrink-0 text-[#b91c1c]" aria-hidden="true" />}
                   <span className="min-w-0 flex-1">
                     {o.kind === "search" ? (
                       <span className="block font-semibold text-primary">Search addresses for “{o.label}”</span>
@@ -235,10 +250,7 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
                         <span className="block text-[11.5px] text-muted-foreground">Keeps your words as the name, pins the best address match</span>
                       </>
                     ) : (
-                      <>
-                        {o.name && <span className="block truncate font-semibold">{o.name}</span>}
-                        <span className={cn("block truncate", o.name && "text-[11.5px] text-muted-foreground")}>{o.label}</span>
-                      </>
+                      <TwoLines o={o} q={s} />
                     )}
                   </span>
                 </button>
@@ -248,5 +260,51 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
         </ul>
       )}
     </div>
+  );
+}
+
+/** Bold the letters that were typed, like a map app ("**Mississ**auga"). Accents and case ignored. */
+function Marked({ text, q }: { text: string; q: string }): ReactNode {
+  const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const words = fold(q).split(/[\s,]+/).filter((w) => w.length >= 2);
+  if (!words.length) return text;
+  const hay = fold(text);
+  // Folding keeps one character per character for Latin text, so positions line up.
+  if (hay.length !== text.length) return text;
+  const marks = new Array<boolean>(text.length).fill(false);
+  for (const w of words) {
+    let at = hay.indexOf(w);
+    while (at >= 0) {
+      if (at === 0 || /[^a-z0-9]/.test(hay[at - 1]!)) {
+        for (let i = at; i < at + w.length; i++) marks[i] = true;
+        break;
+      }
+      at = hay.indexOf(w, at + 1);
+    }
+  }
+  const out: ReactNode[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const on = marks[i];
+    let j = i;
+    while (j < text.length && marks[j] === on) j++;
+    out.push(on ? <b key={i} className="font-bold text-foreground">{text.slice(i, j)}</b> : text.slice(i, j));
+    i = j;
+  }
+  return <>{out}</>;
+}
+
+/** Main line and grey second line: "Mississauga" / "City · ON, Canada"; "6300 Kennedy Rd" / "Mississauga, ON…". */
+function TwoLines({ o, q }: { o: Option; q: string }) {
+  const parts = o.label.split(", ");
+  const main = o.name ?? parts[0] ?? o.label;
+  const rest = o.name ? o.label : o.what === "town" ? `City · ${parts.slice(1).join(", ")}` : parts.slice(1).join(", ");
+  return (
+    <>
+      <span className="block truncate font-medium text-foreground/90">
+        <Marked text={main} q={q} />
+      </span>
+      {rest && <span className="block truncate text-[11.5px] text-muted-foreground">{rest}</span>}
+    </>
   );
 }

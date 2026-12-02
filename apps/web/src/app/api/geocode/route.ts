@@ -18,7 +18,8 @@ export async function GET(request: Request) {
     const q = sp.get("q") ?? "";
     if (sp.get("suggest") === "1") {
       await assertRateLimit("geosuggest", ctx.userId, 120, 60, "Too many address searches. Wait a minute and try again.");
-      return NextResponse.json(await suggestPlaces(q), { headers: { "Cache-Control": "private, max-age=300" } });
+      const near = /^(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/.exec(sp.get("near") ?? "");
+      return NextResponse.json(await suggestPlaces(q, fetch, undefined, near ? { latitude: Number(near[1]), longitude: Number(near[2]) } : null), { headers: { "Cache-Control": "private, max-age=300" } });
     }
     await assertRateLimit("geocode", ctx.userId, 30, 60, "Too many address searches. Wait a minute and try again.");
     return NextResponse.json({ results: await geocode(q) }, { headers: { "Cache-Control": "private, max-age=300" } });

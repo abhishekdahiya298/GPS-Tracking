@@ -1,5 +1,6 @@
 import { logger } from "./logger";
 import { getReadyRedisPublisher } from "./redis";
+import { searchTowns, townLabel } from "./towns";
 
 /**
  * Address search for load stops, through OpenStreetMap's Nominatim. Nominatim's usage policy
@@ -14,6 +15,8 @@ export interface GeocodeResult {
   name?: string | null;
   latitude: number;
   longitude: number;
+  /** What it is, for the suggestion list: a town, a street address, or a business / landmark. */
+  kind?: "town" | "address" | "place";
 }
 
 const ENDPOINT = "https://nominatim.openstreetmap.org/search";
@@ -123,47 +126,105 @@ interface GeoapifyRow {
   lon?: number;
 }
 
-/**
- * Suggestions while typing, through Geoapify's autocomplete (made for this; OpenStreetMap's own
- * Nominatim service does not allow type-ahead use). Returns `live: false` when no key is set,
- * and the form then searches only when the user presses Enter.
- */
-export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch): Promise<{ live: boolean; results: GeocodeResult[] }> {
+/** Full names to codes, so suggestions read "Toronto, ON" like the rest of the app. */
+const REGION_CODE: Record<string, string> = {
+  Alberta: "AB", "British Columbia": "BC", Manitoba: "MB", "New Brunswick": "NB", "Newfoundland and Labrador": "NL", "Nova Scotia": "NS", Ontario: "ON", "Prince Edward Island": "PE", Quebec: "QC", Québec: "QC", Saskatchewan: "SK", Yukon: "YT", "Northwest Territories": "NT", Nunavut: "NU",
+  Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas: "AR", California: "CA", Colorado: "CO", Connecticut: "CT", Delaware: "DE", "District of Columbia": "DC", Florida: "FL", Georgia: "GA", Hawaii: "HI", Idaho: "ID", Illinois: "IL", Indiana: "IN", Iowa: "IA", Kansas: "KS", Kentucky: "KY", Louisiana: "LA", Maine: "ME", Maryland: "MD", Massachusetts: "MA", Michigan: "MI", Minnesota: "MN", Mississippi: "MS", Missouri: "MO", Montana: "MT", Nebraska: "NE", Nevada: "NV", "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND", Ohio: "OH", Oklahoma: "OK", Oregon: "OR", Pennsylvania: "PA", "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", Tennessee: "TN", Texas: "TX", Utah: "UT", Vermont: "VT", Virginia: "VA", Washington: "WA", "West Virginia": "WV", Wisconsin: "WI", Wyoming: "WY"
+};
+
+interface PhotonFeature {
+  geometry?: { coordinates?: [number, number] };
+  properties?: { name?: string; housenumber?: string; street?: string; city?: string; town?: string; village?: string; district?: string; county?: string; state?: string; postcode?: string; country?: string; countrycode?: string; osm_key?: string; type?: string };
+}
+
+/** One Photon (OpenStreetMap) result as a stop: "6300 Kennedy Rd, Mississauga, ON L5T 2X5, Canada". */
+export function fromPhoton(f: PhotonFeature): GeocodeResult | null {
+  const p = f.properties ?? {};
+  const [lon, lat] = f.geometry?.coordinates ?? [];
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (!["US", "CA", "MX"].includes((p.countrycode ?? "").toUpperCase())) return null;
+  const city = p.city ?? p.town ?? p.village ?? p.district ?? p.county ?? null;
+  const region = [p.state ? (REGION_CODE[p.state] ?? p.state) : null, p.postcode].filter(Boolean).join(" ");
+  const isTown = p.type === "city" || p.type === "town" || p.type === "village" || p.osm_key === "place";
+  const street = p.street ? [p.housenumber, p.street].filter(Boolean).join(" ") : p.type === "street" ? (p.name ?? null) : null;
+  const named = !isTown && p.type !== "street" && p.osm_key !== "highway" && p.name && p.name !== p.street ? p.name : null;
+  const label = [street, isTown ? (p.name ?? city) : city, region, p.country].filter(Boolean).join(", ");
+  if (!label) return null;
+  return { name: named, label, latitude: lat!, longitude: lon!, kind: isTown ? "town" : named ? "place" : "address" };
+}
+
+/** Where to look first ("6300 Kennedy Rd" near the driver, not in New York). Rounded to ~10 km. */
+export type Near = { latitude: number; longitude: number };
+
+/** Street and business suggestions while typing. Geoapify when its key is set, else OpenStreetMap's Photon. */
+async function liveSuggestions(query: string, fetchImpl: typeof fetch, near: Near | null): Promise<GeocodeResult[]> {
   const key = process.env.RIO_GEOAPIFY_KEY;
-  const query = q.trim().replace(/\s+/g, " ").slice(0, 200);
-  if (!key) return { live: false, results: [] };
-  if (query.length < 3) return { live: true, results: [] };
-  const coords = parseCoordinates(query);
-  if (coords) return { live: true, results: [coords] };
-  const cacheKey = `geosuggest:v1:${query.toLowerCase()}`;
-  try {
-    const cached = await (await getReadyRedisPublisher()).get(cacheKey);
-    if (cached) return { live: true, results: JSON.parse(cached) as GeocodeResult[] };
-  } catch {
-    // cache is optional
-  }
-  try {
-    const url = `https://api.geoapify.com/v1/geocode/autocomplete?${new URLSearchParams({ text: query, filter: "countrycode:us,ca,mx", format: "json", limit: "6", lang: "en", apiKey: key })}`;
+  if (key) {
+    const url = `https://api.geoapify.com/v1/geocode/autocomplete?${new URLSearchParams({ text: query, filter: "countrycode:us,ca,mx", format: "json", limit: "6", lang: "en", apiKey: key, ...(near ? { bias: `proximity:${near.longitude},${near.latitude}` } : {}) })}`;
     const res = await fetchImpl(url, { signal: AbortSignal.timeout(5_000) });
-    if (!res.ok) {
-      logger.warn("geosuggest.http_error", { status: res.status });
-      return { live: true, results: [] };
-    }
+    if (!res.ok) throw new Error(`geoapify ${res.status}`);
     const rows = ((await res.json()) as { results?: GeoapifyRow[] }).results ?? [];
-    const results = rows
+    return rows
       .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon) && (r.formatted || r.address_line1))
       .map((r) => {
         const isPlace = r.result_type === "amenity" || r.result_type === "building";
-        return { name: isPlace && r.name ? r.name : null, label: (isPlace && r.address_line2) || r.formatted || r.address_line1 || "", latitude: r.lat!, longitude: r.lon! };
+        const isTown = r.result_type === "city" || r.result_type === "postcode";
+        return { name: isPlace && r.name ? r.name : null, label: (isPlace && r.address_line2) || r.formatted || r.address_line1 || "", latitude: r.lat!, longitude: r.lon!, kind: isTown ? ("town" as const) : isPlace ? ("place" as const) : ("address" as const) };
       });
-    try {
-      await (await getReadyRedisPublisher()).set(cacheKey, JSON.stringify(results), "EX", CACHE_SECONDS);
-    } catch {
-      // ignore
-    }
-    return { live: true, results };
-  } catch (err) {
-    logger.warn("geosuggest.failed", {}, err);
-    return { live: true, results: [] };
   }
+  // Photon is built for search-as-you-type on OpenStreetMap data; limited to North America.
+  const url = `https://photon.komoot.io/api/?${new URLSearchParams({ q: query, limit: "8", lang: "en", bbox: "-170,14,-50,72", ...(near ? { lat: String(near.latitude), lon: String(near.longitude), zoom: "9", location_bias_scale: "0.4" } : {}) })}`;
+  const res = await fetchImpl(url, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(5_000) });
+  if (!res.ok) throw new Error(`photon ${res.status}`);
+  const feats = ((await res.json()) as { features?: PhotonFeature[] }).features ?? [];
+  return feats.map(fromPhoton).filter((r): r is GeocodeResult => r !== null);
+}
+
+/**
+ * Suggestions while typing, like a map app: towns from our own list at once (no outside service),
+ * then streets and businesses from the address service. Street numbers first when the text starts
+ * with one ("6300 kennedy"), towns first otherwise. Cached 7 days per text.
+ */
+export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, waitMs = 1_800, nearIn: Near | null = null): Promise<{ live: boolean; results: GeocodeResult[] }> {
+  const near = nearIn && Number.isFinite(nearIn.latitude) && Number.isFinite(nearIn.longitude) ? { latitude: Math.round(nearIn.latitude * 10) / 10, longitude: Math.round(nearIn.longitude * 10) / 10 } : null;
+  const query = q.trim().replace(/\s+/g, " ").slice(0, 200);
+  if (query.length < 2) return { live: true, results: [] };
+  const coords = parseCoordinates(query);
+  if (coords) return { live: true, results: [{ ...coords, kind: "address" }] };
+  const streetFirst = /^\d/.test(query);
+  const towns: GeocodeResult[] = streetFirst ? [] : searchTowns(query, 3).map((t) => ({ name: null, label: townLabel(t), latitude: t.latitude, longitude: t.longitude, kind: "town" as const }));
+  if (query.length < 3) return { live: true, results: towns };
+  const cacheKey = `geosuggest:v2:${process.env.RIO_GEOAPIFY_KEY ? "g" : "p"}:${near ? `${near.latitude},${near.longitude}` : "-"}:${query.toLowerCase()}`;
+  let live: GeocodeResult[] | null = null;
+  try {
+    const cached = await (await getReadyRedisPublisher()).get(cacheKey);
+    if (cached) live = JSON.parse(cached) as GeocodeResult[];
+  } catch {
+    // cache is optional
+  }
+  if (!live) {
+    const lookup = liveSuggestions(query, fetchImpl, near).then(
+      async (found) => {
+        try {
+          await (await getReadyRedisPublisher()).set(cacheKey, JSON.stringify(found), "EX", CACHE_SECONDS);
+        } catch {
+          // ignore
+        }
+        return found;
+      },
+      (err: unknown) => {
+        logger.warn("geosuggest.failed", {}, err);
+        return [] as GeocodeResult[];
+      }
+    );
+    // Towns must not wait on a slow service: after a moment answer with them; the lookup carries
+    // on and fills the cache, so the next letter typed gets streets too.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    live = await Promise.race([lookup, new Promise<GeocodeResult[]>((r) => (timer = setTimeout(() => r([]), waitMs)))]);
+    clearTimeout(timer);
+  }
+  // The same town from both lists shows once (ours, with its province code).
+  const same = (a: GeocodeResult, b: GeocodeResult) => Math.abs(a.latitude - b.latitude) < 0.05 && Math.abs(a.longitude - b.longitude) < 0.05;
+  const others = live.filter((r) => !(r.kind === "town" && towns.some((t) => same(t, r))));
+  return { live: true, results: [...towns, ...others].slice(0, 8) };
 }

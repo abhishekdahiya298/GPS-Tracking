@@ -20,7 +20,7 @@ const size = (b: number) => (b > 1_048_576 ? `${(b / 1_048_576).toFixed(1)} MB` 
  * The hired driver's own paperwork the carrier keeps on file (licence, medical card, contract...).
  * Add, view, download and remove; only the driver's company sees it.
  */
-export function DriverDocsCard({ driverId, driverName, canWrite }: { driverId: string; driverName: string; canWrite: boolean }) {
+export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }: { driverId: string; driverName: string; canWrite: boolean; /** Inside a popup (licence & documents): no card, a short header. */ plain?: boolean }) {
   const t = useTime();
   const [docs, setDocs] = useState<DriverDocumentDto[] | null>(null);
   const [adding, setAdding] = useState(false);
@@ -34,8 +34,19 @@ export function DriverDocsCard({ driverId, driverName, canWrite }: { driverId: s
   const base = `/api/drivers/${driverId}/documents`;
   const today = t.dayKey(Date.now());
 
+  const Shell = plain ? "div" : Card;
   return (
-    <Card className="overflow-hidden">
+    <Shell className="overflow-hidden">
+      {plain ? (
+        <div className="flex items-center gap-2 border-b border-border px-5 py-2">
+          <h3 className="m-0 flex-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Documents{docs?.length ? ` · ${docs.length}` : ""}</h3>
+          {canWrite && (docs?.length ?? 0) > 0 && (
+            <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
+              <Plus /> Add document
+            </Button>
+          )}
+        </div>
+      ) : (
       <div className="flex items-center gap-2 border-b border-border px-5 py-3">
         <span className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary" aria-hidden="true">
           <FileText className="size-4" />
@@ -50,6 +61,7 @@ export function DriverDocsCard({ driverId, driverName, canWrite }: { driverId: s
           </Button>
         )}
       </div>
+      )}
       {docs === null ? (
         <p className="m-0 px-5 py-4 text-sm text-muted-foreground">Loading…</p>
       ) : docs.length === 0 ? (
@@ -157,7 +169,7 @@ export function DriverDocsCard({ driverId, driverName, canWrite }: { driverId: s
           }}
         />
       )}
-    </Card>
+    </Shell>
   );
 }
 

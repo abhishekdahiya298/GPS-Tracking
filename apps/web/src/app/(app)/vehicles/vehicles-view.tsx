@@ -1,6 +1,6 @@
 "use client";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleStop, Clock, Cpu, Download, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck } from "lucide-react";
+import { CircleStop, Clock, Cpu, Download, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -36,6 +36,7 @@ import type { EditableVehicle } from "../_fleet/vehicle-form-dialog";
 const AssignDialog = dynamic(() => import("../_fleet/assign-dialog").then((m) => m.AssignDialog));
 const ShareDialog = dynamic(() => import("./share-dialog").then((m) => m.ShareDialog));
 const GroupsDialog = dynamic(() => import("./groups-dialog").then((m) => m.GroupsDialog));
+const AssignDriverDialog = dynamic(() => import("./assign-driver-dialog").then((m) => m.AssignDriverDialog));
 const VehicleFormDialog = dynamic(() => import("../_fleet/vehicle-form-dialog").then((m) => m.VehicleFormDialog));
 import { VehicleStateBadge } from "../_fleet/vehicle-state";
 import { deviceDisplayName } from "@/lib/device-name";
@@ -67,6 +68,7 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
   const [assignFor, setAssignFor] = useState<VehicleRow | null>(null);
   const [deleting, setDeleting] = useState<VehicleRow | null>(null);
   const [unassigning, setUnassigning] = useState<VehicleRow | null>(null);
+  const [driverFor, setDriverFor] = useState<VehicleRow | null>(null);
   const c = data.counts;
   function exportCsv(list: VehicleRow[]) {
     const esc = (x: string | number | null | undefined) => `"${String(x ?? "").replace(/"/g, '""')}"`;
@@ -191,6 +193,19 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
                 <DriverAvatar name={v.driver.name} className="size-5 text-[9px]" />
                 <span className="truncate">{v.driver.name}</span>
               </Link>
+            ) : v.type === "trailer" ? (
+              <span className="text-xs text-muted-foreground">Trailer · no driver needed</span>
+            ) : can.update ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDriverFor(v);
+                }}
+                className="inline-flex h-6 w-fit cursor-pointer items-center gap-1 rounded-full border border-dashed border-primary/40 bg-primary-soft/60 px-2.5 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-soft"
+              >
+                <UserPlus className="size-3.5" aria-hidden="true" /> Assign driver
+              </button>
             ) : (
               <span className="text-xs text-muted-foreground">No driver</span>
             )}
@@ -383,6 +398,7 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
       </Card>
 
       {formOpen && <VehicleFormDialog open={formOpen} onOpenChange={setFormOpen} vehicle={editing} onSaved={refresh} />}
+      {driverFor && <AssignDriverDialog vehicle={{ id: driverFor.id, name: driverFor.name }} onClose={() => setDriverFor(null)} onDone={refresh} />}
       {assignFor && (
         <AssignDialog open onOpenChange={(o) => !o && setAssignFor(null)} mode="device" fixedId={assignFor.id} title={`Assign a device to ${assignFor.name}`} onDone={refresh} />
       )}

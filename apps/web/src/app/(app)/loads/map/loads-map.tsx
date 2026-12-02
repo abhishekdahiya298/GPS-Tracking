@@ -573,9 +573,17 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
 const LOOK_COLOR: Record<LoadLook, string> = { on_time: "#15803d", late: "#b91c1c", off: "#c2410c", waiting: "#64748b" };
 const LOOK_LABEL: Record<LoadLook, string> = { on_time: "On time", late: "Late", off: "Location off", waiting: "Not started" };
 
+/** "45 min", "7 h", "11 days": how long a load has been silent. */
+function silentFor(min: number): string {
+  if (min < 60) return `${min} min`;
+  const h = Math.round(min / 60);
+  return h < 48 ? `${h} h` : `${Math.round(h / 24)} days`;
+}
+
 function FollowChip({ r }: { r: Row }) {
   const l = r.load;
-  if (r.look === "off")
+  // The red "No location for…" line under the card already says it; then show how it is followed.
+  if (r.look === "off" && !l.driverPhone)
     return (
       <span className="inline-flex h-5 items-center gap-1 rounded-full bg-danger-soft px-1.5 text-[10.5px] font-semibold text-danger">
         <MapPinOff className="size-3" aria-hidden="true" /> Location off
@@ -626,7 +634,7 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
           {statusText}
         </span>
         <span className={cn("ml-auto shrink-0 text-[12.5px] font-bold tabular-nums", late ? "text-danger" : r.look === "waiting" ? "text-foreground" : "text-success")}>
-          {l.eta ? `ETA ${t.time(l.eta.at)}` : r.look === "waiting" && l.pickup.appointmentAt ? `Pickup ${t.time(l.pickup.appointmentAt)}` : <span className="font-normal text-muted-foreground">ETA —</span>}
+          {l.eta ? `ETA ${t.time(l.eta.at)}` : (r.look === "waiting" || l.status === "invited" || l.status === "at_pickup") && l.pickup.appointmentAt ? `Pickup ${t.time(l.pickup.appointmentAt)}` : l.delivery.appointmentAt ? <span className="font-semibold text-muted-foreground">Appt {t.time(l.delivery.appointmentAt)}</span> : null}
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-[12.5px]">
@@ -653,7 +661,7 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
         <span className="shrink-0 text-[11.5px] font-semibold tabular-nums">
           {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")}/{u.fmtDist(p.total / 1000, 0)}
         </span>
-        <span className="shrink-0 text-[11px] text-muted-foreground">{l.lastPosition ? `· ${r.look === "off" ? "last" : "ping"} ${ago(l.lastPosition.at, now)}` : l.status === "invited" ? "· not accepted" : ""}</span>
+        <span className="shrink-0 text-[11px] text-muted-foreground">{l.lastPosition ? (r.look === "off" && l.driverPhone ? "" : `· ${r.look === "off" ? "last" : "ping"} ${ago(l.lastPosition.at, now)}`) : l.status === "invited" ? "· not accepted" : ""}</span>
         {pw && pw.requiredCount > 0 && (
           <span className={cn("inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 text-[10.5px] font-semibold tabular-nums", pw.missing > 0 && (l.status === "in_transit" || l.status === "at_delivery") ? "bg-danger-soft text-danger" : pw.requiredDone >= pw.requiredCount ? "bg-success-soft text-success" : "bg-muted text-muted-foreground")}>
             <FileText className="size-3" aria-hidden="true" />
@@ -665,7 +673,7 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
         <span className="flex items-center justify-between gap-2 rounded-md bg-danger-soft px-2 py-1 text-[12px] font-semibold text-danger">
           <span className="flex items-center gap-1">
             <AlertTriangle className="size-3.5" aria-hidden="true" />
-            {l.sharingStopped ? "Driver paused sharing" : `No location${silentMin !== null ? ` for ${silentMin >= 60 ? `${Math.round(silentMin / 60)} h` : `${silentMin} min`}` : " yet"}`}
+            {l.sharingStopped ? "Driver paused sharing" : `No location${silentMin !== null ? ` for ${silentFor(silentMin)}` : " yet"}`}
           </span>
           <a href={`sms:${l.driverPhone}`} onClick={(e) => e.stopPropagation()} className="text-danger no-underline hover:underline">
             Text driver

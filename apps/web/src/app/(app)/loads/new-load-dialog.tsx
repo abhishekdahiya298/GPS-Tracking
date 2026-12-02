@@ -12,7 +12,7 @@ import type { LoadSummaryDto } from "@/lib/loads";
 import Link from "next/link";
 import * as D from "@radix-ui/react-dialog";
 import { Cpu, Info, Package, Smartphone, Truck, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,7 @@ export interface NewLoadDriver {
  * `driver` for a new load; `edit` to change an existing load's reference, stops and times in the
  * same dialog (A09L "Edit load"). How a load is followed is not changed here (Change driver does).
  */
-export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCreated }: { driver?: NewLoadDriver; edit?: LoadSummaryDto; /** Broker plans (A38B): any carrier's driver, found by mobile number. */ broker?: { orgName: string }; onClose: () => void; onCreated?: (load: { id: string; reference: string }) => void }) {
+export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCreated, inline, top, onStops }: { driver?: NewLoadDriver; edit?: LoadSummaryDto; /** Broker plans (A38B): any carrier's driver, found by mobile number. */ broker?: { orgName: string }; onClose: () => void; onCreated?: (load: { id: string; reference: string }) => void; /** A50 §6: on the New load page instead of a popup. */ inline?: boolean; /** Inline: shown above the form (the driver picker). */ top?: ReactNode; /** Inline: the stops as they are picked, for the map beside the form. */ onStops?: (pickup: Place | null, delivery: Place | null) => void }) {
   const t = useTime();
   const u = useUnits();
   const driver: NewLoadDriver = givenDriver ?? { id: "", name: edit?.driverName ?? "No driver yet", phone: edit?.driverPhone ?? null, vehicle: edit?.vehicle ?? null, hasTracker: edit?.trackingMode === "vehicle", hasApp: true };
@@ -57,6 +57,14 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const [deliveryAt, setDeliveryAt] = useState(edit?.delivery.appointmentAt ? toWallTime(edit.delivery.appointmentAt, t.timeZone) : "");
   const canTracker = Boolean(driver.vehicle && driver.hasTracker);
   const [follow, setFollow] = useState<"vehicle" | "phone">(edit ? edit.trackingMode : canTracker ? "vehicle" : "phone");
+  // On the New load page the driver can change under the form: follow the new driver's truck if it can.
+  const lastDriver = useRef(driver.id);
+  useEffect(() => {
+    if (lastDriver.current === driver.id) return;
+    lastDriver.current = driver.id;
+    setFollow(canTracker ? "vehicle" : "phone");
+    setText(false);
+  }, [driver.id, canTracker]);
   const [paperwork, setPaperwork] = useState<{ key: string; mode: "off" | "optional" | "required" }[]>([]);
   const [notes, setNotes] = useState("");
   const [text, setText] = useState(false);
@@ -68,6 +76,9 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const [bPhone, setBPhone] = useState("");
   const [bName, setBName] = useState("");
   const [picking, setPicking] = useState<"pickup" | "delivery" | null>(null);
+  const stopsCb = useRef(onStops);
+  stopsCb.current = onStops;
+  useEffect(() => stopsCb.current?.(pickup, delivery), [pickup, delivery]);
   const today = t.dayKey(Date.now());
   const h24 = t.timeFormat === "24h";
 
@@ -142,16 +153,10 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     </label>
   );
 
-  return (
-    <D.Root open onOpenChange={(o) => !o && onClose()}>
-      <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-[#0a1838]/45 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-        <D.Content
-          aria-describedby={undefined}
-          onEscapeKeyDown={(e) => picking && e.preventDefault()}
-          className="fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[760px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-pop focus:outline-none data-[state=open]:animate-in data-[state=open]:zoom-in-95"
-        >
+  const body = (
+    <>
           <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+            {inline ? top : (
             <header className="flex items-center gap-3 border-b border-border px-5 py-3">
               {broker && !edit ? (
                 <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white" aria-hidden="true">
@@ -174,6 +179,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 <X className="size-4" aria-hidden="true" />
               </D.Close>
             </header>
+            )}
 
             <div className="grid min-h-0 flex-1 content-start gap-3 px-5 py-4 max-md:overflow-y-auto">
               <div className="grid gap-3 sm:grid-cols-[150px_minmax(0,1fr)]">
@@ -204,7 +210,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                       <span aria-hidden="true" className="size-3.5 shrink-0 rounded-full border-[3px] bg-background" style={{ borderColor: color }} />
                       {title}
                     </span>
-                    <PlaceField id={`nl-${key}`} label={title} value={place} onChange={setPlace} invalid={tried && !place} />
+                    <PlaceField id={`nl-${key}`} label={title} value={place} onChange={setPlace} invalid={tried && !place} near={key === "pickup" ? (driver.position ?? delivery) : (pickup ?? driver.position)} />
                     <div className="grid gap-0.5">
                       <label htmlFor={`nl-${key}-at`} className="sr-only">
                         {atLabel} ({t.abbr()})
@@ -214,7 +220,8 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                     </div>
                   </div>
                 ))}
-                <p className="m-0 flex items-center gap-2 border-0 border-t border-dashed border-border pt-2 text-[12px]">
+                {/* On the New load page the map beside the form says the distance. */}
+                {!inline && <p className="m-0 flex items-center gap-2 border-0 border-t border-dashed border-border pt-2 text-[12px]">
                   <Truck className="size-4 shrink-0 text-primary" aria-hidden="true" />
                   {trip !== null ? (
                     <span>
@@ -224,7 +231,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                   ) : (
                     <span className="text-muted-foreground">Type a place or address, then pick it from the list. Your earlier stops show first.</span>
                   )}
-                </p>
+                </p>}
               </section>
 
               {broker && !edit ? (
@@ -354,6 +361,19 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
               />
             </div>
           )}
+    </>
+  );
+  if (inline) return <section aria-label={broker ? "New load" : `New load for ${driver.name}`} className="relative flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-sm">{body}</section>;
+  return (
+    <D.Root open onOpenChange={(o) => !o && onClose()}>
+      <D.Portal>
+        <D.Overlay className="fixed inset-0 z-50 bg-[#0a1838]/45 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <D.Content
+          aria-describedby={undefined}
+          onEscapeKeyDown={(e) => picking && e.preventDefault()}
+          className="fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[760px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-pop focus:outline-none data-[state=open]:animate-in data-[state=open]:zoom-in-95"
+        >
+          {body}
         </D.Content>
       </D.Portal>
     </D.Root>
