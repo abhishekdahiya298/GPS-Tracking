@@ -4,6 +4,8 @@ RIO GPS is a multi-tenant SaaS for GPS fleet tracking (carriers) and load tracki
 
 **Read first:** `docs/handover/00-START-HERE.md` (history, decisions, architecture, runbooks, open items). Package-level rules are in `CLAUDE.md` files in `apps/web`, `apps/mobile`, `packages/core`, `packages/db` and `infra`.
 
+**Starting a feature or fix?** Follow the [feature development guide](docs/handover/11-feature-development.md) before editing. Trace current behavior and capture the user outcome, reason and verification in the PR.
+
 ## Layout
 
 ```
