@@ -37,7 +37,7 @@ Node 20+, pnpm 9.15. Integration tests need a disposable DB whose name contains 
 
 ## Rules (non-negotiable)
 
-1. **Inspect before changing.** Small steps, one item per PR, branch from the latest `main` (`feat/…`, `fix/…`).
+1. **Inspect before changing.** Small steps, one item per PR, branch from the latest `main` (`feat/…`, `fix/…`). Give simultaneous tasks separate branches and working folders. When continuing the same task on another machine, follow the [Git handoff steps](docs/handover/05-development-workflow.md#working-across-mac-and-windows).
 2. **Migrations are additive only.** No dropping/renaming columns that running code reads. Rollback swaps images, not the DB. Next number: check `packages/db/drizzle/` on the latest `main` (0042 was the last one on 2026-11-30).
 3. **Tenant scoping.** `organizationId` comes from the session `TenantContext`, never from client input. Foreign ids → 404.
 4. **Every API route checks a permission** (`packages/core/src/rbac.ts`) and, where relevant, plan features/limits (`requireFeature`, `assertCanAdd` in `apps/web/src/lib/entitlements.ts`).

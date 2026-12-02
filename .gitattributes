@@ -1,0 +1,9 @@
+# Use the same text bytes in editors, Git and Linux containers on both platforms.
+* text=auto eol=lf
+
+# Native cmd.exe scripts use Windows line endings.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.jpg binary
