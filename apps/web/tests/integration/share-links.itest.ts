@@ -187,11 +187,15 @@ describe("share links", () => {
     expect((await view(t)).status).toBe(404);
   });
 
-  it("the public endpoint rejects cross-origin posts and is rate-limited per address", async () => {
+  it("the public endpoint rejects cross-origin posts and is rate-limited per address", { timeout: 90_000 }, async () => {
     const t = ((await (await create("fleet", { vehicleId: vA })).json()) as { token: string }).token;
     expect((await view(t, "203.0.113.50", "https://evil.example")).status).toBe(403);
     expect((await view(t, "203.0.113.50", null)).status).toBe(403);
     const ip = `203.0.113.${100 + (Date.now() % 100)}`;
+    // The limit counts per clock minute: start the burst early in a minute so it never spans two
+    // (a burst that crossed a minute got a fresh 120 and failed this test now and then).
+    const intoMinute = Date.now() % 60_000;
+    if (intoMinute > 30_000) await new Promise((r) => setTimeout(r, 60_000 - intoMinute + 250));
     let ok = 0;
     let limited = 0;
     for (let i = 0; i < 125; i++) {
@@ -199,9 +203,8 @@ describe("share links", () => {
       if (s === 200) ok++;
       else if (s === 429) limited++;
     }
-    expect(ok).toBeLessThanOrEqual(120);
-    expect(ok).toBeGreaterThanOrEqual(115); // a minute boundary may fall inside the loop
-    expect(limited).toBeGreaterThanOrEqual(1);
+    expect(ok).toBe(120);
+    expect(limited).toBe(5);
     expect((await view(t, "203.0.113.7")).status).toBe(200); // other addresses are unaffected
   });
 
