@@ -115,6 +115,7 @@ function Screens() {
         <Stack.Screen name="trip" options={{ ...pushed, title: "Trip" }} />
         <Stack.Screen name="alert/[id]" options={{ ...pushed, title: "Alert" }} />
         <Stack.Screen name="password" options={{ ...pushed, title: "Change password" }} />
+        <Stack.Screen name="account-delete" options={{ ...pushed, title: "Delete account" }} />
       </Stack.Protected>
       <Stack.Protected guard={driverIn && setupDone}>
         <Stack.Screen name="(driver)" />

@@ -3,6 +3,7 @@ import Constants from "expo-constants";
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import { Alert, Linking, ScrollView, Text, View } from "react-native";
+import { driver } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
 import { DriverHeader, driverStyles as ds, Group, Pill, Row } from "@/driver/parts";
@@ -112,6 +113,27 @@ export default function DriverAccount() {
               Alert.alert("Sign out?", (me.companiesSharing ?? 1) > 1 ? "Location sharing with every company stops." : `Location sharing with ${me.company.name} stops.`, [
                 { text: "Cancel", style: "cancel" },
                 { text: "Sign out", style: "destructive", onPress: () => void signOut() }
+              ])
+            }
+          />
+          <Row
+            icon="trash-outline"
+            color="#9c1818"
+            soft="#f6c4c4"
+            title="Delete account"
+            detail="Every company stops seeing your location"
+            onPress={() =>
+              Alert.alert("Delete your driver account?", "Every company stops seeing your location and you're signed out. Companies keep the trips they already have. This can't be undone.", [
+                { text: "Cancel", style: "cancel" },
+                {
+                  text: "Delete",
+                  style: "destructive",
+                  onPress: () =>
+                    void driver
+                      .deleteAccount()
+                      .then(() => signOut())
+                      .catch((e: unknown) => Alert.alert("Not deleted", e instanceof Error ? e.message : "Try again when you have signal."))
+                }
               ])
             }
           />
