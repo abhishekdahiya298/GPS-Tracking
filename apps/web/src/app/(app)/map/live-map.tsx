@@ -156,7 +156,8 @@ function ListRow({
   const d = r.d;
   const nm = splitName(r.name);
   const loc = d.location;
-  const addr = useAddressState(addresses && loc ? loc.latitude : null, addresses && loc ? loc.longitude : null, r.state === "moving");
+  // With the street-address service off the server still answers with the nearest town (no outside call).
+  const addr = useAddressState(loc ? loc.latitude : null, loc ? loc.longitude : null, r.state === "moving" && addresses);
   const address = addr.address;
   const look: MapState = r.stale ? "offline" : r.state;
   const where = !loc ? "No position yet" : placeText(addr, loc.latitude, loc.longitude);
@@ -1080,7 +1081,7 @@ export function LiveMap({
     });
   };
 
-  const selAddr = useAddressState(addresses && sel?.location ? sel.location.latitude : null, addresses && sel?.location ? sel.location.longitude : null, selState === "moving");
+  const selAddr = useAddressState(sel?.location ? sel.location.latitude : null, sel?.location ? sel.location.longitude : null, selState === "moving" && addresses);
   const address = selAddr.address;
 
   const selInfo = sel?.vehicle ? vehicleInfo[sel.vehicle.id] : undefined;
@@ -1234,7 +1235,7 @@ export function LiveMap({
                 title={address ? "Copy address" : "Copy coordinates"}
                 className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-background text-primary shadow-card hover:bg-muted"
                 onClick={() => {
-                  const text = address?.label ?? `${sel.location!.latitude.toFixed(6)}, ${sel.location!.longitude.toFixed(6)}`;
+                  const text = address?.label ?? placeText(selAddr, sel.location!.latitude, sel.location!.longitude);
                   navigator.clipboard.writeText(text).then(
                     () => toast.success(address ? "Address copied." : "Coordinates copied."),
                     () => toast.error("Couldn't copy. Select the text and copy it.")
