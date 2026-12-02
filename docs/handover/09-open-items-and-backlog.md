@@ -48,7 +48,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 
 - Move schedulers out of web into the worker (needed before running two web instances).
 - Slim Docker images (Next standalone output, production-only dependencies).
-- Tracker port monitoring (in-app "all trackers silent" alert or a paid TCP check).
+- Tracker port monitoring: done in-app (2026-12-03, `lib/tracker-watch.ts`): platform admins get an email when every real tracker is silent 20 min, and when they are back. A paid outside TCP check is still optional.
 - `/share` should send `Referrer-Policy: no-referrer` (a later header layer overrides it; defence in depth only).
 - Tracker security: config password, SMS password, authorised numbers on every unit; TLS later.
 - FTM880 firmware path from Teltonika; FTM880s to a v2 send period review.

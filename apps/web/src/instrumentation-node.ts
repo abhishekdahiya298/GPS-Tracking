@@ -9,6 +9,7 @@ import { logger } from "./lib/logger";
 import { startMaintenanceScheduler } from "./lib/maintenance";
 import { startReportScheduler } from "./lib/report-schedules";
 import { startPaperworkScheduler } from "./lib/paperwork";
+import { startTrackerWatch } from "./lib/tracker-watch";
 
 export function startNode() {
   try {
@@ -23,6 +24,7 @@ export function startNode() {
       startHologramSyncScheduler();
       startUsageScheduler();
       startPaperworkScheduler();
+      startTrackerWatch();
     }
   } catch (err) {
     logger.error("startup.config_invalid", {}, err);
