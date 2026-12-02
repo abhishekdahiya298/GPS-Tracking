@@ -30,7 +30,7 @@ Replace the deploy key: `sed -i '/rio-deploy github-actions/d' /root/.ssh/author
 
 Things the Deploy workflow does **not** restart:
 - **Traccar** after a change to `infra/traccar/*`: `$C up -d --no-deps traccar` (≈10 s of tracker downtime; devices retry and resend).
-- **Caddy** after a change to `infra/Caddyfile` (single-file bind mount → must be recreated, not reloaded). Validate first:
+- **Caddy**: since 2026-12-03 `rio-deploy` recreates the reverse proxy itself when `infra/Caddyfile` changed, after validating the new file (an invalid file is logged and the old config stays). This needs the new script installed once: `bash /opt/rio-gps/infra/deploy/install.sh` (keeps the existing deploy key). By hand (single-file bind mount → must be recreated, not reloaded); validate first:
   `docker run --rm --env-file .env -v $PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`, then `$C up -d --force-recreate reverse-proxy`.
 - **Server `.env` changes** (for example Twilio or Geoapify keys): edit `.env`, then `$C up -d --no-deps web worker`.
 

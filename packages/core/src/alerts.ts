@@ -7,7 +7,7 @@ export const ALERT_TYPES = ["geofence_enter", "geofence_exit", "speeding", "igni
 export type AlertType = (typeof ALERT_TYPES)[number];
 
 /** Alerts raised by loads (not configured as rules). */
-export const LOAD_ALERT_TYPES = ["load_late", "load_no_signal", "load_paused", "load_arrived", "load_delivered"] as const;
+export const LOAD_ALERT_TYPES = ["load_late", "load_no_signal", "load_paused", "load_arrived", "load_delivered", "load_location_off", "load_low_battery"] as const;
 export type LoadAlertType = (typeof LOAD_ALERT_TYPES)[number];
 /** Every type an alert event can have. */
 export type AlertEventType = AlertType | LoadAlertType;
@@ -76,4 +76,30 @@ export function evaluateOffline(prev: AlertState, lastSeenAt: Date | null, now: 
   }
   if (!isOffline && prev.offline) return { fire: false, details: {}, next: { ...prev, offline: false } };
   return { fire: false, details: {}, next: prev };
+}
+
+/** A phone at or below this is "low" (alert once per drop, not while charging). */
+export const LOW_BATTERY_PCT = 15;
+
+export interface PhoneHealth {
+  /** "off" = the app may not use location; null = not reported. */
+  permission: string | null;
+  /** The phone's location switch; null = not reported. */
+  locationEnabled: boolean | null;
+  batteryPct: number | null;
+  charging: boolean | null;
+}
+
+const locationOff = (h: PhoneHealth) => h.permission === "off" || h.locationEnabled === false;
+const batteryLow = (h: PhoneHealth) => h.batteryPct !== null && h.batteryPct <= LOW_BATTERY_PCT && h.charging !== true;
+
+/**
+ * Pure: which load alerts a driver-app heartbeat raises. Edge-triggered: location goes from on to
+ * off, or the battery drops to the low mark (not while charging). Nothing on repeats.
+ */
+export function phoneHealthAlerts(prev: PhoneHealth | null, next: PhoneHealth): Extract<LoadAlertType, "load_location_off" | "load_low_battery">[] {
+  const out: Extract<LoadAlertType, "load_location_off" | "load_low_battery">[] = [];
+  if (locationOff(next) && !(prev && locationOff(prev))) out.push("load_location_off");
+  if (batteryLow(next) && !(prev && batteryLow(prev))) out.push("load_low_battery");
+  return out;
 }
