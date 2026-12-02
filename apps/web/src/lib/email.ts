@@ -295,3 +295,15 @@ export function renewalEmail(
     text: `${title}\n${m.orgName}\n${facts.join("\n")}\n\n${url}`
   };
 }
+
+/** Platform admins: every tracker went quiet (GPS server or webhook down), or they came back. */
+export function platformOpsEmail(to: string, t: { kind: "down"; since: Date } | { kind: "up"; downSince: Date }, now: Date): EmailMessage {
+  const url = `${getServerEnv().AUTH_URL.replace(/\/+$/, "")}/admin`;
+  const mins = (d: Date) => Math.max(1, Math.round((now.getTime() - d.getTime()) / 60_000));
+  if (t.kind === "down") {
+    const facts = [`No tracker has sent a position for ${mins(t.since)} minutes (last one at ${t.since.toISOString().slice(11, 16)} UTC).`, "One quiet truck is a vehicle problem; all of them at once usually means the GPS server (Traccar), its ports or the webhook into RIO is down.", "Check: Console → Overview → System health, then on the server: docker compose ps, and the traccar and web logs."];
+    return { to, template: "ops_trackers_silent", subject: "RIO GPS: all trackers silent", html: layout("All trackers are silent", `${facts.map((f) => `<p>${esc(f)}</p>`).join("")}${button(url, "Open the console")}`), text: `${facts.join("\n\n")}\n\n${url}` };
+  }
+  const text = `Trackers are sending positions again after about ${mins(t.downSince)} minutes of silence.`;
+  return { to, template: "ops_trackers_back", subject: "RIO GPS: trackers reporting again", html: layout("Trackers reporting again", `<p>${esc(text)}</p>${button(url, "Open the console")}`), text: `${text}\n\n${url}` };
+}
