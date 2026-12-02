@@ -79,4 +79,5 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 - Additive migrations only; tenant-scoped queries; RBAC on every API.
 - Design on the canvas → owner approves → build → owner tests locally or on production → owner merges and runs Deploy.
 - Claude agents could not push, merge or deploy (safety rules); the owner did those. A human developer or Codex with credentials follows the normal GitHub flow but still needs the owner's go-ahead for production.
+- 2026-12-02: Developers and coding agents use the feature index to trace current behavior before editing. Update feature intent and verification alongside behavior changes so the next contributor can find the reason in Git.
 - Store submissions, legal attestations, passwords and payments are always done by the owner.

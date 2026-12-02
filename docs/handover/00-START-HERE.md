@@ -18,6 +18,8 @@ Read the documents in this order:
 | 09 | [Open items and backlog](09-open-items-and-backlog.md) | What is unfinished, what is next, who must act |
 | 10 | [Glossary and doc index](10-glossary-and-doc-index.md) | Terms, and the status of every older project doc |
 
+For day-to-day development, use the [feature development guide](11-feature-development.md) to find the docs, code and tests for your task.
+
 The repo also has these files at `CLAUDE.md`, `AGENTS.md` (for Codex), and `CLAUDE.md` in `apps/web`, `apps/mobile`, `packages/core`, `packages/db` and `infra`. They hold the short rules an agent needs while editing code. This handover set holds the history and the reasons.
 
 ---

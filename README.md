@@ -5,6 +5,8 @@ GPS fleet tracking for carriers, load tracking for brokers, and a free driver ap
 - App: https://app.riogps.com · Website: https://www.riogps.com (separate repo `rio-website`)
 - **New here? Start with [docs/handover/00-START-HERE.md](docs/handover/00-START-HERE.md).** AI agents: read [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md).
 
+**Starting a task?** Use the [feature development guide](docs/handover/11-feature-development.md) to find its purpose, current code and tests.
+
 ## Stack
 
 Next.js 15 · React 18 · TypeScript · pnpm workspaces · PostgreSQL 16 · Drizzle ORM · Redis · Better Auth · MapLibre · Traccar · Zod · Docker Compose · Caddy · GitHub Actions · Expo (React Native) for the phone app.
