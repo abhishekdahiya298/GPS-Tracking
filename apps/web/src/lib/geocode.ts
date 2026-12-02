@@ -160,19 +160,32 @@ export type Near = { latitude: number; longitude: number };
 async function liveSuggestions(query: string, fetchImpl: typeof fetch, near: Near | null): Promise<GeocodeResult[]> {
   const key = process.env.RIO_GEOAPIFY_KEY;
   if (key) {
-    const url = `https://api.geoapify.com/v1/geocode/autocomplete?${new URLSearchParams({ text: query, filter: "countrycode:us,ca,mx", format: "json", limit: "6", lang: "en", apiKey: key, ...(near ? { bias: `proximity:${near.longitude},${near.latitude}` } : {}) })}`;
-    const res = await fetchImpl(url, { signal: AbortSignal.timeout(5_000) });
-    if (!res.ok) throw new Error(`geoapify ${res.status}`);
-    const rows = ((await res.json()) as { results?: GeoapifyRow[] }).results ?? [];
-    return rows
-      .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon) && (r.formatted || r.address_line1))
-      .map((r) => {
-        const isPlace = r.result_type === "amenity" || r.result_type === "building";
-        const isTown = r.result_type === "city" || r.result_type === "postcode";
-        return { name: isPlace && r.name ? r.name : null, label: (isPlace && r.address_line2) || r.formatted || r.address_line1 || "", latitude: r.lat!, longitude: r.lon!, kind: isTown ? ("town" as const) : isPlace ? ("place" as const) : ("address" as const) };
-      });
+    // Geoapify finds nothing for some half-typed street addresses ("6300 kennedy"); Photon does.
+    const found = await geoapifySuggestions(query, fetchImpl, near, key).catch((err: unknown) => {
+      logger.warn("geosuggest.geoapify_failed", {}, err);
+      return [] as GeocodeResult[];
+    });
+    if (found.length) return found;
   }
-  // Photon is built for search-as-you-type on OpenStreetMap data; limited to North America.
+  return photonSuggestions(query, fetchImpl, near);
+}
+
+async function geoapifySuggestions(query: string, fetchImpl: typeof fetch, near: Near | null, key: string): Promise<GeocodeResult[]> {
+  const url = `https://api.geoapify.com/v1/geocode/autocomplete?${new URLSearchParams({ text: query, filter: "countrycode:us,ca,mx", format: "json", limit: "6", lang: "en", apiKey: key, ...(near ? { bias: `proximity:${near.longitude},${near.latitude}` } : {}) })}`;
+  const res = await fetchImpl(url, { signal: AbortSignal.timeout(5_000) });
+  if (!res.ok) throw new Error(`geoapify ${res.status}`);
+  const rows = ((await res.json()) as { results?: GeoapifyRow[] }).results ?? [];
+  return rows
+    .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon) && (r.formatted || r.address_line1))
+    .map((r) => {
+      const isPlace = r.result_type === "amenity" || r.result_type === "building";
+      const isTown = r.result_type === "city" || r.result_type === "postcode";
+      return { name: isPlace && r.name ? r.name : null, label: (isPlace && r.address_line2) || r.formatted || r.address_line1 || "", latitude: r.lat!, longitude: r.lon!, kind: isTown ? ("town" as const) : isPlace ? ("place" as const) : ("address" as const) };
+    });
+}
+
+/** Photon is built for search-as-you-type on OpenStreetMap data; limited to North America. */
+async function photonSuggestions(query: string, fetchImpl: typeof fetch, near: Near | null): Promise<GeocodeResult[]> {
   const url = `https://photon.komoot.io/api/?${new URLSearchParams({ q: query, limit: "8", lang: "en", bbox: "-170,14,-50,72", ...(near ? { lat: String(near.latitude), lon: String(near.longitude), zoom: "9", location_bias_scale: "0.4" } : {}) })}`;
   const res = await fetchImpl(url, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(5_000) });
   if (!res.ok) throw new Error(`photon ${res.status}`);
@@ -194,7 +207,7 @@ export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, 
   const streetFirst = /^\d/.test(query);
   const towns: GeocodeResult[] = streetFirst ? [] : searchTowns(query, 3).map((t) => ({ name: null, label: townLabel(t), latitude: t.latitude, longitude: t.longitude, kind: "town" as const }));
   if (query.length < 3) return { live: true, results: towns };
-  const cacheKey = `geosuggest:v2:${process.env.RIO_GEOAPIFY_KEY ? "g" : "p"}:${near ? `${near.latitude},${near.longitude}` : "-"}:${query.toLowerCase()}`;
+  const cacheKey = `geosuggest:v3:${process.env.RIO_GEOAPIFY_KEY ? "g" : "p"}:${near ? `${near.latitude},${near.longitude}` : "-"}:${query.toLowerCase()}`;
   let live: GeocodeResult[] | null = null;
   try {
     const cached = await (await getReadyRedisPublisher()).get(cacheKey);
@@ -206,7 +219,8 @@ export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, 
     const lookup = liveSuggestions(query, fetchImpl, near).then(
       async (found) => {
         try {
-          await (await getReadyRedisPublisher()).set(cacheKey, JSON.stringify(found), "EX", CACHE_SECONDS);
+          // Nothing found is remembered only briefly (the service may have been having a moment).
+          await (await getReadyRedisPublisher()).set(cacheKey, JSON.stringify(found), "EX", found.length ? CACHE_SECONDS : 600);
         } catch {
           // ignore
         }
