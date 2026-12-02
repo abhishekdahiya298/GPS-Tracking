@@ -75,6 +75,8 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 
 ## Process (how the owner wants work done)
 
+- 2026-12-02: Track line endings in Git for Mac, Windows and Docker. Use one branch per task and hand off pushed commits when changing machines.
+
 - Inspect first; small phases; one PR per item; typecheck, lint, tests and diff review per phase.
 - Additive migrations only; tenant-scoped queries; RBAC on every API.
 - Design on the canvas → owner approves → build → owner tests locally or on production → owner merges and runs Deploy.

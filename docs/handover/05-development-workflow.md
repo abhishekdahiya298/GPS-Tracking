@@ -54,6 +54,35 @@ Where tests go:
 - API and DB behaviour, tenancy, permissions → `apps/web/tests/integration/*.itest.ts`.
 - Mobile → `apps/mobile/src/**/*.test.ts`.
 
+## Working across Mac and Windows
+
+Use a local Git clone on each machine. Open the task folder in VS Code, Antigravity, Claude or Codex. The branch follows the task and the same branch can travel between machines through GitHub. Keep `.env`, Docker data and dependencies local to each machine.
+
+**Start a new task** from a clean working folder. Use a descriptive branch name. The commands below work in a Mac terminal and Windows PowerShell.
+
+```sh
+git status --short --branch
+git fetch origin
+git switch -c feat/tracker-health origin/main
+```
+
+For simultaneous tasks on one machine, give the second editor or agent its own working folder. For example, after fetching, run `git worktree add -b fix/billing-label ../GPS-Tracking-billing origin/main` and open that folder in the second editor. Worktrees share Git history. By default the app also shares port 3000 and the local Docker project, so run one local app stack at a time unless you intentionally isolate its ports and database.
+
+**Hand off the same task.** Finish editing on the first machine, inspect `git diff`, stage only the intended paths, review `git diff --cached`, commit and run `git push -u origin HEAD`. Give the next person or agent the branch name, short commit SHA (`git rev-parse --short HEAD`), checks run and next step. Uncommitted edits and stashes stay on the first machine.
+
+On the receiving machine, start with a clean working folder:
+
+```sh
+git fetch origin
+git switch feat/tracker-health
+git pull --ff-only
+git status --short --branch
+```
+
+If both machines have commits and the fast-forward fails, keep both histories. Fetch, inspect `git log --oneline --left-right HEAD...@{upstream}` (quote the revision expression in PowerShell), then resolve overlaps on the feature branch and test before pushing. For simultaneous changes to the same migration or lockfile, agree which PR lands first and regenerate the dependent change against updated main.
+
+**Line endings.** Git applies `.gitattributes` on checkout. Source files and Unix scripts use LF on both systems. Windows batch files use CRLF. Leave each machine's global Git settings alone. Existing modified files need individual diff review before a checkout refresh. Use the normal feature PR and owner release process below.
+
 ## Branches, PRs and releases
 
 1. Branch from the latest `main`: `feat/<thing>`, `fix/<thing>`, `docs/<thing>`.
