@@ -13,7 +13,9 @@ export const TYPE_LABEL: Record<string, string> = {
   load_no_signal: "Load: no location",
   load_paused: "Load: driver paused",
   load_arrived: "Load arrived",
-  load_delivered: "Load delivered"
+  load_delivered: "Load delivered",
+  load_location_off: "Load: location off",
+  load_low_battery: "Load: phone battery low"
 };
 
 /** Severity is presentational: shown as text + colour, never colour alone. */
@@ -28,7 +30,9 @@ export const SEVERITY: Record<string, { tone: StatusTone; label: string }> = {
   load_no_signal: { tone: "warning", label: "Medium" },
   load_paused: { tone: "warning", label: "Medium" },
   load_arrived: { tone: "info", label: "Info" },
-  load_delivered: { tone: "info", label: "Info" }
+  load_delivered: { tone: "info", label: "Info" },
+  load_location_off: { tone: "danger", label: "High" },
+  load_low_battery: { tone: "warning", label: "Medium" }
 };
 
 /** Severity colour (same table as the phone app): the edge and icon tile of each alert. */
@@ -49,6 +53,10 @@ export function describeAlert(e: AlertEventDto, u: Units): string {
       return `${who} arrived at ${String(d.stop ?? "a stop")}`;
     case "load_delivered":
       return `${who} was delivered`;
+    case "load_location_off":
+      return `${who}: ${String(d.driverName ?? "the driver")} turned location off on their phone`;
+    case "load_low_battery":
+      return `${who}: ${String(d.driverName ?? "the driver")}'s phone battery is at ${String(d.batteryPct ?? "")} %`;
     case "geofence_enter":
       return `${who} entered ${String(d.geofence ?? "a zone")}`;
     case "geofence_exit":

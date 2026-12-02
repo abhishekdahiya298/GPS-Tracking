@@ -160,6 +160,25 @@ describe("driver app", () => {
     expect(st.drivers.find((d) => d.driverId === driverId)!.state).toBe("location_off");
   });
 
+  it("on a phone load, location off and a low battery alert the company once each", async () => {
+    const db = getDb();
+    const [l] = await db
+      .insert(schema.loads)
+      .values({ organizationId: orgId, reference: "PH-1", trackingMode: "phone", status: "in_transit", driverPhone: "+14165550101", acceptedAt: new Date(), pickupAddress: "Toronto", pickupLat: 43.65, pickupLon: -79.38, deliveryAddress: "Ottawa", deliveryLat: 45.42, deliveryLon: -75.69, driverTokenHash: "x".repeat(64) })
+      .returning();
+    const alerts = async () => (await db.select({ type: schema.alertEvents.type, details: schema.alertEvents.details }).from(schema.alertEvents).where(eq(schema.alertEvents.organizationId, orgId))).filter((a) => (a.details as { loadId?: string })?.loadId === l!.id);
+    await reportPOST(app("POST", "/api/driver-app/report", { points: [], permission: "always", locationEnabled: true, battery: { pct: 80, charging: false } }));
+    expect(await alerts()).toEqual([]);
+    await reportPOST(app("POST", "/api/driver-app/report", { points: [], permission: "off", battery: { pct: 79 } }));
+    await reportPOST(app("POST", "/api/driver-app/report", { points: [], permission: "off", battery: { pct: 78 } }));
+    expect((await alerts()).map((a) => a.type)).toEqual(["load_location_off"]);
+    expect((await alerts())[0]!.details).toMatchObject({ reference: "PH-1", driverName: "Priya Nair" });
+    await reportPOST(app("POST", "/api/driver-app/report", { points: [], permission: "always", battery: { pct: 12, charging: false } }));
+    await reportPOST(app("POST", "/api/driver-app/report", { points: [], permission: "always", battery: { pct: 11, charging: false } }));
+    expect((await alerts()).map((a) => a.type).sort()).toEqual(["load_location_off", "load_low_battery"]);
+    await db.update(schema.loads).set({ status: "delivered", endedAt: new Date() }).where(eq(schema.loads.id, l!.id));
+  });
+
   it("signing out stops sharing; the company can sign a driver out too", async () => {
     expect((await signoutPOST(app("POST", "/api/driver-app/signout"))).status).toBe(204);
     expect((await meGET(app("GET", "/api/driver-app/me"))).status).toBe(401);

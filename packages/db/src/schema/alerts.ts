@@ -31,7 +31,9 @@ export const alertTypeEnum = pgEnum("alert_type", [
   "load_no_signal",
   "load_paused",
   "load_arrived",
-  "load_delivered"
+  "load_delivered",
+  "load_location_off",
+  "load_low_battery"
 ]);
 
 /** Zones. Circle: center + radius. Polygon: ring of [lon, lat] (open ring, 3–200 points). */

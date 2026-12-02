@@ -1,4 +1,4 @@
-import type { NormalizedPosition, TenantContext } from "@rio-gps/core";
+import { phoneHealthAlerts, type NormalizedPosition, type PhoneHealth, type TenantContext } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
@@ -17,6 +17,7 @@ import { sendPushMessages } from "./push";
 import { smsConfigured } from "./sms";
 import { createSelfDriver, feedingLoadIds, ownOrgIds, startOwnLoads } from "./driver-loads";
 import { recordAppLoadPositions } from "./load-public";
+import { raiseLoadAlerts } from "./load-tracking";
 
 /**
  * The driver app. A driver signs in with a personal invite link (works today) or with their phone
@@ -333,6 +334,11 @@ export async function recordDriverReport(auth: DriverAuth, report: DriverReport,
   if (!me) throw new UnauthorizedError("Your sign-in has ended. Sign in again.");
   const { driverMaxAccuracyM: maxAccuracyM } = await getPlatformSettings();
   const points = [...report.points].filter((p) => p.recordedAt.getTime() <= now.getTime() + 120_000 && (p.accuracyM ?? 0) <= maxAccuracyM).sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
+  // The phone's state before this report, for "location turned off" / "battery low" alerts.
+  const [prevStatus] = await db
+    .select({ permission: schema.driverAppStatus.permission, locationEnabled: schema.driverAppStatus.locationEnabled, batteryPct: schema.driverAppStatus.batteryPct, charging: schema.driverAppStatus.charging })
+    .from(schema.driverAppStatus)
+    .where(eq(schema.driverAppStatus.driverId, auth.driverId));
   // Driver-first: one phone, every company the driver said yes to. A company that only asked
   // (pending), was declined or was left gets nothing.
   let stored = 0;
@@ -340,7 +346,8 @@ export async function recordDriverReport(auth: DriverAuth, report: DriverReport,
     stored = Math.max(stored, await storeFor(driver, points, report, now));
   }
   // Loads sent to this phone (own company or accepted from a broker) follow the same points.
-  const [d] = await db.select({ phone: schema.drivers.phone }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
+  const [d] = await db.select({ phone: schema.drivers.phone, name: schema.drivers.name }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
+  if (d?.phone) await phoneHealthLoadAlerts(d.phone, d.name, prevStatus ?? null, report, now);
   if (d?.phone && points.length) {
     const positions = points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracyM: p.accuracyM ?? null, speedKph: p.speedKph ?? null, headingDeg: p.headingDeg ?? null, recordedAt: p.recordedAt.toISOString() }));
     for (const loadId of await feedingLoadIds(d.phone)) {
@@ -352,6 +359,29 @@ export async function recordDriverReport(auth: DriverAuth, report: DriverReport,
     }
   }
   return { stored };
+}
+
+/**
+ * A phone-tracked load needs the phone: when the driver turns location off or the battery runs low
+ * while it is under way, the company that sent it hears about it at once (once per change).
+ */
+async function phoneHealthLoadAlerts(phone: string, driverName: string, prev: PhoneHealth | null, report: DriverReport, now: Date) {
+  const next: PhoneHealth = {
+    permission: report.permission ?? prev?.permission ?? null,
+    locationEnabled: report.locationEnabled ?? prev?.locationEnabled ?? null,
+    batteryPct: report.battery ? report.battery.pct : (prev?.batteryPct ?? null),
+    charging: report.battery ? (report.battery.charging ?? null) : (prev?.charging ?? null)
+  };
+  const types = phoneHealthAlerts(prev, next);
+  if (!types.length) return;
+  try {
+    const ids = await feedingLoadIds(phone);
+    if (!ids.length) return;
+    const loads = await getDb().select({ id: schema.loads.id, organizationId: schema.loads.organizationId, reference: schema.loads.reference, vehicleId: schema.loads.vehicleId }).from(schema.loads).where(inArray(schema.loads.id, ids));
+    for (const l of loads) await raiseLoadAlerts(l, types.map((type) => ({ type, at: now, details: { driverName, ...(type === "load_low_battery" ? { batteryPct: next.batteryPct } : {}) } })));
+  } catch (err) {
+    logger.error("driver_app.phone_alerts_failed", {}, err);
+  }
 }
 
 type Target = { id: string; organizationId: string; phoneDeviceId: string | null; vehicleId: string | null; name: string };
