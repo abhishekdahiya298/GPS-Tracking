@@ -16,6 +16,7 @@ import {
   type LoadStatus
 } from "@rio-gps/core/loads";
 import { getDb, schema } from "@rio-gps/db";
+import { logger } from "./logger";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
@@ -448,9 +449,39 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
   // A vehicle-tracked load starts tracking at once, so it counts now (a phone load counts when the driver accepts).
   if (byVehicle) await recordBillableLoad(getDb(), { organizationId: ctx.organizationId, id, reference: input.reference }, now);
   await writeAudit({ action: "load.created", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { reference: input.reference, ...(willText ? { driverTextConsent: true } : {}) }, ...meta });
-  if (byVehicle) return { id, driverLink: null, sms: null, share: null };
+  if (byVehicle) {
+    await notifyTruckLoad(ctx.organizationId, { reference: input.reference, vehicleId: input.vehicleId ?? null, driverPhone: input.driverPhone, pickup: input.pickup.name ?? input.pickup.address, delivery: input.delivery.name ?? input.delivery.address });
+    return { id, driverLink: null, sms: null, share: null };
+  }
   void token;
   return sendToDriverApp(ctx, { id, reference: input.reference, driverPhone: input.driverPhone, driverName: input.driverName ?? null }, willText);
+}
+
+/**
+ * A truck-tracked load needs no accept, but the driver should still hear about it: a notification
+ * to the load's driver and to whoever drives that truck in the app ("Your truck's tracker follows
+ * it"). Best effort; the load is in their app either way.
+ */
+async function notifyTruckLoad(organizationId: string, l: { reference: string; vehicleId: string | null; driverPhone: string | null; pickup: string; delivery: string }): Promise<number> {
+  try {
+    const phones = new Set<string>(l.driverPhone ? [l.driverPhone] : []);
+    if (l.vehicleId) {
+      const rows = await getDb()
+        .select({ phone: schema.drivers.phone })
+        .from(schema.drivers)
+        .where(and(eq(schema.drivers.organizationId, organizationId), eq(schema.drivers.vehicleId, l.vehicleId), eq(schema.drivers.status, "active"), eq(schema.drivers.appLink, "active")));
+      for (const r of rows) if (r.phone) phones.add(r.phone);
+    }
+    if (!phones.size) return 0;
+    const name = await orgName(organizationId);
+    const short = (s: string) => s.split(",")[0]!.trim();
+    let sent = 0;
+    for (const phone of phones) sent += await notifyDriverPhone(phone, `${name}: new load ${l.reference}`, `${short(l.pickup)} → ${short(l.delivery)}. Your truck's tracker follows it.`, { type: "load_assigned", reference: l.reference });
+    return sent;
+  } catch (err) {
+    logger.error("loads.truck_notify_failed", { organizationId }, err);
+    return 0;
+  }
 }
 
 /**
@@ -519,6 +550,10 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   await addEvent(ctx.organizationId, id, "updated", ctx.userId, now, { fields: Object.keys(patch) });
   await writeAudit({ action: "load.updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { fields: Object.keys(patch) }, ...meta });
   if (newDriver) await sendToDriverApp(ctx, { id, reference: patch.reference ?? row.reference, driverPhone: (patch.driverPhone ?? row.driverPhone)!, driverName: patch.driverName ?? row.driverName }, false);
+  // A truck load given to another truck or driver: tell the new one.
+  const truckChanged = mode === "vehicle" && ((patch.vehicleId !== undefined && patch.vehicleId !== row.vehicleId) || (patch.driverPhone != null && patch.driverPhone !== row.driverPhone) || switching);
+  if (truckChanged)
+    await notifyTruckLoad(ctx.organizationId, { reference: patch.reference ?? row.reference, vehicleId: patch.vehicleId !== undefined ? patch.vehicleId : row.vehicleId, driverPhone: patch.driverPhone !== undefined ? patch.driverPhone : row.driverPhone, pickup: patch.pickup ? (patch.pickup.name ?? patch.pickup.address) : (row.pickupName ?? row.pickupAddress), delivery: patch.delivery ? (patch.delivery.name ?? patch.delivery.address) : (row.deliveryName ?? row.deliveryAddress) });
 }
 
 /**

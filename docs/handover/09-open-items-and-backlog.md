@@ -32,7 +32,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - ELD connections (Motive, Samsara) as a location source for brokers.
 - Carrier-visible feed "your driver took an outside load" (today only an audit entry).
 - Driver ↔ dispatch messages (D11); driver photo, emergency contact.
-- Location-off and low-battery alerts to carriers; load-assigned push.
+- Low-battery and location-off alerts outside a load (driver off duty) are intentionally not sent; see 2026-12-03 in the decisions log.
 - Cameras (dash cams): menu item exists, locked; integration not chosen.
 - Invoices: PDF and email; billing for per-trailer and per-driver prices; autopay.
 - `/loads/:id/edit` (full form) still uses the old place search and browser date box; `/loads/new` is the compact page since A50 (old form at `/loads/new?full=1`).

@@ -12,7 +12,9 @@ export const ALERT_META: Record<string, { label: string; short: string; tone: St
   load_no_signal: { label: "Load: no location", short: "has no recent location", tone: "warning", severity: "medium" },
   load_paused: { label: "Load: driver paused", short: "driver paused sharing", tone: "warning", severity: "medium" },
   load_arrived: { label: "Load arrived", short: "arrived", tone: "info", severity: "info" },
-  load_delivered: { label: "Load delivered", short: "was delivered", tone: "info", severity: "info" }
+  load_delivered: { label: "Load delivered", short: "was delivered", tone: "info", severity: "info" },
+  load_location_off: { label: "Load: location off", short: "driver turned location off", tone: "danger", severity: "high" },
+  load_low_battery: { label: "Load: phone battery low", short: "driver's phone battery is low", tone: "warning", severity: "medium" }
 };
 
 export function alertMeta(type: string) {
