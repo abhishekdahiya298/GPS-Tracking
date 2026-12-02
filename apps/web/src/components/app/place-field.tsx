@@ -63,21 +63,21 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
     let t2: ReturnType<typeof setTimeout> | undefined;
     let t3: ReturnType<typeof setTimeout> | undefined;
     const bias = nearRef.current ?? home.current;
-    const ask = (again: boolean) =>
+    const ask = (again: number) =>
       api<{ live: boolean; results: GeocodeResult[] }>(`/api/geocode?suggest=1&q=${encodeURIComponent(s)}${bias ? `&near=${bias.latitude.toFixed(1)},${bias.longitude.toFixed(1)}` : ""}`)
         .then((r) => {
           if (n !== seq.current) return;
           setLive(r.live);
           setFound(r.live ? r.results : null);
           // Only towns so far (the street service was slow): it is still looking, so ask once more.
-          if (again && s.length >= 3 && r.results.every((x) => x.kind === "town")) t3 = setTimeout(() => void ask(false), 2_000);
+          if (again > 0 && s.length >= 3 && r.results.every((x) => x.kind === "town")) t3 = setTimeout(() => void ask(again - 1), 2_500);
         })
         .catch(() => n === seq.current && setFound(null))
         .finally(() => n === seq.current && setBusy(false));
     if (s.length >= 2 && live) {
       t2 = setTimeout(() => {
         setBusy(true);
-        void ask(true);
+        void ask(2);
       }, 250);
     } else setFound(null);
     return () => {
