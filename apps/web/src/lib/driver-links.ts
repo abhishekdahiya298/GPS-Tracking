@@ -1,6 +1,6 @@
 import { addDays, canonicalTimeZone, dateFormatter } from "@rio-gps/core/timezones";
 import { getDb, schema } from "@rio-gps/db";
-import { and, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import type { DriverAuth } from "./driver-app";
@@ -313,4 +313,50 @@ export async function releaseDriverFromCompany(organizationId: string, driverId:
     await sendPushMessages(tokens.map((to) => ({ to, title: `${d.orgName} removed you`, body: "They no longer see your location. Your account and record stay with you.", data: { type: "driver_removed", company: d.orgName }, sound: "default" as const, channelId: "alerts" }))).catch(() => undefined);
   await writeAudit({ action: "driver.released", actorUserId: null, organizationId, targetType: "driver", targetId: d.id, metadata: { movedTo: other ? "company" : "own_account" }, ipAddress: null, userAgent: null });
   return sessions.length;
+}
+
+export const DeleteDriverAccountSchema = z.object({ confirm: z.literal("DELETE", { errorMap: () => ({ message: "Type DELETE to confirm" }) }) });
+
+/**
+ * The driver deletes their RIO GPS driver account from the app (an app store requirement).
+ * - Every company stops seeing this phone (as if the driver left each one) and every load
+ *   following the phone stops sharing. Companies keep their own record of the driver (name,
+ *   licence, trips already recorded): that is the company's data, not the account.
+ * - The driver's own home record (independent driver, no company) is deleted with its phone data.
+ * - All app sign-ins end, the phone's sign-in codes are removed. Signing in again with the same
+ *   number later starts a new, empty account.
+ */
+export async function deleteDriverAccount(auth: DriverAuth, meta: { ipAddress: string | null; userAgent: string | null }): Promise<{ deleted: true; companiesLeft: number }> {
+  const db = getDb();
+  const phone = await myPhone(auth);
+  const now = new Date();
+  const rows = await db
+    .select({ id: schema.drivers.id, organizationId: schema.drivers.organizationId, appLink: schema.drivers.appLink, phoneDeviceId: schema.drivers.phoneDeviceId })
+    .from(schema.drivers)
+    .where(phone ? eq(schema.drivers.phone, phone) : eq(schema.drivers.id, auth.driverId));
+  const ids = rows.map((r) => r.id);
+  let companiesLeft = 0;
+  await db.transaction(async (tx) => {
+    if (ids.length) await tx.update(schema.driverAppSessions).set({ revokedAt: now, pushToken: null }).where(and(inArray(schema.driverAppSessions.driverId, ids), isNull(schema.driverAppSessions.revokedAt)));
+    for (const r of rows) {
+      if (r.appLink === "self") {
+        if (r.phoneDeviceId) await tx.delete(schema.gpsDevices).where(eq(schema.gpsDevices.id, r.phoneDeviceId));
+        await tx.delete(schema.drivers).where(eq(schema.drivers.id, r.id));
+        continue;
+      }
+      if (r.appLink === "active" || r.appLink === "pending") {
+        await tx.update(schema.drivers).set({ appLink: "left", appLinkAt: now, updatedAt: now }).where(eq(schema.drivers.id, r.id));
+        companiesLeft++;
+      }
+      if (r.phoneDeviceId) await tx.update(schema.deviceAssignments).set({ unassignedAt: now }).where(and(eq(schema.deviceAssignments.deviceId, r.phoneDeviceId), isNull(schema.deviceAssignments.unassignedAt)));
+      await tx.delete(schema.driverAppStatus).where(eq(schema.driverAppStatus.driverId, r.id));
+    }
+    if (phone) {
+      await tx.update(schema.loads).set({ sharingStoppedAt: now, updatedAt: now }).where(and(eq(schema.loads.driverPhone, phone), eq(schema.loads.trackingMode, "phone"), isNull(schema.loads.sharingStoppedAt), notInArray(schema.loads.status, ["delivered", "cancelled", "declined"])));
+      await tx.delete(schema.phoneCodes).where(eq(schema.phoneCodes.phone, phone));
+    }
+  });
+  for (const r of rows.filter((x) => x.appLink !== "self"))
+    await writeAudit({ action: "driver.account_deleted", actorUserId: null, organizationId: r.organizationId, targetType: "driver", targetId: r.id, metadata: {}, ...meta });
+  return { deleted: true, companiesLeft };
 }

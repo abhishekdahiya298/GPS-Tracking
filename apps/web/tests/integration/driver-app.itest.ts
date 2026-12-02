@@ -22,6 +22,7 @@ import { setPushTransportForTests, type PushMessage } from "@/lib/push";
 import { setEmailTransportForTests, type EmailMessage } from "@/lib/email";
 import { POST as phoneStartPOST } from "@/app/api/driver-app/phone/start/route";
 import { POST as phoneVerifyPOST } from "@/app/api/driver-app/phone/verify/route";
+import { POST as accountDeletePOST } from "@/app/api/driver-app/account/delete/route";
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
@@ -230,5 +231,26 @@ describe("phone sign-in without texts", () => {
     } finally {
       setEmailTransportForTests(null);
     }
+  });
+});
+
+describe("driver deletes their account in the app", () => {
+  it("needs DELETE typed; then every company stops seeing the phone and sign-ins end", async () => {
+    const db = getDb();
+    const [d] = await db.insert(schema.drivers).values({ organizationId: orgId, name: "Gone Driver", phone: "+14165557300", appLink: "active" }).returning();
+    const { invite } = (await (await invitePOST(web("POST", `/api/drivers/${d!.id}/app-invite`, {}), params(d!.id))).json()) as { invite: { url: string } };
+    const t = ((await (await redeemPOST(app("POST", "/api/driver-app/invite", { token: new URL(invite.url).searchParams.get("t") }, ""))).json()) as { token: string }).token;
+    await reportPOST(app("POST", "/api/driver-app/report", { points: [], permission: "always", battery: { pct: 50 } }, t));
+    expect((await accountDeletePOST(app("POST", "/api/driver-app/account/delete", { confirm: "yes" }, t))).status).toBe(400);
+    const res = await accountDeletePOST(app("POST", "/api/driver-app/account/delete", { confirm: "DELETE" }, t));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ deleted: true, companiesLeft: 1 });
+    // The company keeps its record of the driver, but the app link is gone and the phone is off its map.
+    const [row] = await db.select({ appLink: schema.drivers.appLink }).from(schema.drivers).where(eq(schema.drivers.id, d!.id));
+    expect(row!.appLink).toBe("left");
+    expect(await db.select().from(schema.driverAppStatus).where(eq(schema.driverAppStatus.driverId, d!.id))).toHaveLength(0);
+    // The sign-in no longer works.
+    expect((await meGET(app("GET", "/api/driver-app/me", undefined, t))).status).toBe(401);
+    expect((await reportPOST(app("POST", "/api/driver-app/report", { points: [] }, t))).status).toBe(401);
   });
 });

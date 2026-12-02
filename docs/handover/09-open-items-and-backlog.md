@@ -36,7 +36,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - Cameras (dash cams): menu item exists, locked; integration not chosen.
 - Invoices: PDF and email; billing for per-trailer and per-driver prices; autopay.
 - `/loads/:id/edit` (full form) still uses the old place search and browser date box; `/loads/new` is the compact page since A50 (old form at `/loads/new?full=1`).
-- Mobile: sign-up by role + plan locks, in-app account deletion, owner-app driver screens O1–O8.
+- Mobile: sign-up by role + plan locks, owner-app driver screens O1–O8. (In-app account deletion is in 2.3.0.)
 - Trailer power / battery tiles in the app; store battery voltage and GPS signal in history.
 - IFTA mileage by state/province; customer API keys; zone enable/disable; report types in scheduled emails.
 - Mileage report from `device_daily_stats` for long all-vehicle ranges.

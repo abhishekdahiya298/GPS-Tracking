@@ -129,6 +129,8 @@ export const driver = {
     form.append("file", { uri: f.uri, name: f.name, type: f.type } as unknown as Blob);
     return driverApi.upload<LoadPaperwork>(`driver-app/loads/${loadId}/paperwork`, form);
   },
+  /** Deletes the driver account; every company stops seeing this phone. Then sign out locally. */
+  deleteAccount: () => driverApi.post<{ deleted: true; companiesLeft: number }>("driver-app/account/delete", { confirm: "DELETE" }),
   setPushToken: (token: string | null) => driverApi.send<void>("driver-app/push", { method: "PUT", body: { token } }),
   /** Always ends the sign-in on this phone, even without signal. */
   async signOut() {
