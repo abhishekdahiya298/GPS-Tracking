@@ -4,6 +4,7 @@ import { startDailyStatsScheduler } from "./lib/daily-stats";
 import { getServerEnv } from "./lib/env";
 import { startHologramSyncScheduler } from "./lib/hologram";
 import { startLoadScheduler } from "./lib/load-tracking";
+import { startPlacesScheduler } from "./lib/load-places";
 import { startUsageScheduler } from "./lib/plans";
 import { logger } from "./lib/logger";
 import { startMaintenanceScheduler } from "./lib/maintenance";
@@ -24,6 +25,7 @@ export function startNode() {
       startHologramSyncScheduler();
       startUsageScheduler();
       startPaperworkScheduler();
+      startPlacesScheduler();
       startTrackerWatch();
     }
   } catch (err) {

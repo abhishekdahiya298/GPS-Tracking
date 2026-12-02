@@ -1,4 +1,4 @@
-import { contextHasPermission, DEFAULT_FEATURE_RULES, DEFAULT_MENU_LAYOUT, MENU_ITEM_FEATURE, type Feature, type FeatureRule, type MenuItemKey, type MenuLayout, type Permission, type PlanMenu, type TenantContext } from "@rio-gps/core";
+import { contextHasModule, contextHasPermission, DEFAULT_FEATURE_RULES, DEFAULT_MENU_LAYOUT, MENU_ITEM_FEATURE, type Feature, type FeatureRule, type MenuItemKey, type MenuLayout, type Module, type Permission, type PlanMenu, type TenantContext } from "@rio-gps/core";
 
 /**
  * Single source of truth for the application menu. Items are filtered on the
@@ -51,15 +51,16 @@ const ITEMS: Record<Exclude<MenuItemKey, "settings">, Rule> = {
 const TOP_ORDER: readonly Exclude<MenuItemKey, "settings">[] = ["live_map", "cameras", "loads_map", "drivers_loads", "loads", "vehicles", "trip_history", "alerts", "reports"];
 
 /** Team, Plan & billing and My account are tabs inside Settings: one menu item, first page the person may open. */
-const SETTINGS_TABS: { href: string; label: string; permission?: Permission }[] = [
+const SETTINGS_TABS: { href: string; label: string; permission?: Permission; module?: Module }[] = [
   { href: "/settings/organization", label: "Company", permission: "organization.manage" },
   { href: "/settings/team", label: "Team", permission: "users.read" },
+  { href: "/settings/places", label: "Places", permission: "loads.read", module: "loads" },
   { href: "/settings/plan", label: "Plan & billing", permission: "billing.read" },
   { href: "/settings/account", label: "My account" }
 ];
 
 export function settingsTabs(ctx: TenantContext): { href: string; label: string }[] {
-  return SETTINGS_TABS.filter((t) => !t.permission || contextHasPermission(ctx, t.permission)).map(({ href, label }) => ({ href, label }));
+  return SETTINGS_TABS.filter((t) => (!t.permission || contextHasPermission(ctx, t.permission)) && (!t.module || contextHasModule(ctx, t.module))).map(({ href, label }) => ({ href, label }));
 }
 
 /**
