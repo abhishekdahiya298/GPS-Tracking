@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
+import type { NearTown } from "@/lib/towns";
+import { townText } from "@/lib/town-text";
 
 export interface StreetAddress {
   line1: string;
@@ -14,12 +16,15 @@ type Answer = {
   address: StreetAddress | null;
   state: AddressState;
   approximate: boolean;
+  /** The town it is in or near (our own list): shown when there is no street address. */
+  town?: NearTown | null;
 };
 type Reply = {
   address: StreetAddress | null;
   provider?: string;
   approximate?: boolean;
   retryAfter?: number;
+  town?: NearTown | null;
 };
 
 const memo = new Map<string, Answer>();
@@ -41,6 +46,7 @@ function ask(key: string): Promise<Answer> {
             ? "loading"
             : "none",
       approximate: Boolean(r.approximate),
+      town: r.town ?? null,
     }))
     .finally(() => inflight.delete(key));
   inflight.set(key, p);
@@ -95,7 +101,7 @@ export function useAddressState(
     // Out of retries with nothing: stop showing "finding" (the screen falls back to coordinates).
     const giveUp = () =>
       setValue((v) =>
-        v.address ? v : { address: null, state: "none", approximate: false },
+        v.address ? v : { address: null, state: "none", approximate: false, town: v.town },
       );
     let timer: ReturnType<typeof setTimeout>;
     const run = () => {
@@ -106,6 +112,8 @@ export function useAddressState(
             memo.set(key, a);
             setValue(a);
           }
+          // Still looking: show the town meanwhile rather than "Finding address…".
+          else if (a.town) setValue((v) => (v.address ? v : { ...v, town: a.town }));
           // Busy, or only a nearby address so far: ask again a little later.
           if (
             (a.state === "loading" || a.approximate) &&
@@ -146,8 +154,8 @@ export const coordsText = (lat: number, lon: number) =>
 export const FINDING_ADDRESS = "Finding address…";
 
 /**
- * Text for a place: the address (whole, first line, or town), "Finding address…" while it loads,
- * and coordinates only when addresses are off or none exists for the spot.
+ * Text for a place: the address (whole, first line, or town); without one the town from our own
+ * list ("Near London, ON"); "Finding address…" while it loads; coordinates only as a last resort.
  */
 export function placeText(
   a: Answer,
@@ -161,6 +169,7 @@ export function placeText(
       : form === "town"
         ? (a.address.line2 ?? a.address.line1)
         : [a.address.line1, a.address.line2].filter(Boolean).join(", ");
+  if (a.town) return townText(a.town);
   if (a.state === "loading") return FINDING_ADDRESS;
   return coordsText(lat, lon);
 }

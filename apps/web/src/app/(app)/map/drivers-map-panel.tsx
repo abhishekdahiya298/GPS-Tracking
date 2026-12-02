@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { createPortal } from "react-dom";
 import { useTime } from "@/components/app/time-context";
 import { api } from "@/lib/client/api";
-import { useAddress } from "@/lib/use-address";
+import { placeText, useAddressState } from "@/lib/use-address";
 import type { LoadSummaryDto } from "@/lib/loads";
 import type { VehicleInfo } from "./live-map";
 import { SearchInput } from "@/components/app/search-input";
@@ -471,7 +471,8 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
   const { d, loc, driving, speed } = r;
   const k = driverState(r);
   const color = STATE_LOOK[k].color;
-  const address = useAddress(loc?.latitude ?? null, loc?.longitude ?? null, driving);
+  const addr = useAddressState(loc?.latitude ?? null, loc?.longitude ?? null, driving);
+  const address = addr.address;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -520,7 +521,7 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
           {loc && (
             <span className="flex min-w-0 items-center gap-1 text-xs">
               <MapPin className="size-3.5 shrink-0" style={{ color }} aria-hidden="true" />
-              <span className="truncate">{address?.label ?? `${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`}</span>
+              <span className="truncate">{address?.label ?? placeText(addr, loc.latitude, loc.longitude)}</span>
             </span>
           )}
         </span>
@@ -599,7 +600,8 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
   const { d, loc, driving, speed } = r;
   const k = driverState(r);
   const color = STATE_LOOK[k].color;
-  const address = useAddress(loc?.latitude ?? null, loc?.longitude ?? null, driving);
+  const addr = useAddressState(loc?.latitude ?? null, loc?.longitude ?? null, driving);
+  const address = addr.address;
   const today = useToday(d.deviceId);
   const from = new Date();
   from.setHours(0, 0, 0, 0);
@@ -648,7 +650,7 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
           {loc ? (
             <p className="m-0 flex items-start gap-1.5 text-[13px]">
               <MapPin className="mt-0.5 size-4 shrink-0" style={{ color }} aria-hidden="true" />
-              {address?.label ?? `${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)}`}
+              {address?.label ?? placeText(addr, loc.latitude, loc.longitude)}
             </p>
           ) : (
             <p className="m-0 text-sm text-muted-foreground">No position yet.</p>

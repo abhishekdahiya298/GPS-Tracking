@@ -211,7 +211,7 @@ export function VehiclePageView({
                 <div className="min-w-0 flex-1">
                   <p className="m-0 text-base font-bold [overflow-wrap:anywhere]">{placeText(addr, loc.latitude, loc.longitude, "line1")}</p>
                   {address?.line2 && <p className="m-0 text-sm text-foreground/75">{address.line2}</p>}
-                  {addr.state === "off" && <p className="m-0 text-sm text-foreground/75">Street addresses are turned off for this account</p>}
+                  {addr.state === "off" && !addr.town && <p className="m-0 text-sm text-foreground/75">Street addresses are turned off for this account</p>}
                   <p className="m-0 mt-0.5 text-xs text-muted-foreground tabular-nums">
                     <LocalTime iso={loc.recordedAt} />
                   </p>

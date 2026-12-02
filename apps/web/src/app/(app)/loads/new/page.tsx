@@ -7,6 +7,9 @@ import { requireTenantPage } from "@/lib/request-context";
 import { smsConfigured } from "@/lib/sms";
 import { listVehicles } from "@/lib/vehicles";
 import { LoadForm } from "../load-form";
+import { NewLoadPage as CompactNewLoad } from "./new-load-page";
+import { listDriversPage, DriverListQuery } from "@/lib/drivers";
+import type { NewLoadDriver } from "../new-load-dialog";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq } from "drizzle-orm";
 
@@ -34,16 +37,33 @@ export default async function NewLoadPage({ searchParams }: { searchParams: Prom
         .where(and(eq(schema.drivers.id, driverId), eq(schema.drivers.organizationId, rc.ctx.organizationId)))
     : [];
   const prefill = d ? { driverName: d.name, driverPhone: d.phone ?? undefined, vehicleId: d.vehicleId ?? undefined } : undefined;
+  const notice = <LoadAllowanceNotice allowance={allowance} planLink={contextHasPermission(rc.ctx, "billing.read")} />;
+  // The full form (arrival areas, carrier, any tracker): "Use the full form" on the compact page.
+  if (sp.full === "1")
+    return (
+      <>
+        <PageHeader title={d ? `New load for ${d.name}` : "New load"} description="The driver gets a link; tracking starts when they accept and stops when the load is delivered." breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: "New load" }]} />
+        <LoadForm prefill={prefill} smsAvailable={smsConfigured()} vehicles={vehicles} fleet={fleet} notice={notice} />
+      </>
+    );
+  // A50 §6: your own drivers to pick from (carriers); brokers enter the driver's mobile number.
+  const own = fleet && contextHasPermission(rc.ctx, "vehicles.read") ? (await listDriversPage(rc.ctx.organizationId, DriverListQuery.parse({ state: "active", pageSize: 100, sort: "driving" }))).items : [];
+  const drivers: NewLoadDriver[] = own
+    .filter((x) => x.link.state === "active")
+    .map((x) => ({
+      id: x.id,
+      name: x.name,
+      phone: x.phone,
+      vehicle: x.vehicle ? { id: x.vehicle.id, name: x.vehicle.name } : null,
+      hasTracker: Boolean(x.vehicle?.deviceId),
+      hasApp: x.app.state !== "no_app" && x.app.state !== "signed_out",
+      position: x.where ? { latitude: x.where.latitude, longitude: x.where.longitude } : null,
+      status: x.vehicle?.moving ? "driving" : x.load ? `on ${x.load.reference}` : "free now"
+    }));
   return (
     <>
-      <PageHeader title={d ? `New load for ${d.name}` : "New load"} description="The driver gets a link; tracking starts when they accept and stops when the load is delivered." breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: "New load" }]} />
-      <LoadForm
-        prefill={prefill}
-        smsAvailable={smsConfigured()}
-        vehicles={vehicles}
-        fleet={fleet}
-        notice={<LoadAllowanceNotice allowance={allowance} planLink={contextHasPermission(rc.ctx, "billing.read")} />}
-      />
+      <PageHeader title="New load" breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: "New load" }]} />
+      <CompactNewLoad drivers={drivers} initialDriverId={driverId} orgName={rc.orgName} notice={notice} />
     </>
   );
 }

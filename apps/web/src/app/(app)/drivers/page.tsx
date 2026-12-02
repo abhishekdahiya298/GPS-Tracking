@@ -34,7 +34,9 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
     update: contextHasPermission(ctx, "vehicles.update"),
     remove: contextHasPermission(ctx, "vehicles.delete"),
     map: contextHasPermission(ctx, "locations.read"),
-    loads: contextHasPermission(ctx, "loads.write")
+    loads: contextHasPermission(ctx, "loads.write"),
+    // Driver documents belong to carriers (companies with their own fleet), never brokers.
+    docs: (!ctx.modules || ctx.modules.includes("gps")) && contextHasPermission(ctx, "vehicles.read")
   };
   const joinCode = can.create ? await companyJoinCode(ctx.organizationId).catch(() => null) : null;
   return (

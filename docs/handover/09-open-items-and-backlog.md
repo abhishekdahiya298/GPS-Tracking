@@ -18,7 +18,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 ## Configuration the owner must set
 
 - **Twilio:** when toll-free verification is approved, add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM=+18778522108` to `/opt/rio-gps/.env`, restart web + worker. Turns on SMS codes and texted invites.
-- **`RIO_GEOAPIFY_KEY`** on the server: road distances, ETA, type-ahead address suggestions, better addresses.
+- **`RIO_GEOAPIFY_KEY`** on the server: road distances, ETA, type-ahead address suggestions, better addresses. Without it, street type-ahead uses OpenStreetMap Photon (fair use, fine for low volume) and rows show the nearest town from our own list (A50).
 - Console → Sign-up & upgrades: phone, WhatsApp and email shown on every lock screen.
 - Console → Plans: broker load allowance and per-load price when decided; review Free plan limits.
 - Console → Maps & addresses: default map icons (Photo pin).

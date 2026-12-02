@@ -1,0 +1,43 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./redis", () => ({ getReadyRedisPublisher: async () => { throw new Error("no redis in unit tests"); } }));
+const { fromPhoton, suggestPlaces } = await import("./geocode");
+
+const photon = (features: unknown[]) => vi.fn(async () => new Response(JSON.stringify({ features }), { status: 200 })) as unknown as typeof fetch;
+
+describe("suggestPlaces", () => {
+  beforeEach(() => {
+    delete process.env.RIO_GEOAPIFY_KEY;
+  });
+  it("answers towns from our own list at two letters, with no outside call", async () => {
+    const f = photon([]);
+    const r = await suggestPlaces("mi", f);
+    expect(r.live).toBe(true);
+    expect(f).not.toHaveBeenCalled();
+    expect(r.results.every((x) => x.kind === "town")).toBe(true);
+  });
+  it("puts towns first, then streets and businesses, and drops the duplicate town", async () => {
+    const f = photon([
+      { geometry: { coordinates: [-79.65, 43.59] }, properties: { name: "Mississauga", type: "city", state: "Ontario", country: "Canada", countrycode: "CA" } },
+      { geometry: { coordinates: [-79.7, 43.62] }, properties: { name: "Walmart Supercentre", street: "Erin Mills Parkway", housenumber: "5100", city: "Mississauga", state: "Ontario", postcode: "L5M 4Z5", country: "Canada", countrycode: "CA", type: "house", osm_key: "shop" } },
+      { geometry: { coordinates: [2.3, 48.8] }, properties: { name: "Paris", type: "city", country: "France", countrycode: "FR" } }
+    ]);
+    const r = await suggestPlaces("mississ", f);
+    expect(r.results[0]).toMatchObject({ kind: "town", label: "Mississauga, ON, Canada" });
+    expect(r.results.filter((x) => x.label.startsWith("Mississauga, ON"))).toHaveLength(1);
+    expect(r.results.some((x) => x.label.includes("France"))).toBe(false);
+  });
+  it("puts addresses first when the text starts with a street number", async () => {
+    const f = photon([{ geometry: { coordinates: [-79.69, 43.66] }, properties: { street: "Kennedy Road", housenumber: "6300", city: "Mississauga", state: "Ontario", postcode: "L5T", country: "Canada", countrycode: "CA", type: "house" } }]);
+    const r = await suggestPlaces("6300 kennedy", f);
+    expect(r.results[0]).toMatchObject({ kind: "address", label: "6300 Kennedy Road, Mississauga, ON L5T, Canada" });
+  });
+  it("keeps the towns when the address service fails", async () => {
+    const f = vi.fn(async () => new Response("busy", { status: 503 })) as unknown as typeof fetch;
+    const r = await suggestPlaces("toron", f);
+    expect(r.results[0]!.label).toBe("Toronto, ON, Canada");
+  });
+  it("names a business and keeps its address", () => {
+    expect(fromPhoton({ geometry: { coordinates: [-80, 43] }, properties: { name: "Costco", street: "Main St", housenumber: "1", city: "Guelph", state: "Ontario", country: "Canada", countrycode: "CA", type: "house", osm_key: "shop" } })).toMatchObject({ name: "Costco", kind: "place", label: "1 Main St, Guelph, ON, Canada" });
+  });
+});

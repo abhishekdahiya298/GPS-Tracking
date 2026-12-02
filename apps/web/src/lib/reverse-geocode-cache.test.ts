@@ -49,4 +49,18 @@ describe("reverseGeocode cache and back-off", () => {
     expect(await reverseGeocode(41.0, -77.0, f)).toMatchObject({ address: null, retryAfter: 60 });
     expect(f).not.toHaveBeenCalled(); // paused: no request while cooling down
   });
+
+  it("names the town with every answer, and answers with the town when the service is slow", async () => {
+    const { reverseGeocode } = await import("./reverse-geocode");
+    expect((await reverseGeocode(43.71001, -79.73702, vi.fn(ok("Main St")))).town).toMatchObject({ name: "Brampton", region: "ON", inside: true });
+    let finish: () => void = () => undefined;
+    const slow = vi.fn(() => new Promise<Response>((r) => (finish = () => r(new Response(JSON.stringify({ results: [{ housenumber: "1", street: "Queen St", city: "Toronto", state_code: "ON" }] }), { status: 200 })))));
+    const quick = await reverseGeocode(43.6532, -79.3832, slow as unknown as typeof fetch, 20);
+    expect(quick).toMatchObject({ address: null, retryAfter: 3, town: { name: "Toronto" } });
+    finish();
+    await new Promise((r) => setTimeout(r, 10));
+    // The lookup carried on and filled the cache for the next ask.
+    expect((await reverseGeocode(43.6532, -79.3832, slow as unknown as typeof fetch, 20)).address?.line1).toBe("1 Queen St");
+    expect(slow).toHaveBeenCalledTimes(1);
+  });
 });

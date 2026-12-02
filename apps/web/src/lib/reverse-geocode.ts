@@ -1,6 +1,7 @@
 import { cleanAddress, waitForSlot, type NominatimRow } from "./geocode";
 import { logger } from "./logger";
 import { getMapsSettings, type AddressProvider } from "./maps-settings";
+import { nearestTown, type NearTown } from "./towns";
 import { getReadyRedisPublisher } from "./redis";
 
 /**
@@ -112,6 +113,8 @@ export interface ReverseResult {
   approximate?: boolean;
   /** No answer yet (service busy or failing): ask again in this many seconds. */
   retryAfter?: number;
+  /** The town it is in or near, from our own list: shown when there is no street address. */
+  town?: NearTown | null;
 }
 
 /** ~110 m cell: an address cached for any spot in it is good enough to show while moving or busy. */
@@ -132,7 +135,22 @@ async function redisOrNull() {
  * inside its rate limit (OpenStreetMap: one request a second for the whole server); when it is busy or
  * failing we answer `retryAfter` instead of breaking its rules, and the screen asks again shortly.
  */
-export async function reverseGeocode(lat: number, lon: number, fetchImpl: typeof fetch = fetch): Promise<ReverseResult> {
+export async function reverseGeocode(lat: number, lon: number, fetchImpl: typeof fetch = fetch, waitMs = 1_500): Promise<ReverseResult> {
+  const town = nearestTown(lat, lon);
+  const street = streetAddress(lat, lon, fetchImpl);
+  // A slow service must not leave the screen on "Finding address…": after a moment answer with
+  // the town and "ask again"; the lookup carries on and fills the cache for that next ask.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), waitMs)));
+  const result = await Promise.race([street, late]);
+  clearTimeout(timer);
+  if (result) return { ...result, town };
+  street.catch(() => undefined);
+  const { addressProvider: provider } = await getMapsSettings();
+  return { address: null, provider, retryAfter: 3, town };
+}
+
+async function streetAddress(lat: number, lon: number, fetchImpl: typeof fetch): Promise<ReverseResult> {
   const { addressProvider: provider } = await getMapsSettings();
   if (provider === "off" || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { address: null, provider };
   const key = `revgeo:v1:${provider}:${spotKey(lat, lon)}`;
