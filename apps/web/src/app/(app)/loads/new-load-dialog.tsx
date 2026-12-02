@@ -210,7 +210,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                       <span aria-hidden="true" className="size-3.5 shrink-0 rounded-full border-[3px] bg-background" style={{ borderColor: color }} />
                       {title}
                     </span>
-                    <PlaceField id={`nl-${key}`} label={title} value={place} onChange={setPlace} invalid={tried && !place} />
+                    <PlaceField id={`nl-${key}`} label={title} value={place} onChange={setPlace} invalid={tried && !place} near={key === "pickup" ? (driver.position ?? delivery) : (pickup ?? driver.position)} />
                     <div className="grid gap-0.5">
                       <label htmlFor={`nl-${key}-at`} className="sr-only">
                         {atLabel} ({t.abbr()})

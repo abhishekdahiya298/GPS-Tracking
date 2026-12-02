@@ -32,6 +32,13 @@ describe("suggestPlaces", () => {
     const r = await suggestPlaces("6300 kennedy", f);
     expect(r.results[0]).toMatchObject({ kind: "address", label: "6300 Kennedy Road, Mississauga, ON L5T, Canada" });
   });
+  it("looks near the given spot first (rounded to ~10 km)", async () => {
+    const f = photon([]);
+    await suggestPlaces("6300 kennedy rd", f, 1_800, { latitude: 43.6789, longitude: -79.7123 });
+    const url = String((f as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]![0]);
+    expect(url).toContain("lat=43.7");
+    expect(url).toContain("lon=-79.7");
+  });
   it("keeps the towns when the address service fails", async () => {
     const f = vi.fn(async () => new Response("busy", { status: 503 })) as unknown as typeof fetch;
     const r = await suggestPlaces("toron", f);

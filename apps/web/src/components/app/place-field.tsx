@@ -32,7 +32,7 @@ interface Option {
  * "Use as typed" keeps your words as the stop's name and pins the best address match. Once a
  * place is picked its name stays editable (e.g. "Costco DC, dock 4"); the map spot stays put.
  */
-export function PlaceField({ id, label, value, onChange, invalid, placeholder = "Company, street and city…" }: { id: string; label: string; value: Place | null; onChange: (p: Place | null) => void; invalid?: boolean; placeholder?: string }) {
+export function PlaceField({ id, label, value, onChange, invalid, placeholder = "Company, street and city…", near }: { id: string; label: string; value: Place | null; onChange: (p: Place | null) => void; invalid?: boolean; placeholder?: string; /** Look here first (the driver, the other stop); else around your saved places. */ near?: { latitude: number; longitude: number } | null }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState<SavedPlace[]>([]);
@@ -44,6 +44,11 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
+  // Where to look first: the given spot, else around the company's own places.
+  const home = useRef<{ latitude: number; longitude: number } | null>(null);
+  if (!home.current && saved[0]) home.current = { latitude: saved[0].latitude, longitude: saved[0].longitude };
+  const nearRef = useRef(near);
+  nearRef.current = near;
 
   // Suggestions while typing (no place picked yet).
   useEffect(() => {
@@ -57,8 +62,9 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
     }, 150);
     let t2: ReturnType<typeof setTimeout> | undefined;
     let t3: ReturnType<typeof setTimeout> | undefined;
+    const bias = nearRef.current ?? home.current;
     const ask = (again: boolean) =>
-      api<{ live: boolean; results: GeocodeResult[] }>(`/api/geocode?suggest=1&q=${encodeURIComponent(s)}`)
+      api<{ live: boolean; results: GeocodeResult[] }>(`/api/geocode?suggest=1&q=${encodeURIComponent(s)}${bias ? `&near=${bias.latitude.toFixed(1)},${bias.longitude.toFixed(1)}` : ""}`)
         .then((r) => {
           if (n !== seq.current) return;
           setLive(r.live);

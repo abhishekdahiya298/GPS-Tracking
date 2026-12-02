@@ -153,11 +153,14 @@ export function fromPhoton(f: PhotonFeature): GeocodeResult | null {
   return { name: named, label, latitude: lat!, longitude: lon!, kind: isTown ? "town" : named ? "place" : "address" };
 }
 
+/** Where to look first ("6300 Kennedy Rd" near the driver, not in New York). Rounded to ~10 km. */
+export type Near = { latitude: number; longitude: number };
+
 /** Street and business suggestions while typing. Geoapify when its key is set, else OpenStreetMap's Photon. */
-async function liveSuggestions(query: string, fetchImpl: typeof fetch): Promise<GeocodeResult[]> {
+async function liveSuggestions(query: string, fetchImpl: typeof fetch, near: Near | null): Promise<GeocodeResult[]> {
   const key = process.env.RIO_GEOAPIFY_KEY;
   if (key) {
-    const url = `https://api.geoapify.com/v1/geocode/autocomplete?${new URLSearchParams({ text: query, filter: "countrycode:us,ca,mx", format: "json", limit: "6", lang: "en", apiKey: key })}`;
+    const url = `https://api.geoapify.com/v1/geocode/autocomplete?${new URLSearchParams({ text: query, filter: "countrycode:us,ca,mx", format: "json", limit: "6", lang: "en", apiKey: key, ...(near ? { bias: `proximity:${near.longitude},${near.latitude}` } : {}) })}`;
     const res = await fetchImpl(url, { signal: AbortSignal.timeout(5_000) });
     if (!res.ok) throw new Error(`geoapify ${res.status}`);
     const rows = ((await res.json()) as { results?: GeoapifyRow[] }).results ?? [];
@@ -170,7 +173,7 @@ async function liveSuggestions(query: string, fetchImpl: typeof fetch): Promise<
       });
   }
   // Photon is built for search-as-you-type on OpenStreetMap data; limited to North America.
-  const url = `https://photon.komoot.io/api/?${new URLSearchParams({ q: query, limit: "8", lang: "en", bbox: "-170,14,-50,72" })}`;
+  const url = `https://photon.komoot.io/api/?${new URLSearchParams({ q: query, limit: "8", lang: "en", bbox: "-170,14,-50,72", ...(near ? { lat: String(near.latitude), lon: String(near.longitude), zoom: "9", location_bias_scale: "0.4" } : {}) })}`;
   const res = await fetchImpl(url, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(5_000) });
   if (!res.ok) throw new Error(`photon ${res.status}`);
   const feats = ((await res.json()) as { features?: PhotonFeature[] }).features ?? [];
@@ -182,7 +185,8 @@ async function liveSuggestions(query: string, fetchImpl: typeof fetch): Promise<
  * then streets and businesses from the address service. Street numbers first when the text starts
  * with one ("6300 kennedy"), towns first otherwise. Cached 7 days per text.
  */
-export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, waitMs = 1_800): Promise<{ live: boolean; results: GeocodeResult[] }> {
+export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, waitMs = 1_800, nearIn: Near | null = null): Promise<{ live: boolean; results: GeocodeResult[] }> {
+  const near = nearIn && Number.isFinite(nearIn.latitude) && Number.isFinite(nearIn.longitude) ? { latitude: Math.round(nearIn.latitude * 10) / 10, longitude: Math.round(nearIn.longitude * 10) / 10 } : null;
   const query = q.trim().replace(/\s+/g, " ").slice(0, 200);
   if (query.length < 2) return { live: true, results: [] };
   const coords = parseCoordinates(query);
@@ -190,7 +194,7 @@ export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, 
   const streetFirst = /^\d/.test(query);
   const towns: GeocodeResult[] = streetFirst ? [] : searchTowns(query, 3).map((t) => ({ name: null, label: townLabel(t), latitude: t.latitude, longitude: t.longitude, kind: "town" as const }));
   if (query.length < 3) return { live: true, results: towns };
-  const cacheKey = `geosuggest:v2:${process.env.RIO_GEOAPIFY_KEY ? "g" : "p"}:${query.toLowerCase()}`;
+  const cacheKey = `geosuggest:v2:${process.env.RIO_GEOAPIFY_KEY ? "g" : "p"}:${near ? `${near.latitude},${near.longitude}` : "-"}:${query.toLowerCase()}`;
   let live: GeocodeResult[] | null = null;
   try {
     const cached = await (await getReadyRedisPublisher()).get(cacheKey);
@@ -199,7 +203,7 @@ export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, 
     // cache is optional
   }
   if (!live) {
-    const lookup = liveSuggestions(query, fetchImpl).then(
+    const lookup = liveSuggestions(query, fetchImpl, near).then(
       async (found) => {
         try {
           await (await getReadyRedisPublisher()).set(cacheKey, JSON.stringify(found), "EX", CACHE_SECONDS);
@@ -220,7 +224,7 @@ export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, 
     clearTimeout(timer);
   }
   // The same town from both lists shows once (ours, with its province code).
-  const near = (a: GeocodeResult, b: GeocodeResult) => Math.abs(a.latitude - b.latitude) < 0.05 && Math.abs(a.longitude - b.longitude) < 0.05;
-  const others = live.filter((r) => !(r.kind === "town" && towns.some((t) => near(t, r))));
+  const same = (a: GeocodeResult, b: GeocodeResult) => Math.abs(a.latitude - b.latitude) < 0.05 && Math.abs(a.longitude - b.longitude) < 0.05;
+  const others = live.filter((r) => !(r.kind === "town" && towns.some((t) => same(t, r))));
   return { live: true, results: [...towns, ...others].slice(0, 8) };
 }

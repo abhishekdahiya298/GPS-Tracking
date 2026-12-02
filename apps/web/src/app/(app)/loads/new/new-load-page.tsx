@@ -75,7 +75,8 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
 
 /** Who drives it: your drivers (free ones first) with truck and where they are, or someone else by mobile. */
 function DriverPicker({ drivers, value, onChange }: { drivers: NewLoadDriver[]; value: string; onChange: (id: string) => void }) {
-  const [open, setOpen] = useState(false);
+  // Nobody picked yet: show the list straight away, it is the first thing to do.
+  const [open, setOpen] = useState(value === "");
   const [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
