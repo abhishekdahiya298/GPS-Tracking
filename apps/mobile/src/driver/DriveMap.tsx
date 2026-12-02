@@ -5,7 +5,7 @@
 import { Camera, Map, Marker as MlMarker, UserLocation } from "@maplibre/maplibre-react-native";
 import { StyleSheet, View } from "react-native";
 import MapView, { Marker } from "react-native-maps";
-import { useMapEngine } from "@/map/mapEngine";
+import { useMapEngine, useNativeProvider } from "@/map/mapEngine";
 import { DEFAULT_CENTER, styleUrl } from "@/map/model";
 import { isDark } from "@/theme";
 
@@ -13,10 +13,12 @@ export type Stop = { lat: number; lon: number; kind: "pickup" | "delivery"; titl
 
 export function DriveMap({ stop }: { stop: Stop }) {
   const engine = useMapEngine();
+  const provider = useNativeProvider();
   const color = stop?.kind === "pickup" ? "#136c35" : "#d81e2c";
   if (engine === "native") {
     return (
       <MapView
+        provider={provider}
         style={StyleSheet.absoluteFill}
         showsUserLocation
         followsUserLocation

@@ -5,6 +5,7 @@ import MapView, { AnimatedRegion, Marker, MarkerAnimated, Polyline, type Region 
 import { colors, elevation, isDark, themed } from "@/theme";
 import type { IconPrefs } from "./model";
 import { MAP_ICONS } from "./sprites";
+import { useNativeProvider } from "./mapEngine";
 
 /**
  * The phone's own map (Apple Maps on iPhone, Google Maps on Android when the build has a key),
@@ -60,6 +61,7 @@ export const NativeLiveMap = forwardRef<
   }
 >(function NativeLiveMap({ vehicles, trails, selectedId, prefs, bottomInset, topInset, initial, globe = false, mapType = "street", bubble, onBounds, onSelect, onMapPress, onReady, onZoom, onUserMove }, ref) {
   const map = useRef<MapView>(null);
+  const provider = useNativeProvider();
   const { width, height } = useWindowDimensions();
   const isPin = prefs.style === "pin" || prefs.style === "photo";
   const photo = prefs.style === "photo";
@@ -182,6 +184,7 @@ export const NativeLiveMap = forwardRef<
   return (
     <MapView
       ref={map}
+      provider={provider}
       style={StyleSheet.absoluteFill}
       {...(startedAsGlobe
         ? { initialCamera: { center: { latitude: initial.center[1], longitude: initial.center[0] }, altitude: GLOBE_ALTITUDE_M, pitch: 0, heading: 0, zoom: 1 } }

@@ -21,7 +21,7 @@ import { durationText } from "@/trips/model";
 import { GlobeIntro } from "./GlobeIntro";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, WORLD_VIEW, FOCUS_ZOOM, MAP_STYLES, focusZoom, boundsOf, isMapStyleId, positionOf, readTap, styleUrl, zoneFeatures, type MapStyleId, type Zone } from "./model";
 import { iconImages } from "./sprites";
-import { useMapEngine } from "./mapEngine";
+import { useMapEngine, useNativeProvider } from "./mapEngine";
 import { NativeLiveMap, type CameraLike, type NativeMapType } from "./NativeLiveMap";
 import { useIconPrefs } from "./iconPrefs";
 import { useAddress } from "./useAddress";
@@ -99,6 +99,8 @@ export default function LiveMap() {
   const visible = useMemo(() => (filter === "all" ? devices : selectDevices(devices, filter, "")), [devices, filter]);
   const prefs = useIconPrefs();
   const engine = useMapEngine();
+  // Google Maps on iPhone (Google package) has no Apple 3D Earth: it uses the drawn globe intro instead.
+  const nativeProvider = useNativeProvider();
   const images = useMemo(() => iconImages(iconPrefix(prefs)), [prefs]);
   const isPin = prefs.style === "pin" || prefs.style === "photo";
   const { vehicles, trails } = useGlide(visible, units.fmtSpeed, prefs, selectedId);
@@ -177,7 +179,7 @@ export default function LiveMap() {
 
   // On iPhone with Apple Maps the opening is the real 3D Earth: the map starts as the globe and
   // flies down to the fleet once it is known, like Life360. Other maps use the drawn GlobeIntro.
-  const appleGlobe = engine === "native" && Platform.OS === "ios";
+  const appleGlobe = engine === "native" && Platform.OS === "ios" && !nativeProvider;
   useEffect(() => {
     if (!appleGlobe || !intro) return;
     if (!diveReady) {

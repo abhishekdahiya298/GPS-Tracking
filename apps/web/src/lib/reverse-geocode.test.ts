@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromGeoapify, fromGoogle, fromNominatim, spotKey } from "./reverse-geocode";
-import { parseMapsSettings, providerKeys } from "./maps-settings";
+import { parseMapsSettings, phoneMapConfig, providerKeys } from "./maps-settings";
 
 describe("reverse geocode", () => {
   it("builds a two-line address from OpenStreetMap", () => {
@@ -24,9 +24,13 @@ describe("reverse geocode", () => {
     expect(spotKey(43.513249, -79.882149)).toBe("43.5132,-79.8821");
   });
   it("falls back to addresses off for a bad setting, and needs keys for paid services", () => {
-    expect(parseMapsSettings({ addressProvider: "bing" })).toEqual({ addressProvider: "off", mapStyle: "streets", iconStyle: "photo", iconColor: "status", mobileMap: "osm" });
+    expect(parseMapsSettings({ addressProvider: "bing" })).toEqual({ addressProvider: "off", mapStyle: "streets", iconStyle: "photo", iconColor: "status", mobileMap: "osm", iosMap: "osm", androidMap: "google" });
     // Saved before icon defaults existed: keeps the address choice.
-    expect(parseMapsSettings({ addressProvider: "osm", mapStyle: "dark" })).toEqual({ addressProvider: "osm", mapStyle: "dark", iconStyle: "photo", iconColor: "status", mobileMap: "osm" });
+    expect(parseMapsSettings({ addressProvider: "osm", mapStyle: "dark" })).toEqual({ addressProvider: "osm", mapStyle: "dark", iconStyle: "photo", iconColor: "status", mobileMap: "osm", iosMap: "osm", androidMap: "google" });
+    // The old single phone choice carries over to iPhone; Android gets Google Maps.
+    expect(parseMapsSettings({ addressProvider: "osm", mapStyle: "dark", mobileMap: "native" })).toMatchObject({ iosMap: "apple", androidMap: "google", mobileMap: "native" });
+    expect(parseMapsSettings({ addressProvider: "osm", mapStyle: "dark", iosMap: "osm", androidMap: "osm" })).toMatchObject({ iosMap: "osm", androidMap: "osm", mobileMap: "osm" });
+    expect(phoneMapConfig(parseMapsSettings({ addressProvider: "osm", mapStyle: "dark", iosMap: "google" }))).toEqual({ mobileMap: "native", iosMap: "google", androidMap: "google" });
     expect(providerKeys({} as NodeJS.ProcessEnv)).toEqual({ off: true, osm: true, geoapify: false, google: false });
   });
 });
