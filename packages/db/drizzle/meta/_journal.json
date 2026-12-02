@@ -316,6 +316,13 @@
       "when": 1796246561122,
       "tag": "0044_saved_places",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796247030125,
+      "tag": "0045_map_usage",
+      "breakpoints": true
     }
   ]
 }

@@ -29,3 +29,4 @@ export * from "./driverAssignments";
 export * from "./phoneCodes";
 export * from "./paperwork";
 export * from "./places";
+export * from "./mapUsage";

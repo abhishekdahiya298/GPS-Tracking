@@ -1,15 +1,17 @@
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq } from "drizzle-orm";
 import { logger } from "./logger";
+import { meter, type UsageOwner } from "./map-usage";
 
 /**
  * Road distance for a load, pickup to delivery, as a truck drives it. Uses the Geoapify
  * routing service when RIO_GEOAPIFY_KEY is set; without it, screens fall back to the
  * straight-line estimate ("about"). Called once when a load is made or its stops change.
  */
-export async function truckRoadMeters(from: { latitude: number; longitude: number }, to: { latitude: number; longitude: number }): Promise<number | null> {
+export async function truckRoadMeters(from: { latitude: number; longitude: number }, to: { latitude: number; longitude: number }, owner: UsageOwner | null = null): Promise<number | null> {
   const key = process.env.RIO_GEOAPIFY_KEY;
   if (!key) return null;
+  meter(owner, "geoapify", "road_distance");
   const url = `https://api.geoapify.com/v1/routing?${new URLSearchParams({
     waypoints: `${from.latitude},${from.longitude}|${to.latitude},${to.longitude}`,
     mode: "truck",
@@ -33,6 +35,6 @@ export async function updateLoadRoadDistance(organizationId: string, loadId: str
   const db = getDb();
   const [l] = await db.select().from(schema.loads).where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
   if (!l) return;
-  const m = await truckRoadMeters({ latitude: l.pickupLat, longitude: l.pickupLon }, { latitude: l.deliveryLat, longitude: l.deliveryLon });
+  const m = await truckRoadMeters({ latitude: l.pickupLat, longitude: l.pickupLon }, { latitude: l.deliveryLat, longitude: l.deliveryLon }, { organizationId, userId: l.createdBy });
   await db.update(schema.loads).set({ routeDistanceM: m }).where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
 }

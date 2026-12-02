@@ -26,5 +26,6 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `channels.ts` | Redis channel names: `rio:org:<id>:locations`, `:alerts`, `:seen` |
 | `identity.ts` | IMEI checks |
 | `app-version.ts` | Mobile version compare for the update gate |
+| `map-usage.ts` | Map/address services RIO pays for: items, free allowances, prices, monthly cost estimate and per-company share |
 
 Run: `pnpm --filter @rio-gps/core test` and `pnpm --filter @rio-gps/core typecheck`.
