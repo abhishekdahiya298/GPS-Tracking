@@ -50,6 +50,19 @@ describe("suggestPlaces", () => {
     expect(r.results[0]!.label).toContain("6300 Kennedy Road");
     delete process.env.RIO_GEOAPIFY_KEY;
   });
+  it("labels Geoapify buildings with their full address and businesses by name", async () => {
+    process.env.RIO_GEOAPIFY_KEY = "test-key";
+    const f = vi.fn(async () =>
+      new Response(JSON.stringify({ results: [
+        { result_type: "building", address_line1: "100 Front Street West", address_line2: "Toronto, ON M5J 1E3, Canada", formatted: "100 Front Street West, Toronto, ON M5J 1E3, Canada", lat: 43.6, lon: -79.3 },
+        { result_type: "amenity", name: "Fairmont Royal York", address_line1: "Fairmont Royal York", address_line2: "100 Front Street West, Toronto, ON M5J 1E3, Canada", formatted: "Fairmont Royal York, 100 Front Street West, Toronto", lat: 43.6, lon: -79.3 }
+      ] }), { status: 200 })
+    ) as unknown as typeof fetch;
+    const r = await suggestPlaces("100 front st toronto", f);
+    expect(r.results[0]).toMatchObject({ kind: "address", name: null, label: "100 Front Street West, Toronto, ON M5J 1E3, Canada" });
+    expect(r.results[1]).toMatchObject({ kind: "place", name: "Fairmont Royal York", label: "100 Front Street West, Toronto, ON M5J 1E3, Canada" });
+    delete process.env.RIO_GEOAPIFY_KEY;
+  });
   it("keeps the towns when the address service fails", async () => {
     const f = vi.fn(async () => new Response("busy", { status: 503 })) as unknown as typeof fetch;
     const r = await suggestPlaces("toron", f);
