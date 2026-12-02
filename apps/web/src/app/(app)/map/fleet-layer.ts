@@ -342,6 +342,9 @@ export class FleetLayer {
       if (m.hasImage(name)) continue;
       m.loadImage(`/fleet-art/map/icons/${name}.png`)
         .then((res) => {
+          // The map may have been closed, or its style switched, while the picture loaded: skip it
+          // (a new style loads its own icons).
+          if (!(m as unknown as { style?: unknown }).style) return;
           if (!m.hasImage(name)) m.addImage(name, res.data, { pixelRatio: 3 });
           // Redraw once the picture is in: a map whose vehicles are not moving (the dashboard
           // card) would otherwise keep the drawn stand-in pins until the next position arrives.
