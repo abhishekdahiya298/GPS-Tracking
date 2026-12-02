@@ -37,6 +37,7 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 
 | Date | Decision | Why / notes |
 |---|---|---|
+| 2026-12-03 | Phone health alerts are **load alerts**: "location off" and "phone battery low (15 %)" fire once per change, only while the driver has an active phone-tracked load, to the company that sent it (carrier or broker). Not while off duty (no load), to avoid noise. Location off is emailed; low battery is in-app + push. Truck-tracked loads now notify the driver ("new load … your truck's tracker follows it"). | Backlog "location-off and low-battery alerts; load-assigned push". |
 | 2026-12-02 | Place names without an outside service: our own list of ~26,700 US/CA/MX towns (GeoNames, CC BY 4.0) in `lib/towns.ts`. Rows say "Near London, ON" / "8 km W of Woodstock, ON" when the street-address service is off, slow or failing; coordinates only as a last resort. Pickup/delivery type-ahead shows towns at once, then streets from Geoapify (key set) or OpenStreetMap Photon (no key). | Owner saw coordinates locally (address service off by default). Set `RIO_GEOAPIFY_KEY` in production for street type-ahead at volume; Photon is a fair-use fallback. |
 | 2026-11-28 | Paperwork files on a private Docker volume (`documents-data`), in the nightly backup. Move to DO Spaces later ($5/month, owner to buy). | Tech. |
 | 2026-11-27 | Parked vehicles flagged only after 4 h 30 min; "Offline" renamed "No signal"; offline alerts parked-aware. | Tech. Trackers sleep and report every 4 h when parked. |

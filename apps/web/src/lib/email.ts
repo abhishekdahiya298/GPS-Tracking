@@ -173,7 +173,9 @@ const ALERT_LABEL: Record<string, string> = {
   load_no_signal: "has no recent location",
   load_paused: "driver paused location sharing",
   load_arrived: "arrived",
-  load_delivered: "was delivered"
+  load_delivered: "was delivered",
+  load_location_off: "driver turned location off",
+  load_low_battery: "driver's phone battery is low"
 };
 
 export function alertEmail(

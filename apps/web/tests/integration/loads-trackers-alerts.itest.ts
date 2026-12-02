@@ -115,6 +115,16 @@ describe("loads tracked by the organization's own tracker", () => {
     expect(phoneMissing.status).toBe(400);
   });
 
+  it("tells the truck's driver about a new truck load (no accept needed)", async () => {
+    const db = getDb();
+    const [drv] = await db.insert(schema.drivers).values({ organizationId: orgA, name: "Raj Truck", phone: "+14165550177", vehicleId: vehA, appLink: "active" }).returning();
+    await db.insert(schema.driverAppSessions).values({ driverId: drv!.id, organizationId: orgA, tokenHash: "t".repeat(64), pushToken: "ExponentPushToken[rajrajrajrajraj]" });
+    const { status } = await create({ reference: "V-099", trackingMode: "vehicle", vehicleId: vehA, pickup: PICKUP, delivery: DELIVERY });
+    expect(status).toBe(201);
+    expect(pushed.find((m) => m.title.endsWith("new load V-099"))?.body).toBe("100 Front Street West → Port DC. Your truck's tracker follows it.");
+    await db.delete(schema.drivers).where(eq(schema.drivers.id, drv!.id));
+  });
+
   it("starts tracking at once from the tracker's current position, with no driver link", async () => {
     const { status, json } = await create({ reference: "V-100", trackingMode: "vehicle", vehicleId: vehA, driverName: "Raj", pickup: PICKUP, delivery: DELIVERY });
     expect(status).toBe(201);

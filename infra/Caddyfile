@@ -12,7 +12,8 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
-		Referrer-Policy "strict-origin-when-cross-origin"
+		# "?" = only when the app sent none: /share, /d, /track and /driver-app send no-referrer.
+		?Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
 

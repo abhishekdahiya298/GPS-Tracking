@@ -77,7 +77,7 @@ export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[]
 // ---------- alerts ----------
 
 /** Problems are emailed to the team; arrivals and deliveries are in-app and push only. */
-const EMAILED: readonly LoadAlertType[] = ["load_late", "load_no_signal", "load_paused"];
+const EMAILED: readonly LoadAlertType[] = ["load_late", "load_no_signal", "load_paused", "load_location_off"];
 
 const ALERT_FOR_EVENT: Partial<Record<LoadEventType, LoadAlertType>> = {
   arrived_pickup: "load_arrived",
