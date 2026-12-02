@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: infra/deploy
       - name: SSH key
@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
       - name: Build web
         uses: docker/build-push-action@v6
@@ -86,7 +86,7 @@ jobs:
         run: |
           docker save rio-gps-web:${{ github.sha }} rio-gps-worker:${{ github.sha }} | gzip -1 > images.tar.gz
           ls -lh images.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: images
           path: images.tar.gz
@@ -102,14 +102,14 @@ jobs:
       name: production
       url: https://app.riogps.com
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: infra/deploy
       - name: SSH key
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: infra/deploy/ssh-setup.sh
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: images
       - name: Send images
@@ -126,7 +126,7 @@ jobs:
       name: production
       url: https://app.riogps.com
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: infra/deploy
       - name: SSH key
@@ -141,7 +141,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: infra/deploy
       - name: SSH key

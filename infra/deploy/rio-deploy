@@ -139,10 +139,24 @@ update_config_files() {
     return 0
   fi
   if "${G[@]}" merge-base --is-ancestor HEAD "$sha"; then
+    local before
+    before=$("${G[@]}" rev-parse HEAD)
     "${G[@]}" merge -q --ff-only "$sha"
     log "config files at $("${G[@]}" rev-parse --short HEAD)"
+    "${G[@]}" diff --quiet "$before" HEAD -- infra/Caddyfile || reload_caddy
   else
     log "commit $sha is older than the server's files; config files unchanged"
+  fi
+}
+
+reload_caddy() {
+  # The Caddyfile is mounted as one file, so a changed file needs the container recreated (a
+  # second or two of HTTPS downtime). Check the new file in a throwaway container first; if it is invalid the
+  # running Caddy keeps the old one and the deploy carries on.
+  if "${C[@]}" run --rm --no-deps -T --entrypoint caddy reverse-proxy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+    "${C[@]}" up -d --no-deps --force-recreate reverse-proxy >/dev/null 2>&1 && log "Caddyfile changed: reverse proxy recreated"
+  else
+    log "WARNING: new Caddyfile is invalid; reverse proxy keeps the old one. Fix infra/Caddyfile."
   fi
 }
 
