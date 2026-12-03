@@ -4,6 +4,7 @@ import { memo } from "react";
 import { Text, View } from "react-native";
 import { PressableScale } from "../components/motion";
 import { useAddress } from "../map/useAddress";
+import { useFleet } from "../fleet/FleetProvider";
 import type { IconName } from "../components/kit";
 import { colors, ink, radius, size, softTint, space, themed, type } from "../theme";
 import { agoText, etaText, loadState, stopTown, whoText, type LoadSummary, type Tone } from "./model";
@@ -38,7 +39,8 @@ export function ToneChip({ label, tone, icon }: { label: string; tone: Tone; ico
 export const LoadCard = memo(function LoadCard({ load, broker, onPress, now }: { load: LoadSummary; broker: boolean; onPress: (id: string) => void; now: number }) {
   const st = loadState(load);
   const c = toneColors(st.tone);
-  const eta = etaText(load);
+  const { timeZone } = useFleet();
+  const eta = etaText(load, timeZone);
   const addr = useAddress(load.lastPosition?.latitude, load.lastPosition?.longitude);
   const where = load.lastPosition ? `${addr?.label ?? "Last update"} · ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : "No position yet";
   return (

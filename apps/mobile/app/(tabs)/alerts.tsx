@@ -15,7 +15,7 @@ import { colors, elevation, font, ink, isDark, radius, size, softTint, space, th
 
 export default function AlertsScreen() {
   const { events, unread, unreadOnly, loading, loadingMore, hasMore, error, setUnreadOnly, refresh, loadMore, acknowledge } = useAlerts();
-  const { units, orgName } = useFleet();
+  const { units, orgName, timeZone } = useFleet();
   const router = useRouter();
   const now = useNow();
   const [pulling, setPulling] = useState(false);
@@ -63,7 +63,7 @@ export default function AlertsScreen() {
           </View>
           <Text style={styles.sub} numberOfLines={2}>
             {detail ? `${detail} · ` : ""}
-            {new Date(item.occurredAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+            {new Date(item.occurredAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone })}
             {item.ruleName ? ` · ${item.ruleName}` : ""}
           </Text>
         </View>
