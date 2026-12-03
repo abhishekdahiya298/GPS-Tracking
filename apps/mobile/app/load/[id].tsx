@@ -9,7 +9,8 @@ import { Placeholder } from "@/components/Placeholder";
 import { Button } from "@/components/ui";
 import { useNow } from "@/fleet/FleetProvider";
 import { loadsApi } from "@/loads/api";
-import { agoText, etaText, isEnded, loadState, stopName, stopTimes } from "@/loads/model";
+import { agoText, etaText, isEnded, loadState, stopName, stopTimes, time } from "@/loads/model";
+import { useFleet } from "@/fleet/FleetProvider";
 import { StopLine, ToneChip, toneColors } from "@/loads/parts";
 import { useRole } from "@/loads/RoleProvider";
 import { usePolled } from "@/loads/useLoads";
@@ -23,6 +24,7 @@ const LoadMap = inExpoGo ? null : lazy(() => import("@/loads/LoadMap"));
 export default function LoadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role } = useRole();
+  const { timeZone } = useFleet();
   const broker = role === "broker";
   const now = useNow();
   const load = usePolled(() => loadsApi.get(id), [id]);
@@ -49,7 +51,7 @@ export default function LoadScreen() {
 
   const st = loadState(l);
   const tone = toneColors(st.tone);
-  const eta = etaText(l);
+  const eta = etaText(l, timeZone);
   const late = l.eta?.lateByMinutes;
   const ended = isEnded(l.status);
 
@@ -186,8 +188,8 @@ export default function LoadScreen() {
 
         <SectionLabel text="Stops" />
         <Card style={styles.card}>
-          <StopLine letter="A" color={ink(colors.success)} title={`${stopName(l.pickup)} · pickup`} address={l.pickup.address} when={stopTimes(l.events, "pickup") ?? (l.pickup.appointmentAt ? `Pickup ${time(l.pickup.appointmentAt)}` : null)} chip={stopChip("pickup")} />
-          <StopLine letter="B" color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery`} address={l.delivery.address} when={stopTimes(l.events, "delivery") ?? (l.delivery.appointmentAt ? `Appt ${time(l.delivery.appointmentAt)}` : null)} chip={stopChip("delivery")} last />
+          <StopLine letter="A" color={ink(colors.success)} title={`${stopName(l.pickup)} · pickup`} address={l.pickup.address} when={stopTimes(l.events, "pickup", timeZone) ?? (l.pickup.appointmentAt ? `Pickup ${time(l.pickup.appointmentAt, timeZone)}` : null)} chip={stopChip("pickup")} />
+          <StopLine letter="B" color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery`} address={l.delivery.address} when={stopTimes(l.events, "delivery", timeZone) ?? (l.delivery.appointmentAt ? `Appt ${time(l.delivery.appointmentAt, timeZone)}` : null)} chip={stopChip("delivery")} last />
         </Card>
 
         {l.notes ? (
@@ -206,7 +208,7 @@ export default function LoadScreen() {
               <View key={i.key} style={styles.row}>
                 <Ionicons name={i.docs.length ? "checkmark-circle" : i.missing ? "alert-circle" : "ellipse-outline"} size={20} color={i.docs.length ? ink(colors.success) : i.missing ? ink(colors.danger) : colors.mutedForeground} />
                 <Text style={[styles.body, styles.flex]} numberOfLines={1}>{i.label}</Text>
-                <Text style={type.caption}>{i.docs.length ? `${i.docs.length} · ${time(i.docs[i.docs.length - 1]!.at)}` : i.mode === "required" ? (i.missing ? "Missing" : "Required") : "Optional"}</Text>
+                <Text style={type.caption}>{i.docs.length ? `${i.docs.length} · ${time(i.docs[i.docs.length - 1]!.at, timeZone)}` : i.mode === "required" ? (i.missing ? "Missing" : "Required") : "Optional"}</Text>
               </View>
             ))
           ) : (
@@ -244,12 +246,6 @@ function Person({ icon, title, sub, phone, onCall }: { icon: "person" | "busines
   );
 }
 
-/** "8:02 PM" today, else "Wed 2 Dec, 8:02 PM". */
-const time = (iso: string) => {
-  const d = new Date(iso);
-  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}, ${t}`;
-};
 /** "Bill of lading (BOL)" → "BOL"; other labels as they are. */
 const shortLabel = (label: string) => /\(([^)]+)\)/.exec(label)?.[1] ?? label;
 
