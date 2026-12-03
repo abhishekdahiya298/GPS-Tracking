@@ -1,0 +1,142 @@
+/**
+ * Pickup / delivery search like Google Maps (F5, B4): saved places first, then towns, streets and
+ * businesses as you type, and a "Search addresses for …" row when the type-ahead finds no street
+ * (some house numbers are only in the full search). The list sits under the field, in the page.
+ */
+import { Ionicons } from "@expo/vector-icons";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { colors, radius, size, space, themed, type } from "../theme";
+import { loadsApi, type PlaceHit } from "./api";
+
+export interface PickedPlace {
+  name: string | null;
+  address: string;
+  latitude: number;
+  longitude: number;
+}
+
+const ICON: Record<PlaceHit["kind"], keyof typeof Ionicons.glyphMap> = { saved: "bookmark-outline", town: "business-outline", address: "location-outline", place: "storefront-outline" };
+
+export function PlaceField({ label, value, onChange, near, placeholder = "Company, street or city", onFocus }: { label: string; value: PickedPlace | null; onChange: (p: PickedPlace | null) => void; near?: { latitude: number; longitude: number } | null; placeholder?: string; onFocus?: () => void }) {
+  const [q, setQ] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [hits, setHits] = useState<PlaceHit[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [searched, setSearched] = useState<string | null>(null);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    if (!focused || value) return;
+    const s = q.trim();
+    const my = ++seq.current;
+    setSearched(null);
+    const t = setTimeout(async () => {
+      setBusy(true);
+      const r = await loadsApi.places(s, near ?? null).catch(() => [] as PlaceHit[]);
+      if (my !== seq.current) return;
+      setHits(r);
+      setBusy(false);
+    }, s.length ? 350 : 0);
+    return () => clearTimeout(t);
+  }, [q, focused, value, near?.latitude, near?.longitude]);
+
+  async function fullSearch() {
+    const s = q.trim();
+    setBusy(true);
+    const r = await loadsApi.search(s).catch(() => [] as PlaceHit[]);
+    setHits(r);
+    setSearched(s);
+    setBusy(false);
+  }
+
+  function pick(h: PlaceHit) {
+    onChange({ name: h.kind === "place" || h.kind === "saved" ? h.name : null, address: h.label, latitude: h.latitude, longitude: h.longitude });
+    setFocused(false);
+    setQ("");
+    setHits([]);
+  }
+
+  if (value) {
+    return (
+      <View style={styles.field}>
+        <Text style={styles.label}>{label}</Text>
+        <View style={[styles.box, styles.boxDone]}>
+          <Ionicons name="checkmark-circle" size={20} color={colors.success} />
+          <View style={styles.flex}>
+            <Text style={type.rowTitle} numberOfLines={1}>{value.name || value.address.split(",")[0]}</Text>
+            <Text style={type.caption} numberOfLines={1}>{value.address}</Text>
+          </View>
+          <Pressable onPress={() => onChange(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Change ${label.toLowerCase()}`}>
+            <Ionicons name="close-circle" size={22} color={colors.mutedForeground} />
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  const s = q.trim();
+  const streetFound = hits.some((h) => h.kind === "address" || h.kind === "place");
+  const showSearch = s.length >= 3 && !busy && !streetFound && searched !== s;
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={[styles.box, focused && styles.boxFocused]}>
+        <Ionicons name="search" size={18} color={focused ? colors.primary : colors.mutedForeground} />
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder={placeholder}
+          placeholderTextColor={colors.offline}
+          style={styles.input}
+          accessibilityLabel={label}
+          autoCorrect={false}
+          returnKeyType="search"
+          onSubmitEditing={() => s.length >= 3 && void fullSearch()}
+          onFocus={() => {
+            setFocused(true);
+            onFocus?.();
+          }}
+          onBlur={() => setTimeout(() => setFocused(false), 200)}
+        />
+        {busy ? <ActivityIndicator size="small" color={colors.primary} /> : null}
+      </View>
+      {focused && (hits.length > 0 || showSearch || (searched === s && !busy)) ? (
+        <View style={styles.list}>
+          {hits.slice(0, 6).map((h, i) => (
+            <Pressable key={h.key} onPress={() => pick(h)} style={({ pressed }) => [styles.item, i > 0 && styles.itemLine, pressed && styles.pressed]} accessibilityRole="button">
+              <Ionicons name={ICON[h.kind]} size={18} color={colors.mutedForeground} />
+              <View style={styles.flex}>
+                <Text style={styles.itemTitle} numberOfLines={1}>{h.name || h.label.split(",")[0]}</Text>
+                <Text style={type.caption} numberOfLines={1}>{h.name ? h.label : h.label.split(",").slice(1).join(",").trim() || h.label}</Text>
+              </View>
+            </Pressable>
+          ))}
+          {searched === s && !busy && hits.length === 0 ? <Text style={[type.small, styles.none]}>Nothing found. Try the street and town.</Text> : null}
+          {showSearch ? (
+            <Pressable onPress={() => void fullSearch()} style={({ pressed }) => [styles.item, hits.length > 0 && styles.itemLine, pressed && styles.pressed]} accessibilityRole="button">
+              <Ionicons name="search" size={18} color={colors.primary} />
+              <Text style={[styles.itemTitle, { color: colors.primary }]} numberOfLines={1}>{`Search addresses for “${s}”`}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = themed(() => ({
+  field: { gap: 5 },
+  label: { fontSize: 12, fontWeight: "700", color: colors.mutedForeground },
+  flex: { flex: 1, minWidth: 0 },
+  box: { minHeight: size.control, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.lg, backgroundColor: colors.background, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 6 },
+  boxFocused: { borderColor: colors.primary, borderWidth: 2 },
+  boxDone: { borderColor: colors.border },
+  input: { flex: 1, fontSize: 15, color: colors.foreground, paddingVertical: 8 },
+  list: { backgroundColor: colors.background, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, overflow: "hidden" },
+  item: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, minHeight: 52, paddingVertical: 8 },
+  itemLine: { borderTopWidth: 1, borderTopColor: colors.muted },
+  itemTitle: { fontSize: 14.5, fontWeight: "600", color: colors.foreground },
+  pressed: { backgroundColor: colors.primarySoft },
+  none: { padding: space.md }
+}));

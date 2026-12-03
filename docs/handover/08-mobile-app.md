@@ -61,6 +61,7 @@ Push: iOS APNs key created by EAS; Android FCM through Firebase project `rio-gps
 
 - Sign-up by role with plan locks and limits (the app currently gets 403 for locked features).
 - ~~In-app account deletion~~ done for 2.3.0 (2026-12-03): owners Account → Delete account (password + DELETE, `/api/v1/account/delete`); drivers Me → Delete account (`/api/v1/driver-app/account/delete`: every company stops seeing the phone, companies keep their own driver record). App Store Connect: add the deletion path to the review notes.
-- Owner-app driver screens O1–O8 (designed), driver ↔ dispatch messages (D11), proof-of-delivery flow beyond paperwork, location-off / low-battery alerts to carriers, load-assigned push.
+- **3.0 part 1 (branch `feat/mobile-3-roles`, 2026-12-03):** the owner app picks its tabs from the company plan (`/api/plan` menu). Carriers: Overview, Map, Vehicles, Driver + Load, Account (owner's reference; Alerts from the bell). Brokers: Loads, Map, New load, Alerts, Account. New: `app/(tabs)/jobs.tsx` (Driver + Load / broker Loads), `app/load/[id].tsx` (F4/B3), `app/load/new.tsx` (F5/B4), `app/driver-detail/[id].tsx`, `src/loads/*` (model + tests, LoadMap/LoadsMap, PlaceField, TimeField, RoleProvider). Driver: `app/driver/load.tsx` (D5B) and `app/driver/deliver.tsx` (D6B) with the new driver-app action `delivered` (+ `receivedBy`). Design: mobile canvas pages 2–4.
+- Still to build: live map vehicle rail (owner's reference), driver documents upload from the phone, assign driver to a truck (F7), plan lock screens (F8), driver ↔ dispatch messages (D11, needs server).
 - Gliding on the MapLibre (Android OpenStreetMap) engine; Google Maps on Android needs a Maps key in `app.json`.
 - Real-phone test with 300+ vehicles.

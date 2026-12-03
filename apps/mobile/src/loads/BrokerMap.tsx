@@ -1,0 +1,61 @@
+/** The broker's Map tab (B2): every open load where it is, counts on top, the chosen load's card below. */
+import Constants, { ExecutionEnvironment } from "expo-constants";
+import { useRouter } from "expo-router";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Linking, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Loading } from "../components/kit";
+import { Placeholder } from "../components/Placeholder";
+import { Button } from "../components/ui";
+import { useNow } from "../fleet/FleetProvider";
+import { colors, elevation, radius, space, themed } from "../theme";
+import { loadsApi } from "./api";
+import { countLoads, isEnded } from "./model";
+import { LoadCard, ToneChip } from "./parts";
+import { usePolled } from "./useLoads";
+
+const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+const Maps = inExpoGo ? null : lazy(() => import("./LoadMap").then((m) => ({ default: m.LoadsMap })));
+
+export default function BrokerMap() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const now = useNow();
+  const loads = usePolled(() => loadsApi.list("active"));
+  const open = useMemo(() => (loads.data ?? []).filter((l) => !isEnded(l.status)), [loads.data]);
+  const counts = useMemo(() => countLoads(open), [open]);
+  const [sel, setSel] = useState<string | null>(null);
+  const chosen = open.find((l) => l.id === sel) ?? null;
+
+  if (!Maps) return <Placeholder icon="map-outline" title="Loads map" note="The map needs the installed RIO GPS app." />;
+  return (
+    <View style={styles.wrap}>
+      <Suspense fallback={<Loading text="Opening the map" />}>
+        <Maps loads={open} selectedId={sel} onSelect={setSel} />
+      </Suspense>
+      <View style={[styles.top, { top: insets.top + space.sm }]} pointerEvents="box-none">
+        <View style={styles.counts}>
+          <ToneChip label={`On time ${counts.onTime}`} tone="good" />
+          <ToneChip label={`Late ${counts.late}`} tone="bad" />
+          <ToneChip label={`Location off ${counts.off}`} tone="bad" />
+          <ToneChip label={`Not started ${counts.waiting}`} tone="warn" />
+        </View>
+        {loads.data && open.length === 0 ? <Text style={styles.none}>No open loads to show.</Text> : null}
+      </View>
+      {chosen ? (
+        <View style={styles.bottom}>
+          <LoadCard load={chosen} broker now={now} onPress={(id) => router.push({ pathname: "/load/[id]", params: { id } })} />
+          {chosen.driverPhone ? <Button variant="outline" title="Call driver" icon="call-outline" onPress={() => void Linking.openURL(`tel:${chosen.driverPhone}`)} /> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = themed(() => ({
+  wrap: { flex: 1, backgroundColor: colors.canvas },
+  top: { position: "absolute", left: space.md, right: space.md, gap: space.sm },
+  counts: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignSelf: "flex-start", backgroundColor: colors.background, padding: 8, borderRadius: radius.xl, ...elevation.md },
+  none: { alignSelf: "flex-start", backgroundColor: colors.background, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.lg, color: colors.mutedForeground, overflow: "hidden" },
+  bottom: { position: "absolute", left: space.md, right: space.md, bottom: space.md, gap: space.sm }
+}));

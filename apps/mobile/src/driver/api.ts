@@ -110,6 +110,8 @@ export const driver = {
   report: (body: { points: ReportPoint[]; battery?: { pct: number; charging?: boolean }; permission?: Permission; locationEnabled?: boolean }) =>
     driverApi.post<{ stored: number }>("driver-app/report", { ...body, appVersion: device().appVersion, platform: device().platform }),
   requests: () => driverApi.get<{ requests: DriverRequest[]; companies: DriverCompany[]; loads?: LoadRequest[] }>("driver-app/requests"),
+  /** Finish a delivery (D6B): the load ends, the company gets the POD and who signed for it. */
+  deliver: (id: string, receivedBy: string | null) => driverApi.post<{ loads: DriverLoad[]; requests: LoadRequest[] }>(`driver-app/loads/${id}`, { action: "delivered", receivedBy }),
   answerLoad: (id: string, action: LoadAnswer) => driverApi.post<{ loads: DriverLoad[]; requests: LoadRequest[] }>(`driver-app/loads/${id}`, { action }),
   respond: (id: string, accept: boolean) => driverApi.post<{ requests: DriverRequest[]; companies: DriverCompany[] }>(`driver-app/requests/${id}`, { accept }),
   leave: (id: string) => driverApi.post<{ signedOut: boolean; movedTo: { id: string; name: string } | null }>(`driver-app/companies/${id}/leave`),

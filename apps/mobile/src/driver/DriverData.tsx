@@ -24,6 +24,8 @@ interface DriverData {
   /** Loads sent to the driver's number by other companies, waiting for Accept / Decline. */
   loadRequests: LoadRequest[];
   answerLoad(id: string, action: LoadAnswer): Promise<void>;
+  /** Finish a delivery (D6B). */
+  deliver(id: string, receivedBy: string | null): Promise<void>;
   refresh(): Promise<void>;
   /** Opens the phone's settings for this app, to turn location on or to Always. */
   openLocationSettings(): void;
@@ -93,6 +95,11 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
         setLoadRequests(r.requests);
         // Accepting starts sharing for that load at once.
         if (action === "accept" || action === "resume") void sendReport();
+      },
+      deliver: async (id, receivedBy) => {
+        const r = await driver.deliver(id, receivedBy);
+        setLoads(r.loads);
+        setLoadRequests(r.requests);
       },
       refresh,
       openLocationSettings: () => {

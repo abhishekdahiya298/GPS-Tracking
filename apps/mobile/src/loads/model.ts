@@ -1,0 +1,237 @@
+/**
+ * Loads for owners and brokers (web /api/loads): the shapes the server sends, and the plain words
+ * the screens show for them. No React here, so it is unit-tested.
+ */
+
+export type LoadStatus = "invited" | "tracking" | "at_pickup" | "in_transit" | "at_delivery" | "delivered" | "cancelled" | "declined";
+
+export interface LoadStop {
+  name: string | null;
+  address: string;
+  latitude: number;
+  longitude: number;
+  radiusM: number;
+  appointmentAt: string | null;
+}
+
+export interface LoadSummary {
+  id: string;
+  reference: string;
+  status: LoadStatus;
+  carrierName: string | null;
+  customerName: string | null;
+  cancelReason: string | null;
+  routeDistanceM: number | null;
+  driverName: string | null;
+  driverPhone: string | null;
+  trackingMode: "phone" | "vehicle";
+  vehicle: { id: string; name: string } | null;
+  pickup: LoadStop;
+  delivery: LoadStop;
+  lastPosition: { latitude: number; longitude: number; accuracyM: number | null; speedKph: number | null; at: string } | null;
+  sharingStopped: boolean;
+  stale: boolean;
+  eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  hasShipperLink: boolean;
+  paperwork?: { requiredDone: number; requiredCount: number; missing: number; docs: number };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LoadEvent {
+  type: string;
+  at: string;
+  actorName: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface LoadDetail extends LoadSummary {
+  notes: string | null;
+  inviteSentAt: string | null;
+  acceptedAt: string | null;
+  endedAt: string | null;
+  createdByName: string | null;
+  events: LoadEvent[];
+  /** [lon, lat, epoch ms], oldest first. */
+  trail: [number, number, number][];
+  smsAvailable: boolean;
+}
+
+export const ENDED: readonly LoadStatus[] = ["delivered", "cancelled", "declined"];
+export const isEnded = (s: LoadStatus): boolean => ENDED.includes(s);
+
+/** How a load stands, for the chip and the coloured edge of its card. */
+export type Tone = "good" | "brand" | "warn" | "bad" | "neutral";
+export interface LoadState {
+  label: string;
+  tone: Tone;
+  /** Needs someone to act: location off, late, sharing stopped. */
+  attention: boolean;
+}
+
+export function loadState(l: Pick<LoadSummary, "status" | "stale" | "sharingStopped" | "eta" | "trackingMode" | "driverName" | "vehicle">): LoadState {
+  if (l.status === "delivered") return { label: "Delivered", tone: "neutral", attention: false };
+  if (l.status === "cancelled") return { label: "Cancelled", tone: "neutral", attention: false };
+  if (l.status === "declined") return { label: "Declined", tone: "bad", attention: true };
+  if (l.sharingStopped) return { label: "Sharing stopped", tone: "bad", attention: true };
+  if (l.stale) return { label: l.trackingMode === "vehicle" ? "No signal" : "Location off", tone: "bad", attention: true };
+  if (l.status === "invited") return { label: l.trackingMode === "phone" ? "Waiting for driver" : "Not started", tone: "warn", attention: false };
+  if (l.eta?.late) return { label: "Late", tone: "bad", attention: true };
+  if (l.status === "at_pickup") return { label: "At pickup", tone: "brand", attention: false };
+  if (l.status === "at_delivery") return { label: "At delivery", tone: "brand", attention: false };
+  if (l.status === "tracking") return { label: "To pickup", tone: "good", attention: false };
+  return { label: "In transit", tone: "good", attention: false };
+}
+
+/** Short place name: the stop's name, or the start of its address. */
+export const stopName = (s: Pick<LoadStop, "name" | "address">): string => s.name?.trim() || s.address.split(",")[0]!.trim();
+
+/** The town of a stop's address: "Mississauga" from "6300 Kennedy Rd, Mississauga, ON L5T 2Z1, Canada". */
+export function stopTown(s: Pick<LoadStop, "address" | "name">): string {
+  const parts = s.address.split(",").map((p) => p.trim()).filter(Boolean);
+  if (parts.length >= 3) return parts[parts.length - 3]!.replace(/^\d+\s+/, "") || parts[1]!;
+  if (parts.length === 2) return parts[1]!.replace(/\s+[A-Z]\d[A-Z].*$/, "");
+  return stopName(s);
+}
+
+const time = (iso: string, tz?: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...(tz ? { timeZone: tz } : {}) });
+
+/** "ETA 3:40 PM", or the appointment when there is no ETA yet. */
+export function etaText(l: Pick<LoadSummary, "eta" | "status" | "pickup" | "delivery" | "updatedAt"> & { endedAt?: string | null }, tz?: string): string {
+  if (l.status === "delivered") return `Delivered ${time(l.endedAt ?? l.updatedAt, tz)}`;
+  if (isEnded(l.status)) return "";
+  if (l.eta) return `ETA ${time(l.eta.at, tz)}`;
+  const next = l.status === "invited" || l.status === "tracking" || l.status === "at_pickup" ? l.pickup : l.delivery;
+  if (next.appointmentAt) return `${next === l.pickup ? "Pickup" : "Appt"} ${time(next.appointmentAt, tz)}`;
+  return "";
+}
+
+/** Who moves it: "Arjun Singh · Truck 101", "Arjun · Maple Haul", or "No driver yet". */
+export function whoText(l: Pick<LoadSummary, "driverName" | "vehicle" | "carrierName">, broker: boolean): string {
+  const parts = [l.driverName, broker ? l.carrierName : l.vehicle?.name].filter((p): p is string => !!p && p.trim().length > 0);
+  return parts.length ? parts.join(" · ") : "No driver yet";
+}
+
+export const minutesAgo = (iso: string, now = Date.now()): number => Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
+
+export function agoText(iso: string, now = Date.now()): string {
+  const m = minutesAgo(iso, now);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ago`;
+  return `${Math.floor(h / 24)} d ago`;
+}
+
+/** The list filters on the Loads tab. */
+export type LoadFilter = "active" | "attention" | "waiting" | "done";
+export const LOAD_FILTERS: { key: LoadFilter; label: string }[] = [
+  { key: "active", label: "Active" },
+  { key: "attention", label: "Needs you" },
+  { key: "waiting", label: "Not started" },
+  { key: "done", label: "Done" }
+];
+
+export function filterLoads(loads: LoadSummary[], f: LoadFilter, q = ""): LoadSummary[] {
+  const s = q.trim().toLowerCase();
+  const hit = (l: LoadSummary) =>
+    !s || [l.reference, l.customerName, l.carrierName, l.driverName, l.vehicle?.name, l.pickup.address, l.pickup.name, l.delivery.address, l.delivery.name].some((v) => v?.toLowerCase().includes(s));
+  return loads.filter((l) => {
+    if (!hit(l)) return false;
+    if (f === "done") return isEnded(l.status);
+    if (isEnded(l.status)) return false;
+    if (f === "attention") return loadState(l).attention;
+    if (f === "waiting") return l.status === "invited";
+    return true;
+  });
+}
+
+export function countLoads(loads: LoadSummary[]): Record<LoadFilter, number> & { onTime: number; late: number; off: number } {
+  const open = loads.filter((l) => !isEnded(l.status));
+  const states = open.map(loadState);
+  return {
+    active: open.length,
+    attention: states.filter((s) => s.attention).length,
+    waiting: open.filter((l) => l.status === "invited").length,
+    done: loads.length - open.length,
+    onTime: open.filter((l, i) => l.status !== "invited" && !states[i]!.attention).length,
+    late: open.filter((l) => !!l.eta?.late).length,
+    off: open.filter((l) => l.stale || l.sharingStopped).length
+  };
+}
+
+/** Delivered today (local day of the phone). */
+export function deliveredToday(loads: LoadSummary[], now = new Date()): number {
+  const day = now.toDateString();
+  return loads.filter((l) => l.status === "delivered" && new Date(l.updatedAt).toDateString() === day).length;
+}
+
+/** Plain words for each timeline event (web load page uses the same). */
+const EVENT_WORDS: Record<string, string> = {
+  created: "Load created",
+  invite_sent: "Invite sent",
+  accepted: "Driver accepted",
+  declined: "Driver declined",
+  arrived_pickup: "Arrived at pickup",
+  departed_pickup: "Left pickup",
+  arrived_delivery: "Arrived at delivery",
+  departed_delivery: "Left delivery",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+  sharing_stopped: "Driver stopped sharing",
+  sharing_resumed: "Driver resumed sharing"
+};
+export const eventText = (type: string): string => EVENT_WORDS[type] ?? type.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** "Arrived 9:02 · Left 9:48" for one stop, from the timeline. */
+export function stopTimes(events: LoadEvent[], stop: "pickup" | "delivery", tz?: string): string | null {
+  const arrived = events.find((e) => e.type === `arrived_${stop}`);
+  const left = events.find((e) => e.type === `departed_${stop}`);
+  const parts = [arrived ? `Arrived ${time(arrived.at, tz)}` : null, left ? `Left ${time(left.at, tz)}` : null].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/** Driver list rows on the owner app (web /api/drivers). */
+export interface DriverItem {
+  id: string;
+  name: string;
+  phone: string | null;
+  licenseNumber: string | null;
+  licenseExpiresOn: string | null;
+  status: "active" | "inactive";
+  vehicle: { id: string; name: string; type: string; licensePlate: string | null; deviceId: string | null; moving: boolean; speedKph: number | null; lastSeenAt: string | null } | null;
+  link: { state: "pending" | "active" | "declined" | "left"; at: string | null };
+  load: LoadSummary | null;
+  where: { latitude: number; longitude: number; at: string; source: "tracker" | "phone"; phoneOff: boolean } | null;
+  app: { state: "sharing" | "stale" | "location_off" | "signed_out" | "no_app"; batteryPct: number | null; charging: boolean | null; lastReportAt: string | null; locationAskedAt: string | null; canNotify: boolean };
+}
+
+/** Days until the licence expires (negative: expired), or null with no date. */
+export function licenceDays(expiresOn: string | null, now = new Date()): number | null {
+  if (!expiresOn) return null;
+  const [y, m, d] = expiresOn.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const end = Date.UTC(y, m - 1, d);
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((end - today) / 86_400_000);
+}
+
+export function licenceChip(expiresOn: string | null, now = new Date()): { label: string; tone: Tone } {
+  const d = licenceDays(expiresOn, now);
+  if (d === null) return { label: "No licence date", tone: "neutral" };
+  if (d < 0) return { label: "Licence expired", tone: "bad" };
+  if (d <= 30) return { label: `Licence ${d} d left`, tone: "warn" };
+  return { label: "Licence OK", tone: "good" };
+}
+
+/** What the driver is doing, for the driver list. */
+export function driverState(d: Pick<DriverItem, "app" | "vehicle" | "load" | "link">): { label: string; tone: Tone } {
+  if (d.link.state === "pending") return { label: "Invite not accepted", tone: "warn" };
+  if (d.app.state === "location_off") return { label: "Location off", tone: "bad" };
+  if (d.vehicle?.moving) return { label: d.vehicle.speedKph ? `Driving · ${Math.round(d.vehicle.speedKph)} km/h` : "Driving", tone: "good" };
+  if (d.load) return { label: loadState(d.load).label, tone: loadState(d.load).tone };
+  if (d.app.state === "sharing") return { label: "No load · on the map", tone: "neutral" };
+  if (d.app.state === "no_app" || d.app.state === "signed_out") return { label: "App not set up", tone: "warn" };
+  return { label: "Not reporting", tone: "neutral" };
+}
