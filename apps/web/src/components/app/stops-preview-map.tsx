@@ -2,7 +2,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type Marker } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
-import { preferredStyleUrl } from "@/lib/map-style";
+import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import { pin } from "./load-map";
 
 type Pt = { latitude: number; longitude: number };
@@ -20,6 +20,7 @@ export function StopsPreviewMap({ pickup, delivery, driver }: { pickup: Pt | nul
   useEffect(() => {
     if (!div.current || map.current) return;
     const m = new maplibregl.Map({ container: div.current, style: preferredStyleUrl(), center: [-88, 42], zoom: 3.4, attributionControl: { compact: true } });
+    attachGoogleAttribution(m);
     m.getCanvas().setAttribute("aria-label", "Map of the load's pickup and delivery");
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: false, showCompass: false }), "top-right");
     m.on("styleimagemissing", (e) => {

@@ -7,6 +7,7 @@ import { startLoadScheduler } from "./lib/load-tracking";
 import { startPlacesScheduler } from "./lib/load-places";
 import { startMapUsageScheduler } from "./lib/map-usage";
 import { startTruckRouteScheduler } from "./lib/truck-routes";
+import { startGoogleRefsScheduler } from "./lib/google-place-refs";
 import { startUsageScheduler } from "./lib/plans";
 import { logger } from "./lib/logger";
 import { startMaintenanceScheduler } from "./lib/maintenance";
@@ -30,6 +31,7 @@ export function startNode() {
       startPlacesScheduler();
       startMapUsageScheduler();
       startTruckRouteScheduler();
+      startGoogleRefsScheduler();
       startTrackerWatch();
     }
   } catch (err) {

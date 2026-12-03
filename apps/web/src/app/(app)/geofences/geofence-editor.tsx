@@ -2,7 +2,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { insideGeofence, shapeRing, type LonLat } from "@rio-gps/core/geo";
 import maplibregl, { type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
-import { preferredStyleUrl } from "@/lib/map-style";
+import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import {
   Bell,
   Circle,
@@ -204,6 +204,7 @@ export function GeofenceEditor({
       zoom: FALLBACK.zoom,
       attributionControl: { compact: true },
     });
+    attachGoogleAttribution(m);
     m.getCanvas().setAttribute(
       "aria-label",
       "Zones map. Use the zone list for keyboard access.",

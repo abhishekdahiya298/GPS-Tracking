@@ -6,6 +6,7 @@ import { z } from "zod";
 import { writeAudit } from "./audit";
 import { ConflictError, NotFoundError } from "./errors";
 import { logger } from "./logger";
+import { notePlaceRef } from "./google-place-refs";
 import { placeSpot, stopSpot, type SpotPoint } from "./load-places-model";
 
 /**
@@ -62,7 +63,7 @@ export async function savedPlaces(organizationId: string, q: string, limit = 6):
   return [...rows].map((r) => ({ id: r.id, name: r.name, address: r.address, latitude: Number(r.latitude), longitude: Number(r.longitude), source: r.source ?? "load" }));
 }
 
-type Stop = { name: string | null; address: string; latitude: number; longitude: number; radiusM: number };
+type Stop = { name: string | null; address: string; latitude: number; longitude: number; radiusM: number; /** From Google search: the new place's position must be refreshed or replaced within 30 days. */ googlePlaceId?: string | null };
 
 /**
  * Remembers a load's stops in the address book (new ones as typed; known ones just marked as used:
@@ -72,11 +73,13 @@ export async function rememberStops(organizationId: string, stops: Stop[], now =
   try {
     for (const st of stops) {
       if (!st.address.trim()) continue;
-      await getDb().execute(sql`
+      const [row] = await getDb().execute<{ id: string; inserted: boolean }>(sql`
         insert into saved_places (organization_id, name, address, latitude, longitude, radius_m, source, last_used_at)
         values (${organizationId}, ${st.name?.trim() || null}, ${st.address.trim()}, ${st.latitude}, ${st.longitude}, ${st.radiusM}, 'load', ${now.toISOString()}::timestamptz)
         on conflict (organization_id, lower(coalesce(name, '')), lower(address)) do update set last_used_at = excluded.last_used_at
+        returning id, (xmax = 0) as inserted
       `);
+      if (row?.inserted && st.googlePlaceId) await notePlaceRef(organizationId, row.id, st.googlePlaceId, now);
     }
   } catch (err) {
     logger.warn("places.remember_failed", { organizationId }, err);

@@ -10,7 +10,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { circleRing } from "@rio-gps/core/geo";
 import { AlertTriangle, ArrowRight, ChevronUp, Clock, Cpu, FileText, Info, List, MapPinOff, Maximize2, Package, PanelLeftClose, PanelLeftOpen, Phone, Plus, Route as RouteIcon, Share2, Smartphone, X } from "lucide-react";
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type MapLayerMouseEvent, type Marker } from "maplibre-gl";
-import { preferredStyleUrl } from "@/lib/map-style";
+import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pin } from "@/components/app/load-map";
@@ -183,6 +183,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
   useEffect(() => {
     if (!mapDiv.current || map.current) return;
     const m = new maplibregl.Map({ container: mapDiv.current, style: preferredStyleUrl(), center: FALLBACK.center, zoom: FALLBACK.zoom, attributionControl: { compact: true } });
+    attachGoogleAttribution(m);
     m.getCanvas().setAttribute("aria-label", "Map of active loads. Use the load list for keyboard access.");
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "top-right");
     m.on("styleimagemissing", (e) => {

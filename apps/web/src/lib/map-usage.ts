@@ -191,6 +191,15 @@ export async function usageByPerson(organizationId: string, period: string): Pro
   return [...out.values()].sort((a, b) => b.uses - a.uses);
 }
 
+/** One company's month by provider and item. */
+export async function orgMonthTotals(organizationId: string, period: string): Promise<UsageTotal[]> {
+  const { from, to } = monthRange(period);
+  const rows = await getDb().execute<{ provider: string; item: string; count: number }>(
+    sql`select provider, item, sum(count)::int as count from map_usage where organization_id = ${organizationId} and day between ${from}::date and ${to}::date group by provider, item order by provider, item`
+  );
+  return [...rows].filter((r) => isMapProvider(r.provider) && isMapItem(r.item)).map((r) => ({ provider: r.provider as MapProvider, item: r.item as MapItem, count: r.count }));
+}
+
 /** One company's count of an item this month (for caps). */
 export async function orgMonthCount(organizationId: string, provider: MapProvider, item: MapItem, now = new Date()): Promise<number> {
   const { from, to } = monthRange(now.toISOString().slice(0, 7));

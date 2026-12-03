@@ -13,6 +13,7 @@ import { TrackerActionDialog } from "../../_shared/tracker-actions";
 import { DemoTag } from "../../_shared/hide-demo-toggle";
 import { EditCustomerDialog, MemberDialog, type MemberAction } from "./customer-dialogs";
 import { CustomerPlanCard, type CustomerBilling } from "./customer-plan";
+import { CustomerMapsCard, type CustomerMaps } from "./customer-maps";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
@@ -33,7 +34,7 @@ import { cn } from "@/lib/cn";
 
 const ROLE_LABEL: Record<string, string> = { ORG_ADMIN: "Org Admin", FLEET_MANAGER: "Fleet Manager", DISPATCHER: "Dispatcher", VIEWER: "Viewer" };
 
-export function CustomerDetailView({ c, billing }: { c: CustomerDetail; billing: CustomerBilling }) {
+export function CustomerDetailView({ c, billing, maps }: { c: CustomerDetail; billing: CustomerBilling; maps?: CustomerMaps }) {
   const time = useTime();
   const router = useRouter();
   const [registering, setRegistering] = useState(false);
@@ -223,6 +224,7 @@ export function CustomerDetailView({ c, billing }: { c: CustomerDetail; billing:
 
         <div className="grid h-fit min-w-0 gap-4">
           <CustomerPlanCard customerId={c.id} customerName={c.name} billing={billing} archived={c.status === "archived"} />
+          {maps && <CustomerMapsCard customerId={c.id} maps={maps} />}
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-3">
               <CardTitle>Account details</CardTitle>

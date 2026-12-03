@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { ErrorBoundary } from "@/components/app/error-boundary";
 import { EmptyState } from "@/components/app/states";
 import { Button } from "@/components/ui/button";
-import { preferredStyleUrl } from "@/lib/map-style";
+import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import { HistoryPanel } from "../map/history-panel";
 
 const FALLBACK = { center: [-85, 43] as [number, number], zoom: 4 };
@@ -30,6 +30,7 @@ export function TripsView({ vehicles, deviceId, initial, canExport, drivers = []
   useEffect(() => {
     if (!div.current || !key) return;
     const m = new maplibregl.Map({ container: div.current, style: preferredStyleUrl(), center: FALLBACK.center, zoom: FALLBACK.zoom, attributionControl: { compact: true } });
+    attachGoogleAttribution(m);
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     m.getCanvas().setAttribute("aria-label", "Map of the trip. The trips and stops list beside it has every detail.");
     m.on("styleimagemissing", (e) => {
