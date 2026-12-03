@@ -33,6 +33,7 @@
     "./gps": "./src/gps.ts",
     "./trips": "./src/trips.ts",
     "./plan-features": "./src/plan-features.ts",
-    "./phone": "./src/phone.ts"
+    "./phone": "./src/phone.ts",
+    "./map-usage": "./src/map-usage.ts"
   }
 }

@@ -1,6 +1,7 @@
 import { logger } from "./logger";
 import { getReadyRedisPublisher } from "./redis";
 import { searchTowns, townLabel } from "./towns";
+import { meter, type UsageOwner } from "./map-usage";
 
 /**
  * Address search for load stops, through OpenStreetMap's Nominatim. Nominatim's usage policy
@@ -77,7 +78,7 @@ export async function waitForSlot(): Promise<boolean> {
   }
 }
 
-export async function geocode(q: string, fetchImpl: typeof fetch = fetch): Promise<GeocodeResult[]> {
+export async function geocode(q: string, fetchImpl: typeof fetch = fetch, owner: UsageOwner | null = null): Promise<GeocodeResult[]> {
   const query = q.trim().replace(/\s+/g, " ").slice(0, 200);
   if (query.length < 3) return [];
   const coords = parseCoordinates(query);
@@ -92,6 +93,7 @@ export async function geocode(q: string, fetchImpl: typeof fetch = fetch): Promi
   }
 
   await waitForSlot();
+  meter(owner, "osm", "address_search");
   const url = `${ENDPOINT}?${new URLSearchParams({ q: query, format: "jsonv2", limit: "6", countrycodes: "us,ca,mx", addressdetails: "1" })}`;
   let results: GeocodeResult[];
   try {
@@ -157,17 +159,17 @@ export function fromPhoton(f: PhotonFeature): GeocodeResult | null {
 export type Near = { latitude: number; longitude: number };
 
 /** Street and business suggestions while typing. Geoapify when its key is set, else OpenStreetMap's Photon. */
-async function liveSuggestions(query: string, fetchImpl: typeof fetch, near: Near | null): Promise<GeocodeResult[]> {
+async function liveSuggestions(query: string, fetchImpl: typeof fetch, near: Near | null, owner: UsageOwner | null): Promise<GeocodeResult[]> {
   const key = process.env.RIO_GEOAPIFY_KEY;
   if (key) {
     // Geoapify finds nothing for some half-typed street addresses ("6300 kennedy"); Photon does.
-    const found = await geoapifySuggestions(query, fetchImpl, near, key).catch((err: unknown) => {
+    const found = await geoapifySuggestions(query, fetchImpl, near, key, "autocomplete", owner).catch((err: unknown) => {
       logger.warn("geosuggest.geoapify_failed", {}, err);
       return [] as GeocodeResult[];
     });
     if (found.length) return found;
   }
-  const photon = await photonSuggestions(query, fetchImpl, near).catch((err: unknown) => {
+  const photon = await photonSuggestions(query, fetchImpl, near, owner).catch((err: unknown) => {
     logger.warn("geosuggest.photon_failed", {}, err);
     return [] as GeocodeResult[];
   });
@@ -176,15 +178,16 @@ async function liveSuggestions(query: string, fetchImpl: typeof fetch, near: Nea
   // numbers that type-ahead indexes miss. Geoapify's when there is a key, else OpenStreetMap's.
   if (/^\d/.test(query)) {
     if (key) {
-      const found = await geoapifySuggestions(query, fetchImpl, near, key, "search").catch(() => [] as GeocodeResult[]);
+      const found = await geoapifySuggestions(query, fetchImpl, near, key, "search", owner).catch(() => [] as GeocodeResult[]);
       if (found.length) return found;
     }
-    return (await geocode(query, fetchImpl)).map((r) => ({ ...r, kind: r.kind ?? ("address" as const) }));
+    return (await geocode(query, fetchImpl, owner)).map((r) => ({ ...r, kind: r.kind ?? ("address" as const) }));
   }
   return [];
 }
 
-async function geoapifySuggestions(query: string, fetchImpl: typeof fetch, near: Near | null, key: string, api: "autocomplete" | "search" = "autocomplete"): Promise<GeocodeResult[]> {
+async function geoapifySuggestions(query: string, fetchImpl: typeof fetch, near: Near | null, key: string, api: "autocomplete" | "search" = "autocomplete", owner: UsageOwner | null = null): Promise<GeocodeResult[]> {
+  meter(owner, "geoapify", api === "search" ? "address_search" : "place_search");
   const url = `https://api.geoapify.com/v1/geocode/${api}?${new URLSearchParams({ text: query, filter: "countrycode:us,ca,mx", format: "json", limit: "6", lang: "en", apiKey: key, ...(near ? { bias: `proximity:${near.longitude},${near.latitude}` } : {}) })}`;
   const res = await fetchImpl(url, { signal: AbortSignal.timeout(5_000) });
   if (!res.ok) throw new Error(`geoapify ${res.status}`);
@@ -201,7 +204,8 @@ async function geoapifySuggestions(query: string, fetchImpl: typeof fetch, near:
 }
 
 /** Photon is built for search-as-you-type on OpenStreetMap data; limited to North America. */
-async function photonSuggestions(query: string, fetchImpl: typeof fetch, near: Near | null): Promise<GeocodeResult[]> {
+async function photonSuggestions(query: string, fetchImpl: typeof fetch, near: Near | null, owner: UsageOwner | null = null): Promise<GeocodeResult[]> {
+  meter(owner, "osm", "place_search");
   const url = `https://photon.komoot.io/api/?${new URLSearchParams({ q: query, limit: "8", lang: "en", bbox: "-170,14,-50,72", ...(near ? { lat: String(near.latitude), lon: String(near.longitude), zoom: "9", location_bias_scale: "0.4" } : {}) })}`;
   const res = await fetchImpl(url, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(2_500) });
   if (!res.ok) throw new Error(`photon ${res.status}`);
@@ -214,7 +218,7 @@ async function photonSuggestions(query: string, fetchImpl: typeof fetch, near: N
  * then streets and businesses from the address service. Street numbers first when the text starts
  * with one ("6300 kennedy"), towns first otherwise. Cached 7 days per text.
  */
-export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, waitMs = 1_800, nearIn: Near | null = null): Promise<{ live: boolean; results: GeocodeResult[] }> {
+export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, waitMs = 1_800, nearIn: Near | null = null, owner: UsageOwner | null = null): Promise<{ live: boolean; results: GeocodeResult[] }> {
   const near = nearIn && Number.isFinite(nearIn.latitude) && Number.isFinite(nearIn.longitude) ? { latitude: Math.round(nearIn.latitude * 10) / 10, longitude: Math.round(nearIn.longitude * 10) / 10 } : null;
   const query = q.trim().replace(/\s+/g, " ").slice(0, 200);
   if (query.length < 2) return { live: true, results: [] };
@@ -232,7 +236,7 @@ export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, 
     // cache is optional
   }
   if (!live) {
-    const lookup = liveSuggestions(query, fetchImpl, near).then(
+    const lookup = liveSuggestions(query, fetchImpl, near, owner).then(
       async (found) => {
         try {
           // Nothing found is remembered only briefly (the service may have been having a moment).

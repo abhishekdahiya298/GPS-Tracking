@@ -1,4 +1,5 @@
 import { cleanAddress, waitForSlot, type NominatimRow } from "./geocode";
+import { meter, type UsageOwner } from "./map-usage";
 import { logger } from "./logger";
 import { getMapsSettings, type AddressProvider } from "./maps-settings";
 import { nearestTown, type NearTown } from "./towns";
@@ -81,8 +82,10 @@ export function fromGoogle(r: { formatted_address?: string; address_components?:
   return { line1, line2, label: [line1, line2].filter(Boolean).join(", ") };
 }
 
-async function lookup(provider: Exclude<AddressProvider, "off">, lat: number, lon: number, fetchImpl: typeof fetch): Promise<ReverseAddress | null> {
+async function lookup(provider: Exclude<AddressProvider, "off">, lat: number, lon: number, fetchImpl: typeof fetch, owner: UsageOwner | null): Promise<ReverseAddress | null> {
   const signal = AbortSignal.timeout(6_000);
+  // Counted once per real call to the service (cache answers are free and not counted).
+  meter(owner, provider === "osm" ? "osm" : provider, "reverse_address");
   if (provider === "osm") {
     await waitForSlot();
     const url = `https://nominatim.openstreetmap.org/reverse?${new URLSearchParams({ lat: String(lat), lon: String(lon), format: "jsonv2", addressdetails: "1", zoom: "18" })}`;
@@ -135,9 +138,9 @@ async function redisOrNull() {
  * inside its rate limit (OpenStreetMap: one request a second for the whole server); when it is busy or
  * failing we answer `retryAfter` instead of breaking its rules, and the screen asks again shortly.
  */
-export async function reverseGeocode(lat: number, lon: number, fetchImpl: typeof fetch = fetch, waitMs = 1_500): Promise<ReverseResult> {
+export async function reverseGeocode(lat: number, lon: number, fetchImpl: typeof fetch = fetch, waitMs = 1_500, owner: UsageOwner | null = null): Promise<ReverseResult> {
   const town = nearestTown(lat, lon);
-  const street = streetAddress(lat, lon, fetchImpl);
+  const street = streetAddress(lat, lon, fetchImpl, owner);
   // A slow service must not leave the screen on "Finding address…": after a moment answer with
   // the town and "ask again"; the lookup carries on and fills the cache for that next ask.
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -150,7 +153,7 @@ export async function reverseGeocode(lat: number, lon: number, fetchImpl: typeof
   return { address: null, provider, retryAfter: 3, town };
 }
 
-async function streetAddress(lat: number, lon: number, fetchImpl: typeof fetch): Promise<ReverseResult> {
+async function streetAddress(lat: number, lon: number, fetchImpl: typeof fetch, owner: UsageOwner | null): Promise<ReverseResult> {
   const { addressProvider: provider } = await getMapsSettings();
   if (provider === "off" || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { address: null, provider };
   const key = `revgeo:v1:${provider}:${spotKey(lat, lon)}`;
@@ -169,7 +172,7 @@ async function streetAddress(lat: number, lon: number, fetchImpl: typeof fetch):
   if (provider === "osm" && !(await waitForSlot())) return { address: null, provider, retryAfter: 3 };
   let address: ReverseAddress | null = null;
   try {
-    address = await lookup(provider, Number(lat.toFixed(5)), Number(lon.toFixed(5)), fetchImpl);
+    address = await lookup(provider, Number(lat.toFixed(5)), Number(lon.toFixed(5)), fetchImpl, owner);
   } catch (err) {
     logger.warn("reverse_geocode.failed", { provider }, err);
     // Throttled or down: pause every lookup for a short while instead of hammering the service.

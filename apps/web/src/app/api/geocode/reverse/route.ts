@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     const lat = Number(p.get("lat"));
     const lon = Number(p.get("lon"));
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new ValidationError("lat and lon are required");
-    const result = await reverseGeocode(lat, lon);
+    const result = await reverseGeocode(lat, lon, fetch, undefined, { organizationId: ctx.organizationId, userId: ctx.userId });
     return NextResponse.json(result, { headers: { "Cache-Control": "private, max-age=3600" } });
   } catch (err) {
     return errorResponse(err, { route: "geocode.reverse" });
