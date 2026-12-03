@@ -3,6 +3,7 @@ import "./setup-env";
 process.env.TWILIO_ACCOUNT_SID = `AC${"1".repeat(32)}`;
 process.env.TWILIO_AUTH_TOKEN = "t".repeat(32);
 process.env.TWILIO_FROM = "+18885550100";
+process.env.RIO_SMS_INVITES = "1";
 import { closeDb, getDb, schema } from "@rio-gps/db";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

@@ -8,6 +8,7 @@ import { useSession } from "@/auth/SessionProvider";
 import { FLEET_SIZES, guessCountry, pendingSignIn, phoneZone, signup, type CompanyDetails, type Role } from "@/auth/signup";
 import { ApiError } from "@/api";
 import { ArrowButton, AuthShell, StepDots } from "@/components/AuthShell";
+import { SmsConsent } from "@/components/SmsConsent";
 import { ErrorNote, Field } from "@/components/ui";
 import { colors, radius, space, themed } from "@/theme";
 
@@ -92,6 +93,7 @@ export default function SignupDetails() {
           </Pressable>
         </View>
         {error && <ErrorNote text={error} />}
+        <SmsConsent action="Send my code" />
         <ArrowButton title="Send my code" onPress={submit} loading={busy} />
         <Text style={styles.fine}>One code goes to your email and phone. By continuing you agree to the Terms and Privacy policy.</Text>
     </AuthShell>

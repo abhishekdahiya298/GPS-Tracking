@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { AppError } from "@/lib/errors";
 import { getLoad } from "@/lib/loads";
 import { requireTenantPage } from "@/lib/request-context";
-import { smsConfigured } from "@/lib/sms";
+import { inviteTextsEnabled } from "@/lib/sms";
 import { listVehicles } from "@/lib/vehicles";
 import { LoadForm } from "../../load-form";
 
@@ -28,7 +28,7 @@ export default async function EditLoadPage({ params }: { params: Promise<{ id: s
   return (
     <>
       <PageHeader title={`Edit load ${load.reference}`} breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: load.reference, href: `/loads/${id}` }, { label: "Edit" }]} />
-      <LoadForm initial={load} smsAvailable={smsConfigured()} fleet={contextHasModule(rc.ctx, "gps")} vehicles={contextHasModule(rc.ctx, "gps") ? await loadVehicleOptions(rc.ctx.organizationId) : []} />
+      <LoadForm initial={load} smsAvailable={inviteTextsEnabled()} fleet={contextHasModule(rc.ctx, "gps")} vehicles={contextHasModule(rc.ctx, "gps") ? await loadVehicleOptions(rc.ctx.organizationId) : []} />
     </>
   );
 }

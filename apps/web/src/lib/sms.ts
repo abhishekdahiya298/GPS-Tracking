@@ -10,6 +10,14 @@ export function smsConfigured(env = getServerEnv()): boolean {
   return Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM);
 }
 
+/**
+ * Load and app invites texted from our number. Off unless RIO_SMS_INVITES=1: carriers only accept
+ * consent the recipient gives themselves, and our number is verified for sign-in codes only.
+ */
+export function inviteTextsEnabled(env = getServerEnv()): boolean {
+  return smsConfigured(env) && env.RIO_SMS_INVITES === "1";
+}
+
 export type SmsResult = { sent: true } | { sent: false; reason: "not_configured" | "rejected" | "unavailable"; message: string };
 
 export async function sendSms(to: string, body: string, fetchImpl: typeof fetch = fetch): Promise<SmsResult> {

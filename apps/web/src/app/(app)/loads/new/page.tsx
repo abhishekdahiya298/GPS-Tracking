@@ -4,7 +4,7 @@ import { loadAllowanceNotice } from "@/lib/plans";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app/page-header";
 import { requireTenantPage } from "@/lib/request-context";
-import { smsConfigured } from "@/lib/sms";
+import { inviteTextsEnabled } from "@/lib/sms";
 import { listVehicles } from "@/lib/vehicles";
 import { LoadForm } from "../load-form";
 import { NewLoadPage as CompactNewLoad } from "./new-load-page";
@@ -43,7 +43,7 @@ export default async function NewLoadPage({ searchParams }: { searchParams: Prom
     return (
       <>
         <PageHeader title={d ? `New load for ${d.name}` : "New load"} description="The driver gets a link; tracking starts when they accept and stops when the load is delivered." breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: "New load" }]} />
-        <LoadForm prefill={prefill} smsAvailable={smsConfigured()} vehicles={vehicles} fleet={fleet} notice={notice} />
+        <LoadForm prefill={prefill} smsAvailable={inviteTextsEnabled()} vehicles={vehicles} fleet={fleet} notice={notice} />
       </>
     );
   // A50 §6: your own drivers to pick from (carriers); brokers enter the driver's mobile number.

@@ -6,7 +6,7 @@ import { DriverListQuery, listDriversPage } from "@/lib/drivers";
 import { parseListQuery } from "@/lib/fleet-list";
 import { requireTenantPage } from "@/lib/request-context";
 import { companyJoinCode } from "@/lib/signup";
-import { smsConfigured } from "@/lib/sms";
+import { inviteTextsEnabled } from "@/lib/sms";
 import { DriversTabs } from "./drivers-tabs";
 import { DriversView } from "./drivers-view";
 import { driversTabStats, loadsTabStats } from "./tabs-data";
@@ -44,7 +44,7 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
       tabs={<DriversTabs active="drivers" drivers={driversTabStats(data.counts)} loads={loadsTab} />}
       joinCode={joinCode}
       companyName={orgName}
-      smsReady={smsConfigured()}
+      smsReady={inviteTextsEnabled()}
       openInvite={sp.invite === "1"}
       data={data}
       query={q}

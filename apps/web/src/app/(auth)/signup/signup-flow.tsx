@@ -239,6 +239,7 @@ export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialC
         <Field id="phone" label="Mobile phone" required description={phoneCheck ? "We'll text you a code to confirm." : undefined}>
           <PhoneInput id="phone" name="phone" required />
         </Field>
+        <SmsConsent action="Join company" />
         {error && <Alert tone="danger">{error}</Alert>}
         <Button type="submit" loading={busy} className="h-11">
           Join company
@@ -301,11 +302,27 @@ export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialC
           I agree to the <a href="https://riogps.com/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="https://riogps.com/privacy" target="_blank" rel="noreferrer">Privacy policy</a>
         </span>
       </label>
+      {phoneCheck && <SmsConsent action="Create free account" />}
       {error && <Alert tone="danger">{error}</Alert>}
       <Button type="submit" loading={busy} className="h-11">
         Create free account
       </Button>
     </form>
+  );
+}
+
+/**
+ * Next to every button that texts a code: what the text is, rates, STOP / HELP and the terms. Kept
+ * apart from the Terms checkbox, as carriers require for SMS consent.
+ */
+function SmsConsent({ action }: { action: string }) {
+  return (
+    <p className="m-0 text-xs text-muted-foreground">
+      By tapping {action}, you agree to get a one-time sign-in code by text message from RIO GPS. Message and data rates may apply. Reply STOP to opt out, HELP for help.{" "}
+      <a href="https://www.riogps.com/sms" target="_blank" rel="noreferrer">
+        Text message terms
+      </a>
+    </p>
   );
 }
 
