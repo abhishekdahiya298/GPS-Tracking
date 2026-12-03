@@ -65,7 +65,8 @@ export default function NewLoadScreen() {
         .drivers()
         .then((ds) => {
           setDrivers(ds);
-          setDriverId((cur) => cur ?? ds.find((d) => !d.load && d.app.state === "sharing")?.id ?? ds[0]?.id ?? null);
+          // A free driver first: on the map with no load, then any with no load, then the first.
+          setDriverId((cur) => cur ?? ds.find((d) => !d.load && d.app.state === "sharing")?.id ?? ds.find((d) => !d.load)?.id ?? ds[0]?.id ?? null);
         })
         .catch(() => setDrivers([]));
   }, [broker]);
@@ -123,7 +124,16 @@ export default function NewLoadScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
-      <Stack.Screen options={{ title: "New load" }} />
+      <Stack.Screen
+        options={{
+          title: "New load",
+          headerLeft: () => (
+            <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel">
+              <Text style={styles.cancel}>Cancel</Text>
+            </Pressable>
+          )
+        }}
+      />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {broker ? (
           <>
@@ -164,7 +174,7 @@ export default function NewLoadScreen() {
               <Text style={type.small}>{drivers === null ? "Loading your drivers…" : "No drivers yet. Add one on the website."}</Text>
             )}
             {picking && drivers
-              ? drivers.map((d) => (
+              ? [...drivers].sort((a, b) => Number(!!a.load) - Number(!!b.load)).map((d) => (
                   <Pressable
                     key={d.id}
                     onPress={() => {
@@ -252,5 +262,6 @@ const styles = themed(() => ({
   choice: { flex: 1, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   choiceOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   choiceText: { fontSize: 14, fontWeight: "700", color: colors.foreground },
-  off: { opacity: 0.45 }
+  off: { opacity: 0.45 },
+  cancel: { fontSize: 16, color: colors.primary, fontWeight: "600" }
 }));

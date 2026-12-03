@@ -123,7 +123,8 @@ export default function VehicleScreen() {
           <Row icon="location-outline" label="Last position" value={loc ? new Date(loc.recordedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "None yet"} />
           <Row icon="pulse-outline" color={STATE_META.moving.color} soft={STATE_META.moving.soft} label="Tracker last heard" value={device.lastSeenAt ? timeAgo(device.lastSeenAt, now) : "Never"} last={!kind && !device.model} />
           {kind ? <Row icon="car-outline" color={STATE_META.parked.color} soft={STATE_META.parked.soft} label="Type" value={typeLabel(kind) ?? kind} last={!device.model} /> : null}
-          {device.model ? <Row icon="hardware-chip-outline" color={STATE_META.offline.color} soft={STATE_META.offline.soft} label="Tracker" value={device.model} last /> : null}
+          {/* Never the tracker's model code (supplier names stay off customer screens). */}
+          {device.model ? <Row icon="hardware-chip-outline" color={STATE_META.offline.color} soft={STATE_META.offline.soft} label="Tracker" value="RIO GPS tracker" last /> : null}
         </Card>
       </FadeInUp>
 

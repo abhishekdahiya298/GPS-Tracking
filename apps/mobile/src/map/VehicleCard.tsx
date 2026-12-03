@@ -53,8 +53,11 @@ export function VehicleCarousel({
   address,
   addressLabel,
   onStep,
-  onClose
+  onClose,
+  compact
 }: {
+  /** The low sheet: name, status and place only; the facts show when it is pulled up. */
+  compact?: boolean;
   device: FleetDevice;
   state: FleetState;
   sub: string;
@@ -91,7 +94,7 @@ export function VehicleCarousel({
             </PressableScale>
           </View>
         </View>
-        {silent ? (
+        {silent && !compact ? (
           <View style={[styles.silent, { backgroundColor: softTint(STATE_META.idle.color, STATE_META.idle.soft) }]}>
             <Ionicons name="cloud-offline-outline" size={17} color={ink(STATE_META.idle.color)} />
             <View style={styles.flex}>
@@ -100,7 +103,7 @@ export function VehicleCarousel({
             </View>
           </View>
         ) : null}
-        <FactStrip cells={facts} />
+        {compact ? null : <FactStrip cells={facts} />}
         <View style={styles.addr}>
           <Ionicons name="location-outline" size={15} color={colors.primary} />
           {addressLabel ? <Text style={styles.addrLabel}>{addressLabel}</Text> : null}

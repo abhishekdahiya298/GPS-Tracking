@@ -8,7 +8,21 @@ export function railLabel(name: string): string {
   return n.length > 7 ? `${n.slice(0, 6)}…` : n;
 }
 
-/** Units in number order (202 before 1001), then names A–Z. */
+/** By what the rail shows: unit numbers in number order (101, 106, 202, 1001; "Box Truck 106" by 106), then names A–Z. */
 export function railOrder<T>(items: T[], nameOf: (t: T) => string): T[] {
-  return [...items].sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: "base" }));
+  const key = (t: T) => {
+    const label = railLabel(nameOf(t));
+    return /^\d+$/.test(label) ? { n: Number(label), name: nameOf(t) } : { n: Infinity, name: nameOf(t) };
+  };
+  return [...items].sort((a, b) => {
+    const ka = key(a), kb = key(b);
+    return ka.n !== kb.n ? ka.n - kb.n : ka.name.localeCompare(kb.name, undefined, { numeric: true, sensitivity: "base" });
+  });
+}
+
+/** The name under the unit number, without the number it already shows: "Box Truck 106" → "Box Truck". */
+export function railName(name: string): string {
+  const n = name.trim();
+  const label = railLabel(n);
+  return /^\d+$/.test(label) ? n.replace(/\s*#?\d{1,6}\s*$/, "").trim() : n;
 }

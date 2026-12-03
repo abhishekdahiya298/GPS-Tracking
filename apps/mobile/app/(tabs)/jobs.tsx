@@ -84,6 +84,7 @@ function DriverAndLoad() {
         rest={item.vehicle?.name ?? null}
         sub={item.load ? `${st.label} · ${item.load.reference}` : st.label}
         chip={lic.tone === "warn" || lic.tone === "bad" ? lic : null}
+        chipBelow
         onPress={() => router.push({ pathname: "/driver-detail/[id]", params: { id: item.id } })}
         label={`${item.name}${item.vehicle ? `, ${item.vehicle.name}` : ""}, ${st.label}`}
       />
@@ -91,7 +92,7 @@ function DriverAndLoad() {
   };
   const loadRow = ({ item }: { item: LoadSummary }) => {
     const st = loadState(item);
-    const who = item.vehicle?.name ?? item.driverName;
+    const who = [item.vehicle?.name, item.driverName].filter(Boolean).join(" · ");
     return (
       <PlainRow
         icon="cube-outline"
@@ -177,7 +178,7 @@ function BrokerLoads() {
       <View style={styles.tiles}>
         <CountTile value={counts.onTime} label="On time" tone="good" onPress={() => setFilter("active")} />
         <CountTile value={counts.late} label="Late" tone="bad" onPress={() => setFilter("attention")} />
-        <CountTile value={counts.off} label="Location off" tone="bad" onPress={() => setFilter("attention")} />
+        <CountTile value={counts.off} label="GPS off" tone="bad" onPress={() => setFilter("attention")} />
         <CountTile value={counts.waiting} label="Not started" tone="warn" onPress={() => setFilter("waiting")} />
       </View>
       <SearchBox value={search} onChangeText={setSearch} placeholder="Load #, carrier, driver or city" label="Search loads" />

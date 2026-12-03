@@ -175,7 +175,7 @@ export default function LoadScreen() {
         </Card>
 
         <Card style={styles.card}>
-          <Person icon="person" title={l.driverName ?? "No driver yet"} sub={l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} · tracker, phone as backup` : "Driver's phone"} phone={l.driverPhone} onCall={call} />
+          <Person icon="person" title={l.driverName ?? "No driver yet"} sub={l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} · truck tracker` : "Driver's phone"} phone={l.driverPhone} onCall={call} />
           {broker && l.carrierName ? (
             <>
               <View style={styles.line} />
@@ -244,7 +244,12 @@ function Person({ icon, title, sub, phone, onCall }: { icon: "person" | "busines
   );
 }
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+/** "8:02 PM" today, else "Wed 2 Dec, 8:02 PM". */
+const time = (iso: string) => {
+  const d = new Date(iso);
+  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}, ${t}`;
+};
 /** "Bill of lading (BOL)" → "BOL"; other labels as they are. */
 const shortLabel = (label: string) => /\(([^)]+)\)/.exec(label)?.[1] ?? label;
 

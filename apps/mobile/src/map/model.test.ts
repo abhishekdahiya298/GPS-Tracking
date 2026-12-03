@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FleetDevice } from "../fleet/model";
-import { hitchedTrailers, FOCUS_ZOOM, MAP_STYLES, focusZoom, TRAIL_POINTS, bearing, boundsOf, distanceKm, isMapStyleId, lerpLngLat, nextTrails, iconName, iconPrefix, positionOf, readTap, shapeOf, shouldAnimate, spriteName, styleUrl, toFeatures, trailFeatures, zoneFeatures, type Zone } from "./model";
+import { hitchedTrailers, AREA_ZOOM, FOCUS_ZOOM, MAP_STYLES, focusZoom, TRAIL_POINTS, bearing, boundsOf, distanceKm, isMapStyleId, lerpLngLat, nextTrails, iconName, iconPrefix, positionOf, readTap, shapeOf, shouldAnimate, spriteName, styleUrl, toFeatures, trailFeatures, zoneFeatures, type Zone } from "./model";
 
 // Fixture positions are recorded at 2026-10-09T12:00Z; status depends on how old a fix is, so pin "now".
 beforeAll(() => {
@@ -168,10 +168,14 @@ describe("zones", () => {
 
 describe("tapping a vehicle", () => {
   it("zooms in close, and never out when already closer", () => {
-    expect(focusZoom(6)).toBe(FOCUS_ZOOM);
-    expect(focusZoom(17)).toBe(17);
-    expect(focusZoom(null)).toBe(FOCUS_ZOOM);
-    expect(focusZoom(NaN)).toBe(FOCUS_ZOOM);
+    // First tap: area level; second tap on the same vehicle: its road.
+    expect(focusZoom(6)).toBe(AREA_ZOOM);
+    expect(focusZoom(6, true)).toBe(FOCUS_ZOOM);
+    expect(focusZoom(15)).toBe(AREA_ZOOM);
+    expect(AREA_ZOOM).toBeLessThan(10);
+    expect(focusZoom(17, true)).toBe(17);
+    expect(focusZoom(null)).toBe(AREA_ZOOM);
+    expect(focusZoom(NaN, true)).toBe(FOCUS_ZOOM);
   });
 });
 

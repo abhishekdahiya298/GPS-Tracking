@@ -89,13 +89,27 @@ export const stopName = (s: Pick<LoadStop, "name" | "address">): string => s.nam
 
 /** The town of a stop's address: "Mississauga" from "6300 Kennedy Rd, Mississauga, ON L5T 2Z1, Canada". */
 export function stopTown(s: Pick<LoadStop, "address" | "name">): string {
-  const parts = s.address.split(",").map((p) => p.trim()).filter(Boolean);
-  if (parts.length >= 3) return parts[parts.length - 3]!.replace(/^\d+\s+/, "") || parts[1]!;
-  if (parts.length === 2) return parts[1]!.replace(/\s+[A-Z]\d[A-Z].*$/, "");
+  const parts = s.address
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .filter((p) => !/^(canada|united states|usa|us|mexico|méxico)$/i.test(p));
+  // The province or state ("ON", "ON L5T 2Z1", "MI 48226") comes right after the town.
+  const region = parts.findIndex((p, i) => i > 0 && /^[A-Z]{2}(\s+[A-Z0-9][A-Z0-9 -]{2,8})?$/.test(p));
+  if (region >= 1) return parts[region - 1]!.replace(/^\d+\s+/, "");
+  if (parts.length >= 2) return parts[parts.length - 1]!.replace(/\s+[A-Z]\d[A-Z].*$/, "");
   return stopName(s);
 }
 
-const time = (iso: string, tz?: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...(tz ? { timeZone: tz } : {}) });
+/** "3:40 PM" today, "Wed 3:40 PM" on any other day (so an old appointment never reads as today's). */
+export function time(iso: string, tz?: string, now = new Date()): string {
+  const d = new Date(iso);
+  const zone = tz ? { timeZone: tz } : {};
+  const clock = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...zone });
+  const day = (x: Date) => x.toLocaleDateString("en-CA", zone);
+  if (day(d) === day(now)) return clock;
+  return `${d.toLocaleDateString([], { weekday: "short", ...zone })} ${clock}`;
+}
 
 /** "ETA 3:40 PM", or the appointment when there is no ETA yet. */
 export function etaText(l: Pick<LoadSummary, "eta" | "status" | "pickup" | "delivery" | "updatedAt"> & { endedAt?: string | null }, tz?: string): string {

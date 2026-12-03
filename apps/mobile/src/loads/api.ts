@@ -103,6 +103,16 @@ export const loadsApi = {
   emailPacket: (id: string) => api.post<{ sent?: boolean; to?: string[] }>(`loads/${id}/packet`, {}),
   driverDocs: (driverId: string) => api.get<{ documents: DriverDocument[] }>(`drivers/${driverId}/documents`).then((r) => r.documents),
   drivers: () => api.get<{ items: DriverItem[]; total: number }>("drivers", { pageSize: 100, state: "active" }).then((r) => r.items),
+  /** One driver by id: walks the list pages (the API has no single-driver GET), up to 1,000 drivers, inactive too. */
+  async driver(id: string): Promise<DriverItem | null> {
+    for (let page = 1; page <= 10; page++) {
+      const r = await api.get<{ items: DriverItem[]; total: number }>("drivers", { pageSize: 100, page, state: "all" });
+      const hit = r.items.find((d) => d.id === id);
+      if (hit) return hit;
+      if (page * 100 >= r.total) break;
+    }
+    return null;
+  },
   askLocation: (driverId: string) => api.post<unknown>(`drivers/${driverId}/ask-location`, {}),
   lookup: (phone: string) => api.get<DriverLookup>("drivers/lookup", { phone }),
   /** Saved places first, then live suggestions (towns, streets, businesses); `search` asks the full address search. */
