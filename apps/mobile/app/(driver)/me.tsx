@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
-import { Alert, Linking, ScrollView, Text, View } from "react-native";
+import { Alert, AppState, Linking, ScrollView, Text, View } from "react-native";
 import { driver } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
@@ -21,6 +21,11 @@ export default function DriverAccount() {
   const [notify, setNotify] = useState<boolean | null>(null);
   useEffect(() => {
     void notificationsAllowed().then(setNotify);
+    // Re-check when the driver comes back from Settings.
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active") void notificationsAllowed().then(setNotify);
+    });
+    return () => sub.remove();
   }, []);
   if (state.status !== "signedIn") return null;
   const { me } = state;
