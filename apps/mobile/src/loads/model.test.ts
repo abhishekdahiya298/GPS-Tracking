@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLoads, driverState, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, whoText, type DriverItem, type LoadSummary } from "./model";
+import { countLoads, driverState, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary } from "./model";
 
 const stop = (address: string, name: string | null = null) => ({ name, address, latitude: 43.6, longitude: -79.6, radiusM: 300, appointmentAt: null });
 const load = (over: Partial<LoadSummary> = {}): LoadSummary => ({
@@ -112,5 +112,13 @@ describe("driverState", () => {
   it("says no load when sharing without one", () => {
     expect(driverState(base).label).toBe("No load · on the map");
     expect(driverState({ ...base, load: load({ status: "at_pickup" }) }).label).toBe("At pickup");
+  });
+});
+
+describe("time", () => {
+  it("shows only the clock today and adds the weekday on other days", () => {
+    const now = new Date("2026-12-03T15:00:00Z");
+    expect(time("2026-12-03T18:30:00Z", "UTC", now)).not.toMatch(/^[A-Z][a-z]{2} /);
+    expect(time("2026-12-02T20:02:00Z", "UTC", now)).toMatch(/^Wed /);
   });
 });

@@ -111,18 +111,27 @@ export function LoadsMap({ loads, selectedId, onSelect }: { loads: LoadSummary[]
   const bounds = useMemo(() => (points.features.length ? boundsOf(points.features.map((f) => f.geometry.coordinates as [number, number])) : ([-96, 36, -66, 52] as Bounds)), [points.features.length]);
 
   useEffect(() => {
-    if (ready) camera.current?.fitBounds(bounds, { padding: { top: 140, right: 50, bottom: 260, left: 50 }, duration: 0 });
+    if (ready) camera.current?.fitBounds(bounds, { padding: { top: 140, right: 80, bottom: 260, left: 80 }, duration: 0 });
   }, [ready, bounds]);
 
+  // The map's own tap fires after a dot's tap; remember the dot so it doesn't clear the pick.
+  const dotTapAt = useRef(0);
   const onPress = (e: NativeSyntheticEvent<PressEventWithFeatures>) => {
     const f = e.nativeEvent.features?.[0];
     const id = f?.properties?.id;
-    onSelect(typeof id === "string" ? id : null);
+    if (typeof id === "string") {
+      dotTapAt.current = Date.now();
+      onSelect(id);
+      const [lng, lat] = (f?.geometry as GeoJSON.Point | undefined)?.coordinates ?? [];
+      if (typeof lng === "number" && typeof lat === "number") camera.current?.easeTo({ center: [lng, lat], padding: { top: 140, right: 40, bottom: 300, left: 40 }, duration: 500 });
+    }
   };
 
   return (
-    <Map style={styles.map} mapStyle={styleUrl(isDark ? "dark" : "streets")} logo={false} touchPitch={false} onDidFinishLoadingMap={() => setReady(true)} onPress={() => onSelect(null)}>
-      <Camera ref={camera} initialViewState={{ bounds, padding: { top: 140, right: 50, bottom: 260, left: 50 } }} maxZoom={15} />
+    <Map style={styles.map} mapStyle={styleUrl(isDark ? "dark" : "streets")} logo={false} touchPitch={false} onDidFinishLoadingMap={() => setReady(true)} onPress={() => {
+        if (Date.now() - dotTapAt.current > 400) onSelect(null);
+      }}>
+      <Camera ref={camera} initialViewState={{ bounds, padding: { top: 140, right: 80, bottom: 260, left: 80 } }} maxZoom={15} />
       <GeoJSONSource id="loads" data={points} onPress={onPress} hitbox={{ top: 20, right: 20, bottom: 20, left: 20 }}>
         <Layer id="loads-halo" type="circle" filter={["==", ["get", "sel"], 1]} paint={{ "circle-radius": 22, "circle-color": ["get", "color"], "circle-opacity": 0.22 }} />
         <Layer id="loads-dot" type="circle" paint={{ "circle-radius": ["case", ["==", ["get", "sel"], 1], 11, 9], "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 }} />

@@ -47,12 +47,16 @@ function BrokerMapInner() {
         <Maps loads={open} selectedId={sel} onSelect={setSel} />
       </Suspense>
       <View style={[styles.top, { top: insets.top + space.sm }]} pointerEvents="box-none">
-        <View style={styles.counts}>
-          <ToneChip label={`On time ${counts.onTime}`} tone="good" />
-          <ToneChip label={`Late ${counts.late}`} tone="bad" />
-          <ToneChip label={`Location off ${counts.off}`} tone="bad" />
-          <ToneChip label={`Not started ${counts.waiting}`} tone="warn" />
-        </View>
+        {loads.data ? (
+          <View style={styles.counts}>
+            <ToneChip label={`On time ${counts.onTime}`} tone="good" />
+            <ToneChip label={`Late ${counts.late}`} tone="bad" />
+            <ToneChip label={`GPS off ${counts.off}`} tone="bad" />
+            <ToneChip label={`Not started ${counts.waiting}`} tone="warn" />
+          </View>
+        ) : (
+          <Text style={styles.none}>{loads.error ? "Couldn't reach RIO GPS. Trying again shortly." : "Finding your loads…"}</Text>
+        )}
         {loads.data && open.length === 0 ? <Text style={styles.none}>No open loads to show.</Text> : null}
       </View>
       {chosen ? (

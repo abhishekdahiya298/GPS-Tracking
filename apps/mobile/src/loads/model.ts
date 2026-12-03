@@ -101,7 +101,15 @@ export function stopTown(s: Pick<LoadStop, "address" | "name">): string {
   return stopName(s);
 }
 
-const time = (iso: string, tz?: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...(tz ? { timeZone: tz } : {}) });
+/** "3:40 PM" today, "Wed 3:40 PM" on any other day (so an old appointment never reads as today's). */
+export function time(iso: string, tz?: string, now = new Date()): string {
+  const d = new Date(iso);
+  const zone = tz ? { timeZone: tz } : {};
+  const clock = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...zone });
+  const day = (x: Date) => x.toLocaleDateString("en-CA", zone);
+  if (day(d) === day(now)) return clock;
+  return `${d.toLocaleDateString([], { weekday: "short", ...zone })} ${clock}`;
+}
 
 /** "ETA 3:40 PM", or the appointment when there is no ETA yet. */
 export function etaText(l: Pick<LoadSummary, "eta" | "status" | "pickup" | "delivery" | "updatedAt"> & { endedAt?: string | null }, tz?: string): string {

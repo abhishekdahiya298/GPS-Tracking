@@ -7,6 +7,7 @@ import { useSession } from "@/auth/SessionProvider";
 import { Ionicons } from "@expo/vector-icons";
 import { Card, IconWell, ScreenHeader, SectionLabel, Segmented } from "@/components/kit";
 import { MapIconPicker } from "@/map/MapIconPicker";
+import { useRole } from "@/loads/RoleProvider";
 import { FadeInUp, PressableScale, PulseDot } from "@/components/motion";
 import { Button } from "@/components/ui";
 import { API_BASE_URL } from "@/config";
@@ -25,6 +26,7 @@ export default function AccountScreen() {
   const [leaving, setLeaving] = useState(false);
   const router = useRouter();
   const { timeFormat, orgName } = useFleet();
+  const { role } = useRole();
   const [push, setPush] = useState<PushPrefs>(DEFAULT_PREFS);
   const [pushBusy, setPushBusy] = useState(false);
   const [look, setLook] = useState<ThemeChoice>(themeChoice);
@@ -168,10 +170,12 @@ export default function AccountScreen() {
           />
         </FadeInUp>
 
-        <FadeInUp index={2}>
-          <SectionLabel text="Map icons" />
-          <MapIconPicker />
-        </FadeInUp>
+        {role === "fleet" ? (
+          <FadeInUp index={2}>
+            <SectionLabel text="Map icons" />
+            <MapIconPicker />
+          </FadeInUp>
+        ) : null}
 
         <FadeInUp index={3}>
           <SectionLabel text="Account" />
