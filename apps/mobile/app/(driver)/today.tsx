@@ -119,7 +119,7 @@ export default function Today() {
         )}
 
         {now ? (
-          <LoadCard load={now} dispatchPhone={now.from?.phone ?? me.company.phone} onPress={() => router.push("/loads")} />
+          <LoadCard load={now} dispatchPhone={now.from?.phone ?? me.company.phone} onPress={() => router.push({ pathname: "/driver/load", params: { id: now.id } })} />
         ) : data.loads ? (
           <View style={styles.empty}>
             <View style={styles.emptyIcon}>
@@ -134,7 +134,7 @@ export default function Today() {
           <>
             <Text style={ds.section}>UP NEXT</Text>
             {later.slice(0, 3).map((l) => (
-              <LoadCard key={l.id} load={l} onPress={() => router.push("/loads")} />
+              <LoadCard key={l.id} load={l} onPress={() => router.push({ pathname: "/driver/load", params: { id: l.id } })} />
             ))}
           </>
         ) : null}

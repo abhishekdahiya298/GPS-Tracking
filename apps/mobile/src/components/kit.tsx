@@ -22,23 +22,24 @@ export type IconName = keyof typeof Ionicons.glyphMap;
 const LOGO = require("../../assets/logo.png") as number;
 
 /** The brand line at the top of the main tabs: logo, a thin rule and the organisation's name. */
-export function BrandRow({ org }: { org: string }) {
+export function BrandRow({ org, right }: { org: string; right?: ReactNode }) {
   return (
     <View style={styles.brandRow}>
       <Image source={LOGO} style={styles.brandLogo} resizeMode="contain" accessibilityLabel="RIO GPS" />
       {org ? <View style={styles.brandRule} /> : null}
-      <Text style={styles.brandOrg} numberOfLines={1}>{org}</Text>
+      <Text style={[styles.brandOrg, right ? styles.flex : null]} numberOfLines={1}>{org}</Text>
+      {right}
     </View>
   );
 }
 
-export function ScreenHeader({ title, badge, badgeTone = "brand", right, org, children }: { title: string; badge?: string; badgeTone?: "brand" | "danger"; right?: ReactNode; org?: string; children?: ReactNode }) {
+export function ScreenHeader({ title, badge, badgeTone = "brand", right, org, brandRight, children }: { title: string; badge?: string; badgeTone?: "brand" | "danger"; right?: ReactNode; org?: string; brandRight?: ReactNode; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const tint = badgeTone === "danger" ? colors.danger : colors.primary;
   const soft = badgeTone === "danger" ? colors.dangerSoft : colors.primarySoft;
   return (
     <View style={[styles.header, { paddingTop: insets.top + space.sm }]}>
-      {org !== undefined ? <BrandRow org={org} /> : null}
+      {org !== undefined ? <BrandRow org={org} right={brandRight} /> : null}
       <View style={styles.headerRow}>
         <Text style={type.largeTitle} accessibilityRole="header" numberOfLines={1}>{title}</Text>
         {badge ? (

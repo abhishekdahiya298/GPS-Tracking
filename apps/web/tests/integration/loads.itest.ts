@@ -1,6 +1,6 @@
 import "./setup-env";
 import { closeDb, getDb, schema } from "@rio-gps/db";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
@@ -231,6 +231,30 @@ describe("loads: decline and manual outcomes", () => {
     expect((await phone.answer(json.id, "decline")).status).toBe(200);
     const d = (await (await loadGET(req("GET", `/api/loads/${json.id}`, "dispatch"), p(json.id))).json()) as { status: string };
     expect(d.status).toBe("declined");
+  });
+
+  it("the driver finishes a delivery in the app, with who signed (D6B)", async () => {
+    const { json } = await create("dispatch", newLoad({ reference: "L-310" }));
+    await phone.answer(json.id, "accept");
+    // Not picked up yet: too early.
+    expect((await phone.answer(json.id, "delivered")).status).toBe(400);
+    await getDb().update(schema.loads).set({ status: "in_transit" }).where(eq(schema.loads.id, json.id));
+    expect((await phone.answer(json.id, "delivered", { receivedBy: "J. Patel" })).status).toBe(200);
+    const d = (await (await loadGET(req("GET", `/api/loads/${json.id}`, "dispatch"), p(json.id))).json()) as { status: string; endedAt: string | null; events: { type: string }[] };
+    expect(d.status).toBe("delivered");
+    expect(d.endedAt).not.toBeNull();
+    expect(d.events.map((e) => e.type)).toContain("delivered");
+    const [ev] = await getDb().select().from(schema.loadEvents).where(and(eq(schema.loadEvents.loadId, json.id), eq(schema.loadEvents.type, "delivered")));
+    expect(ev!.detail).toMatchObject({ via: "app", receivedBy: "J. Patel" });
+    // Done once; a second tap changes nothing.
+    expect((await phone.answer(json.id, "delivered")).status).toBe(200);
+  });
+
+  it("a driver can't finish someone else's load", async () => {
+    const { json } = await create("dispatch", newLoad({ reference: "L-311", driverPhone: "+14165550999" }));
+    await getDb().update(schema.loads).set({ status: "in_transit" }).where(eq(schema.loads.id, json.id));
+    expect((await phone.answer(json.id, "delivered")).status).toBe(404);
+    await statusPOST(req("POST", `/api/loads/${json.id}/status`, "dispatch", { action: "cancel" }), p(json.id));
   });
 
   it("the broker can mark delivered or cancel, once", async () => {

@@ -1,0 +1,266 @@
+import { Ionicons } from "@expo/vector-icons";
+import Constants, { ExecutionEnvironment } from "expo-constants";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { lazy, Suspense, useState } from "react";
+import { ActionSheetIOS, Alert, Linking, Platform, RefreshControl, ScrollView, Share, Text, View } from "react-native";
+import { Banner, Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
+import { PressableScale } from "@/components/motion";
+import { Placeholder } from "@/components/Placeholder";
+import { Button } from "@/components/ui";
+import { useNow } from "@/fleet/FleetProvider";
+import { loadsApi } from "@/loads/api";
+import { agoText, etaText, isEnded, loadState, stopName, stopTimes } from "@/loads/model";
+import { StopLine, ToneChip, toneColors } from "@/loads/parts";
+import { useRole } from "@/loads/RoleProvider";
+import { usePolled } from "@/loads/useLoads";
+import { useAddress } from "@/map/useAddress";
+import { colors, ink, radius, space, themed, type } from "@/theme";
+
+const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+const LoadMap = inExpoGo ? null : lazy(() => import("@/loads/LoadMap"));
+
+/** Load details (F4 carriers, B3 brokers): map, where it is, who moves it, stops, paperwork, share. */
+export default function LoadScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { role } = useRole();
+  const broker = role === "broker";
+  const now = useNow();
+  const load = usePolled(() => loadsApi.get(id), [id]);
+  const paper = usePolled(() => loadsApi.paperwork(id), [id]);
+  const [pulling, setPulling] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const l = load.data;
+  const addr = useAddress(l?.lastPosition?.latitude, l?.lastPosition?.longitude);
+
+  if (!l) {
+    return (
+      <View style={styles.wrap}>
+        <Stack.Screen options={{ title: "Load" }} />
+        {load.error ? (
+          <EmptyState icon="cloud-offline-outline" tone="danger" title="Can't open this load" note={load.error}>
+            <Button title="Try again" icon="refresh" onPress={() => void load.refresh()} />
+          </EmptyState>
+        ) : (
+          <Loading text="Opening the load…" />
+        )}
+      </View>
+    );
+  }
+
+  const st = loadState(l);
+  const tone = toneColors(st.tone);
+  const eta = etaText(l);
+  const late = l.eta?.lateByMinutes;
+  const ended = isEnded(l.status);
+
+  async function onPull() {
+    setPulling(true);
+    await Promise.all([load.refresh(), paper.refresh()]);
+    setPulling(false);
+  }
+
+  async function share() {
+    setBusy("share");
+    try {
+      const { shipperLink } = await loadsApi.shipperLink(l!.id);
+      await Share.share({ message: `Track your delivery ${l!.reference}${l!.customerName ? ` from ${l!.customerName}` : ""}: ${shipperLink}`, url: shipperLink });
+      void load.refresh();
+    } catch (e) {
+      Alert.alert("Couldn't make the link", e instanceof Error ? e.message : "Try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function emailPacket() {
+    setBusy("packet");
+    try {
+      await loadsApi.emailPacket(l!.id);
+      Alert.alert("Packet sent", "The paperwork packet went to your company's packet email list.");
+      void paper.refresh();
+    } catch (e) {
+      Alert.alert("Couldn't send the packet", e instanceof Error ? e.message : "Try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function outcome(action: "delivered" | "cancel") {
+    const verb = action === "delivered" ? "Mark as delivered" : "Cancel load";
+    Alert.alert(`${verb}?`, action === "delivered" ? "Tracking stops and the packet goes out if your company sends it on delivery." : "Tracking stops. This can't be undone.", [
+      { text: "Back", style: "cancel" },
+      {
+        text: verb,
+        style: action === "cancel" ? "destructive" : "default",
+        onPress: async () => {
+          try {
+            await loadsApi.outcome(l!.id, action);
+            void load.refresh();
+          } catch (e) {
+            Alert.alert("Couldn't change the load", e instanceof Error ? e.message : "Try again.");
+          }
+        }
+      }
+    ]);
+  }
+
+  function more() {
+    const options = ["Mark as delivered", "Cancel load", "Close"];
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions({ options, destructiveButtonIndex: 1, cancelButtonIndex: 2 }, (i) => (i === 0 ? outcome("delivered") : i === 1 ? outcome("cancel") : undefined));
+    } else {
+      Alert.alert(`Load ${l!.reference}`, undefined, [
+        { text: "Mark as delivered", onPress: () => outcome("delivered") },
+        { text: "Cancel load", style: "destructive", onPress: () => outcome("cancel") },
+        { text: "Close", style: "cancel" }
+      ]);
+    }
+  }
+
+  const call = (phone: string) => void Linking.openURL(`tel:${phone}`);
+  const where = addr?.label ?? (l.lastPosition ? `${l.lastPosition.latitude.toFixed(4)}, ${l.lastPosition.longitude.toFixed(4)}` : null);
+  const docsFor = (stop: "pickup" | "delivery") => paper.data?.items.filter((i) => i.stop === stop && i.mode !== "off") ?? [];
+  const stopChip = (stop: "pickup" | "delivery") => {
+    const items = docsFor(stop).filter((i) => i.mode === "required");
+    if (!items.length) return null;
+    const done = items.filter((i) => i.docs.length > 0).length;
+    if (done === items.length) return { label: `${items.map((i) => shortLabel(i.label)).join(", ")} ✓`, tone: "good" as const };
+    return { label: `${items.filter((i) => !i.docs.length).map((i) => shortLabel(i.label)).join(", ")} ${items.some((i) => i.missing) ? "missing" : "to come"}`, tone: items.some((i) => i.missing) ? ("bad" as const) : ("warn" as const) };
+  };
+
+  return (
+    <View style={styles.wrap}>
+      <Stack.Screen
+        options={{
+          title: `Load ${l.reference}`,
+          headerRight: ended ? undefined : () => (
+            <PressableScale onPress={more} hitSlop={8} accessibilityRole="button" accessibilityLabel="More actions">
+              <Ionicons name="ellipsis-horizontal-circle-outline" size={26} color={colors.foreground} />
+            </PressableScale>
+          )
+        }}
+      />
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}>
+        {load.error ? <Banner text={`Showing the last update. ${load.error}`} /> : null}
+        <View style={styles.map}>
+          {LoadMap ? (
+            <Suspense fallback={<Loading text="Loading map…" />}>
+              <LoadMap load={l} markerColor={tone.fg} />
+            </Suspense>
+          ) : (
+            <Placeholder icon="map-outline" title="Route map" note="The map needs the installed RIO GPS app." />
+          )}
+        </View>
+
+        <Card style={styles.card}>
+          <View style={styles.row}>
+            <ToneChip label={st.label} tone={st.tone} />
+            {eta ? <Text style={styles.strong}>{eta}</Text> : null}
+            {late != null && !ended ? <Text style={[type.small, { color: late > 0 ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{late > 0 ? `· ${late} min late` : "· on time"}</Text> : null}
+          </View>
+          {l.customerName ? (
+            <View style={styles.row}>
+              <Ionicons name="business-outline" size={16} color={colors.mutedForeground} />
+              <Text style={type.small} numberOfLines={1}>{l.customerName}</Text>
+            </View>
+          ) : null}
+          {where ? (
+            <View style={styles.row}>
+              <Ionicons name="location-outline" size={16} color={colors.mutedForeground} />
+              <Text style={[styles.body, styles.flex]} numberOfLines={2}>{`${where} · ${agoText(l.lastPosition!.at, now)}`}</Text>
+            </View>
+          ) : (
+            <Text style={type.small}>{l.status === "invited" ? (l.trackingMode === "phone" ? "Waiting for the driver to accept in the RIO GPS app." : "Starts when the truck reports.") : "No position yet."}</Text>
+          )}
+        </Card>
+
+        <Card style={styles.card}>
+          <Person icon="person" title={l.driverName ?? "No driver yet"} sub={l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} · tracker, phone as backup` : "Driver's phone"} phone={l.driverPhone} onCall={call} />
+          {broker && l.carrierName ? (
+            <>
+              <View style={styles.line} />
+              <Person icon="business" title={l.carrierName} sub="Carrier" phone={null} onCall={call} />
+            </>
+          ) : null}
+        </Card>
+
+        <SectionLabel text="Stops" />
+        <Card style={styles.card}>
+          <StopLine letter="A" color={ink(colors.success)} title={`${stopName(l.pickup)} · pickup`} address={l.pickup.address} when={stopTimes(l.events, "pickup") ?? (l.pickup.appointmentAt ? `Pickup ${time(l.pickup.appointmentAt)}` : null)} chip={stopChip("pickup")} />
+          <StopLine letter="B" color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery`} address={l.delivery.address} when={stopTimes(l.events, "delivery") ?? (l.delivery.appointmentAt ? `Appt ${time(l.delivery.appointmentAt)}` : null)} chip={stopChip("delivery")} last />
+        </Card>
+
+        {l.notes ? (
+          <>
+            <SectionLabel text="Note for the driver" />
+            <Card style={styles.card}>
+              <Text style={styles.body}>{l.notes}</Text>
+            </Card>
+          </>
+        ) : null}
+
+        <SectionLabel text="Paperwork" />
+        <Card style={styles.card}>
+          {paper.data ? (
+            paper.data.items.filter((i) => i.mode !== "off").map((i) => (
+              <View key={i.key} style={styles.row}>
+                <Ionicons name={i.docs.length ? "checkmark-circle" : i.missing ? "alert-circle" : "ellipse-outline"} size={20} color={i.docs.length ? ink(colors.success) : i.missing ? ink(colors.danger) : colors.mutedForeground} />
+                <Text style={[styles.body, styles.flex]} numberOfLines={1}>{i.label}</Text>
+                <Text style={type.caption}>{i.docs.length ? `${i.docs.length} · ${time(i.docs[i.docs.length - 1]!.at)}` : i.mode === "required" ? (i.missing ? "Missing" : "Required") : "Optional"}</Text>
+              </View>
+            ))
+          ) : (
+            <Text style={type.small}>{paper.error ?? "Loading…"}</Text>
+          )}
+          {paper.data && paper.data.items.some((i) => i.docs.length) ? (
+            <Button variant="outline" title={paper.data.packet.sentAt ? "Email packet again" : "Email packet"} icon="mail-outline" loading={busy === "packet"} onPress={() => void emailPacket()} />
+          ) : null}
+        </Card>
+
+        {!ended ? <Button title={l.hasShipperLink ? "Share live link again" : "Share live link with customer"} icon="link-outline" loading={busy === "share"} onPress={() => void share()} /> : null}
+        {!ended ? <Text style={styles.hint}>Your customer sees the truck, the stops and the ETA, without signing in. Driver name and phone stay hidden.</Text> : null}
+      </ScrollView>
+    </View>
+  );
+}
+
+function Person({ icon, title, sub, phone, onCall }: { icon: "person" | "business"; title: string; sub: string; phone: string | null; onCall: (p: string) => void }) {
+  return (
+    <View style={styles.row}>
+      <View style={styles.avatar}>
+        <Ionicons name={icon} size={18} color={colors.primary} />
+      </View>
+      <View style={styles.flex}>
+        <Text style={type.rowTitle} numberOfLines={1}>{title}</Text>
+        <Text style={type.small} numberOfLines={1}>{sub}</Text>
+      </View>
+      {phone ? (
+        <PressableScale onPress={() => onCall(phone)} style={styles.call} accessibilityRole="button" accessibilityLabel={`Call ${title}`}>
+          <Ionicons name="call-outline" size={16} color={colors.foreground} />
+          <Text style={styles.callText}>Call</Text>
+        </PressableScale>
+      ) : null}
+    </View>
+  );
+}
+
+const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+/** "Bill of lading (BOL)" → "BOL"; other labels as they are. */
+const shortLabel = (label: string) => /\(([^)]+)\)/.exec(label)?.[1] ?? label;
+
+
+const styles = themed(() => ({
+  wrap: { flex: 1, backgroundColor: colors.canvas },
+  content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
+  map: { height: 230, borderRadius: radius.xl + 2, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.muted },
+  card: { gap: space.sm + 2 },
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  flex: { flex: 1, minWidth: 0 },
+  strong: { fontSize: 14, fontWeight: "800", color: colors.foreground },
+  body: { fontSize: 14, lineHeight: 20, color: colors.foreground },
+  line: { height: 1, backgroundColor: colors.border },
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  call: { flexDirection: "row", alignItems: "center", gap: 5, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  callText: { fontSize: 13, fontWeight: "700", color: colors.foreground },
+  hint: { ...type.caption, textAlign: "center", paddingHorizontal: space.md }
+}));

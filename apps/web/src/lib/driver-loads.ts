@@ -4,7 +4,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import type { DriverAuth } from "./driver-app";
-import { issueDriverInvite } from "./driver-app";
+import { driverLoads, issueDriverInvite } from "./driver-app";
 import { getServerEnv } from "./env";
 import { NotFoundError, UnauthenticatedError as UnauthorizedError, ValidationError } from "./errors";
 import { raiseLoadAlerts } from "./load-tracking";
@@ -156,13 +156,40 @@ export async function driverLoadRequests(auth: DriverAuth): Promise<LoadRequestD
   }));
 }
 
-export const LoadAnswerSchema = z.object({ action: z.enum(["accept", "decline", "stop", "resume"]) });
+export const LoadAnswerSchema = z.object({
+  action: z.enum(["accept", "decline", "stop", "resume", "delivered"]),
+  /** Delivered (D6B): who signed for it, when the driver typed a name. */
+  receivedBy: z.string().trim().max(80).nullish()
+});
 
 /**
  * The driver answers a load sent to their number: accept (tracking starts, this company sees this
  * load), decline, stop sharing (paused; the company is alerted) or resume.
  */
-export async function answerLoad(auth: DriverAuth, loadId: string, action: z.infer<typeof LoadAnswerSchema>["action"], now = new Date()): Promise<void> {
+/**
+ * The driver finishes a delivery in the app (D6B): any load the app shows them (their phone's or
+ * their truck's), once it is on the way to or at the delivery. Same effect as Mark as delivered on
+ * the website, recorded as done in the app, with who signed for it.
+ */
+export async function deliverLoad(auth: DriverAuth, loadId: string, receivedBy: string | null, now = new Date()): Promise<void> {
+  const mine = (await driverLoads(auth)).find((l) => l.id === loadId);
+  if (!mine) throw new NotFoundError("That load isn't yours");
+  if (mine.status === "delivered") return;
+  if (mine.status !== "in_transit" && mine.status !== "at_delivery") throw new ValidationError("You can mark it delivered once you have picked it up.");
+  const db = getDb();
+  const [updated] = await db
+    .update(schema.loads)
+    .set({ status: "delivered", endedAt: now, updatedAt: now })
+    .where(and(eq(schema.loads.id, loadId), inArray(schema.loads.status, ["in_transit", "at_delivery"])))
+    .returning({ organizationId: schema.loads.organizationId });
+  if (!updated) return;
+  const name = receivedBy?.trim() || null;
+  await db.insert(schema.loadEvents).values({ organizationId: updated.organizationId, loadId, type: "delivered", at: now, detail: { via: "app", ...(name ? { receivedBy: name } : {}) } });
+  void import("./paperwork").then((m) => m.maybeSendPacket(updated.organizationId, loadId, "delivered")).catch((err) => logger.error("driver_loads.packet_failed", { loadId }, err));
+  await writeAudit({ action: "load.driver_delivered", actorUserId: null, organizationId: updated.organizationId, targetType: "load", targetId: loadId, metadata: { via: "app", receivedBy: name }, ipAddress: null, userAgent: null });
+}
+
+export async function answerLoad(auth: DriverAuth, loadId: string, action: Exclude<z.infer<typeof LoadAnswerSchema>["action"], "delivered">, now = new Date()): Promise<void> {
   const d = await me(auth);
   const db = getDb();
   const [l] = await db.select().from(schema.loads).where(and(eq(schema.loads.id, loadId), eq(schema.loads.trackingMode, "phone")));

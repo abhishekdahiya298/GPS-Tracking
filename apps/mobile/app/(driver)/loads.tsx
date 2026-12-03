@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Segmented } from "@/components/kit";
@@ -7,12 +8,12 @@ import { useDriverSession } from "@/driver/DriverSession";
 import { DriverHeader, driverStyles as ds, LoadCard } from "@/driver/parts";
 import { colors, space, themed } from "@/theme";
 
-/** Loads (D9, D5): open loads with both stops and Navigate; delivered ones from the last day. */
+/** Loads (D9): open loads with the next stop and Navigate; tap one for its details (D5B). Delivered ones from the last day. */
 export default function Loads() {
   const { state } = useDriverSession();
   const data = useDriverData();
   const [tab, setTab] = useState<"open" | "done">("open");
-  const [open, setOpen] = useState<string | null>(null);
+  const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
   if (state.status !== "signedIn") return null;
   const all = data.loads ?? [];
@@ -50,7 +51,7 @@ export default function Loads() {
         {data.loadsError && !data.loads ? <Text style={styles.note}>Can&apos;t load your loads right now. Pull down to try again.</Text> : null}
         {list.map((l) => (
           <View key={l.id} style={styles.item}>
-            <LoadCard load={l} expanded={open === l.id} dispatchPhone={l.from?.phone ?? state.me.company.phone} onPress={() => setOpen(open === l.id ? null : l.id)} />
+            <LoadCard load={l} dispatchPhone={l.from?.phone ?? state.me.company.phone} onPress={() => router.push({ pathname: "/driver/load", params: { id: l.id } })} />
             {l.kind === "outside" && l.byPhone && l.status !== "delivered" ? (
               <View style={[styles.share, l.paused && styles.sharePaused]}>
                 <Ionicons name={l.paused ? "pause-circle" : "radio-button-on"} size={18} color={l.paused ? "#a3470a" : colors.success} />

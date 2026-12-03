@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
+import { useRole } from "@/loads/RoleProvider";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -27,7 +28,14 @@ const LOGO = require("../../assets/logo.png");
 const TILE_ICON: Record<SummaryKey, IconName> = { moving: "play", idle: "pause", stopped: "square", offline: "cloud-offline-outline" };
 
 /** Home: the fleet at a glance. Status counts, the way into the map, who is on the move, and the latest alerts. */
-export default function HomeScreen() {
+export default function HomeTab() {
+  const { role } = useRole();
+  // Brokers open on Loads; Overview is the carriers' first tab.
+  if (role === "broker") return <Redirect href="/(tabs)/jobs" />;
+  return <HomeScreen />;
+}
+
+function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { state } = useSession();

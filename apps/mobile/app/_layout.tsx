@@ -13,6 +13,7 @@ import { DriverSessionProvider, useDriverSession } from "@/driver/DriverSession"
 // Defines the background location task; it must exist before the phone wakes the app for it.
 import "@/driver/tracking";
 import { FleetProvider } from "@/fleet/FleetProvider";
+import { RoleProvider } from "@/loads/RoleProvider";
 import { routeForNotification } from "@/push/model";
 import { refreshPushRegistration } from "@/push/service";
 import { UpdateGate } from "@/updates/UpdateGate";
@@ -116,12 +117,17 @@ function Screens() {
         <Stack.Screen name="alert/[id]" options={{ ...pushed, title: "Alert" }} />
         <Stack.Screen name="password" options={{ ...pushed, title: "Change password" }} />
         <Stack.Screen name="account-delete" options={{ ...pushed, title: "Delete account" }} />
+        <Stack.Screen name="load/[id]" options={{ ...pushed, title: "Load" }} />
+        <Stack.Screen name="load/new" options={{ ...pushed, title: "New load", presentation: "modal" }} />
+        <Stack.Screen name="driver-detail/[id]" options={{ ...pushed, title: "Driver" }} />
       </Stack.Protected>
       <Stack.Protected guard={driverIn && setupDone}>
         <Stack.Screen name="(driver)" />
         <Stack.Screen name="driver/request" options={{ presentation: "modal" }} />
         <Stack.Screen name="driver/record" options={{ ...pushed, title: "Companies" }} />
         <Stack.Screen name="driver/paperwork" options={{ ...pushed, title: "Paperwork" }} />
+        <Stack.Screen name="driver/load" options={{ ...pushed, title: "Load" }} />
+        <Stack.Screen name="driver/deliver" options={{ ...pushed, title: "Delivery" }} />
         <Stack.Screen name="driver/profile" options={{ ...pushed, title: "Edit profile" }} />
         <Stack.Screen name="driver/reports" options={{ ...pushed, title: "My reports" }} />
         <Stack.Screen name="driver/navigation" options={{ ...pushed, title: "Navigate with" }} />
@@ -148,7 +154,9 @@ function Screens() {
   if (driverIn) return <DriverDataProvider>{stack}</DriverDataProvider>;
   return signedIn ? (
     <FleetProvider>
-      <AlertsProvider>{stack}</AlertsProvider>
+      <AlertsProvider>
+        <RoleProvider>{stack}</RoleProvider>
+      </AlertsProvider>
     </FleetProvider>
   ) : (
     stack

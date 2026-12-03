@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import { countLoads, driverState, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, whoText, type DriverItem, type LoadSummary } from "./model";
+
+const stop = (address: string, name: string | null = null) => ({ name, address, latitude: 43.6, longitude: -79.6, radiusM: 300, appointmentAt: null });
+const load = (over: Partial<LoadSummary> = {}): LoadSummary => ({
+  id: "l1",
+  reference: "L-1",
+  status: "in_transit",
+  carrierName: null,
+  customerName: "Metro Foods",
+  cancelReason: null,
+  routeDistanceM: null,
+  driverName: "Arjun Singh",
+  driverPhone: "+14165550142",
+  trackingMode: "vehicle",
+  vehicle: { id: "v1", name: "Truck 101" },
+  pickup: stop("6300 Kennedy Road, Mississauga, ON L5T 2Z1, Canada", "Metro Foods DC"),
+  delivery: stop("693 Wonderland Rd N, London, ON N6H 4L1, Canada"),
+  lastPosition: null,
+  sharingStopped: false,
+  stale: false,
+  eta: null,
+  hasShipperLink: false,
+  createdAt: "2026-12-03T10:00:00Z",
+  updatedAt: "2026-12-03T10:00:00Z",
+  ...over
+});
+
+describe("loadState", () => {
+  it("says what needs attention first", () => {
+    expect(loadState(load({ stale: true, trackingMode: "phone" }))).toEqual({ label: "Location off", tone: "bad", attention: true });
+    expect(loadState(load({ stale: true }))).toMatchObject({ label: "No signal" });
+    expect(loadState(load({ sharingStopped: true }))).toMatchObject({ label: "Sharing stopped", attention: true });
+    expect(loadState(load({ eta: { target: "delivery", at: "2026-12-03T15:00:00Z", distanceM: 1000, lateByMinutes: 20, late: true } }))).toMatchObject({ label: "Late", tone: "bad" });
+  });
+  it("names each stage", () => {
+    expect(loadState(load({ status: "invited", trackingMode: "phone" })).label).toBe("Waiting for driver");
+    expect(loadState(load({ status: "at_pickup" })).label).toBe("At pickup");
+    expect(loadState(load()).label).toBe("In transit");
+    expect(loadState(load({ status: "delivered" }))).toMatchObject({ label: "Delivered", attention: false });
+  });
+});
+
+describe("places and people", () => {
+  it("uses the stop name, else the start of the address", () => {
+    expect(stopName(load().pickup)).toBe("Metro Foods DC");
+    expect(stopName(load().delivery)).toBe("693 Wonderland Rd N");
+  });
+  it("finds the town in a full address", () => {
+    expect(stopTown(load().pickup)).toBe("Mississauga");
+    expect(stopTown(load().delivery)).toBe("London");
+    expect(stopTown(stop("Brampton, ON"))).toBe("ON");
+  });
+  it("shows driver and truck for carriers, driver and carrier for brokers", () => {
+    expect(whoText(load(), false)).toBe("Arjun Singh · Truck 101");
+    expect(whoText(load({ carrierName: "Maple Haul" }), true)).toBe("Arjun Singh · Maple Haul");
+    expect(whoText(load({ driverName: null, vehicle: null }), false)).toBe("No driver yet");
+  });
+});
+
+describe("filters and counts", () => {
+  const list = [load(), load({ id: "2", stale: true }), load({ id: "3", status: "invited" }), load({ id: "4", status: "delivered" }), load({ id: "5", reference: "NL-9", customerName: "Costco" })];
+  it("filters by tab and search", () => {
+    expect(filterLoads(list, "active").length).toBe(4);
+    expect(filterLoads(list, "attention").map((l) => l.id)).toEqual(["2"]);
+    expect(filterLoads(list, "waiting").map((l) => l.id)).toEqual(["3"]);
+    expect(filterLoads(list, "done").map((l) => l.id)).toEqual(["4"]);
+    expect(filterLoads(list, "active", "costco").map((l) => l.id)).toEqual(["5"]);
+  });
+  it("counts the summary tiles", () => {
+    expect(countLoads(list)).toMatchObject({ active: 4, attention: 1, waiting: 1, done: 1, onTime: 2, off: 1 });
+  });
+});
+
+describe("stop times", () => {
+  it("joins arrival and departure", () => {
+    const ev = [
+      { type: "arrived_pickup", at: "2026-12-03T14:02:00Z", actorName: null, latitude: null, longitude: null },
+      { type: "departed_pickup", at: "2026-12-03T14:48:00Z", actorName: null, latitude: null, longitude: null }
+    ];
+    expect(stopTimes(ev, "pickup", "UTC")).toBe("Arrived 2:02 PM · Left 2:48 PM");
+    expect(stopTimes(ev, "delivery", "UTC")).toBeNull();
+  });
+});
+
+describe("licence", () => {
+  const now = new Date(2026, 11, 3);
+  it("counts days left", () => {
+    expect(licenceDays("2026-12-15", now)).toBe(12);
+    expect(licenceDays(null, now)).toBeNull();
+  });
+  it("warns within 30 days", () => {
+    expect(licenceChip("2026-12-15", now)).toEqual({ label: "Licence 12 d left", tone: "warn" });
+    expect(licenceChip("2026-11-01", now).tone).toBe("bad");
+    expect(licenceChip("2027-06-01", now).tone).toBe("good");
+  });
+});
+
+describe("driverState", () => {
+  const base: Pick<DriverItem, "app" | "vehicle" | "load" | "link"> = {
+    app: { state: "sharing", batteryPct: 80, charging: false, lastReportAt: null, locationAskedAt: null, canNotify: true },
+    vehicle: null,
+    load: null,
+    link: { state: "active", at: null }
+  };
+  it("puts location off first", () => {
+    expect(driverState({ ...base, app: { ...base.app, state: "location_off" } }).label).toBe("Location off");
+  });
+  it("says no load when sharing without one", () => {
+    expect(driverState(base).label).toBe("No load · on the map");
+    expect(driverState({ ...base, load: load({ status: "at_pickup" }) }).label).toBe("At pickup");
+  });
+});
