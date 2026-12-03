@@ -10,6 +10,8 @@ import { MiniFleetMap } from "@/map/MiniFleetMap";
 import { useAddress } from "@/map/useAddress";
 import { ActionBar, FactStrip, factCellsFor } from "@/map/VehicleCard";
 import { TodayCard } from "@/trips/TodayCard";
+import { DriverOfVehicle } from "@/loads/DriverOfVehicle";
+import { useRole } from "@/loads/RoleProvider";
 import { colors, radius, size, space, themed, type } from "@/theme";
 
 // The map only exists in the installed app (see app/(tabs)/map.tsx).
@@ -32,6 +34,7 @@ export default function VehicleScreen() {
   const { devices, units } = useFleet();
   const now = useNow();
   const device = devices.find((d) => d.deviceId === id);
+  const { role } = useRole();
 
   if (!device) {
     return (
@@ -108,6 +111,12 @@ export default function VehicleScreen() {
           ) : null}
         </Card>
       </FadeInUp>
+
+      {role === "fleet" && device.vehicle ? (
+        <FadeInUp index={2}>
+          <DriverOfVehicle vehicle={device.vehicle} />
+        </FadeInUp>
+      ) : null}
 
       <FadeInUp index={2}>
         <Card style={styles.rows}>

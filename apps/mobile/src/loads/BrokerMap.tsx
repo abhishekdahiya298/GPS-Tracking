@@ -12,12 +12,25 @@ import { colors, elevation, radius, space, themed } from "../theme";
 import { loadsApi } from "./api";
 import { countLoads, isEnded } from "./model";
 import { LoadCard, ToneChip } from "./parts";
+import { Locked } from "./Locked";
+import { useRole } from "./RoleProvider";
 import { usePolled } from "./useLoads";
 
 const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 const Maps = inExpoGo ? null : lazy(() => import("./LoadMap").then((m) => ({ default: m.LoadsMap })));
 
 export default function BrokerMap() {
+  const { locked } = useRole();
+  return locked("loads_map") ? (
+    <View style={styles.wrap}>
+      <Locked what="The live loads map" />
+    </View>
+  ) : (
+    <BrokerMapInner />
+  );
+}
+
+function BrokerMapInner() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const now = useNow();
