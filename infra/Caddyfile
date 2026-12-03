@@ -5,7 +5,7 @@
 # e.g. the new domain during a domain move. Each gets its own automatic HTTPS certificate.
 {$RIO_DOMAIN} {$RIO_DOMAIN_ALIASES} {
 	# Compress normal responses, but never the SSE stream (compression buffers events).
-	@compressible not path /api/locations/stream
+	@compressible not path /api/locations/stream /api/v1/locations/stream
 	encode @compressible zstd gzip
 
 	header {

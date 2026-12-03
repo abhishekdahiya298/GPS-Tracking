@@ -1,5 +1,5 @@
 /** Owner and broker load calls (web /api/loads, /api/drivers, /api/plan) with the signed-in token. */
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import type { DriverItem, LoadDetail, LoadSummary } from "./model";
 
 export interface PlanInfo {
@@ -102,9 +102,27 @@ export const loadsApi = {
   /** Emails the packet now to the company's packet list. */
   emailPacket: (id: string) => api.post<{ sent?: boolean; to?: string[] }>(`loads/${id}/packet`, {}),
   driverDocs: (driverId: string) => api.get<{ documents: DriverDocument[] }>(`drivers/${driverId}/documents`).then((r) => r.documents),
-  drivers: () => api.get<{ items: DriverItem[]; total: number }>("drivers", { pageSize: 100, state: "active" }).then((r) => r.items),
-  /** One driver by id: walks the list pages (the API has no single-driver GET), up to 1,000 drivers, inactive too. */
+  /** Every active driver (up to 2,000), for pickers: the first page tells how many more to ask for at once. */
+  async drivers(): Promise<DriverItem[]> {
+    const first = await loadsApi.driverPages(1);
+    if (first.items.length >= first.total) return first.items;
+    return (await loadsApi.driverPages(Math.min(20, Math.ceil(first.total / 100)))).items;
+  },
+  /** Drivers for Driver + Load: the first `pages` pages of 100 (the list asks for more as you scroll). */
+  async driverPages(pages: number): Promise<{ items: DriverItem[]; total: number }> {
+    const all = await Promise.all(Array.from({ length: Math.max(1, pages) }, (_, i) => api.get<{ items: DriverItem[]; total: number }>("drivers", { pageSize: 100, page: i + 1, state: "active" })));
+    const seen = new Set<string>();
+    const items = all.flatMap((r) => r.items).filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true)));
+    return { items, total: all[0]?.total ?? items.length };
+  },
+  /** One driver by id, inactive too. Servers before Dec 2026 have no single-driver GET (405): walk the list there. */
   async driver(id: string): Promise<DriverItem | null> {
+    try {
+      return (await api.get<{ driver: DriverItem }>(`drivers/${id}`)).driver;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      if (!(e instanceof ApiError && e.status === 405)) throw e;
+    }
     for (let page = 1; page <= 10; page++) {
       const r = await api.get<{ items: DriverItem[]; total: number }>("drivers", { pageSize: 100, page, state: "all" });
       const hit = r.items.find((d) => d.id === id);

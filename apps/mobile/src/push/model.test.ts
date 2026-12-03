@@ -40,7 +40,7 @@ describe("push choices", () => {
     expect(wrapMinutes(1470)).toBe(30);
   });
   it("opens the Alerts tab for an alert notification and nothing for anything else", () => {
-    expect(routeForNotification({ alertId: 12, type: "speeding" })).toBe("/(tabs)/alerts");
+    expect(routeForNotification({ alertId: 12, type: "speeding" })).toEqual({ pathname: "/alert/[id]", params: { id: "12" } });
     expect(routeForNotification({ type: "load_late" })).toBe("/(tabs)/alerts");
     expect(routeForNotification({})).toBeNull();
     expect(routeForNotification(null)).toBeNull();
