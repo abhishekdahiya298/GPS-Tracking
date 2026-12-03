@@ -1,9 +1,13 @@
 import { cleanFeatures, cleanLimits, cleanMenuLayout, FEATURES, LIMITS, MENU_ITEMS, MENU_PLACES, menuLayoutOf, MODULES, PLAN_MENUS, planMenuOf, type Feature, type MenuLayout, type Module, type PlanLimits, type PlanMenu } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
+import { addonCharges, mapAccess, orgMapSettingsOf } from "@rio-gps/core/map-packages";
+import { isMapItem, isMapProvider, type MapItem, type MapProvider } from "@rio-gps/core/map-usage";
+import { addonKeys, getMapsSettings } from "./maps-settings";
+import { monthRange } from "./map-usage";
 import { logger } from "./logger";
 
 /**
@@ -484,7 +488,9 @@ export interface UsageLine {
   longLoads: number;
   /** False for a customer archived before the month ended: nothing is charged for that month or later. */
   billed: boolean;
-  amounts: { monthlyFeeCents: number; trackersCents: number; extraLoadsCents: number; totalCents: number };
+  /** Map add-ons (Customers → Maps): monthly fees and per-1,000 usage; empty while free or unpriced. */
+  mapAddons: { label: string; cents: number }[];
+  amounts: { monthlyFeeCents: number; trackersCents: number; extraLoadsCents: number; mapAddonsCents: number; totalCents: number };
 }
 
 /** One row per customer (or one customer) for a month. Pure reads; safe to run any time. */
@@ -520,6 +526,7 @@ export async function usageStatement(period: string, organizationId?: string, no
     ) s on true
     where ${organizationId ? sql`o.id = ${organizationId}::uuid` : sql`true`}
     order by lower(o.name)`);
+  const addons = await mapAddonsFor(period, rows.map((r) => r.id));
   return rows.map((r) => {
     const modules = (Array.isArray(r.modules) ? r.modules : r.modules ? String(r.modules).replace(/[{}]/g, "").split(",").filter(Boolean) : []) as Module[];
     const plan = r.plan_name
@@ -531,6 +538,8 @@ export async function usageStatement(period: string, organizationId?: string, no
     const monthlyFeeCents = billed ? (plan?.monthlyFeeCents ?? 0) : 0;
     const trackersCents = billed ? billedTrackers * (plan?.perTrackerCents ?? 0) : 0;
     const extraLoadsCents = billed ? extraLoads * (plan?.extraLoadCents ?? 0) : 0;
+    const mapAddons = billed ? (addons.get(r.id) ?? []) : [];
+    const mapAddonsCents = mapAddons.reduce((t, a) => t + a.cents, 0);
     return {
       organizationId: r.id,
       customerName: r.name,
@@ -542,9 +551,36 @@ export async function usageStatement(period: string, organizationId?: string, no
       trackers: r.trackers,
       longLoads: r.long_loads,
       billed,
-      amounts: { monthlyFeeCents, trackersCents, extraLoadsCents, totalCents: monthlyFeeCents + trackersCents + extraLoadsCents }
+      mapAddons,
+      amounts: { monthlyFeeCents, trackersCents, extraLoadsCents, mapAddonsCents, totalCents: monthlyFeeCents + trackersCents + extraLoadsCents + mapAddonsCents }
     };
   });
+}
+
+/**
+ * Map add-on charges for a month, per customer: flat fees for the add-ons they have plus
+ * per-1,000 prices on their map usage (map_usage counts UTC days). Nothing while free.
+ */
+async function mapAddonsFor(period: string, organizationIds: string[]): Promise<Map<string, { label: string; cents: number }[]>> {
+  const out = new Map<string, { label: string; cents: number }[]>();
+  if (!organizationIds.length) return out;
+  const [settingsRows, usageRows, platform] = await Promise.all([
+    getDb().select().from(schema.organizationMapSettings).where(inArray(schema.organizationMapSettings.organizationId, organizationIds)),
+    getDb().execute<{ organization_id: string; provider: string; item: string; count: number }>(sql`
+      select organization_id, provider, item, sum(count)::int as count from map_usage
+       where organization_id is not null and day between ${monthRange(period).from}::date and ${monthRange(period).to}::date
+       group by organization_id, provider, item`),
+    getMapsSettings()
+  ]);
+  const keys = addonKeys();
+  const switches = { truckRouting: platform.truckRouting, hereKey: keys.here, googleKey: keys.google && keys.googleBrowser };
+  for (const row of settingsRows) {
+    const settings = orgMapSettingsOf(row);
+    const usage = usageRows.filter((u) => u.organization_id === row.organizationId && isMapProvider(u.provider) && isMapItem(u.item)).map((u) => ({ provider: u.provider as MapProvider, item: u.item as MapItem, count: u.count }));
+    const charges = addonCharges(settings, mapAccess(switches, settings), usage, monthRange(period).to);
+    if (charges.length) out.set(row.organizationId, charges);
+  }
+  return out;
 }
 
 /** This month's usage for one customer, in their own time zone. */
@@ -570,7 +606,7 @@ export async function loadAllowanceNotice(organizationId: string, now = new Date
 export function statementCsv(lines: UsageLine[]): string {
   const money = (c: number) => (c / 100).toFixed(2);
   const cell = (v: string | number) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-  const head = ["customer", "status", "month", "plan", "trackers", "tracker_price", "loads_used", "loads_included", "extra_loads", "extra_load_price", "monthly_fee", "trackers_amount", "extra_loads_amount", "total", "long_loads"];
+  const head = ["customer", "status", "month", "plan", "trackers", "tracker_price", "loads_used", "loads_included", "extra_loads", "extra_load_price", "monthly_fee", "trackers_amount", "extra_loads_amount", "map_addons_amount", "total", "long_loads"];
   const body = lines.map((l) =>
     [
       l.customerName,
@@ -586,6 +622,7 @@ export function statementCsv(lines: UsageLine[]): string {
       money(l.amounts.monthlyFeeCents),
       money(l.amounts.trackersCents),
       money(l.amounts.extraLoadsCents),
+      money(l.amounts.mapAddonsCents),
       money(l.amounts.totalCents),
       l.longLoads
     ]

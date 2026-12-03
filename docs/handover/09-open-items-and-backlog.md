@@ -16,6 +16,12 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 
 - **Twilio:** when toll-free verification is approved, add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM=+18778522108` to `/opt/rio-gps/.env`, restart web + worker. Turns on SMS codes and texted invites.
 - **`RIO_GEOAPIFY_KEY`** on the server: road distances, ETA, type-ahead address suggestions, better addresses. Without it, street type-ahead uses OpenStreetMap Photon (fair use, fine for low volume) and rows show the nearest town from our own list (A50).
+- **Maps (Dec 3 plan, PRs maps step 1–4):**
+  - EAS environment variable **`GOOGLE_MAPS_ANDROID_API_KEY`** (Maps SDK for Android, free; restrict to `com.riogps.app` + Play signing SHA-1), then build app **2.4.0**. Without it Android stays on OpenStreetMap.
+  - Optional, Google package only: **`GOOGLE_MAPS_IOS_API_KEY`** (Maps SDK for iOS; adds the Google Maps SDK to the iPhone build).
+  - **`RIO_HERE_KEY`** on the server (HERE Base plan): truck-safe routes. Console → Maps & addresses → Truck routes is "Every customer" by default.
+  - Google package: **`RIO_GOOGLE_MAPS_KEY`** + **`RIO_GOOGLE_MAPS_BROWSER_KEY`** (same project; see `.env.example`). Then Console → Customers → a customer → Maps → Google. Check on a real screen: Google logo + copyright show bottom-left (we draw "Google" as text; Google's brand rules may require their logo image).
+  - Before selling add-ons: set prices / "free until" per customer (Customers → Maps); watch Console → Map usage for a month first.
 - Console → Sign-up & upgrades: phone, WhatsApp and email shown on every lock screen.
 - Console → Plans: broker load allowance and per-load price when decided; review Free plan limits.
 - Console → Maps & addresses: default map icons (Photo pin).
@@ -38,6 +44,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - `/loads/:id/edit` (full form) still uses the old place search and browser date box; `/loads/new` is the compact page since A50 (old form at `/loads/new?full=1`).
 - Mobile: sign-up by role + plan locks, owner-app driver screens O1–O8. (In-app account deletion is in 2.3.0.)
 - Trailer power / battery tiles in the app; store battery voltage and GPS signal in history.
+- Maps: Trucker Path and CoPilot in "Navigate with" once their launch-link formats are confirmed (Sygic Truck, Google Maps, Waze, phone maps are in 2.4.0). Truck route from the truck's current position (today: pickup → delivery). Per-driver truck-routing switch. Email the customer at 80% of a map cap (today: a badge in Console → Map usage).
 - IFTA mileage by state/province; customer API keys; zone enable/disable; report types in scheduled emails.
 - Mileage report from `device_daily_stats` for long all-vehicle ranges.
 
