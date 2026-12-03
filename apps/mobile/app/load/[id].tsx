@@ -175,7 +175,7 @@ export default function LoadScreen() {
         </Card>
 
         <Card style={styles.card}>
-          <Person icon="person" title={l.driverName ?? "No driver yet"} sub={l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} · tracker, phone as backup` : "Driver's phone"} phone={l.driverPhone} onCall={call} />
+          <Person icon="person" title={l.driverName ?? "No driver yet"} sub={l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} · truck tracker` : "Driver's phone"} phone={l.driverPhone} onCall={call} />
           {broker && l.carrierName ? (
             <>
               <View style={styles.line} />

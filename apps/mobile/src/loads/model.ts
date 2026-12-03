@@ -89,9 +89,15 @@ export const stopName = (s: Pick<LoadStop, "name" | "address">): string => s.nam
 
 /** The town of a stop's address: "Mississauga" from "6300 Kennedy Rd, Mississauga, ON L5T 2Z1, Canada". */
 export function stopTown(s: Pick<LoadStop, "address" | "name">): string {
-  const parts = s.address.split(",").map((p) => p.trim()).filter(Boolean);
-  if (parts.length >= 3) return parts[parts.length - 3]!.replace(/^\d+\s+/, "") || parts[1]!;
-  if (parts.length === 2) return parts[1]!.replace(/\s+[A-Z]\d[A-Z].*$/, "");
+  const parts = s.address
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .filter((p) => !/^(canada|united states|usa|us|mexico|méxico)$/i.test(p));
+  // The province or state ("ON", "ON L5T 2Z1", "MI 48226") comes right after the town.
+  const region = parts.findIndex((p, i) => i > 0 && /^[A-Z]{2}(\s+[A-Z0-9][A-Z0-9 -]{2,8})?$/.test(p));
+  if (region >= 1) return parts[region - 1]!.replace(/^\d+\s+/, "");
+  if (parts.length >= 2) return parts[parts.length - 1]!.replace(/\s+[A-Z]\d[A-Z].*$/, "");
   return stopName(s);
 }
 

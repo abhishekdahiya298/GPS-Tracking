@@ -9,6 +9,7 @@ describe("vehicle rail", () => {
     expect(railLabel("Volvo blue tractor")).toBe("Volvo …");
   });
   it("sorts unit numbers as numbers", () => {
-    expect(railOrder(["Truck 1001", "Truck 202", "Ace"], (s) => s)).toEqual(["Ace", "Truck 202", "Truck 1001"]);
+    expect(railOrder(["Truck 1001", "Truck 202", "Ace"], (s) => s)).toEqual(["Truck 202", "Truck 1001", "Ace"]);
+    expect(railOrder(["Box Truck 106", "Priya Nair's phone", "Trailer 501", "Truck 101"], (s) => s)).toEqual(["Truck 101", "Box Truck 106", "Trailer 501", "Priya Nair's phone"]);
   });
 });

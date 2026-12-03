@@ -73,7 +73,7 @@ export function DriverOfVehicle({ vehicle }: { vehicle: { id: string; name: stri
           <View style={styles.grab} />
           <Text style={type.title}>{`Who drives ${vehicle.name}?`}</Text>
           <ScrollView style={styles.list} contentContainerStyle={styles.listIn}>
-            {(drivers ?? []).map((d) => {
+            {[...(drivers ?? [])].sort((a, b) => Number(!!a.vehicle) - Number(!!b.vehicle)).map((d) => {
               const on = chosen === d.id;
               const elsewhere = d.vehicle && d.vehicle.id !== vehicle.id;
               return (

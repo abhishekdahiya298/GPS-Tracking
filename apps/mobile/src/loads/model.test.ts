@@ -49,7 +49,10 @@ describe("places and people", () => {
   it("finds the town in a full address", () => {
     expect(stopTown(load().pickup)).toBe("Mississauga");
     expect(stopTown(load().delivery)).toBe("London");
-    expect(stopTown(stop("Brampton, ON"))).toBe("ON");
+    expect(stopTown(stop("Brampton, ON"))).toBe("Brampton");
+    expect(stopTown(stop("120 James St N, Hamilton, ON L8R 2K8"))).toBe("Hamilton");
+    expect(stopTown(stop("1 Ford Rd, Detroit, MI 48226, United States"))).toBe("Detroit");
+    expect(stopTown(stop("Coventry Rd"))).toBe("Coventry Rd");
   });
   it("shows driver and truck for carriers, driver and carrier for brokers", () => {
     expect(whoText(load(), false)).toBe("Arjun Singh · Truck 101");

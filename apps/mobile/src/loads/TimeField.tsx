@@ -22,7 +22,11 @@ export function TimeField({ label, value, onChange }: { label: string; value: Da
     return out;
   }, []);
   const [day, setDay] = useState(0);
-  const times = useMemo(() => Array.from({ length: 48 }, (_, i) => new Date(days[day]!.getTime() + i * 30 * 60_000)), [days, day]);
+  // Today starts at the next half hour: no times that have already passed.
+  const times = useMemo(() => {
+    const all = Array.from({ length: 48 }, (_, i) => new Date(days[day]!.getTime() + i * 30 * 60_000));
+    return day === 0 ? all.filter((t) => t.getTime() > Date.now()) : all;
+  }, [days, day, open]);
 
   return (
     <View style={styles.field}>

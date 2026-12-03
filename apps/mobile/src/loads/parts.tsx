@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { memo } from "react";
 import { Text, View } from "react-native";
 import { PressableScale } from "../components/motion";
+import { useAddress } from "../map/useAddress";
 import type { IconName } from "../components/kit";
 import { colors, ink, radius, size, softTint, space, themed, type } from "../theme";
 import { agoText, etaText, loadState, stopTown, whoText, type LoadSummary, type Tone } from "./model";
@@ -38,7 +39,8 @@ export const LoadCard = memo(function LoadCard({ load, broker, onPress, now }: {
   const st = loadState(load);
   const c = toneColors(st.tone);
   const eta = etaText(load);
-  const where = load.lastPosition ? `Last update ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : "No position yet";
+  const addr = useAddress(load.lastPosition?.latitude, load.lastPosition?.longitude);
+  const where = load.lastPosition ? `${addr?.label ?? "Last update"} · ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : "No position yet";
   return (
     <PressableScale onPress={() => onPress(load.id)} style={styles.card} accessibilityRole="button" accessibilityLabel={`Load ${load.reference}, ${st.label}`}>
       <View style={[styles.edge, { backgroundColor: c.fg }]} />
@@ -154,20 +156,31 @@ export function BigSwitch<T extends string>({ options, value, onChange, label }:
   );
 }
 
-/** One plain row from the reference: icon, a rule, bold title with a lighter part, an optional second line, a chevron. */
-export function PlainRow({ icon, title, rest, sub, chip, onPress, label }: { icon: IconName; title: string; rest?: string | null; sub?: string | null; chip?: { label: string; tone: Tone } | null; onPress: () => void; label: string }) {
+/**
+ * One plain row from the reference: icon, a rule, bold title with a lighter part, a second line, a
+ * chevron. The chip sits beside a short title ("Load PO-4464") or on its own line under a long one
+ * (a driver's name and truck), so it never cuts the words off.
+ */
+export function PlainRow({ icon, title, rest, sub, chip, chipBelow, onPress, label }: { icon: IconName; title: string; rest?: string | null; sub?: string | null; chip?: { label: string; tone: Tone } | null; chipBelow?: boolean; onPress: () => void; label: string }) {
   return (
     <PressableScale onPress={onPress} style={sw.row} accessibilityRole="button" accessibilityLabel={label}>
       <Ionicons name={icon} size={26} color={colors.foreground} />
       <View style={sw.rule} />
       <View style={styles.flex}>
-        <Text style={sw.title} numberOfLines={1}>
-          {title}
-          {rest ? <Text style={sw.rest}>{` • ${rest}`}</Text> : null}
-        </Text>
+        <View style={styles.row}>
+          <Text style={[sw.title, styles.flex]} numberOfLines={1}>
+            {title}
+            {rest ? <Text style={sw.rest}>{` • ${rest}`}</Text> : null}
+          </Text>
+          {chip && !chipBelow ? <ToneChip label={chip.label} tone={chip.tone} /> : null}
+        </View>
         {sub ? <Text style={sw.sub} numberOfLines={1}>{sub}</Text> : null}
+        {chip && chipBelow ? (
+          <View style={sw.below}>
+            <ToneChip label={chip.label} tone={chip.tone} />
+          </View>
+        ) : null}
       </View>
-      {chip ? <ToneChip label={chip.label} tone={chip.tone} /> : null}
       <Ionicons name="chevron-forward" size={20} color={colors.foreground} />
     </PressableScale>
   );
@@ -183,5 +196,6 @@ const sw = themed(() => ({
   rule: { width: 1, alignSelf: "stretch", backgroundColor: colors.border, marginVertical: 4 },
   title: { fontSize: 17, fontWeight: "700", color: colors.foreground },
   rest: { fontWeight: "500" },
-  sub: { fontSize: 14, color: colors.mutedForeground, marginTop: 2 }
+  sub: { fontSize: 14, color: colors.mutedForeground, marginTop: 2 },
+  below: { flexDirection: "row", marginTop: 5 }
 }));
