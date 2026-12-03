@@ -52,6 +52,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 
 - 2026-12-02 A50 (#95): place names from our own town list, one Add load button, licence popup, Assign driver, compact New load page, map-style place search. #96: flaky share-link rate-limit test.
 - 2026-12-03: `/share`, `/d`, `/track` keep `Referrer-Policy: no-referrer` (Caddy now only sets a default); Deploy restarts Caddy when `infra/Caddyfile` changes (validated first); GitHub Actions on Node 24 versions.
+- 2026-12-04 SMS: Twilio rejected toll-free (877) 852-2108 (30513, consent given by the dispatcher, not the driver). Now codes only: consent line above every button that texts a code (app driver sign-in, app sign-up, web sign-up); load/app invite texts off unless `RIO_SMS_INVITES=1` (dispatchers use Share link); www.riogps.com/sms shows the opt-in screens. Resubmitted as Two_factor_authentication only.
 - 2026-12-03 heavy-load pass (mobile 3.0.0): opt-in timing test `RIO_PERF=1 … vitest run -c vitest.integration.config.ts tests/integration/heavy-load.itest.ts` (2,000 vehicles, 1,500 drivers, 20,000 loads, 50,000 alerts; every phone call < 100 ms, 50 phones at once 2.3 s). Fixed: drivers list 1.8 s → 30 ms (index 0048); Caddy no longer compresses `/api/v1/locations/stream` (it buffered the phone's live map); `GET /api/drivers/:id`; phone: virtualized vehicle rail, Driver + Load pages through all drivers, notification opens its alert, load alerts open the load.
 
 ## Technical backlog

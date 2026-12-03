@@ -71,6 +71,12 @@ const ServerEnvSchema = z.object({
     .optional()
     .or(z.literal("").transform(() => undefined)),
   /**
+   * "1" lets dispatchers text drivers their load / app links from the Twilio number. Off by default:
+   * the toll-free number is verified for sign-in codes only (drivers must opt in themselves for
+   * anything else), so invites go out from the dispatcher's own phone (Share link).
+   */
+  RIO_SMS_INVITES: z.enum(["0", "1"]).optional(),
+  /**
    * Hologram (the SIM carrier), read-only: SIM status, plan and which tracker each SIM is in are
    * synced into the SIM cards page every 6 hours. Optional; without a key the page is kept by hand.
    */

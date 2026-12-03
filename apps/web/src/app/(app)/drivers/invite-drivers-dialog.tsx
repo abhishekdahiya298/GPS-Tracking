@@ -203,7 +203,7 @@ export function InviteDriversDialog({
                       </span>
                     </label>
                   )}
-                  {!smsReady && <p className="m-0 text-xs text-muted-foreground">Text messages aren&apos;t set up yet, so you&apos;ll get each driver&apos;s link to send by WhatsApp or your own phone.</p>}
+                  {!smsReady && <p className="m-0 text-xs text-muted-foreground">You&apos;ll get each driver&apos;s link to send from your own WhatsApp or phone.</p>}
                 </div>
               ) : (
                 code &&

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ApiError } from "@/api";
 import { ArrowButton, AuthShell, CodeBoxes, DRIVER_TONE, Note, RoleSwitch, StepDots } from "@/components/AuthShell";
+import { SmsConsent } from "@/components/SmsConsent";
 import { PopIn } from "@/components/motion";
 import { ErrorNote, Field } from "@/components/ui";
 import { driver, type InvitePeek, type PhoneStart } from "@/driver/api";
@@ -202,6 +203,7 @@ export default function DriverSignIn() {
       <PhoneField value={phone} onChangeText={setPhone} />
       <Text style={styles.muted}>Carriers and brokers find you by this number.</Text>
       {error && <ErrorNote text={error} />}
+      <SmsConsent />
       <ArrowButton
         tone={T}
         title="Continue"

@@ -30,7 +30,7 @@ export interface NewLoadInput {
   trackingMode: "phone" | "vehicle";
   vehicleId: string | null;
   sendInvite: boolean;
-  driverConsent: boolean;
+  driverConsent?: boolean;
 }
 
 export interface PaperworkDoc {
@@ -95,7 +95,7 @@ export const loadsApi = {
   plan: () => api.get<{ plan: PlanInfo | null }>("plan").then((r) => r.plan),
   list: (filter: "active" | "ended" | "all" = "all") => api.get<{ loads: LoadSummary[] }>("loads", { filter }).then((r) => r.loads),
   get: (id: string) => api.get<LoadDetail>(`loads/${id}`),
-  create: (input: NewLoadInput) => api.post<{ id: string; driverLink: string | null; hasApp?: boolean }>("loads", input),
+  create: (input: NewLoadInput) => api.post<{ id: string; driverLink: string | null; hasApp?: boolean; share?: { phone: string | null; message: string } | null }>("loads", input),
   shipperLink: (id: string) => api.post<{ shipperLink: string }>(`loads/${id}/shipper-link`),
   outcome: (id: string, action: "delivered" | "cancel") => api.post<unknown>(`loads/${id}/status`, { action }),
   paperwork: (id: string) => api.get<LoadPaperwork>(`loads/${id}/paperwork`),

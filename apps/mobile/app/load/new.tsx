@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { checkPhone } from "@rio-gps/core/phone";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, Text, View } from "react-native";
 import { Card } from "@/components/kit";
 import { PhoneField } from "@/components/PhoneField";
 import { Button, ErrorNote, Field } from "@/components/ui";
@@ -43,7 +43,6 @@ export default function NewLoadScreen() {
   const [mode, setMode] = useState<"vehicle" | "phone">("vehicle");
   const [phone, setPhone] = useState("");
   const [lookup, setLookup] = useState<DriverLookup | null>(null);
-  const [consent, setConsent] = useState(false);
   const [reference, setReference] = useState("");
   const [customer, setCustomer] = useState("");
   const [carrier, setCarrier] = useState("");
@@ -107,10 +106,11 @@ export default function NewLoadScreen() {
         delivery: { ...delivery, appointmentAt: apptAt?.toISOString() ?? null },
         trackingMode: broker ? "phone" : mode,
         vehicleId: !broker && mode === "vehicle" ? driver!.vehicle!.id : null,
-        sendInvite: true,
-        driverConsent: broker ? consent : true
+        // Never texted from our number: the dispatcher sends the link from their own phone.
+        sendInvite: false
       });
       router.replace({ pathname: "/load/[id]", params: { id: r.id } });
+      if (r.share && !r.hasApp && r.share.message) void Share.share({ message: r.share.message }).catch(() => undefined);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Couldn't create the load.";
       setError(msg);
@@ -145,13 +145,7 @@ export default function NewLoadScreen() {
                   <Ionicons name={lookup?.onRio ? "checkmark-circle" : "chatbubble-ellipses-outline"} size={22} color={lookup?.onRio ? colors.success : colors.mutedForeground} />
                   <Text style={[type.rowTitle, styles.flex]}>{lookup ? (lookup.onRio ? `${lookup.name ?? "Driver"} · on RIO GPS` : "Not on RIO GPS yet") : "Checking the number…"}</Text>
                 </View>
-                <Text style={type.small}>{lookup?.onRio ? "They get the load in the app and tap Accept. You see them once they accept." : "We text them a link to accept. No app needed to share location."}</Text>
-                {lookup && !lookup.onRio ? (
-                  <View style={styles.row}>
-                    <Switch value={consent} onValueChange={setConsent} accessibilityLabel="The driver agreed to get a text about this load" />
-                    <Text style={[type.small, styles.flex]}>The driver agreed to get a text about this load</Text>
-                  </View>
-                ) : null}
+                <Text style={type.small}>{lookup?.onRio ? "They get the load in the app and tap Accept. You see them once they accept." : "After you create it, send them the app link from your phone (Messages or WhatsApp). They install RIO GPS and tap Accept."}</Text>
               </Card>
             ) : null}
             <Field label="Carrier (optional)" value={carrier} onChangeText={setCarrier} placeholder="Company that hauls it" icon="business-outline" />

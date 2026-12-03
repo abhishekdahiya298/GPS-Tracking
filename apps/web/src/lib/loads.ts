@@ -26,7 +26,7 @@ import { recordBillableLoad } from "./plans";
 import { paperworkCounts } from "./paperwork";
 import { assertRateLimit } from "./rate-limit";
 import { appAccessForPhone, notifyDriverPhone } from "./driver-loads";
-import { sendSms, smsConfigured, type SmsResult } from "./sms";
+import { inviteTextsEnabled, sendSms, type SmsResult } from "./sms";
 import { rememberStops } from "./load-places";
 import { noteGoogleStops } from "./google-place-refs";
 
@@ -324,7 +324,7 @@ export async function getLoad(organizationId: string, id: string, now = new Date
     createdByName: creator[0]?.name || null,
     events: events.map((ev) => ({ type: ev.type as LoadEventType, at: ev.at.toISOString(), actorName: ev.actorName || null, latitude: ev.latitude, longitude: ev.longitude })),
     trail: pings.reverse().map((pt) => [pt.lon, pt.lat, pt.t.getTime()]),
-    smsAvailable: smsConfigured()
+    smsAvailable: inviteTextsEnabled()
   };
 }
 
@@ -422,7 +422,7 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
   // A vehicle-mode load is tracked from the start (the organization's own tracker, no consent step);
   // it starts from the tracker's current fix so the map isn't empty until the next report.
   const vehicle = byVehicle ? await vehicleForLoad(ctx.organizationId, input.vehicleId!) : null;
-  const willText = !byVehicle && input.sendInvite && smsConfigured();
+  const willText = !byVehicle && input.sendInvite && inviteTextsEnabled();
   if (willText && !input.driverConsent) throw new ValidationError("Confirm the driver agreed to receive a text about this load, or untick the automatic text and send the link yourself.");
   let id: string;
   try {
@@ -582,7 +582,7 @@ export async function reissueDriverLink(ctx: TenantContext, id: string, opts: { 
   if (isLoadEnded(row.status)) throw new ValidationError("This load has ended");
   if (row.trackingMode !== "phone") throw new ValidationError("This load is tracked by a vehicle's tracker, not the driver's phone");
   await writeAudit({ action: "load.driver_link_reissued", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { send: opts.send }, ...meta });
-  const r = await sendToDriverApp(ctx, { id, reference: row.reference, driverPhone: row.driverPhone, driverName: row.driverName }, opts.send && smsConfigured());
+  const r = await sendToDriverApp(ctx, { id, reference: row.reference, driverPhone: row.driverPhone, driverName: row.driverName }, opts.send && inviteTextsEnabled());
   return { driverLink: r.driverLink ?? "", sms: r.sms, share: r.share ?? { phone: row.driverPhone, message: "" }, hasApp: Boolean(r.hasApp) };
 }
 
