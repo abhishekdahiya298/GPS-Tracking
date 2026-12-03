@@ -8,6 +8,7 @@ import { PlanProvider } from "@/components/app/plan/plan-ui";
 import { getFeatureRules, planAccessFor } from "@/lib/entitlements";
 import { listMyOrganizations } from "@/lib/my-organizations";
 import { getOrgSettings } from "@/lib/organization";
+import { orgMapAccess } from "@/lib/org-map-settings";
 import { getRequestContext, getUnacknowledgedAlertCount } from "@/lib/request-context";
 
 const ROLE_LABEL: Record<string, string> = { ORG_ADMIN: "Org admin", FLEET_MANAGER: "Fleet manager", DISPATCHER: "Dispatcher", VIEWER: "Viewer" };
@@ -31,12 +32,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const { user, ctx, orgName, orgStatus, unitSystem, timeZone, timeFormat, navTheme } = rc;
   const canSeeAlerts = contextHasPermission(ctx, "alerts.read");
   // A platform admin has no companies of their own: the switcher stays empty for them.
-  const [unack, mine, org, plan, rules] = await Promise.all([
+  const [unack, mine, org, plan, rules, maps] = await Promise.all([
     canSeeAlerts ? getUnacknowledgedAlertCount(ctx.organizationId) : 0,
     user.isSuperAdmin ? [] : listMyOrganizations(user.userId),
     getOrgSettings(ctx.organizationId),
     planAccessFor(ctx.organizationId),
-    getFeatureRules()
+    getFeatureRules(),
+    orgMapAccess(ctx.organizationId)
   ]);
   const viewingAs = ctx.isSuperAdmin && ctx.role === null;
   return (
@@ -58,6 +60,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     >
       {/* The company's map icon choice (Settings → Map display), read by every map on the page. */}
       <span hidden data-org-map-icons={`${org.mapPrefs.iconStyle}-${org.mapPrefs.iconColor}`} />
+      {/* Google package: the maps offer Google styles (lib/map-style.ts). */}
+      {maps.google && <span hidden data-org-map-google="1" />}
       {children}
     </AppShell>
     </PlanProvider>

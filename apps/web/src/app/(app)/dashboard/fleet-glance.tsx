@@ -8,7 +8,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { readMapIcons, useMapIcons } from "@/lib/map-icons";
 import { isFleetIcon } from "@/app/(app)/map/fleet-model";
 import type { Map as MlMap, Popup } from "maplibre-gl";
-import { preferredStyleUrl } from "@/lib/map-style";
+import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import { Maximize2, Radio } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
@@ -221,6 +221,7 @@ function GlanceMap({ offlineSeconds, filter, onDevices }: { offlineSeconds: numb
           attributionControl: { compact: true },
           cooperativeGestures: true
         });
+        attachGoogleAttribution(m);
         mapRef.current = m;
         m.getCanvas().setAttribute("aria-label", "Small map of the fleet. Open the live map for the full vehicle list.");
         m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");

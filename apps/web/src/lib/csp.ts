@@ -6,6 +6,8 @@
  * (connect-src/img-src) and runs its renderer in a blob: worker.
  */
 export const MAP_TILE_ORIGIN = "https://tiles.openfreemap.org";
+/** Google package: Google map tiles and their copyright lookup (lib/map-style.ts). */
+export const GOOGLE_TILE_ORIGIN = "https://tile.googleapis.com";
 
 export function buildCsp(nonce: string, isDev = process.env.NODE_ENV !== "production"): string {
   const directives: Record<string, string[]> = {
@@ -15,7 +17,7 @@ export function buildCsp(nonce: string, isDev = process.env.NODE_ENV !== "produc
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "blob:", MAP_TILE_ORIGIN],
     "font-src": ["'self'", "data:"],
-    "connect-src": ["'self'", MAP_TILE_ORIGIN],
+    "connect-src": ["'self'", MAP_TILE_ORIGIN, GOOGLE_TILE_ORIGIN],
     "worker-src": ["'self'", "blob:"],
     "child-src": ["blob:"],
     "object-src": ["'none'"],

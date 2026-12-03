@@ -1,4 +1,4 @@
-import { doublePrecision, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { doublePrecision, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { loads } from "./loads";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -53,3 +53,25 @@ export const loadTruckRoutes = pgTable("load_truck_routes", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 });
+
+/**
+ * Coordinates that came from Google (Google package place search). Google lets us keep a place id
+ * for good but its latitude/longitude for at most 30 days (Places Service Terms B.14.3). A daily job
+ * replaces them with our own data (where the truck actually stopped) or refreshes them by place id.
+ * entity: "load" (stop = pickup | delivery) or "place" (saved place, stop = "place").
+ */
+export const googlePlaceRefs = pgTable(
+  "google_place_refs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    entity: text("entity").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    stop: text("stop").notNull(),
+    placeId: text("place_id").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [uniqueIndex("google_place_refs_entity_unique").on(t.entity, t.entityId, t.stop), index("google_place_refs_fetched_idx").on(t.fetchedAt)]
+);

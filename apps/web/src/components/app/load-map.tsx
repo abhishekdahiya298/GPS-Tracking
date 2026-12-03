@@ -3,7 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { circleRing, type LonLat } from "@rio-gps/core/geo";
 import { mainCluster } from "@/lib/map-fit";
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type Marker } from "maplibre-gl";
-import { preferredStyleUrl } from "@/lib/map-style";
+import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 
@@ -43,6 +43,7 @@ export function LoadMap({ pickup, delivery, trail = [], position, className, lab
   useEffect(() => {
     if (!div.current || map.current) return;
     const m = new maplibregl.Map({ container: div.current, style: preferredStyleUrl(), center: [pickup.longitude, pickup.latitude], zoom: 6, attributionControl: { compact: true } });
+    attachGoogleAttribution(m);
     m.getCanvas().setAttribute("aria-label", label);
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "top-right");
     m.on("styleimagemissing", (e) => {

@@ -97,7 +97,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
       setError(!reference.trim() ? "Enter the load number." : !pickup || !delivery ? "Find the pickup and the delivery." : `Add ${first}'s mobile number first, or follow the truck's tracker.`);
       return;
     }
-    const stop = (p: Place, at: string) => ({ name: p.name || null, address: p.address, latitude: p.latitude, longitude: p.longitude, radiusM: LOAD_RADIUS_DEFAULT_M, appointmentAt: at ? wallTimeToUtc(at, t.timeZone).toISOString() : null });
+    const stop = (p: Place, at: string) => ({ name: p.name || null, address: p.address, latitude: p.latitude, longitude: p.longitude, googlePlaceId: p.googlePlaceId ?? null, radiusM: LOAD_RADIUS_DEFAULT_M, appointmentAt: at ? wallTimeToUtc(at, t.timeZone).toISOString() : null });
     setBusy(true);
     setError(null);
     if (edit) {

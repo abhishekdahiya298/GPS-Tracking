@@ -28,7 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
 import type { GeofenceDto } from "@/lib/alerts";
 import { cn } from "@/lib/cn";
-import { MAP_STYLES, type MapStyleId, saveStyle, savedStyle, setBuildings3d, styleUrl } from "@/lib/map-style";
+import { availableStyles, MAP_STYLES, type MapStyleId, saveStyle, savedStyle, setBuildings3d, styleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import type { CurrentDeviceLocation } from "@/lib/locations";
 import { FleetLayer, STATE_COLORS, type FleetPoint } from "./fleet-layer";
 import { compass, csvSafe, deviceLabel, FALLBACK_VIEW, hasStaleFix, iconName, isPowerCut, mapState, MAP_STATES, STATE_ORDER, stateBucket, type MapState } from "./fleet-model";
@@ -295,6 +295,9 @@ export function LiveMap({
   const [follow, setFollow] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [mapStyle, setMapStyle] = useState<MapStyleId>(defaultStyle);
+  // Google package: Google and Satellite join the free styles (known only in the browser).
+  const [styles, setStyles] = useState<ReadonlyArray<{ id: MapStyleId; label: string }>>(MAP_STYLES);
+  useEffect(() => setStyles(availableStyles()), []);
   const [bearing, setBearing] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [is3d, setIs3d] = useState(false);
@@ -367,6 +370,7 @@ export function LiveMap({
     const initialStyle = savedStyle();
     setMapStyle(initialStyle);
     const m = new maplibregl.Map({ container: mapDiv.current, style: styleUrl(initialStyle), center: FALLBACK_VIEW.center, zoom: FALLBACK_VIEW.zoom, attributionControl: { compact: true } });
+    attachGoogleAttribution(m);
     mapRef.current = m;
     m.getCanvas().setAttribute("aria-label", "Fleet map. Use the vehicle list for keyboard access.");
     m.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: u.speed === "mph" ? "imperial" : "metric" }), "bottom-right");
@@ -1376,7 +1380,7 @@ export function LiveMap({
           </div>
           <div className="flex-1" />
           <div role="radiogroup" aria-label="Map style" className="pointer-events-auto flex gap-0.5 rounded-lg bg-background p-1 shadow-pop">
-            {MAP_STYLES.map((st) => {
+            {styles.map((st) => {
               const on = mapStyle === st.id;
               return (
                 <button
