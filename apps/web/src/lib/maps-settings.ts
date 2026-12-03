@@ -1,5 +1,6 @@
 import { getDb, schema } from "@rio-gps/db";
 import { eq } from "drizzle-orm";
+import { TRUCK_ROUTING_PLATFORM, type TruckRoutingPlatform } from "@rio-gps/core/map-packages";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import { ValidationError } from "./errors";
@@ -40,9 +41,11 @@ export interface MapsSettings {
   mobileMap: (typeof MOBILE_MAPS)[number];
   iosMap: IosMap;
   androidMap: AndroidMap;
+  /** Truck-safe routes (HERE): "all" companies (free for now), only "selected" ones, or "off". */
+  truckRouting: TruckRoutingPlatform;
 }
 
-export const DEFAULT_MAPS_SETTINGS: MapsSettings = { addressProvider: "off", mapStyle: "streets", iconStyle: "photo", iconColor: "status", mobileMap: "osm", iosMap: "osm", androidMap: "google" };
+export const DEFAULT_MAPS_SETTINGS: MapsSettings = { addressProvider: "off", mapStyle: "streets", iconStyle: "photo", iconColor: "status", mobileMap: "osm", iosMap: "osm", androidMap: "google", truckRouting: "all" };
 
 export const MapsSettingsSchema = z.object({
   addressProvider: z.enum(ADDRESS_PROVIDERS),
@@ -52,7 +55,8 @@ export const MapsSettingsSchema = z.object({
   iconColor: z.enum(ICON_COLORS).default("status"),
   mobileMap: z.enum(MOBILE_MAPS).default("osm"),
   iosMap: z.enum(IOS_MAPS).optional(),
-  androidMap: z.enum(ANDROID_MAPS).optional()
+  androidMap: z.enum(ANDROID_MAPS).optional(),
+  truckRouting: z.enum(TRUCK_ROUTING_PLATFORM).default("all")
 }).transform((v): MapsSettings => ({
   ...v,
   // Saved before the per-phone choice existed: iPhone follows the old single choice, Android gets
@@ -71,6 +75,11 @@ export function phoneMapConfig(s: MapsSettings): { mobileMap: MapsSettings["mobi
 /** Which services have a key on this server (OpenStreetMap needs none). */
 export function providerKeys(env: NodeJS.ProcessEnv = process.env): Record<AddressProvider, boolean> {
   return { off: true, osm: true, geoapify: Boolean(env.RIO_GEOAPIFY_KEY), google: Boolean(env.RIO_GOOGLE_MAPS_KEY) };
+}
+
+/** Keys for map add-ons: HERE (truck routes), Google (Google package: server key + browser key). */
+export function addonKeys(env: NodeJS.ProcessEnv = process.env): { here: boolean; google: boolean; googleBrowser: boolean } {
+  return { here: Boolean(env.RIO_HERE_KEY), google: Boolean(env.RIO_GOOGLE_MAPS_KEY), googleBrowser: Boolean(env.RIO_GOOGLE_MAPS_BROWSER_KEY) };
 }
 
 const KEY = "maps";

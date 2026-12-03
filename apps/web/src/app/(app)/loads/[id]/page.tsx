@@ -2,6 +2,7 @@ import { contextHasPermission } from "@rio-gps/core";
 import { notFound, redirect } from "next/navigation";
 import { AppError } from "@/lib/errors";
 import { getLoad } from "@/lib/loads";
+import { orgMapAccess } from "@/lib/org-map-settings";
 import { requireTenantPage } from "@/lib/request-context";
 import { LoadDetail } from "./load-detail";
 
@@ -16,5 +17,6 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
     if (err instanceof AppError && err.status === 404) notFound();
     throw err;
   });
-  return <LoadDetail initial={load} canWrite={contextHasPermission(rc.ctx, "loads.write")} />;
+  const access = await orgMapAccess(rc.ctx.organizationId);
+  return <LoadDetail initial={load} canWrite={contextHasPermission(rc.ctx, "loads.write")} truckRouting={access.truckRouting} />;
 }

@@ -30,3 +30,4 @@ export * from "./phoneCodes";
 export * from "./paperwork";
 export * from "./places";
 export * from "./mapUsage";
+export * from "./mapSettings";

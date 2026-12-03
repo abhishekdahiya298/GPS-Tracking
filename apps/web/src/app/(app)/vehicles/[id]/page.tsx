@@ -13,6 +13,7 @@ import { getDb, schema } from "@rio-gps/db";
 import { and, eq } from "drizzle-orm";
 import { openLoadsForDrivers } from "@/lib/loads";
 import { buildTripReport } from "@/lib/reports";
+import { orgMapAccess } from "@/lib/org-map-settings";
 import { dateFormatter, startOfLocalDay } from "@rio-gps/core/timezones";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +66,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
       driverLoad={driverLoad}
       todayTrips={today}
       tracker={imeiRow ? { imei: imeiRow.kind === "tracker" ? imeiRow.imei : null, status: imeiRow.status } : null}
+      truckRouting={(await orgMapAccess(ctx.organizationId)).truckRouting}
     />
   );
 }

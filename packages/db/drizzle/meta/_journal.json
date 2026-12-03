@@ -323,6 +323,13 @@
       "when": 1796247030125,
       "tag": "0045_map_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796247627411,
+      "tag": "0046_truck_routing_and_map_packages",
+      "breakpoints": true
     }
   ]
 }

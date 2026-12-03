@@ -34,6 +34,8 @@
     "./trips": "./src/trips.ts",
     "./plan-features": "./src/plan-features.ts",
     "./phone": "./src/phone.ts",
-    "./map-usage": "./src/map-usage.ts"
+    "./map-usage": "./src/map-usage.ts",
+    "./map-packages": "./src/map-packages.ts",
+    "./truck": "./src/truck.ts"
   }
 }

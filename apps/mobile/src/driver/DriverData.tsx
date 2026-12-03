@@ -7,6 +7,7 @@ import { AppState, Linking, Platform } from "react-native";
 import { driver, type DriverCompany, type DriverRequest, type LoadAnswer, type LoadRequest } from "./api";
 import { useDriverSession } from "./DriverSession";
 import type { DriverLoad, Permission } from "./model";
+import { openNavigation } from "@/nav/navChoice";
 import { phonePermission, sendReport, startTracking } from "./tracking";
 
 interface DriverData {
@@ -110,9 +111,7 @@ export function useDriverData(): DriverData {
   return v;
 }
 
-/** Opens turn-by-turn directions to a stop in the phone's maps app. */
+/** Opens turn-by-turn directions to a stop in the app the driver chose (Me → Navigate with). */
 export function navigateTo(lat: number, lon: number, label: string) {
-  const at = `${lat},${lon}`;
-  const url = Platform.OS === "ios" ? `http://maps.apple.com/?daddr=${at}&q=${encodeURIComponent(label)}` : `google.navigation:q=${at}`;
-  void Linking.openURL(url).catch(() => Linking.openURL(`geo:${at}?q=${at}(${encodeURIComponent(label)})`));
+  void openNavigation(lat, lon, label);
 }

@@ -124,6 +124,7 @@ function Screens() {
         <Stack.Screen name="driver/paperwork" options={{ ...pushed, title: "Paperwork" }} />
         <Stack.Screen name="driver/profile" options={{ ...pushed, title: "Edit profile" }} />
         <Stack.Screen name="driver/reports" options={{ ...pushed, title: "My reports" }} />
+        <Stack.Screen name="driver/navigation" options={{ ...pushed, title: "Navigate with" }} />
         <Stack.Screen name="driver/removed" options={{ presentation: "modal" }} />
       </Stack.Protected>
       <Stack.Protected guard={driverIn && !setupDone}>
