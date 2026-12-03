@@ -345,7 +345,8 @@ export default function LiveMap() {
         mapStyle={styleUrl(style)}
         logo={false}
         compass
-        compassPosition={{ top: insets.top + 116, left: 12 }}
+        // Right side: the vehicle rail fills the left edge.
+        compassPosition={{ top: insets.top + 72, right: 12 }}
         touchPitch={false}
         onDidFinishLoadingMap={() => setMapReady(true)}
         onDidFailLoadingMap={() => setMapFailed(true)}

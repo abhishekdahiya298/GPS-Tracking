@@ -72,7 +72,7 @@ export default function DriverLoad() {
           <View style={styles.card}>
             <View style={styles.row}>
               <Text style={[type.title, styles.flex]} numberOfLines={1}>{`Next: ${placeName(next)}`}</Text>
-              <ToneChip label={st.label} tone={st.tone === "success" ? "good" : st.tone === "warning" ? "warn" : st.tone === "brand" ? "brand" : "neutral"} />
+              <ToneChip label={st.label === "Next" ? "To pickup" : st.label} tone={st.tone === "success" ? "good" : st.tone === "warning" ? "warn" : st.tone === "brand" ? "brand" : "neutral"} />
             </View>
             {next.appointmentAt ? (
               <View style={styles.row}>

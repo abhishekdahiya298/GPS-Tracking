@@ -19,18 +19,18 @@ export default function DriverDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const now = useNow();
-  const list = usePolled(() => loadsApi.drivers(), [id]);
+  const one = usePolled(() => loadsApi.driver(id), [id]);
   const docs = usePolled(() => loadsApi.driverDocs(id), [id]);
   const [pulling, setPulling] = useState(false);
   const [asking, setAsking] = useState(false);
-  const d = list.data?.find((x) => x.id === id) ?? null;
+  const d = one.data ?? null;
   const addr = useAddress(d?.where?.latitude, d?.where?.longitude);
 
   if (!d) {
     return (
       <View style={styles.wrap}>
         <Stack.Screen options={{ title: "Driver" }} />
-        {list.data ? <EmptyState icon="person-outline" title="Driver not found" note="They may have been removed." /> : list.error ? <EmptyState icon="cloud-offline-outline" tone="danger" title="Can't load" note={list.error} /> : <Loading text="Loading…" />}
+        {one.error ? <EmptyState icon="cloud-offline-outline" tone="danger" title="Can't load" note={one.error} /> : one.loading ? <Loading text="Loading…" /> : <EmptyState icon="person-outline" title="Driver not found" note="They may have been removed." />}
       </View>
     );
   }
@@ -45,7 +45,7 @@ export default function DriverDetail() {
     try {
       await loadsApi.askLocation(d!.id);
       Alert.alert("Asked", `${d!.name.split(" ")[0]} gets a notification to turn location on.`);
-      void list.refresh();
+      void one.refresh();
     } catch (e) {
       Alert.alert("Couldn't ask", e instanceof Error ? e.message : "Try again.");
     } finally {
@@ -58,7 +58,7 @@ export default function DriverDetail() {
       <Stack.Screen options={{ title: d.name }} />
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => (setPulling(true), await Promise.all([list.refresh(), docs.refresh()]), setPulling(false))} tintColor={colors.primary} colors={[colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => (setPulling(true), await Promise.all([one.refresh(), docs.refresh()]), setPulling(false))} tintColor={colors.primary} colors={[colors.primary]} />}
       >
         <Card style={styles.card}>
           <View style={styles.row}>
