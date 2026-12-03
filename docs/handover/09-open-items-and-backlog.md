@@ -42,7 +42,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - Cameras (dash cams): menu item exists, locked; integration not chosen.
 - Invoices: PDF and email; billing for per-trailer and per-driver prices; autopay.
 - `/loads/:id/edit` (full form) still uses the old place search and browser date box; `/loads/new` is the compact page since A50 (old form at `/loads/new?full=1`).
-- Mobile: sign-up by role + plan locks, owner-app driver screens O1–O8. (In-app account deletion is in 2.3.0.)
+- Mobile: sign-up by role + plan locks. 3.0 part 1 (role tabs, Driver + Load, broker loads, load details/new load, driver delivery) on `feat/mobile-3-roles`; next: map vehicle rail, F7 assign driver, F8 locks, D11 messages. (In-app account deletion is in 2.3.0.)
 - Trailer power / battery tiles in the app; store battery voltage and GPS signal in history.
 - Maps: Trucker Path and CoPilot in "Navigate with" once their launch-link formats are confirmed (Sygic Truck, Google Maps, Waze, phone maps are in 2.4.0). Truck route from the truck's current position (today: pickup → delivery). Per-driver truck-routing switch. Email the customer at 80% of a map cap (today: a badge in Console → Map usage).
 - IFTA mileage by state/province; customer API keys; zone enable/disable; report types in scheduled emails.
