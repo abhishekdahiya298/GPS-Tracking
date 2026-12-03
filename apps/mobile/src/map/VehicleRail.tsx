@@ -1,17 +1,17 @@
 /**
  * The strip of vehicles down the left of the live map (owner's reference, F9): each vehicle's
- * picture in its status colour and its unit number. Tap one to fly to it; the chosen one is
+ * colour picture on its status tint, its unit number and its name. Tap one to fly to it; the chosen one is
  * highlighted. Scrolls when the fleet is longer than the screen.
  */
 import { memo, useMemo } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { VehicleAvatar } from "../components/kit";
+import { VehiclePicture } from "../components/kit";
 import { PressableScale } from "../components/motion";
 import { displayName, fleetState, STATE_META, type FleetDevice } from "../fleet/model";
 import { colors, elevation, ink, radius, softTint, space, themed } from "../theme";
-import { railLabel, railOrder } from "./railModel";
+import { railLabel, railName, railOrder } from "./railModel";
 
-export const RAIL_WIDTH = 72;
+export const RAIL_WIDTH = 64;
 
 export const VehicleRail = memo(function VehicleRail({ devices, selectedId, onPick, now, top, bottom }: { devices: FleetDevice[]; selectedId: string | null; onPick: (deviceId: string) => void; now: number; top: number; bottom: number }) {
   const list = useMemo(() => railOrder(devices, displayName), [devices]);
@@ -34,8 +34,9 @@ export const VehicleRail = memo(function VehicleRail({ devices, selectedId, onPi
               accessibilityState={{ selected: on }}
               accessibilityLabel={`${name}, ${meta.label}`}
             >
-              <VehicleAvatar type={d.vehicle?.type} state={state} size={44} />
+              <VehiclePicture type={d.vehicle?.type} state={state} width={48} height={34} />
               <Text style={[styles.label, { color: ink(meta.color) }]} numberOfLines={1}>{railLabel(name)}</Text>
+              {railName(name) ? <Text style={styles.name} numberOfLines={2}>{railName(name)}</Text> : null}
             </PressableScale>
           );
         })}
@@ -46,8 +47,9 @@ export const VehicleRail = memo(function VehicleRail({ devices, selectedId, onPi
 
 const styles = themed(() => ({
   rail: { position: "absolute", left: space.sm, width: RAIL_WIDTH, backgroundColor: colors.background, borderRadius: radius.xl + 2, ...elevation.md, overflow: "hidden" },
-  content: { paddingVertical: 6, gap: 5, alignItems: "center" },
-  item: { width: RAIL_WIDTH - 12, alignItems: "center", gap: 3, paddingVertical: 7, borderRadius: radius.lg, borderWidth: 2, borderColor: "transparent" },
+  content: { paddingVertical: 5, gap: 4, alignItems: "center" },
+  item: { width: RAIL_WIDTH - 8, alignItems: "center", gap: 1, paddingTop: 4, paddingBottom: 5, paddingHorizontal: 2, borderRadius: radius.lg, borderWidth: 2, borderColor: "transparent" },
   itemOn: { borderColor: colors.primary },
-  label: { fontSize: 14, fontWeight: "800", maxWidth: RAIL_WIDTH - 16 }
+  label: { fontSize: 13, fontWeight: "800", marginTop: 2 },
+  name: { fontSize: 9.5, lineHeight: 11, fontWeight: "600", color: colors.foreground, textAlign: "center" }
 }));

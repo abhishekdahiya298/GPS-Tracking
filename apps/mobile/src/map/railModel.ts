@@ -19,3 +19,10 @@ export function railOrder<T>(items: T[], nameOf: (t: T) => string): T[] {
     return ka.n !== kb.n ? ka.n - kb.n : ka.name.localeCompare(kb.name, undefined, { numeric: true, sensitivity: "base" });
   });
 }
+
+/** The name under the unit number, without the number it already shows: "Box Truck 106" → "Box Truck". */
+export function railName(name: string): string {
+  const n = name.trim();
+  const label = railLabel(n);
+  return /^\d+$/.test(label) ? n.replace(/\s*#?\d{1,6}\s*$/, "").trim() : n;
+}

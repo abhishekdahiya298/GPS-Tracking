@@ -37,7 +37,7 @@ const DOT_ZOOM = 4;
 import { useGlide } from "./useGlide";
 
 // Left: room for the vehicle rail (F9).
-const FIT_PADDING = { top: 190, right: 50, bottom: 240, left: 50 + 72 };
+const FIT_PADDING = { top: 190, right: 50, bottom: 240, left: 50 + 64 };
 const FOLLOW_ZOOM = FOCUS_ZOOM;
 const STYLE_KEY = "rio.map-style";
 const MAP_TYPE_KEY = "rio.map-type";
@@ -306,7 +306,7 @@ export default function LiveMap() {
     const full = Math.max(360, areaHeight - insets.top - 72);
     // Low by default so the map stays big (owner, 3 Dec): the peek shows the name, status, place and
     // actions; drag up for the facts.
-    return selected ? { peek: 158, half: Math.min(full, silent ? 470 : 440), full } : { peek: 128, half: Math.min(full, Math.round(areaHeight * 0.5)), full };
+    return selected ? { peek: 158, half: Math.min(full, silent ? 470 : 440), full } : { peek: 114, half: Math.min(full, Math.round(areaHeight * 0.5)), full };
   }, [areaHeight, insets.top, selected, silent]);
   const factCells: FactCell[] = selected ? factCellsFor(selected, now, units.fmtSpeed) : [];
 
