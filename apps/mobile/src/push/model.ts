@@ -77,10 +77,14 @@ export function registrationBody(token: string, platform: "ios" | "android", pre
 }
 
 /** Where a tapped notification leads. Every alert notification opens the Alerts tab. */
-export function routeForNotification(data: unknown): "/(tabs)/alerts" | null {
+export type NotificationRoute = "/(tabs)/alerts" | { pathname: "/alert/[id]"; params: { id: string } };
+
+/** Where a tapped alert notification opens: that alert when it names one, otherwise the Alerts list. */
+export function routeForNotification(data: unknown): NotificationRoute | null {
   if (!data || typeof data !== "object") return null;
   const d = data as Record<string, unknown>;
-  return d.alertId !== undefined || typeof d.type === "string" ? "/(tabs)/alerts" : null;
+  if ((typeof d.alertId === "number" || typeof d.alertId === "string") && String(d.alertId).length > 0) return { pathname: "/alert/[id]", params: { id: String(d.alertId) } };
+  return typeof d.type === "string" ? "/(tabs)/alerts" : null;
 }
 
 /** Why notifications could not be turned on, in words for the person. */

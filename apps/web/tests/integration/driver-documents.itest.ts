@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
 import { GET as listGET, POST as addPOST } from "@/app/api/drivers/[id]/documents/route";
+import { GET as driverGET } from "@/app/api/drivers/[id]/route";
 import { DELETE as docDELETE, GET as docGET } from "@/app/api/drivers/[id]/documents/[docId]/route";
 
 const BASE = "http://localhost:3000";
@@ -88,5 +89,19 @@ describe("driver documents (carrier only)", () => {
     expect((await listGET(get(path, "broker"), p(driverId))).status).toBe(403);
     const rows = await getDb().select().from(schema.driverDocuments).where(eq(schema.driverDocuments.driverId, driverId));
     expect(rows.every((r) => r.deletedAt !== null)).toBe(true);
+  });
+});
+
+describe("one driver (GET /api/drivers/:id)", () => {
+  const p = (id: string) => ({ params: Promise.resolve({ id }) });
+  it("returns the driver in the list shape, and 404 for another company or a bad id", async () => {
+    const ok = await driverGET(get(`/api/drivers/${driverId}`, "admin"), p(driverId));
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as { driver: { id: string; name: string; app: unknown } };
+    expect(body.driver).toMatchObject({ id: driverId, name: "Harjit Singh" });
+    expect(body.driver.app).toBeTruthy();
+    expect((await driverGET(get(`/api/drivers/${driverId}`, "viewer"), p(driverId))).status).toBe(200);
+    expect((await driverGET(get(`/api/drivers/${driverId}`, "other"), p(driverId))).status).toBe(404);
+    expect((await driverGET(get("/api/drivers/not-a-uuid", "admin"), p("not-a-uuid"))).status).toBe(404);
   });
 });

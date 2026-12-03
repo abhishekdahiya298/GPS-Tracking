@@ -98,7 +98,11 @@ export const loads = pgTable(
       .where(sql`${t.vehicleId} is not null`),
     uniqueIndex("loads_shipper_token_unique")
       .on(t.shipperTokenHash)
-      .where(sql`${t.shipperTokenHash} is not null`)
+      .where(sql`${t.shipperTokenHash} is not null`),
+    // A driver's open load by phone (driver lists, Driver + Load); without it every driver scans all loads.
+    index("loads_open_driver_phone_idx")
+      .on(t.organizationId, t.driverPhone)
+      .where(sql`${t.status} not in ('delivered', 'cancelled', 'declined')`)
   ]
 );
 

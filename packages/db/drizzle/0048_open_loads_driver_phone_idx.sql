@@ -1,0 +1,1 @@
+CREATE INDEX "loads_open_driver_phone_idx" ON "loads" USING btree ("organization_id","driver_phone") WHERE "loads"."status" not in ('delivered', 'cancelled', 'declined');

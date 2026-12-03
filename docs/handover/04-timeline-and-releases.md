@@ -106,8 +106,10 @@ Rollback at any time: GitHub → Actions → Deploy → "rollback" (about 1 min)
 | 0040 | load_route_distance | PR #83 |
 | 0041 | plans_v2_trial | PR #88 |
 | 0042 | driver_documents_plan_fixes | PR #89 |
+| 0043–0047 | saved places, map usage, truck routing, Google place refs | Dec 2026 |
+| 0048 | open_loads_driver_phone_idx | PR perf/mobile-load-test (driver list 1.8 s → 30 ms at 1,500 drivers) |
 
-Next migration number: **0043**. Before you add one, pull `main` (the laptop clone may only have up to 0040).
+Next migration number: **0049**. Before you add one, pull `main` (the laptop clone may only have up to 0040).
 
 ## Mobile versions
 
@@ -118,6 +120,8 @@ Next migration number: **0043**. Before you add one, pull `main` (the laptop clo
 | 1.2.0 | — | Colourful design, never released (PR #26 closed) |
 | 2.0.0 / 2.1.0 | iOS build 21 | 2.1.0 submitted to App Review Nov 16, auto-release on approval |
 | 2.2.0 | — | Driver mode (PR #59); needs EAS build |
-| 2.3.0 | — | Requests, driver record, paperwork scanner, phone field; `app.json` is at 2.3.0; needs EAS build |
+| 2.3.0 | — | Requests, driver record, paperwork scanner, phone field; never built |
+| 2.4.0 | — | Never built |
+| 3.0.0 | iOS TestFlight (Dec 3, 2026) | Mobile 3.0 design: fleet / driver / broker apps, vehicle rail map, Driver + Load, broker loads map; tested in the simulator, load-tested |
 
 Check App Store Connect and Play Console for the real current store state before planning a release.

@@ -57,7 +57,11 @@ function DriverAndLoad() {
     if (params.side === "loads" || params.side === "drivers") setSide(params.side);
   }, [params.side]);
 
-  const drivers = usePolled(() => loadsApi.drivers());
+  // 100 drivers per page; scrolling near the end asks for the next page (big fleets stay quick).
+  const [pages, setPages] = useState(1);
+  const drivers = usePolled(() => loadsApi.driverPages(pages), [pages]);
+  const driverList = drivers.data?.items ?? [];
+  const moreDrivers = !!drivers.data && driverList.length < drivers.data.total;
   const loads = usePolled(() => loadsApi.list("all"));
   const current = side === "drivers" ? drivers : loads;
   const openLoads = useMemo(() => (loads.data ?? []).filter((l) => !["delivered", "cancelled", "declined"].includes(l.status)), [loads.data]);
@@ -129,10 +133,16 @@ function DriverAndLoad() {
         <FadeInUp key={side} style={styles.flex} distance={8}>
           {side === "drivers" ? (
             <FlatList
-              data={drivers.data ?? []}
+              data={driverList}
               keyExtractor={(d) => d.id}
               renderItem={driverRow}
-              contentContainerStyle={(drivers.data ?? []).length ? styles.list : styles.emptyList}
+              onEndReachedThreshold={0.5}
+              onEndReached={() => {
+                if (moreDrivers && driverList.length >= pages * 100) setPages((n) => n + 1);
+              }}
+              initialNumToRender={12}
+              windowSize={9}
+              contentContainerStyle={driverList.length ? styles.list : styles.emptyList}
               ItemSeparatorComponent={Gap}
               ListEmptyComponent={empty}
               refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}

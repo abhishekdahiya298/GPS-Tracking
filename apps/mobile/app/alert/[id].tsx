@@ -1,11 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { dateFormatter } from "@rio-gps/core/timezones";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useAlerts } from "@/alerts/AlertsProvider";
 import { SEVERITY_META, alertDetail, alertMeta, alertSeverity, alertTitle } from "@/alerts/model";
-import { AddressCard, Card, EmptyState, IconWell } from "@/components/kit";
+import { AddressCard, Card, EmptyState, IconWell, Loading } from "@/components/kit";
 import { FadeInUp } from "@/components/motion";
 import { Button } from "@/components/ui";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
@@ -23,12 +23,26 @@ export default function AlertScreen() {
   const router = useRouter();
   const bottom = useBottomInset();
   const now = useNow();
-  const { events, acknowledge } = useAlerts();
+  const { events, acknowledge, loading, refresh } = useAlerts();
   const { units, devices, timeZone, timeFormat } = useFleet();
   const fmt = useMemo(() => dateFormatter(timeZone, timeFormat), [timeZone, timeFormat]);
   const [busy, setBusy] = useState(false);
   const event = events.find((e) => String(e.id) === id);
+  // Opened from a notification: the alert can be newer than the list on the phone, so read it once more.
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    if (event || loading || checked) return;
+    void refresh().finally(() => setChecked(true));
+  }, [event, loading, checked, refresh]);
 
+  if (!event && (loading || !checked)) {
+    return (
+      <View style={styles.wrap}>
+        <Stack.Screen options={{ title: "Alert" }} />
+        <Loading text="Opening the alert" />
+      </View>
+    );
+  }
   if (!event) {
     return (
       <View style={styles.wrap}>
@@ -43,6 +57,8 @@ export default function AlertScreen() {
   const detail = alertDetail(event, units.fmtSpeed);
   const known = event.deviceId !== null && devices.some((d) => d.deviceId === event.deviceId);
   const hasPlace = event.latitude !== null && event.longitude !== null;
+  const loadId = typeof event.details?.loadId === "string" ? event.details.loadId : null;
+  const loadRef = typeof event.details?.reference === "string" ? event.details.reference : null;
   const coords = hasPlace ? `${event.latitude!.toFixed(4)}, ${event.longitude!.toFixed(4)}` : null;
 
   async function markRead() {
@@ -88,13 +104,18 @@ export default function AlertScreen() {
         <Card style={styles.rows}>
           <Row icon="pricetag-outline" label="Type" value={meta.label} />
           <Row icon="options-outline" color={STATE_META.idle.color} soft={STATE_META.idle.soft} label="Rule" value={event.ruleName || "—"} />
-          <Row icon="car-outline" color={STATE_META.parked.color} soft={STATE_META.parked.soft} label="Vehicle" value={event.vehicleName ?? "—"} />
+          {loadId && !event.vehicleName ? (
+            <Row icon="cube-outline" color={STATE_META.parked.color} soft={STATE_META.parked.soft} label="Load" value={loadRef ?? "—"} />
+          ) : (
+            <Row icon="car-outline" color={STATE_META.parked.color} soft={STATE_META.parked.soft} label="Vehicle" value={event.vehicleName ?? "—"} />
+          )}
           <Row icon="checkmark-done-outline" color={event.acknowledgedAt ? STATE_META.moving.color : colors.primary} soft={event.acknowledgedAt ? STATE_META.moving.soft : colors.primarySoft} label="Status" value={event.acknowledgedAt ? `Read ${timeAgo(event.acknowledgedAt, now)}` : "Unread"} last />
         </Card>
       </FadeInUp>
 
       <FadeInUp index={3} style={styles.actions}>
-        {known ? <Button title="View vehicle" icon="car-outline" onPress={() => router.push({ pathname: "/vehicle/[id]", params: { id: event.deviceId! } })} /> : null}
+        {loadId ? <Button title={loadRef ? `Open load ${loadRef}` : "Open load"} icon="cube-outline" onPress={() => router.push({ pathname: "/load/[id]", params: { id: loadId } })} /> : null}
+        {known ? <Button variant={loadId ? "outline" : undefined} title="View vehicle" icon="car-outline" onPress={() => router.push({ pathname: "/vehicle/[id]", params: { id: event.deviceId! } })} /> : null}
         {!event.acknowledgedAt ? <Button variant="outline" title="Mark as read" icon="checkmark-circle-outline" onPress={() => void markRead()} loading={busy} /> : null}
       </FadeInUp>
     </ScrollView>
