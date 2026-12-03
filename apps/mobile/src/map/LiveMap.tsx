@@ -23,10 +23,11 @@ import { DEFAULT_CENTER, DEFAULT_ZOOM, WORLD_VIEW, FOCUS_ZOOM, MAP_STYLES, focus
 import { iconImages } from "./sprites";
 import { useMapEngine, useNativeProvider } from "./mapEngine";
 import { NativeLiveMap, type CameraLike, type NativeMapType } from "./NativeLiveMap";
+import { RAIL_WIDTH, VehicleRail } from "./VehicleRail";
 import { useIconPrefs } from "./iconPrefs";
 import { useAddress } from "./useAddress";
 import { iconPrefix } from "./model";
-import { EdgeChips, SwipeToStep } from "./NeighbourHints";
+import { SwipeToStep } from "./NeighbourHints";
 import { ActionRow, VehicleCarousel, factCellsFor, type FactCell } from "./VehicleCard";
 
 /** Movement trails only once the map is close enough for them to read as roads. */
@@ -35,7 +36,8 @@ const TRAIL_ZOOM = 11;
 const DOT_ZOOM = 4;
 import { useGlide } from "./useGlide";
 
-const FIT_PADDING = { top: 190, right: 50, bottom: 240, left: 50 };
+// Left: room for the vehicle rail (F9).
+const FIT_PADDING = { top: 190, right: 50, bottom: 240, left: 50 + 72 };
 const FOLLOW_ZOOM = FOCUS_ZOOM;
 const STYLE_KEY = "rio.map-style";
 const MAP_TYPE_KEY = "rio.map-type";
@@ -198,7 +200,7 @@ export default function LiveMap() {
   // Where the camera centres a chosen vehicle: in the open map above the sheet, not under it.
   const cardH = useRef(0);
   cardH.current = cardHeight;
-  const focusPad = useCallback(() => ({ top: 170, left: 40, right: 40, bottom: (cardH.current || 260) + 24 }), []);
+  const focusPad = useCallback(() => ({ top: 170, left: 40 + RAIL_WIDTH, right: 40, bottom: (cardH.current || 260) + 24 }), []);
 
   const focus = useCallback(
     (deviceId: string) => {
@@ -480,9 +482,10 @@ export default function LiveMap() {
         </View>
       ) : null}
 
-      {/* Vehicles just off the screen, as round chips on the left and right edges (like Life360). */}
+      {/* Every vehicle down the left (owner's reference, F9): tap one to fly to it. It replaces the
+          edge chips, which would sit under it. */}
       {mapReady && !intro && areaHeight > 0 ? (
-        <EdgeChips devices={steps} bounds={bounds} area={{ top: insets.top + 122, bottom: areaHeight - cardHeight - 8, width: 1 }} skipId={selectedId} onPick={focus} />
+        <VehicleRail devices={devices} selectedId={selectedId} onPick={focus} now={now} top={insets.top + space.sm + size.control + space.sm} bottom={cardHeight + space.md} />
       ) : null}
 
       {/* Round buttons on the right, just above the card (or the bottom edge when no vehicle is picked). */}

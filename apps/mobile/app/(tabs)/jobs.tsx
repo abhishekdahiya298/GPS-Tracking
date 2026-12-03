@@ -10,6 +10,7 @@ import { AlertsBell } from "@/loads/AlertsBell";
 import { loadsApi } from "@/loads/api";
 import { countLoads, driverState, filterLoads, licenceChip, LOAD_FILTERS, loadState, type DriverItem, type LoadFilter, type LoadSummary } from "@/loads/model";
 import { BigSwitch, CountTile, LoadCard, PlainRow } from "@/loads/parts";
+import { Locked } from "@/loads/Locked";
 import { useRole } from "@/loads/RoleProvider";
 import { usePolled } from "@/loads/useLoads";
 import { colors, radius, space, themed, type } from "@/theme";
@@ -21,8 +22,20 @@ type Side = "drivers" | "loads";
  * Brokers: "Loads" (B1): on time / late / location off tiles, search, filters and load cards.
  */
 export default function JobsScreen() {
-  const { role } = useRole();
+  const { role, locked } = useRole();
+  if (locked("loads")) return <LockedLoads />;
   return role === "broker" ? <BrokerLoads /> : <DriverAndLoad />;
+}
+
+function LockedLoads() {
+  const { orgName } = useFleet();
+  const { role } = useRole();
+  return (
+    <View style={styles.wrap}>
+      <ScreenHeader org={orgName} title={role === "broker" ? "Loads" : "Driver + Load"} brandRight={<AlertsBell />} />
+      <Locked what="Loads" />
+    </View>
+  );
 }
 
 function NewButton({ onPress }: { onPress: () => void }) {
