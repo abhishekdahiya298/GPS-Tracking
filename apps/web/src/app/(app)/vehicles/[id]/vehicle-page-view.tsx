@@ -23,6 +23,7 @@ import { useUnits } from "@/components/app/units-context";
 import { PlateTag, VinTag, yearMakeModel } from "@/components/app/vehicle-tags";
 import { pictureState, VehiclePicture } from "@/components/app/vehicle-picture";
 import { Button } from "@/components/ui/button";
+import { TruckProfilePanel } from "./truck-profile-panel";
 import { DriverAvatar } from "../../drivers/drivers-view";
 
 const VehicleFormDialog = dynamic(() => import("../../_fleet/vehicle-form-dialog").then((m) => m.VehicleFormDialog));
@@ -91,7 +92,8 @@ export function VehiclePageView({
   can,
   driverLoad = null,
   todayTrips = [],
-  tracker = null
+  tracker = null,
+  truckRouting = false
 }: {
   detail: VehicleDetail;
   week: VehicleWeek | null;
@@ -103,6 +105,8 @@ export function VehiclePageView({
   driverLoad?: LoadSummaryDto | null;
   todayTrips?: TripDto[];
   tracker?: { imei: string | null; status: string } | null;
+  /** Truck-safe routes are on for this company: show the truck size panel. */
+  truckRouting?: boolean;
 }) {
   const u = useUnits();
   const time = useTime();
@@ -349,6 +353,8 @@ export function VehiclePageView({
             </ul>
           </Panel>
         )}
+
+        {truckRouting && ["semi", "truck", "box_truck", "tanker", "dump_truck", "mixer", "garbage_truck", "bus", "school_bus"].includes(v.type) && <TruckProfilePanel vehicleId={v.id} canEdit={can.update} />}
 
         {/* Alerts */}
         <Panel title="Recent alerts" icon={AlertTriangle} color="#b91c1c" action={<Link href="/alerts" className="text-xs font-semibold text-primary no-underline hover:underline">All alerts</Link>}>

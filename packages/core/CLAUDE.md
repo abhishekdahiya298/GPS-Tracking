@@ -27,5 +27,7 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `identity.ts` | IMEI checks |
 | `app-version.ts` | Mobile version compare for the update gate |
 | `map-usage.ts` | Map/address services RIO pays for: items, free allowances, prices, monthly cost estimate and per-company share |
+| `map-packages.ts` | Map packages per company (Standard / Google), truck routing add-on, caps, add-on charges |
+| `truck.ts` | Truck profiles, HERE Routing v8 truck parameters, reading HERE routes, Flexible Polyline decoding |
 
 Run: `pnpm --filter @rio-gps/core test` and `pnpm --filter @rio-gps/core typecheck`.

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { doublePrecision, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { doublePrecision, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 
 export const vehicleStatusEnum = pgEnum("vehicle_status", ["active", "inactive", "maintenance"]);
@@ -30,6 +30,8 @@ export const vehicles = pgTable("vehicles", {
   odometerSetAt: timestamp("odometer_set_at", { withTimezone: true }),
   /** Customer's list order: lower first; null = after all numbered vehicles. */
   sortOrder: integer("sort_order"),
+  /** Size, weight and hazardous goods for truck-safe routes (@rio-gps/core/truck TruckProfile); null = the standard 53 ft rig. */
+  truckProfile: jsonb("truck_profile"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [

@@ -1,5 +1,5 @@
 "use client";
-import { Check, Globe2, KeyRound, MapPinned, Moon, Sun, Map as MapIcon, Smartphone, Truck } from "lucide-react";
+import { Check, Globe2, KeyRound, MapPinned, Moon, Route, Sun, Map as MapIcon, Smartphone, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PageHeader } from "@/components/app/page-header";
@@ -32,6 +32,12 @@ const ANDROID_CHOICES: ReadonlyArray<PhoneChoice<MapsSettings["androidMap"]>> = 
   { value: "osm", name: "OpenStreetMap", cost: "Free", text: "The same map as the website, with every map style." }
 ];
 
+const TRUCK_CHOICES: ReadonlyArray<{ value: MapsSettings["truckRouting"]; name: string; text: string }> = [
+  { value: "all", name: "Every customer", text: "On for everyone (free while you build the add-on). A customer can still be switched off." },
+  { value: "selected", name: "Selected customers", text: "Only customers you switch on (the paid add-on)." },
+  { value: "off", name: "Off", text: "No truck routes anywhere." }
+];
+
 const ICON_CHOICES: ReadonlyArray<{ value: MapsSettings["iconStyle"]; label: string }> = [
   { value: "photo", label: "Photo pin" },
   { value: "pin", label: "3D pin" },
@@ -47,7 +53,7 @@ const STYLES: ReadonlyArray<{ value: MapStyleChoice; name: string; icon: typeof 
 ];
 
 /** Platform console → Maps & addresses. Applies to every customer, in the app and on the website. */
-export function MapsSettingsView({ initial, keys }: { initial: MapsSettings; keys: Record<AddressProvider, boolean> }) {
+export function MapsSettingsView({ initial, keys, addon = { here: false, google: false, googleBrowser: false } }: { initial: MapsSettings; keys: Record<AddressProvider, boolean>; addon?: { here: boolean; google: boolean; googleBrowser: boolean } }) {
   const router = useRouter();
   const [v, setV] = useState<MapsSettings>(initial);
   const [busy, setBusy] = useState(false);
@@ -155,6 +161,44 @@ export function MapsSettingsView({ initial, keys }: { initial: MapsSettings; key
             <PhoneChoices label="iPhone" choices={IOS_CHOICES} value={v.iosMap} onChange={(iosMap) => setV((s) => ({ ...s, iosMap }))} />
             <PhoneChoices label="Android" choices={ANDROID_CHOICES} value={v.androidMap} onChange={(androidMap) => setV((s) => ({ ...s, androidMap }))} />
             <p className="m-0 text-sm text-muted-foreground">Phones switch within a few minutes, with no app update. App versions before 2.4 follow the iPhone choice (phone&apos;s own map or OpenStreetMap).</p>
+          </div>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <Route className="size-4" aria-hidden="true" /> Truck routes (HERE)
+            </CardTitle>
+          </CardHeader>
+          <div className="grid gap-3 p-4">
+            <div role="radiogroup" aria-label="Truck routes" className="grid gap-2 sm:grid-cols-3">
+              {TRUCK_CHOICES.map((c) => {
+                const on = v.truckRouting === c.value;
+                return (
+                  <button
+                    key={c.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setV((s) => ({ ...s, truckRouting: c.value }))}
+                    className={cn("flex cursor-pointer flex-col gap-1 rounded-lg border-2 p-3 text-left", on ? "border-primary bg-primary-soft" : "border-border bg-background hover:border-input")}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="flex-1 font-semibold">{c.name}</span>
+                      {on && <Check className="size-4 text-primary" aria-hidden="true" />}
+                    </span>
+                    <span className="text-sm text-muted-foreground">{c.text}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {!addon.here && (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-warning">
+                <KeyRound className="size-3.5" aria-hidden="true" /> RIO_HERE_KEY is not set on the server: truck routes stay off until it is.
+              </span>
+            )}
+            <p className="m-0 text-sm text-muted-foreground">
+              Safe routes for a truck&apos;s height, weight, length and hazardous goods (Canada and US). HERE: 5,000 routes a month free, then about €2.20 per 1,000. Turn it on or off per customer, set caps and prices in Customers → a customer → Maps. Usage is in Map usage.
+            </p>
           </div>
         </Card>
         <Card>

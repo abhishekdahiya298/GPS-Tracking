@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import { PaperworkPanel } from "./paperwork-panel";
+import { TruckRoutePanel } from "./truck-route-panel";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toaster";
@@ -54,7 +55,7 @@ function StopCard({ title, color, stop, arrivedAt, departedAt }: { title: string
 
 type LinkDialog = { kind: "driver"; link: string; sms: SmsResult | null; share: DriverShare } | { kind: "shipper"; link: string } | null;
 
-export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canWrite: boolean }) {
+export function LoadDetail({ initial, canWrite, truckRouting = false }: { initial: LoadDetailDto; canWrite: boolean; /** Truck-safe routes are on for this company. */ truckRouting?: boolean }) {
   const t = useTime();
   const u = useUnits();
   const [load, setLoad] = useState(initial);
@@ -64,6 +65,7 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
   const [tab, setTab] = useState<DetailTab>("overview");
   const [editing, setEditing] = useState(false);
   const [shipperBusy, setShipperBusy] = useState(false);
+  const [routeLine, setRouteLine] = useState<[number, number][] | null>(null);
   const ended = isLoadEnded(load.status);
 
   const refresh = useCallback(async () => {
@@ -196,7 +198,7 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
       {/* One screen (no page scroll on a laptop): the map on the left, everything else in tabs on the right. */}
       <div className="grid gap-4 lg:h-[calc(100dvh-176px)] lg:min-h-[500px] lg:grid-cols-[minmax(0,1fr)_380px]">
         <Card className="h-[360px] overflow-hidden p-0 lg:h-full">
-          <LoadMap pickup={load.pickup} delivery={load.delivery} trail={load.trail} position={ended ? null : load.lastPosition} label={`Map of load ${load.reference}`} className="rounded-none" />
+          <LoadMap pickup={load.pickup} delivery={load.delivery} trail={load.trail} position={ended ? null : load.lastPosition} label={`Map of load ${load.reference}`} className="rounded-none" route={routeLine} />
         </Card>
 
         <Card className="flex min-h-0 flex-col overflow-hidden p-0">
@@ -259,6 +261,7 @@ export function LoadDetail({ initial, canWrite }: { initial: LoadDetailDto; canW
                   <StopCard title="Pickup" color="#0e7c66" stop={load.pickup} arrivedAt={firstAt("arrived_pickup")} departedAt={firstAt("departed_pickup")} />
                   <StopCard title="Delivery" color="#d81e2c" stop={load.delivery} arrivedAt={firstAt("arrived_delivery")} departedAt={firstAt("departed_delivery")} />
                 </div>
+                {truckRouting && <TruckRoutePanel loadId={load.id} canWrite={canWrite} ended={ended} onRoute={setRouteLine} />}
                 <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-muted/50 px-2.5 py-2 text-[12.5px]">
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-[11px] font-bold text-white" aria-hidden="true">
                     {(load.driverName ?? "D")

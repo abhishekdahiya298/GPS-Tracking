@@ -33,7 +33,7 @@ function truckDot(): HTMLElement {
  * Pickup (P) and delivery (D) with their arrival circles, the trail driven so far and the
  * current position. Fits everything in view once; later updates move the marker only.
  */
-export function LoadMap({ pickup, delivery, trail = [], position, className, label = "Load map" }: { pickup: Stop; delivery: Stop; trail?: [number, number, number][]; position: { latitude: number; longitude: number } | null; className?: string; label?: string }) {
+export function LoadMap({ pickup, delivery, trail = [], position, className, label = "Load map", route = null }: { pickup: Stop; delivery: Stop; trail?: [number, number, number][]; position: { latitude: number; longitude: number } | null; className?: string; label?: string; /** Planned truck-safe route, [lon, lat] pairs. */ route?: [number, number][] | null }) {
   const div = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const truck = useRef<Marker | null>(null);
@@ -52,6 +52,9 @@ export function LoadMap({ pickup, delivery, trail = [], position, className, lab
       m.addSource("stops", { type: "geojson", data: fc([]) });
       m.addLayer({ id: "stops-fill", type: "fill", source: "stops", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.12 } });
       m.addLayer({ id: "stops-line", type: "line", source: "stops", paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-dasharray": [2, 1] } });
+      m.addSource("route", { type: "geojson", data: fc([]) });
+      m.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.9 } });
+      m.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#b45309", "line-width": 4 } });
       m.addSource("trail", { type: "geojson", data: fc([]) });
       m.addLayer({ id: "trail-line", type: "line", source: "trail", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#1d4fb8", "line-width": 3.5, "line-opacity": 0.8 } });
       setLoaded(true);
@@ -82,6 +85,13 @@ export function LoadMap({ pickup, delivery, trail = [], position, className, lab
     return () => markers.forEach((mk) => mk.remove());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- redraw only when a stop actually changes
   }, [loaded, pickup.latitude, pickup.longitude, pickup.radiusM, delivery.latitude, delivery.longitude, delivery.radiusM]);
+
+  // Planned truck route.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded) return;
+    (m.getSource("route") as GeoJSONSource).setData(fc(route && route.length >= 2 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: route } }] : []));
+  }, [loaded, route]);
 
   // Trail.
   useEffect(() => {

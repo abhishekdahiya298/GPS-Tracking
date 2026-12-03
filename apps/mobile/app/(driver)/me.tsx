@@ -8,11 +8,14 @@ import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
 import { DriverHeader, driverStyles as ds, Group, Pill, Row } from "@/driver/parts";
 import { notificationsAllowed, registerDriverPush } from "@/driver/push";
+import { NAV_APP_INFO } from "@/nav/navApps";
+import { useNavApp } from "@/nav/navChoice";
 import { colors, space, themed } from "@/theme";
 
 /** Account (D7): who I am, what's shared and who sees it, notifications, sign out. */
 export default function DriverAccount() {
   const router = useRouter();
+  const navApp = useNavApp();
   const { state, signOut } = useDriverSession();
   const data = useDriverData();
   const [notify, setNotify] = useState<boolean | null>(null);
@@ -71,6 +74,7 @@ export default function DriverAccount() {
         <Text style={ds.section}>MY RECORD</Text>
         <Group>
           <Row icon="person-circle-outline" color="#133a9e" soft="#dbe4f8" title="Edit profile" detail={[me.driver.email, me.driver.licenseNumber ? `Licence ${me.driver.licenseNumber}` : null].filter(Boolean).join(" · ") || "Name, email and licence"} onPress={() => router.push("/driver/profile")} />
+          <Row icon="navigate-outline" color="#b45309" soft="#fde7cf" title="Navigate with" detail={NAV_APP_INFO[navApp].name + (NAV_APP_INFO[navApp].truck ? " (truck routes)" : ": routes like a car")} onPress={() => router.push("/driver/navigation")} />
           <Row icon="bar-chart-outline" color="#136c35" soft="#c8e8d2" title="My reports" detail="How much you drove today, this week and this month" onPress={() => router.push("/driver/reports")} />
           <Row
             icon="business-outline"
