@@ -16,7 +16,12 @@ import { colors, ink, radius, space, themed, type } from "@/theme";
 const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 const LoadMap = inExpoGo ? null : lazy(() => import("@/loads/LoadMap"));
 
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+/** "8:02 PM" today, else "Wed 2 Dec, 8:02 PM". */
+const timeOf = (iso: string) => {
+  const d = new Date(iso);
+  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}, ${t}`;
+};
 
 /** Driver: one load (D5B). Map, the next stop with Navigate and Call, both stops with their paperwork, and Delivered. */
 export default function DriverLoad() {
@@ -72,7 +77,7 @@ export default function DriverLoad() {
           <View style={styles.card}>
             <View style={styles.row}>
               <Text style={[type.title, styles.flex]} numberOfLines={1}>{`Next: ${placeName(next)}`}</Text>
-              <ToneChip label={st.label === "Next" ? "To pickup" : st.label} tone={st.tone === "success" ? "good" : st.tone === "warning" ? "warn" : st.tone === "brand" ? "brand" : "neutral"} />
+              <ToneChip label={st.label} tone={st.tone === "success" ? "good" : st.tone === "warning" ? "warn" : st.tone === "brand" ? "brand" : "neutral"} />
             </View>
             {next.appointmentAt ? (
               <View style={styles.row}>

@@ -96,7 +96,7 @@ export function loadStage(status: string): { label: string; tone: "brand" | "war
   switch (status) {
     case "invited":
     case "tracking":
-      return { label: "Next", tone: "brand", next: "pickup" };
+      return { label: "To pickup", tone: "brand", next: "pickup" };
     case "at_pickup":
       return { label: "At pickup", tone: "warning", next: "pickup" };
     case "in_transit":

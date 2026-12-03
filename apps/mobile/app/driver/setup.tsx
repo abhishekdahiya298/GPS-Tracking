@@ -8,8 +8,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/ui";
 import { NEW_KEY, useDriverSession } from "@/driver/DriverSession";
 import { registerDriverPush } from "@/driver/push";
-import { askLocation } from "@/driver/tracking";
+import { askLocation, phonePermission } from "@/driver/tracking";
 import { colors, elevation, space, themed } from "@/theme";
+
+/** The phone's own words for "always": iPhone says Always, Android "Allow all the time". */
+const ALWAYS_NOTE = Platform.OS === "ios" ? "Choose “Always” for RIO GPS in Settings › Privacy › Location Services so sharing works with the screen off." : "Choose “Allow all the time” in Settings so sharing works with the screen off.";
 
 type Step = "location" | "notifications" | "battery";
 type Item = { icon: keyof typeof Ionicons.glyphMap; color: string; soft: string; title: string; text: string };
@@ -69,6 +72,21 @@ export default function DriverSetup() {
   }, []);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // iPhone asks "Change to Always Allow" a moment after the first answer, so the first answer can
+  // read "while using" even when the driver then picks Always: look again for a few seconds and
+  // drop the note once Always is on.
+  useEffect(() => {
+    if (note !== ALWAYS_NOTE) return;
+    let n = 0;
+    const t = setInterval(() => {
+      n++;
+      void phonePermission().then((r) => {
+        if (r.permission === "always") setNote(null);
+      });
+      if (n >= 15) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [note]);
   const c = COPY[step];
   const me = state.status === "signedIn" ? state.me : null;
   const company = me?.link === "self" ? "Only companies you accept" : (me?.company.name ?? "Your company");
@@ -109,7 +127,7 @@ export default function DriverSetup() {
       if (step === "location") {
         if (!skip) {
           const p = await askLocation();
-          if (p !== "always") setNote(p === "off" ? "Location is off. Your company won't see you until you turn it on." : "Choose “Allow all the time” in Settings so sharing works with the screen off.");
+          if (p !== "always") setNote(p === "off" ? "Location is off. Your company won't see you until you turn it on." : ALWAYS_NOTE);
         }
         setStep("notifications");
       } else if (step === "notifications") {
