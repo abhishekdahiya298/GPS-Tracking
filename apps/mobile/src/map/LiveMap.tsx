@@ -67,6 +67,9 @@ export default function LiveMap() {
   const camera = useRef<CameraRef>(null);
   const source = useRef<GeoJSONSourceRef>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // For the two-step zoom: a second tap on the chosen vehicle goes down to its road.
+  const selectedNow = useRef<string | null>(null);
+  selectedNow.current = selectedId;
   const [following, setFollowing] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
@@ -205,12 +208,13 @@ export default function LiveMap() {
   const focus = useCallback(
     (deviceId: string) => {
       const at = positionOf(devices.find((d) => d.deviceId === deviceId));
+      const again = selectedNow.current === deviceId;
       setFilter("all");
       setSelectedId(deviceId);
       if (!at) return;
       fitted.current = true;
-      setFollowing(true);
-      camera.current?.flyTo({ center: at, zoom: FOLLOW_ZOOM, duration: 800, padding: focusPad() });
+      setFollowing(false);
+      camera.current?.flyTo({ center: at, zoom: focusZoom(zoomNow.current, again), duration: 800, padding: focusPad() });
     },
     [devices, focusPad]
   );
@@ -235,11 +239,12 @@ export default function LiveMap() {
     if (tap.kind !== "none") vehicleTapAt.current = Date.now();
     if (tap.kind === "vehicle") {
       haptic.tap();
+      const again = selectedNow.current === tap.deviceId;
       setSelectedId(tap.deviceId);
       setFollowing(false);
-      // Bring the vehicle to the middle and come in close enough to see its road.
+      // Bring the vehicle to the middle at area level; a second tap goes down to its road.
       const at = positionOf(devicesNow.current.find((d) => d.deviceId === tap.deviceId));
-      if (at) camera.current?.flyTo({ center: at, zoom: focusZoom(zoomNow.current), duration: 700, padding: focusPad() });
+      if (at) camera.current?.flyTo({ center: at, zoom: focusZoom(zoomNow.current, again), duration: 700, padding: focusPad() });
     } else if (tap.kind === "cluster") {
       // Zoom in just far enough for the group to split.
       const zoom = await source.current?.getClusterExpansionZoom(tap.clusterId).catch(() => null);
@@ -299,7 +304,9 @@ export default function LiveMap() {
       : null;
   const sheetHeights = useMemo(() => {
     const full = Math.max(360, areaHeight - insets.top - 72);
-    return selected ? { peek: silent ? 290 : 240, half: Math.min(full, silent ? 470 : 440), full } : { peek: 196, half: Math.min(full, Math.round(areaHeight * 0.5)), full };
+    // Low by default so the map stays big (owner, 3 Dec): the peek shows the name, status, place and
+    // actions; drag up for the facts.
+    return selected ? { peek: 158, half: Math.min(full, silent ? 470 : 440), full } : { peek: 128, half: Math.min(full, Math.round(areaHeight * 0.5)), full };
   }, [areaHeight, insets.top, selected, silent]);
   const factCells: FactCell[] = selected ? factCellsFor(selected, now, units.fmtSpeed) : [];
 
@@ -333,10 +340,11 @@ export default function LiveMap() {
           onSelect={(id) => {
             vehicleTapAt.current = Date.now();
             haptic.tap();
+            const again = selectedNow.current === id;
             setSelectedId(id);
             setFollowing(false);
             const at = positionOf(devicesNow.current.find((d) => d.deviceId === id));
-            if (at) camera.current?.flyTo({ center: at, zoom: focusZoom(zoomNow.current), duration: 700, padding: focusPad() });
+            if (at) camera.current?.flyTo({ center: at, zoom: focusZoom(zoomNow.current, again), duration: 700, padding: focusPad() });
           }}
         />
       ) : (
@@ -538,6 +546,7 @@ export default function LiveMap() {
                     next={steps.length > 1 && stepIndex >= 0 && (steps.length > 2 || stepIndex === 0) ? steps[(stepIndex + 1) % steps.length] : undefined}
                     facts={factCells}
                     silent={silent}
+                    compact={snap === "peek"}
                     address={address?.label ?? address?.line1 ?? coordsText(selected) ?? "No position yet"}
                     addressLabel={silent ? "Last known" : undefined}
                     onStep={step}

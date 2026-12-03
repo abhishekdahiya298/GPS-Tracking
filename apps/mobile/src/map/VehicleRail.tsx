@@ -7,8 +7,8 @@ import { memo, useMemo } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { VehicleAvatar } from "../components/kit";
 import { PressableScale } from "../components/motion";
-import { displayName, fleetState, type FleetDevice } from "../fleet/model";
-import { colors, elevation, radius, space, themed } from "../theme";
+import { displayName, fleetState, STATE_META, type FleetDevice } from "../fleet/model";
+import { colors, elevation, ink, radius, softTint, space, themed } from "../theme";
 import { railLabel, railOrder } from "./railModel";
 
 export const RAIL_WIDTH = 72;
@@ -22,10 +22,20 @@ export const VehicleRail = memo(function VehicleRail({ devices, selectedId, onPi
         {list.map((d) => {
           const on = d.deviceId === selectedId;
           const name = displayName(d);
+          const state = fleetState(d, now);
+          const meta = STATE_META[state];
           return (
-            <PressableScale key={d.deviceId} onPress={() => onPick(d.deviceId)} scaleTo={0.92} style={[styles.item, on && styles.itemOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={name}>
-              <VehicleAvatar type={d.vehicle?.type} state={fleetState(d, now)} size={44} />
-              <Text style={[styles.label, on && styles.labelOn]} numberOfLines={1}>{railLabel(name)}</Text>
+            <PressableScale
+              key={d.deviceId}
+              onPress={() => onPick(d.deviceId)}
+              scaleTo={0.92}
+              style={[styles.item, { backgroundColor: softTint(meta.color, meta.soft) }, on && styles.itemOn]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`${name}, ${meta.label}`}
+            >
+              <VehicleAvatar type={d.vehicle?.type} state={state} size={44} />
+              <Text style={[styles.label, { color: ink(meta.color) }]} numberOfLines={1}>{railLabel(name)}</Text>
             </PressableScale>
           );
         })}
@@ -36,9 +46,8 @@ export const VehicleRail = memo(function VehicleRail({ devices, selectedId, onPi
 
 const styles = themed(() => ({
   rail: { position: "absolute", left: space.sm, width: RAIL_WIDTH, backgroundColor: colors.background, borderRadius: radius.xl + 2, ...elevation.md, overflow: "hidden" },
-  content: { paddingVertical: 6, gap: 2, alignItems: "center" },
-  item: { width: RAIL_WIDTH - 10, alignItems: "center", gap: 3, paddingVertical: 7, borderRadius: radius.lg },
-  itemOn: { backgroundColor: colors.primarySoft },
-  label: { fontSize: 14, fontWeight: "700", color: colors.foreground, maxWidth: RAIL_WIDTH - 14 },
-  labelOn: { color: colors.primary }
+  content: { paddingVertical: 6, gap: 5, alignItems: "center" },
+  item: { width: RAIL_WIDTH - 12, alignItems: "center", gap: 3, paddingVertical: 7, borderRadius: radius.lg, borderWidth: 2, borderColor: "transparent" },
+  itemOn: { borderColor: colors.primary },
+  label: { fontSize: 14, fontWeight: "800", maxWidth: RAIL_WIDTH - 16 }
 }));

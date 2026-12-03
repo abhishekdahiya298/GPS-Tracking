@@ -338,8 +338,17 @@ export function boundsOf(devices: FleetDevice[], minSpanDeg = 0.02): [number, nu
 
 /** Close enough to see the road a vehicle is on. */
 export const FOCUS_ZOOM = 14.5;
-/** Zoom to use when a vehicle is tapped: come in close, but never zoom out if the person is already closer. */
-export const focusZoom = (current: number | null | undefined): number => (typeof current === "number" && Number.isFinite(current) ? Math.max(current, FOCUS_ZOOM) : FOCUS_ZOOM);
+/** The area around a vehicle: its town and the highways, with the map still wide (owner, 3 Dec). */
+export const AREA_ZOOM = 8.5;
+/**
+ * Zoom for a tapped vehicle, in two steps (owner, 3 Dec): the first tap brings it to the middle at
+ * area level (also when coming from another vehicle's road); tapping the same vehicle again goes
+ * down to its road, or keeps the person's zoom when they are already closer.
+ */
+export function focusZoom(current: number | null | undefined, again = false): number {
+  if (!again) return AREA_ZOOM;
+  return typeof current === "number" && Number.isFinite(current) ? Math.max(current, FOCUS_ZOOM) : FOCUS_ZOOM;
+}
 
 /** What a tap on the map hit: a group of vehicles, one vehicle, or nothing. */
 export function readTap(features: GeoJSON.Feature[] | undefined): { kind: "cluster"; clusterId: number; at: [number, number] } | { kind: "vehicle"; deviceId: string } | { kind: "none" } {
