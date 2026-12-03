@@ -21,13 +21,13 @@ export function middleware(request: NextRequest) {
   }
 
   const nonce = newNonce();
-  const csp = buildCsp(nonce);
+  const csp = buildCsp(nonce, undefined, { firebasePhone: pathname === "/phone-check" || pathname === "/signup" });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
-  if (pathname === "/share" || pathname === "/d" || pathname === "/track" || pathname === "/driver-app") {
+  if (pathname === "/share" || pathname === "/d" || pathname === "/track" || pathname === "/driver-app" || pathname === "/phone-check") {
     // Public share, driver and shipper pages: never send a Referer (map tiles come from another origin) and keep it out of search engines.
     response.headers.set("Referrer-Policy", "no-referrer");
     response.headers.set("X-Robots-Tag", "noindex, nofollow");

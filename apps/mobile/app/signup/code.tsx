@@ -5,7 +5,8 @@ import { Text, View } from "react-native";
 import { ApiError } from "@/api";
 import { signInMessage } from "@/auth/service";
 import { useSession } from "@/auth/SessionProvider";
-import { pendingSignIn, signup } from "@/auth/signup";
+import { runPhoneCheck } from "@/auth/firebasePhone";
+import { pendingSignIn, signup, type SentTo } from "@/auth/signup";
 import { AuthShell } from "@/components/AuthShell";
 import { Button, ErrorNote, Field } from "@/components/ui";
 import { colors, space, themed } from "@/theme";
@@ -14,12 +15,13 @@ import { colors, space, themed } from "@/theme";
 export default function SignupCode() {
   const router = useRouter();
   const { signIn } = useSession();
-  const p = useLocalSearchParams<{ token: string; email?: string; phone?: string }>();
+  const p = useLocalSearchParams<{ token: string; email?: string; phone?: string; check?: string }>();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wait, setWait] = useState(30);
-  const [sentTo, setSentTo] = useState({ email: p.email || null, phone: p.phone || null });
+  const [sentTo, setSentTo] = useState<SentTo>({ email: p.email || null, phone: p.phone || null, ...(p.check ? { phoneVia: "firebase" as const, phoneE164: p.check } : {}) });
+  const phoneCheck = sentTo.phoneVia === "firebase" ? sentTo.phoneE164 : undefined;
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -27,13 +29,13 @@ export default function SignupCode() {
     return () => clearTimeout(t);
   }, [wait]);
 
-  async function verify() {
+  async function verify(proof?: string) {
     if (busy) return;
-    if (!/^\d{6}$/.test(code.trim())) return setError("Enter the 6-digit code.");
+    if (!proof && !/^\d{6}$/.test(code.trim())) return setError("Enter the 6-digit code.");
     setBusy(true);
     setError(null);
     try {
-      await signup.verify(p.token, code.trim(), pendingSignIn.password);
+      await signup.verify(p.token, proof ?? code.trim(), pendingSignIn.password);
       await signIn(pendingSignIn.email, pendingSignIn.password);
       pendingSignIn.password = "";
     } catch (e) {
@@ -55,12 +57,12 @@ export default function SignupCode() {
   }
 
   return (
-    <AuthShell back title="Check your" accent="inbox" tagline="One code, sent to your email and your phone.">
+    <AuthShell back title="Check your" accent="inbox" tagline={phoneCheck ? "Enter the code we emailed you, or confirm by text." : "One code, sent to your email and your phone."}>
       <View style={styles.sent}>
         {sentTo.email ? <Sent icon="mail-outline" text={sentTo.email} /> : null}
-        {sentTo.phone ? <Sent icon="chatbubble-outline" text={sentTo.phone} /> : null}
+        {sentTo.phone && !phoneCheck ? <Sent icon="chatbubble-outline" text={sentTo.phone} /> : null}
       </View>
-      <Field label="Enter the code" icon="keypad-outline" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" autoFocus maxLength={6} returnKeyType="done" onSubmitEditing={verify} style={styles.code} />
+      <Field label="Enter the code" icon="keypad-outline" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" autoFocus maxLength={6} returnKeyType="done" onSubmitEditing={() => verify()} style={styles.code} />
       <View style={styles.row}>
         <Text style={styles.muted}>{wait > 0 ? `Didn't get it? Resend in 0:${String(wait).padStart(2, "0")}` : "Didn't get it?"}</Text>
         {wait > 0 ? null : (
@@ -70,7 +72,21 @@ export default function SignupCode() {
         )}
       </View>
       {error && <ErrorNote text={error} />}
-      <Button title="Verify and start" icon="arrow-forward" onPress={verify} loading={busy} />
+      <Button title="Verify and start" icon="arrow-forward" onPress={() => verify()} loading={busy} />
+      {phoneCheck ? (
+        <Button
+          title="Confirm by text instead"
+          icon="chatbubble-outline"
+          variant="outline"
+          disabled={busy}
+          onPress={async () => {
+            setError(null);
+            const proof = await runPhoneCheck(phoneCheck).catch(() => null);
+            if (proof) await verify(proof);
+            else setError("We couldn't confirm your number. Use the emailed code or try again.");
+          }}
+        />
+      ) : null}
       <Text style={styles.change} onPress={() => router.back()} accessibilityRole="button">
         Change email or phone
       </Text>

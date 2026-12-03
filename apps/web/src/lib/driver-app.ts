@@ -14,7 +14,7 @@ import { assertRateLimit } from "./rate-limit";
 import { checkDriverSignInCode, issueDriverTestCode, sendDriverSignInCode, sendDriverSignupCode } from "./signup";
 import { getPlatformSettings } from "./platform-settings";
 import { sendPushMessages } from "./push";
-import { smsConfigured } from "./sms";
+import { phoneCodesVia } from "./firebase-phone";
 import { createSelfDriver, feedingLoadIds, ownOrgIds, startOwnLoads } from "./driver-loads";
 import { recordAppLoadPositions } from "./load-public";
 import { raiseLoadAlerts } from "./load-tracking";
@@ -137,7 +137,8 @@ export async function redeemDriverInvite(token: string, info: DeviceInfo, ip: st
 
 export type PhoneStartDto = {
   sentTo: string | null;
-  channel: "sms" | "email" | "test" | null;
+  /** "firebase": the app opens /phone-check, where Google texts and checks the code. */
+  channel: "sms" | "email" | "test" | "firebase" | null;
   /** No account for this number yet: the app asks for the driver's name, then makes the account. */
   newDriver: boolean;
   /** Test numbers only (demo range or the platform's test list): the code, for the app to fill in. */
@@ -168,15 +169,15 @@ export async function startDriverPhoneSignIn(phoneRaw: string, ip: string | null
     return { sentTo: null, channel: "test", newDriver: !d, testCode: await issueDriverTestCode(phone) };
   }
   if (!d) {
-    if (!smsConfigured()) throw new ValidationError("Text codes are coming soon, so new numbers can't sign up yet. If a company you drive for uses RIO GPS, ask them to add you with your email, or to send you their RIO GPS link.");
+    if (phoneCodesVia() === null) throw new ValidationError("Text codes are coming soon, so new numbers can't sign up yet. If a company you drive for uses RIO GPS, ask them to add you with your email, or to send you their RIO GPS link.");
     const sent = await sendDriverSignupCode(phone);
-    return { sentTo: sent.phone, channel: "sms", newDriver: true };
+    return { sentTo: sent.phone, channel: sent.phoneVia === "firebase" ? "firebase" : "sms", newDriver: true };
   }
-  if (!smsConfigured() && !d.email) {
+  if (phoneCodesVia() === null && !d.email) {
     throw new ValidationError("We can't send you a code yet. Ask your company to add your email in RIO GPS, or to send you the app link.");
   }
   const sent = await sendDriverSignInCode(phone, { email: d.email, name: d.name });
-  return sent.phone ? { sentTo: sent.phone, channel: "sms", newDriver: false } : { sentTo: sent.email, channel: "email", newDriver: false };
+  return sent.phone ? { sentTo: sent.phone, channel: sent.phoneVia === "firebase" ? "firebase" : "sms", newDriver: false } : { sentTo: sent.email, channel: "email", newDriver: false };
 }
 
 /** Step 2: the right code signs the driver in; a new number becomes a free driver account (needs a name). */

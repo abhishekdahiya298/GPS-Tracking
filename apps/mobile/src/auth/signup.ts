@@ -11,7 +11,8 @@ const post = <T,>(path: string, body: unknown) => api.send<T>(path, { method: "P
 
 export type Role = "fleet" | "operator" | "broker";
 export const FLEET_SIZES = ["1", "2-5", "6-20", "21-50", "50+"] as const;
-export type SentTo = { email: string | null; phone: string | null };
+/** phoneVia "firebase": the phone is checked on the /phone-check page (Google texts the code), not with our code. */
+export type SentTo = { email: string | null; phone: string | null; phoneVia?: "sms" | "firebase"; phoneE164?: string };
 
 export interface CompanyDetails {
   role: Role;

@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { DeviceInfoSchema, verifyDriverPhoneSignIn } from "@/lib/driver-app";
 import { errorResponse } from "@/lib/errors";
+import { CodeOrProof } from "@/lib/signup";
 import { readJson } from "@/lib/request-meta";
 import { parseOrThrow } from "@/lib/vehicles";
 import { NO_STORE } from "../../_shared";
 
 export const dynamic = "force-dynamic";
-const Body = z.object({ phone: z.string().max(40), code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code"), device: DeviceInfoSchema.default({}), name: z.string().trim().max(120).nullish() });
+const Body = z.object({ phone: z.string().max(40), code: CodeOrProof, device: DeviceInfoSchema.default({}), name: z.string().trim().max(120).nullish() });
 
 /** POST (driver app): { phone, code, name? } → a driver app sign-in; a new number with a name becomes a free driver account. */
 export async function POST(request: Request) {

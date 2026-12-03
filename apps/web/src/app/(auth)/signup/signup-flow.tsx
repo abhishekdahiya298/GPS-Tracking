@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Select } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { FirebasePhoneCheck, type FirebaseWebConfig } from "@/components/app/firebase-phone-check";
 import { Field } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { api, ApiError, errorMessage } from "@/lib/client/api";
@@ -22,7 +23,7 @@ const ROLES: { key: Role; title: string; hint: string; icon: typeof Truck }[] = 
 ];
 const SIZES = ["1", "2-5", "6-20", "21-50", "50+"] as const;
 
-type SentTo = { email: string | null; phone: string | null };
+type SentTo = { email: string | null; phone: string | null; phoneVia?: "sms" | "firebase"; phoneE164?: string };
 type Step = { s: "role" } | { s: "details" } | { s: "code"; token: string; sentTo: SentTo; companyName?: string } | { s: "joined"; companyName: string };
 
 /**
@@ -30,7 +31,7 @@ type Step = { s: "role" } | { s: "details" } | { s: "code"; token: string; sentT
  * 6-digit code, sent to the email and (when texts work) the phone, typed once. The company opens
  * on the plan RIO chose for that role.
  */
-export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialCode, plans = {}, defaults = { country: "CA", timeZone: "America/Toronto" } }: { open: Record<Role, boolean>; phoneCheck: boolean; emailCheck: boolean; initialRole: Role | null; initialCode: string; /** The plan each role starts on (RIO Fleet Free, RIO Loads Free). */ plans?: Partial<Record<Role, string | null>>; defaults?: { country: "CA" | "US"; timeZone: string } }) {
+export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialCode, plans = {}, defaults = { country: "CA", timeZone: "America/Toronto" }, firebase = null }: { open: Record<Role, boolean>; phoneCheck: boolean; emailCheck: boolean; initialRole: Role | null; initialCode: string; /** The plan each role starts on (RIO Fleet Free, RIO Loads Free). */ plans?: Partial<Record<Role, string | null>>; defaults?: { country: "CA" | "US"; timeZone: string }; /** Set when text codes go through Firebase (Google texts and checks them). */ firebase?: FirebaseWebConfig | null }) {
   const roles = ROLES.filter((r) => open[r.key]);
   const [role, setRole] = useState<Role>(initialRole && open[initialRole] ? initialRole : roles[0]!.key);
   const [step, setStep] = useState<Step>(initialRole && open[initialRole] ? { s: "details" } : { s: "role" });
@@ -95,13 +96,13 @@ export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialC
     }
   }
 
-  async function verify(e: FormEvent) {
-    e.preventDefault();
+  async function verify(e: FormEvent | null, proof?: string) {
+    e?.preventDefault();
     if (step.s !== "code") return;
     setError(null);
     setBusy(true);
     try {
-      const r = await api<{ status: string; companyName?: string }>("/api/signup/verify", { method: "POST", json: { token: step.token, code, password: role === "driver" ? undefined : password } });
+      const r = await api<{ status: string; companyName?: string }>("/api/signup/verify", { method: "POST", json: { token: step.token, code: proof ?? code, password: role === "driver" ? undefined : password } });
       if (r.status === "created") window.location.assign("/dashboard?welcome=1");
       else setStep({ s: "joined", companyName: r.companyName ?? step.companyName ?? "your company" });
     } catch (err) {
@@ -140,9 +141,36 @@ export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialC
     );
   }
 
+  if (step.s === "code" && step.sentTo.phoneVia === "firebase" && step.sentTo.phoneE164 && firebase) {
+    // Google texts and checks the phone code; an emailed code (when sent) still works below.
+    return (
+      <div className="grid gap-4">
+        <p className="m-0 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+          Step {total} of {total}
+        </p>
+        <AuthHeading title="Check your phone" description={step.sentTo.email ? "Get a code by text, or use the code we emailed you." : "We'll text you a 6-digit code to confirm your number."} />
+        <FirebasePhoneCheck phone={step.sentTo.phoneE164} maskedPhone={step.sentTo.phone ?? undefined} config={firebase} onProof={(proof) => verify(null, proof)} />
+        {step.sentTo.email && (
+          <form onSubmit={(e) => void verify(e)} className="grid gap-3 border-t border-border pt-4">
+            <Field id="code" label={`Code emailed to ${step.sentTo.email}`}>
+              <Input id="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className="h-11 text-center text-lg tracking-[0.4em]" />
+            </Field>
+            <Button type="submit" variant="secondary" loading={busy} className="h-11" disabled={code.length !== 6}>
+              Use the emailed code
+            </Button>
+          </form>
+        )}
+        {error && <Alert tone="danger">{error}</Alert>}
+        <button type="button" onClick={() => setStep({ s: "details" })} className="cursor-pointer border-0 bg-transparent p-0 text-sm font-semibold text-primary">
+          {role === "driver" ? "Change number" : "Change email or phone"}
+        </button>
+      </div>
+    );
+  }
+
   if (step.s === "code") {
     return (
-      <form onSubmit={verify} className="grid gap-4">
+      <form onSubmit={(e) => void verify(e)} className="grid gap-4">
         <p className="m-0 text-xs font-bold uppercase tracking-wide text-muted-foreground">
           Step {total} of {total}
         </p>

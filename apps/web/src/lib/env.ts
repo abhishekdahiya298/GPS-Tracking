@@ -71,6 +71,17 @@ const ServerEnvSchema = z.object({
     .optional()
     .or(z.literal("").transform(() => undefined)),
   /**
+   * Sign-in codes by text: "twilio" (our number sends our code) or "firebase" (Google sends and checks
+   * the code on /phone-check; the server checks Google's signed proof). Unset: Twilio when it is set
+   * up, else Firebase when it is set up.
+   */
+  SMS_CODES_VIA: z.enum(["twilio", "firebase"]).optional().or(z.literal("").transform(() => undefined)),
+  /** Firebase project for phone codes (public web config values, not secrets). */
+  FIREBASE_PROJECT_ID: z.string().regex(/^[a-z0-9-]{4,40}$/, "FIREBASE_PROJECT_ID looks wrong").optional().or(z.literal("").transform(() => undefined)),
+  FIREBASE_WEB_API_KEY: z.string().min(20).optional().or(z.literal("").transform(() => undefined)),
+  /** Defaults to <project>.firebaseapp.com. */
+  FIREBASE_AUTH_DOMAIN: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /**
    * "1" lets dispatchers text drivers their load / app links from the Twilio number. Off by default:
    * the toll-free number is verified for sign-in codes only (drivers must opt in themselves for
    * anything else), so invites go out from the dispatcher's own phone (Share link).

@@ -8,6 +8,7 @@ import { ArrowButton, AuthShell, CodeBoxes, DRIVER_TONE, Note, RoleSwitch, StepD
 import { SmsConsent } from "@/components/SmsConsent";
 import { PopIn } from "@/components/motion";
 import { ErrorNote, Field } from "@/components/ui";
+import { runPhoneCheck } from "@/auth/firebasePhone";
 import { driver, type InvitePeek, type PhoneStart } from "@/driver/api";
 import { useDriverSession } from "@/driver/DriverSession";
 import { inviteToken } from "@/driver/model";
@@ -130,6 +131,33 @@ export default function DriverSignIn() {
         <Text style={styles.link} onPress={() => setMode({ m: "phone" })}>
           Use my mobile number instead
         </Text>
+      </AuthShell>
+    );
+  }
+
+  if (mode.m === "code" && mode.start.channel === "firebase") {
+    const { start } = mode;
+    const check = () =>
+      run(async () => {
+        const proof = await runPhoneCheck(phoneE164(mode.phone) ?? mode.phone).catch(() => null);
+        if (!proof) return setError("We couldn't confirm your number. Try again.");
+        if (start.newDriver) return setMode({ m: "name", phone: mode.phone, code: proof });
+        await session.verifyPhone(mode.phone, proof).catch((e) => setError(say(e, "That check didn't work. Try again.")));
+      });
+    return (
+      <AuthShell back photo="driver" title="Confirm your" accent="number" tagline={`We'll text a 6-digit code to ${start.sentTo ?? mode.phone}.`} cardKey="code">
+        <StepDots step={2} tone={T} />
+        <Text style={styles.h1}>Confirm your number</Text>
+        <Text style={styles.muted}>A secure page opens, texts you a code and brings you back here.</Text>
+        <View style={styles.row}>
+          <Text style={styles.muted}>Codes expire after 10 minutes</Text>
+          <Pressable onPress={() => setMode({ m: "phone" })} hitSlop={8}>
+            <Text style={styles.linkSmall}>Change number</Text>
+          </Pressable>
+        </View>
+        {error && <ErrorNote text={error} />}
+        <ArrowButton tone={T} title="Text me a code" onPress={check} loading={busy} />
+        <Note tone={T} text="Nothing is shared until you accept a request." />
       </AuthShell>
     );
   }
