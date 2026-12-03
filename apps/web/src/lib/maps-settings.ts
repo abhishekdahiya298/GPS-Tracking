@@ -19,8 +19,17 @@ export type MapStyleChoice = (typeof MAP_STYLES)[number];
 
 export const ICON_STYLES = ["photo", "pin", "circle", "square", "top"] as const;
 export const ICON_COLORS = ["status", "type"] as const;
-/** Map drawn in the phone app: OpenStreetMap (free everywhere) or the phone's own (Apple Maps on iPhone, free; Google Maps on Android when the build has a key). */
+/** Map drawn in the phone app: OpenStreetMap (free everywhere) or the phone's own (Apple Maps on iPhone, free; Google Maps on Android when the build has a key). Kept for app versions before 2.4. */
 export const MOBILE_MAPS = ["osm", "native"] as const;
+/**
+ * Map drawn on iPhone (app 2.4+): Apple Maps (free, no key), Google Maps (free Maps SDK, only when the
+ * app build carries an iOS Google Maps key; otherwise Apple Maps) or OpenStreetMap.
+ */
+export const IOS_MAPS = ["apple", "google", "osm"] as const;
+/** Map drawn on Android (app 2.4+): Google Maps (free Maps SDK; needs the build's Android key, otherwise OpenStreetMap) or OpenStreetMap. */
+export const ANDROID_MAPS = ["google", "osm"] as const;
+export type IosMap = (typeof IOS_MAPS)[number];
+export type AndroidMap = (typeof ANDROID_MAPS)[number];
 
 export interface MapsSettings {
   addressProvider: AddressProvider;
@@ -29,9 +38,11 @@ export interface MapsSettings {
   iconStyle: (typeof ICON_STYLES)[number];
   iconColor: (typeof ICON_COLORS)[number];
   mobileMap: (typeof MOBILE_MAPS)[number];
+  iosMap: IosMap;
+  androidMap: AndroidMap;
 }
 
-export const DEFAULT_MAPS_SETTINGS: MapsSettings = { addressProvider: "off", mapStyle: "streets", iconStyle: "photo", iconColor: "status", mobileMap: "osm" };
+export const DEFAULT_MAPS_SETTINGS: MapsSettings = { addressProvider: "off", mapStyle: "streets", iconStyle: "photo", iconColor: "status", mobileMap: "osm", iosMap: "osm", androidMap: "google" };
 
 export const MapsSettingsSchema = z.object({
   addressProvider: z.enum(ADDRESS_PROVIDERS),
@@ -39,8 +50,23 @@ export const MapsSettingsSchema = z.object({
   // Saved before these existed: fall back to the defaults instead of losing the rest.
   iconStyle: z.enum(ICON_STYLES).default("photo"),
   iconColor: z.enum(ICON_COLORS).default("status"),
-  mobileMap: z.enum(MOBILE_MAPS).default("osm")
-});
+  mobileMap: z.enum(MOBILE_MAPS).default("osm"),
+  iosMap: z.enum(IOS_MAPS).optional(),
+  androidMap: z.enum(ANDROID_MAPS).optional()
+}).transform((v): MapsSettings => ({
+  ...v,
+  // Saved before the per-phone choice existed: iPhone follows the old single choice, Android gets
+  // Google Maps (free; an app build without the key still shows OpenStreetMap).
+  iosMap: v.iosMap ?? (v.mobileMap === "native" ? "apple" : "osm"),
+  androidMap: v.androidMap ?? "google",
+  // Older apps read only this: they show the phone's own map when the iPhone choice isn't OpenStreetMap.
+  mobileMap: v.iosMap ? (v.iosMap === "osm" ? "osm" : "native") : v.mobileMap
+}));
+
+/** What the phone app needs about its map. `mobileMap` is for app versions before 2.4. */
+export function phoneMapConfig(s: MapsSettings): { mobileMap: MapsSettings["mobileMap"]; iosMap: IosMap; androidMap: AndroidMap } {
+  return { mobileMap: s.iosMap === "osm" ? "osm" : "native", iosMap: s.iosMap, androidMap: s.androidMap };
+}
 
 /** Which services have a key on this server (OpenStreetMap needs none). */
 export function providerKeys(env: NodeJS.ProcessEnv = process.env): Record<AddressProvider, boolean> {

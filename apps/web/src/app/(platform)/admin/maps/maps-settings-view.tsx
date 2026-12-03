@@ -19,9 +19,17 @@ const PROVIDERS: ReadonlyArray<{ value: AddressProvider; name: string; cost: str
   { value: "google", name: "Google Maps", cost: "Paid after Google's monthly free credit", text: "The most complete addresses. Needs RIO_GOOGLE_MAPS_KEY on the server." }
 ];
 
-const MOBILE_CHOICES: ReadonlyArray<{ value: MapsSettings["mobileMap"]; name: string; cost: string; text: string }> = [
-  { value: "osm", name: "OpenStreetMap", cost: "Free on every phone", text: "The same map as the website, with grouped vehicles, trails and every map style." },
-  { value: "native", name: "Phone's own map", cost: "Free (Apple Maps on iPhone)", text: "Apple Maps on iPhone, like Life360. Android uses Google Maps only when the app build has a Google Maps key, otherwise OpenStreetMap. Needs app version 2.1 or later." }
+type PhoneChoice<T> = { value: T; name: string; cost: string; text: string };
+
+const IOS_CHOICES: ReadonlyArray<PhoneChoice<MapsSettings["iosMap"]>> = [
+  { value: "apple", name: "Apple Maps", cost: "Free, no key", text: "The iPhone's own map: smooth, 3D Earth opening, vehicles glide. Recommended." },
+  { value: "google", name: "Google Maps", cost: "Free (Google Maps SDK)", text: "Only when the iPhone build carries a Google Maps key (EAS secret GOOGLE_MAPS_IOS_API_KEY); otherwise Apple Maps. Needed with the Google package." },
+  { value: "osm", name: "OpenStreetMap", cost: "Free", text: "The same map as the website, with every map style." }
+];
+
+const ANDROID_CHOICES: ReadonlyArray<PhoneChoice<MapsSettings["androidMap"]>> = [
+  { value: "google", name: "Google Maps", cost: "Free (Google Maps SDK)", text: "The phone's own map: smooth, vehicles glide. Needs the Android build's Google Maps key (EAS secret GOOGLE_MAPS_ANDROID_API_KEY); without it the app shows OpenStreetMap. Recommended." },
+  { value: "osm", name: "OpenStreetMap", cost: "Free", text: "The same map as the website, with every map style." }
 ];
 
 const ICON_CHOICES: ReadonlyArray<{ value: MapsSettings["iconStyle"]; label: string }> = [
@@ -43,7 +51,7 @@ export function MapsSettingsView({ initial, keys }: { initial: MapsSettings; key
   const router = useRouter();
   const [v, setV] = useState<MapsSettings>(initial);
   const [busy, setBusy] = useState(false);
-  const dirty = v.addressProvider !== initial.addressProvider || v.mapStyle !== initial.mapStyle || v.iconStyle !== initial.iconStyle || v.iconColor !== initial.iconColor || v.mobileMap !== initial.mobileMap;
+  const dirty = JSON.stringify(v) !== JSON.stringify(initial);
 
   async function save() {
     setBusy(true);
@@ -143,27 +151,10 @@ export function MapsSettingsView({ initial, keys }: { initial: MapsSettings; key
               <Smartphone className="size-4" aria-hidden="true" /> Map in the phone app
             </CardTitle>
           </CardHeader>
-          <div role="radiogroup" aria-label="Map in the phone app" className="grid gap-2 p-4 sm:grid-cols-2">
-            {MOBILE_CHOICES.map((c) => {
-              const on = v.mobileMap === c.value;
-              return (
-                <button
-                  key={c.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => setV((s) => ({ ...s, mobileMap: c.value }))}
-                  className={cn("flex cursor-pointer flex-col gap-1 rounded-lg border-2 p-3 text-left", on ? "border-primary bg-primary-soft" : "border-border bg-background hover:border-input")}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="flex-1 font-semibold">{c.name}</span>
-                    {on && <Check className="size-4 text-primary" aria-hidden="true" />}
-                  </span>
-                  <span className="text-xs font-semibold text-muted-foreground">{c.cost}</span>
-                  <span className="text-sm text-muted-foreground">{c.text}</span>
-                </button>
-              );
-            })}
+          <div className="grid gap-4 p-4">
+            <PhoneChoices label="iPhone" choices={IOS_CHOICES} value={v.iosMap} onChange={(iosMap) => setV((s) => ({ ...s, iosMap }))} />
+            <PhoneChoices label="Android" choices={ANDROID_CHOICES} value={v.androidMap} onChange={(androidMap) => setV((s) => ({ ...s, androidMap }))} />
+            <p className="m-0 text-sm text-muted-foreground">Phones switch within a few minutes, with no app update. App versions before 2.4 follow the iPhone choice (phone&apos;s own map or OpenStreetMap).</p>
           </div>
         </Card>
         <Card>
@@ -218,5 +209,35 @@ export function MapsSettingsView({ initial, keys }: { initial: MapsSettings; key
         </div>
       </div>
     </>
+  );
+}
+
+function PhoneChoices<T extends string>({ label, choices, value, onChange }: { label: string; choices: ReadonlyArray<PhoneChoice<T>>; value: T; onChange: (v: T) => void }) {
+  return (
+    <div className="grid gap-2">
+      <span className="text-sm font-semibold">{label}</span>
+      <div role="radiogroup" aria-label={`Map on ${label}`} className="grid gap-2 sm:grid-cols-3">
+        {choices.map((c) => {
+          const on = value === c.value;
+          return (
+            <button
+              key={c.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange(c.value)}
+              className={cn("flex cursor-pointer flex-col gap-1 rounded-lg border-2 p-3 text-left", on ? "border-primary bg-primary-soft" : "border-border bg-background hover:border-input")}
+            >
+              <span className="flex items-center gap-2">
+                <span className="flex-1 font-semibold">{c.name}</span>
+                {on && <Check className="size-4 text-primary" aria-hidden="true" />}
+              </span>
+              <span className="text-xs font-semibold text-muted-foreground">{c.cost}</span>
+              <span className="text-sm text-muted-foreground">{c.text}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

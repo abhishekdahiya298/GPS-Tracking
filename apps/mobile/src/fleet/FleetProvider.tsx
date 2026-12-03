@@ -121,10 +121,10 @@ export function FleetProvider({ children }: { children: ReactNode }) {
       .catch(() => undefined);
     // Default map icons chosen by the platform admin (an older server without this simply 404s).
     api
-      .get<{ iconStyle?: string; iconColor?: string; mobileMap?: string }>("maps/config")
+      .get<{ iconStyle?: string; iconColor?: string; mobileMap?: string; iosMap?: string; androidMap?: string }>("maps/config")
       .then((c) => {
         applyPlatformIconDefault({ style: c.iconStyle as IconPrefs["style"], color: c.iconColor as IconPrefs["color"] });
-        applyMapEngine(c.mobileMap);
+        applyMapEngine(c);
       })
       .catch(() => undefined);
   }, []);

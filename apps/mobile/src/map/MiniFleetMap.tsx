@@ -6,7 +6,7 @@ import type { FleetDevice } from "@/fleet/model";
 import { colors, isDark } from "@/theme";
 import { useIconPrefs } from "./iconPrefs";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, boundsOf, iconPrefix, styleUrl, toFeatures } from "./model";
-import { useMapEngine } from "./mapEngine";
+import { useMapEngine, useNativeProvider } from "./mapEngine";
 import { MAP_ICONS, iconImages } from "./sprites";
 
 
@@ -39,6 +39,7 @@ export const MiniFleetMap = memo(function MiniFleetMap({ devices, focus }: { dev
 /** The phone's own map (Apple Maps on iPhone): loads at once from the system's map cache. */
 function NativeMini({ devices, focus, onDrawn }: { devices: FleetDevice[]; focus?: [number, number] | null; onDrawn: () => void }) {
   const map = useRef<MapView>(null);
+  const provider = useNativeProvider();
   const prefs = useIconPrefs();
   const data = useMemo(() => toFeatures(devices, undefined, undefined, undefined, prefs), [devices, prefs]);
   const bounds = useMemo(() => boundsOf(devices), [devices]);
@@ -61,6 +62,7 @@ function NativeMini({ devices, focus, onDrawn }: { devices: FleetDevice[]; focus
   return (
     <MapView
       ref={map}
+      provider={provider}
       style={StyleSheet.absoluteFill}
       initialRegion={{ latitude: DEFAULT_CENTER[1], longitude: DEFAULT_CENTER[0], latitudeDelta: 20, longitudeDelta: 20 }}
       userInterfaceStyle={isDark ? "dark" : "light"}
