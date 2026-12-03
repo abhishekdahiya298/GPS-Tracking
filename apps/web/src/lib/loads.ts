@@ -27,6 +27,7 @@ import { paperworkCounts } from "./paperwork";
 import { assertRateLimit } from "./rate-limit";
 import { appAccessForPhone, notifyDriverPhone } from "./driver-loads";
 import { sendSms, smsConfigured, type SmsResult } from "./sms";
+import { rememberStops } from "./load-places";
 
 /**
  * Broker loads (the signed-in side). A load is tracked through the driver's phone, and only
@@ -320,6 +321,9 @@ export async function getLoad(organizationId: string, id: string, now = new Date
   };
 }
 
+/** A load stop as an address-book entry. */
+const placeOf = (st: z.infer<typeof StopSchema>) => ({ name: st.name ?? null, address: st.address, latitude: st.latitude, longitude: st.longitude, radiusM: st.radiusM });
+
 const stopColumns = (k: "pickup" | "delivery", s: z.infer<typeof StopSchema>) => ({
   [`${k}Name`]: s.name,
   [`${k}Address`]: s.address,
@@ -444,6 +448,8 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
     throw err;
   }
   await addEvent(ctx.organizationId, id, "created", ctx.userId, now, willText ? { driverTextConsent: true } : null);
+  // Both stops go into the company's address book (offered first next time).
+  await rememberStops(ctx.organizationId, [input.pickup, input.delivery].map(placeOf), now);
   // Road distance for progress and "N mi" (best effort, in the background; needs a routing key).
   void import("./road-distance").then((m) => m.updateLoadRoadDistance(ctx.organizationId, id)).catch(() => undefined);
   // A vehicle-tracked load starts tracking at once, so it counts now (a phone load counts when the driver accepts).
@@ -545,6 +551,7 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
     if (isUniqueViolation(err)) throw new ConflictError(`Load ${patch.reference} already exists`);
     throw err;
   }
+  if (patch.pickup || patch.delivery) await rememberStops(ctx.organizationId, [patch.pickup, patch.delivery].filter((x): x is z.infer<typeof StopSchema> => Boolean(x)).map(placeOf), now);
   if (patch.pickup || patch.delivery) void import("./road-distance").then((m) => m.updateLoadRoadDistance(ctx.organizationId, id)).catch(() => undefined);
   if (switching && mode === "vehicle" && !row.acceptedAt) await recordBillableLoad(getDb(), { organizationId: ctx.organizationId, id, reference: patch.reference ?? row.reference }, now);
   await addEvent(ctx.organizationId, id, "updated", ctx.userId, now, { fields: Object.keys(patch) });

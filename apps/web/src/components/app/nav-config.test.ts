@@ -15,7 +15,9 @@ describe("navigation respects RBAC", () => {
   it("Team and Plan & billing are Settings tabs, not menu items", () => {
     const admin = { ...base, role: "ORG_ADMIN" as const };
     expect(labels(admin)).not.toContain("Team");
-    expect(settingsTabs(admin).map((t) => t.label)).toEqual(["Company", "Team", "Plan & billing", "My account"]);
+    expect(settingsTabs(admin).map((t) => t.label)).toEqual(["Company", "Team", "Places", "Plan & billing", "My account"]);
+    // Places (the address book for load stops) only with the Loads module.
+    expect(settingsTabs({ ...admin, modules: ["gps"] }).map((t) => t.label)).not.toContain("Places");
     expect(settingsTabs({ ...base, role: "VIEWER" }).map((t) => t.label)).not.toContain("Company");
   });
   it("only platform admins (viewing a customer) get the way back to the platform console", () => {
