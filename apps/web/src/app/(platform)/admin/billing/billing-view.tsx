@@ -195,6 +195,7 @@ export function BillingView({ month, months, current, lines, archived, trend, si
                   </TD>
                   <TD className="text-right font-semibold tabular-nums">
                     {money(l.amounts.totalCents)}
+                    {l.amounts.mapAddonsCents > 0 && <div className="text-xs font-normal text-muted-foreground">incl. {money(l.amounts.mapAddonsCents)} maps</div>}
                     {l.amounts.monthlyFeeCents > 0 && <div className="text-xs font-normal text-muted-foreground">incl. {money(l.amounts.monthlyFeeCents)} fee</div>}
                   </TD>
                   <TD className="text-right tabular-nums text-danger">{simCents[l.organizationId] ? `−${money(simCents[l.organizationId]!)}` : <span className="text-muted-foreground">—</span>}</TD>

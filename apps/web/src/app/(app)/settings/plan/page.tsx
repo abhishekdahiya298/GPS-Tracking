@@ -202,6 +202,9 @@ export default async function PlanPage() {
               {gps && <Row label={`Trackers (${cur.trackers} × ${money(cur.plan!.perTrackerCents)})`} value={money(cur.amounts.trackersCents)} />}
               {cur.amounts.monthlyFeeCents > 0 && <Row label="Monthly fee" value={money(cur.amounts.monthlyFeeCents)} />}
               {loads && cur.extraLoads > 0 && <Row label={`Extra loads (${cur.extraLoads} × ${money(cur.plan!.extraLoadCents)})`} value={money(cur.amounts.extraLoadsCents)} />}
+              {cur.mapAddons.map((a) => (
+                <Row key={a.label} label={`Maps: ${a.label}`} value={money(a.cents)} />
+              ))}
               <div className="mt-1 flex items-baseline justify-between rounded-lg bg-primary-soft px-3 py-2 font-semibold text-primary">
                 <span>Total (est.)</span>
                 <span className="text-base tabular-nums">{money(cur.amounts.totalCents)}</span>

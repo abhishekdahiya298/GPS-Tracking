@@ -91,6 +91,7 @@ export const PLATFORM_NAV: NavSection[] = [
     title: "Billing",
     items: [
       { href: "/admin/billing", label: "Usage & billing", icon: "receipt" },
+      { href: "/admin/map-usage", label: "Map usage", icon: "map" },
       { href: "/admin/plans", label: "Plans", icon: "layers" },
       { href: "/admin/signup", label: "Sign-up & upgrades", icon: "user" }
     ]
