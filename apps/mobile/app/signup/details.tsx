@@ -44,7 +44,7 @@ export default function SignupDetails() {
       }
       pendingSignIn.email = form.email.trim();
       pendingSignIn.password = form.password;
-      router.push({ pathname: "/signup/code", params: { token: r.token, email: r.sentTo.email ?? "", phone: r.sentTo.phone ?? "" } });
+      router.push({ pathname: "/signup/code", params: { token: r.token, email: r.sentTo.email ?? "", phone: r.sentTo.phone ?? "", check: r.sentTo.phoneVia === "firebase" ? (r.sentTo.phoneE164 ?? "") : "" } });
     } catch (e) {
       setError(e instanceof ApiError && e.kind !== "network" && e.kind !== "timeout" && e.kind !== "server" ? e.message : signInMessage(e));
     } finally {

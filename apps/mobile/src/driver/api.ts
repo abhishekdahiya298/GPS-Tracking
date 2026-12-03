@@ -98,7 +98,7 @@ async function keep<T extends SessionReply>(reply: T): Promise<T> {
 }
 
 /** Where the sign-in code went: a text (sms), the email the company has (email), or nowhere known (null). */
-export type PhoneStart = { sentTo: string | null; channel?: "sms" | "email" | "test" | null; newDriver?: boolean; testCode?: string };
+export type PhoneStart = { sentTo: string | null; channel?: "sms" | "email" | "test" | "firebase" | null; newDriver?: boolean; testCode?: string };
 
 export const driver = {
   peekInvite: (t: string) => driverApi.send<InvitePeek>("driver-app/invite", { query: { t }, anonymous: true }).then((r) => r.data),

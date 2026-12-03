@@ -14,7 +14,8 @@ import { logger } from "./logger";
 import { normalizePhone, PHONE_HINT } from "./phone";
 import { assertRateLimit } from "./rate-limit";
 import { getReadyRedisPublisher } from "./redis";
-import { sendSms, smsConfigured } from "./sms";
+import { checkFirebasePhoneProof, looksLikeFirebaseProof, phoneCodesVia } from "./firebase-phone";
+import { sendSms } from "./sms";
 
 /**
  * Public sign-up: a fleet owner, owner-operator or broker opens a company on the plan the
@@ -55,7 +56,9 @@ export const DriverJoinSchema = z.object({
   phone
 });
 
-export const VerifySchema = z.object({ token: z.string().min(16).max(64), code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code"), password: z.string().max(128).optional() });
+/** Our 6-digit code, or the Firebase proof from the /phone-check step. */
+export const CodeOrProof = z.string().trim().max(4096).refine((c) => /^\d{6}$/.test(c) || looksLikeFirebaseProof(c), "Enter the 6-digit code");
+export const VerifySchema = z.object({ token: z.string().min(16).max(64), code: CodeOrProof, password: z.string().max(128).optional() });
 
 type Pending = ({ kind: "company" } & Omit<CompanySignup, "password" | "agree">) | ({ kind: "driver"; organizationId: string; companyName: string } & Omit<z.infer<typeof DriverJoinSchema>, "code">);
 
@@ -65,12 +68,13 @@ const hashCode = (phone: string, code: string) => createHash("sha256").update(`$
 
 /** Whether new sign-ups really get a text code (the setting is on and the server can send texts). */
 export async function phoneCheckActive(): Promise<boolean> {
-  return (await getSignupSettings()).phoneCheck && smsConfigured();
+  return (await getSignupSettings()).phoneCheck && phoneCodesVia() !== null;
 }
 
 /** Where a sign-up code goes: the email (always, when email works) and the phone (when texts work). */
 type CodeTo = { email?: string; name?: string; sms: boolean };
-export type SentTo = { email: string | null; phone: string | null };
+/** phoneVia "firebase": the phone gets its code from Google on the /phone-check step, not from us. */
+export type SentTo = { email: string | null; phone: string | null; phoneVia?: "sms" | "firebase"; /** Firebase only: the number Google texts (the user typed it). */ phoneE164?: string };
 
 async function sendCode(phoneE164: string, purpose: "signup" | "driver_join" | "driver_signin", to: CodeTo = { sms: true }): Promise<SentTo> {
   await assertRateLimit("phone-code", phoneE164, 5, 3600, "Too many codes for this number. Try again in an hour.");
@@ -90,13 +94,17 @@ async function sendCode(phoneE164: string, purpose: "signup" | "driver_join" | "
       logger.error("signup.code_email_failed", { purpose }, err);
     }
   }
-  if (to.sms) {
+  const via = to.sms ? phoneCodesVia() : null;
+  if (via === "twilio") {
     const sent = await sendSms(phoneE164, `${code} is your RIO GPS code. It expires in 10 minutes.`);
     smsSent = sent.sent;
     if (!sent.sent) smsError = sent.message || "";
+  } else if (via === "firebase") {
+    // Google texts its own code when the user taps Send on the /phone-check step.
+    smsSent = true;
   }
   if (!emailSent && !smsSent) throw new ValidationError(smsError || "We couldn't send your code. Check your email and phone, then try again.");
-  return { email: emailSent && to.email ? maskEmail(to.email) : null, phone: smsSent ? mask(phoneE164) : null };
+  return { email: emailSent && to.email ? maskEmail(to.email) : null, phone: smsSent ? mask(phoneE164) : null, ...(smsSent ? (via === "firebase" ? { phoneVia: "firebase" as const, phoneE164 } : { phoneVia: "sms" as const }) : {}) };
 }
 
 /**
@@ -104,7 +112,7 @@ async function sendCode(phoneE164: string, purpose: "signup" | "driver_join" | "
  * (the only way until the SMS number is approved).
  */
 export async function sendDriverSignInCode(phoneE164: string, to: { email?: string | null; name?: string } = {}): Promise<SentTo> {
-  return sendCode(phoneE164, "driver_signin", { email: to.email ?? undefined, name: to.name, sms: smsConfigured() });
+  return sendCode(phoneE164, "driver_signin", { email: to.email ?? undefined, name: to.name, sms: phoneCodesVia() !== null });
 }
 /** Driver test numbers (demo range or the platform's test list): the code is returned, not sent. */
 export async function issueDriverTestCode(phoneE164: string): Promise<string> {
@@ -124,11 +132,13 @@ export async function checkDriverSignInCode(phoneE164: string, code: string): Pr
 /** Sign-up asks for a code when email or texts can deliver it. */
 async function companyCodeChannels(): Promise<{ any: boolean; sms: boolean }> {
   const s = await getSignupSettings();
-  const sms = s.phoneCheck && smsConfigured();
+  const sms = s.phoneCheck && phoneCodesVia() !== null;
   return { any: (s.emailCheck && isEmailEnabled()) || sms, sms };
 }
 
 async function checkCode(phoneE164: string, code: string): Promise<void> {
+  // A Firebase proof (Google texted and checked the code) instead of our own 6-digit code.
+  if (looksLikeFirebaseProof(code)) return checkFirebasePhoneProof(code, phoneE164);
   const db = getDb();
   const [row] = await db
     .select()
@@ -325,7 +335,7 @@ export async function startDriverJoin(input: z.infer<typeof DriverJoinSchema>, i
     .where(eq(schema.organizations.joinCode, input.code))
     .limit(1);
   if (!org || org.status !== "active") throw new ValidationError("We couldn't find a company with that code. Check it with your company.");
-  if (settings.phoneCheck && smsConfigured()) {
+  if (settings.phoneCheck && phoneCodesVia() !== null) {
     const sentTo = await sendCode(input.phone, "driver_join");
     return { status: "code_sent", token: await savePending({ kind: "driver", organizationId: org.id, companyName: org.name, name: input.name, phone: input.phone }), sentTo, companyName: org.name };
   }
@@ -394,7 +404,7 @@ export async function signupOptions(): Promise<{ open: Record<SignupRole, boolea
     return p?.name ?? (await roleFreePlan(db, role))?.name ?? null;
   };
   const [fleet, operator, broker] = await Promise.all([planFor("fleet"), planFor("operator"), planFor("broker")]);
-  return { open: { fleet: s.roles.fleet.open, operator: s.roles.operator.open, broker: s.roles.broker.open, driver: s.roles.driver.open }, phoneCheck: s.phoneCheck && smsConfigured(), emailCheck: s.emailCheck && isEmailEnabled(), plans: { fleet, operator, broker } };
+  return { open: { fleet: s.roles.fleet.open, operator: s.roles.operator.open, broker: s.roles.broker.open, driver: s.roles.driver.open }, phoneCheck: s.phoneCheck && phoneCodesVia() !== null, emailCheck: s.emailCheck && isEmailEnabled(), plans: { fleet, operator, broker } };
 }
 
 

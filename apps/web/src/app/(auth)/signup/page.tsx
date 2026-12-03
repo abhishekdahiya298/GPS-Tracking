@@ -7,6 +7,7 @@ import { AuthHeading } from "../auth-heading";
 import { AuthTabs } from "../auth-tabs";
 import { getPlatformSettings } from "@/lib/platform-settings";
 import { SignupFlow } from "./signup-flow";
+import { firebaseWebConfig, phoneCodesVia } from "@/lib/firebase-phone";
 
 async function signupDefaults() {
   const p = await getPlatformSettings();
@@ -38,7 +39,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <AuthTabs active="signup" />
-      <SignupFlow open={opts.open} phoneCheck={opts.phoneCheck} emailCheck={opts.emailCheck} initialRole={sp.role === "driver" || sp.code ? "driver" : null} initialCode={sp.code ?? ""} plans={opts.plans} defaults={await signupDefaults()} />
+      <SignupFlow open={opts.open} phoneCheck={opts.phoneCheck} emailCheck={opts.emailCheck} initialRole={sp.role === "driver" || sp.code ? "driver" : null} initialCode={sp.code ?? ""} plans={opts.plans} defaults={await signupDefaults()} firebase={phoneCodesVia() === "firebase" ? firebaseWebConfig() : null} />
     </>
   );
 }
