@@ -17,6 +17,10 @@ function say(err: unknown): string {
   if (code.includes("too-many-requests") || code.includes("quota-exceeded")) return "Too many codes for now. Try again in a little while.";
   if (code.includes("invalid-phone-number")) return "That phone number can't get texts. Check it and try again.";
   if (code.includes("network")) return "No connection. Check your internet and try again.";
+  if (code.includes("operation-not-allowed")) return "We can't text numbers in this country yet. Use a Canadian or US mobile number, or contact support.";
+  if (code.includes("billing-not-enabled") || code.includes("configuration-not-found")) return "Text codes are being set up. Try again later or contact support.";
+  if (code.includes("captcha-check-failed") || code.includes("invalid-app-credential")) return "We couldn't confirm you're not a robot. Reload the page and try again.";
+  if (code.includes("missing-phone-number") || code.includes("missing-verification-code")) return "Something was missing. Go back and try again.";
   return "We couldn't send or check the code. Try again.";
 }
 
@@ -55,6 +59,10 @@ export function FirebasePhoneCheck({ phone, maskedPhone, config, onProof, action
       confirmation.current = await fb.signInWithPhoneNumber(a, phone, v);
       setStep("code");
     } catch (err) {
+      // Google's own code (for support): shows in the browser console, never the number.
+      console.warn("phone check: send failed", (err as { code?: string })?.code);
+      verifier.current?.clear();
+      verifier.current = null;
       setError(say(err));
     } finally {
       setBusy(false);
@@ -73,6 +81,7 @@ export function FirebasePhoneCheck({ phone, maskedPhone, config, onProof, action
       await fb.signOut(a).catch(() => undefined);
       await onProof(proof);
     } catch (err) {
+      console.warn("phone check: verify failed", (err as { code?: string })?.code);
       setError(say(err));
     } finally {
       setBusy(false);
