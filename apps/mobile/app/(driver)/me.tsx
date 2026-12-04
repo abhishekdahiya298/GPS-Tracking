@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
-import { useEffect, useState } from "react";
-import { useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Alert, AppState, Linking, ScrollView, Text, View } from "react-native";
-import { driver } from "@/driver/api";
+import { driver, type DriverDocument } from "@/driver/api";
+import { expiryLabel } from "@/driver/model";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
 import { DriverHeader, driverStyles as ds, Group, Pill, Row } from "@/driver/parts";
@@ -19,6 +20,8 @@ export default function DriverAccount() {
   const { state, signOut } = useDriverSession();
   const data = useDriverData();
   const [notify, setNotify] = useState<boolean | null>(null);
+  const [docs, setDocs] = useState<DriverDocument[] | null>(null);
+  useFocusEffect(useCallback(() => void driver.documents().then(setDocs).catch(() => undefined), []));
   useEffect(() => {
     void notificationsAllowed().then(setNotify);
     // Re-check when the driver comes back from Settings.
@@ -76,6 +79,50 @@ export default function DriverAccount() {
           <Text style={styles.privacyText}>{me.sharing.note} Signing out stops sharing, and your company is told.</Text>
         </View>
 
+        <Text style={ds.section}>YOUR TRUCK TODAY</Text>
+        <Group>
+          <Row
+            icon="car-outline"
+            color="#1d4ed8"
+            soft="#dbe4f8"
+            title={me.vehicle?.name ?? "No truck assigned"}
+            detail={me.vehicle ? [me.vehicle.description, me.vehicle.licensePlate, me.link === "self" ? null : me.company.name].filter(Boolean).join(" · ") || "Assigned by your company" : "Your company assigns your truck"}
+          />
+        </Group>
+
+        <Text style={ds.section}>MY DOCUMENTS</Text>
+        <Group>
+          {(docs ?? []).map((d) => {
+            const e = expiryLabel(d.expiresOn);
+            const tone = e.tone === "bad" ? ["#9c1818", "#fdeeee"] : e.tone === "warn" ? ["#8f3d06", "#fff3e6"] : e.tone === "good" ? ["#0f5c2c", "#e9f7ee"] : ["#4b5563", "#eef1f5"];
+            return (
+              <Row
+                key={d.id}
+                icon="document-text-outline"
+                color={tone[0]!}
+                soft={tone[1]!}
+                title={d.title}
+                detail={e.label}
+                onPress={() =>
+                  Alert.alert(d.title, e.label, [
+                    { text: "Close", style: "cancel" },
+                    {
+                      text: "Remove",
+                      style: "destructive",
+                      onPress: () =>
+                        void driver
+                          .removeDocument(d.id)
+                          .then(() => setDocs((x) => (x ?? []).filter((y) => y.id !== d.id)))
+                          .catch((err: unknown) => Alert.alert("Not removed", err instanceof Error ? err.message : "Try again."))
+                    }
+                  ])
+                }
+              />
+            );
+          })}
+          <Row icon="add-circle-outline" color="#c2410c" soft="#fff3e6" title="Add a document" detail={docs && docs.length ? "Licence, medical card, ID…" : "Your company sees them. Reminders 30 days before expiry."} onPress={() => router.push("/driver/document")} />
+        </Group>
+
         <Text style={ds.section}>MY RECORD</Text>
         <Group>
           <Row icon="person-circle-outline" color="#133a9e" soft="#dbe4f8" title="Edit profile" detail={[me.driver.email, me.driver.licenseNumber ? `Licence ${me.driver.licenseNumber}` : null].filter(Boolean).join(" · ") || "Name, email and licence"} onPress={() => router.push("/driver/profile")} />
@@ -94,7 +141,6 @@ export default function DriverAccount() {
 
         <Text style={ds.section}>DRIVING</Text>
         <Group>
-          <Row icon="car-outline" color="#1d4ed8" soft="#dbe4f8" title={me.vehicle?.name ?? "No truck assigned"} detail={me.vehicle?.licensePlate ?? "Your company assigns your truck"} />
           <Row icon="location-outline" color={sharing ? "#136c35" : "#ad1f1f"} soft={sharing ? "#c8e8d2" : "#f6cdcd"} title="Location" detail={data.permission === "always" && data.locationEnabled ? "Always: works with the screen off" : data.permission === "while_using" ? "While using the app: change to Always" : "Off: turn it on in Settings"} onPress={data.openLocationSettings} />
           <Row
             icon="notifications-outline"
@@ -126,27 +172,7 @@ export default function DriverAccount() {
               ])
             }
           />
-          <Row
-            icon="trash-outline"
-            color="#9c1818"
-            soft="#f6c4c4"
-            title="Delete account"
-            detail="Every company stops seeing your location"
-            onPress={() =>
-              Alert.alert("Delete your driver account?", "Every company stops seeing your location and you're signed out. Companies keep the trips they already have. This can't be undone.", [
-                { text: "Cancel", style: "cancel" },
-                {
-                  text: "Delete",
-                  style: "destructive",
-                  onPress: () =>
-                    void driver
-                      .deleteAccount()
-                      .then(() => signOut())
-                      .catch((e: unknown) => Alert.alert("Not deleted", e instanceof Error ? e.message : "Try again when you have signal."))
-                }
-              ])
-            }
-          />
+          <Row icon="shield-checkmark-outline" color="#334155" soft="#e2e8f0" title="Privacy and data" detail="Who sees your location, delete account" onPress={() => router.push("/driver/privacy")} />
         </Group>
         <Text style={styles.version}>Version {Constants.expoConfig?.version ?? ""}</Text>
       </ScrollView>

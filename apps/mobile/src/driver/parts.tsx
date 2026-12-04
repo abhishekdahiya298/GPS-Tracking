@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { Image, Linking, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, elevation, radius, space, themed } from "@/theme";
+import { colors, elevation, isDark, radius, space, themed } from "@/theme";
 import { navigateTo } from "./DriverData";
 import { loadMiles, loadStage, placeName, type DriverLoad } from "./model";
 
@@ -59,6 +59,8 @@ export function Pill({ text, color, soft }: { text: string; color: string; soft:
 }
 
 const TONE = { brand: ["#1d4ed8", "#dbe4f8"], warning: ["#a3470a", "#fcd9b2"], success: ["#136c35", "#c8e8d2"], neutral: ["#4b5563", "#d6dbe3"] } as const;
+/** The light status wash behind a whole card (U1), with its border. */
+const WASH = { brand: ["#eaf1ff", "#bcd0fb"], warning: ["#fff3e6", "#fbcd9b"], success: ["#e9f7ee", "#b4e0c2"], neutral: ["#f1f3f7", "#c6cdd8"] } as const;
 const timeOf = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null);
 const dayOf = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) : null);
 
@@ -90,9 +92,10 @@ export function LoadFacts({ load }: { load: Pick<DriverLoad, "distance" | "units
 export function LoadCard({ load, expanded, onPress, dispatchPhone }: { load: DriverLoad; expanded?: boolean; onPress?: () => void; dispatchPhone?: string | null }) {
   const st = loadStage(load.status);
   const [fg, bg] = TONE[st.tone];
+  const [wash, line] = isDark ? [colors.background, bg] : WASH[st.tone];
   const next = st.next === "pickup" ? load.pickup : st.next === "delivery" ? load.delivery : null;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={[styles.load, { borderColor: bg }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" style={[styles.load, { borderColor: line, backgroundColor: wash }]}>
       <View style={[styles.edge, { backgroundColor: fg }]} />
       <View style={styles.loadTop}>
         <Tile icon="cube-outline" color={fg} soft={bg} />

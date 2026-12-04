@@ -96,6 +96,9 @@ describe("device management", () => {
     expect((await devicePATCH(req("PATCH", "admin", { active: true }), p(devA))).status).toBe(200);
     expect(await pos(now - 3 * 3600_000, 43.5, 20, true)).toMatchObject({ status: "stored" });
     expect(await listCurrentLocations(orgA, new Date(), 600)).toHaveLength(1);
+    // The live list names the vehicle's driver (U6).
+    await getDb().insert(schema.drivers).values({ organizationId: orgA, name: "Gurpreet Singh", vehicleId: vehA });
+    expect((await listCurrentLocations(orgA, new Date(), 600))[0]!.vehicle).toMatchObject({ name: "Truck 7", driverName: "Gurpreet Singh" });
     const actions = (await getDb().select({ a: schema.auditLogs.action }).from(schema.auditLogs)).map((r) => r.a);
     expect(actions).toEqual(expect.arrayContaining(["device.renamed", "device.deactivated", "device.reactivated"]));
   });

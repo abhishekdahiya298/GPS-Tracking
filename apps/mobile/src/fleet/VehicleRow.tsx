@@ -11,7 +11,7 @@ import { STATE_META, coordsText, displayName, fleetState, freshnessLine, vehicle
 /** Gap under each card. */
 const GAP = 10;
 /** The height a card takes in a list, gap included. Lists place cards without measuring them. */
-export const ROW_HEIGHT = 92 + GAP;
+export const ROW_HEIGHT = 122 + GAP;
 /** Kept for lists that still draw hairlines; cards don't need them. */
 export const ROW_INSET = 0;
 
@@ -42,10 +42,18 @@ export const VehicleRow = memo(function VehicleRow({ device, fmtSpeed, now, onPr
           <StatusPill state={state} compact />
           <Text style={styles.lineText} numberOfLines={1}>{freshnessLine(device, now).replace(/^Updated /, "")}</Text>
         </View>
-        <View style={styles.line}>
-          <Ionicons name="location-outline" size={13} color={colors.mutedForeground} />
-          <Text style={styles.lineText} numberOfLines={1}>{address?.label ?? address?.line1 ?? coordsText(device) ?? "No position yet"}</Text>
-          {ignition ? <Ionicons name="power" size={12} color={ink(ignition.tone === "good" ? colors.success : colors.danger)} accessibilityLabel={ignition.label} /> : null}
+        {device.vehicle && device.vehicle.type !== "trailer" ? (
+          <View style={styles.line}>
+            <Ionicons name="person-outline" size={13} color={device.vehicle.driverName ? colors.foreground : ink(colors.warning)} />
+            <Text style={[styles.driver, !device.vehicle.driverName && { color: ink(colors.warning) }]} numberOfLines={1}>
+              {device.vehicle.driverName ?? "No driver"}
+            </Text>
+          </View>
+        ) : null}
+        <View style={[styles.line, styles.top]}>
+          <Ionicons name="location-outline" size={13} color={colors.mutedForeground} style={styles.pin} />
+          <Text style={[styles.lineText, styles.flexText]} numberOfLines={2}>{address?.label ?? address?.line1 ?? coordsText(device) ?? "No position yet"}</Text>
+          {ignition ? <Ionicons name="power" size={12} color={ink(ignition.tone === "good" ? colors.success : colors.danger)} accessibilityLabel={ignition.label} style={styles.pin} /> : null}
         </View>
       </View>
       <View style={[styles.speed, { backgroundColor: softTint(meta.color, meta.soft) }]}>
@@ -70,6 +78,10 @@ const styles = themed(() => ({
   name: { fontSize: 16, lineHeight: 21, fontWeight: "700", color: colors.foreground },
   line: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
   lineText: { ...type.caption, flexShrink: 1, fontVariant: ["tabular-nums"] },
+  flexText: { flex: 1, lineHeight: 16 },
+  top: { alignItems: "flex-start" },
+  pin: { marginTop: 1 },
+  driver: { fontSize: 12.5, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
   speed: { width: 54, paddingVertical: 5, borderRadius: radius.lg, alignItems: "center" },
   speedValue: { fontSize: 20, lineHeight: 24, fontWeight: "800", fontVariant: ["tabular-nums"] },
   speedUnit: { fontSize: 11, lineHeight: 14, color: colors.mutedForeground }

@@ -112,18 +112,20 @@ export function currentLoad(loads: DriverLoad[]): DriverLoad | null {
 
 /** Plain words for a load's stage, and which stop comes next. */
 export function loadStage(status: string): { label: string; tone: "brand" | "warning" | "success" | "neutral"; next: "pickup" | "delivery" | null } {
+  // One colour rule for every list (U1): green = on the way, blue = at a stop, amber = waiting, grey = done.
   switch (status) {
     case "invited":
+      return { label: "To pickup", tone: "warning", next: "pickup" };
     case "tracking":
-      return { label: "To pickup", tone: "brand", next: "pickup" };
+      return { label: "To pickup", tone: "success", next: "pickup" };
     case "at_pickup":
-      return { label: "At pickup", tone: "warning", next: "pickup" };
+      return { label: "At pickup", tone: "brand", next: "pickup" };
     case "in_transit":
-      return { label: "In transit", tone: "brand", next: "delivery" };
+      return { label: "In transit", tone: "success", next: "delivery" };
     case "at_delivery":
-      return { label: "At delivery", tone: "warning", next: "delivery" };
+      return { label: "At delivery", tone: "brand", next: "delivery" };
     case "delivered":
-      return { label: "Delivered", tone: "success", next: null };
+      return { label: "Delivered", tone: "neutral", next: null };
     default:
       return { label: status, tone: "neutral", next: null };
   }
@@ -169,3 +171,36 @@ export function pwStrength(p: string): { score: number; label: string; color: st
   return score <= 1 ? { score, label: "Too short", color: "#9c1818" } : score === 2 ? { score, label: "OK", color: "#b45309" } : score === 3 ? { score, label: "Good", color: "#0f5c2c" } : { score, label: "Strong", color: "#0f5c2c" };
 }
 
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const endOfMonth = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+
+/**
+ * An expiry date as people write it: "2027-05-31", "05/2027", "5/27", "May 2027". A month alone
+ * means its last day. Returns YYYY-MM-DD, or null when it can't be read.
+ */
+export function parseExpiry(raw: string): string | null {
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  if (m) {
+    const d = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!));
+    return d.getUTCMonth() === +m[2]! - 1 ? d.toISOString().slice(0, 10) : null;
+  }
+  m = /^(\d{1,2})\s*[/.-]\s*(\d{2}|\d{4})$/.exec(s);
+  if (m && +m[1]! >= 1 && +m[1]! <= 12) return endOfMonth(m[2]!.length === 2 ? 2000 + +m[2]! : +m[2]!, +m[1]!);
+  m = /^([a-z]{3})[a-z]*\.?\s+(\d{4})$/.exec(s);
+  if (m && MONTHS.includes(m[1]!)) return endOfMonth(+m[2]!, MONTHS.indexOf(m[1]!) + 1);
+  return null;
+}
+
+/** A document's expiry in plain words, with a tone for its colour. */
+export function expiryLabel(expiresOn: string | null, now = new Date()): { label: string; tone: "good" | "warn" | "bad" | "neutral" } {
+  if (!expiresOn) return { label: "No expiry date", tone: "neutral" };
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((Date.parse(`${expiresOn}T00:00:00Z`) - today) / 86_400_000);
+  if (days < 0) return { label: "Expired", tone: "bad" };
+  if (days <= 30) return { label: `Expires in ${days} day${days === 1 ? "" : "s"}`, tone: "warn" };
+  const d = new Date(`${expiresOn}T12:00:00Z`);
+  return { label: `Valid · until ${d.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}`, tone: "good" };
+}

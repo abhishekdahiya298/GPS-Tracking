@@ -55,3 +55,23 @@ describe("pwStrength", () => {
     expect(pwStrength("Truck-202-go!x").label).toBe("Strong");
   });
 });
+
+describe("document expiry", () => {
+  it("reads the ways people write a date", async () => {
+    const { parseExpiry } = await import("./model");
+    expect(parseExpiry("2027-05-31")).toBe("2027-05-31");
+    expect(parseExpiry("2027-02-30")).toBeNull();
+    expect(parseExpiry("05/2027")).toBe("2027-05-31");
+    expect(parseExpiry("2/28")).toBe("2028-02-29");
+    expect(parseExpiry("May 2027")).toBe("2027-05-31");
+    expect(parseExpiry("sometime")).toBeNull();
+  });
+  it("says valid, expiring soon or expired", async () => {
+    const { expiryLabel } = await import("./model");
+    const now = new Date("2026-12-04T12:00:00Z");
+    expect(expiryLabel("2028-08-31", now)).toEqual({ label: "Valid · until Aug 2028", tone: "good" });
+    expect(expiryLabel("2026-12-25", now)).toEqual({ label: "Expires in 21 days", tone: "warn" });
+    expect(expiryLabel("2026-12-01", now).tone).toBe("bad");
+    expect(expiryLabel(null, now).tone).toBe("neutral");
+  });
+});

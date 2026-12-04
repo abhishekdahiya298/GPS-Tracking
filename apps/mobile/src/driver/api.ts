@@ -42,11 +42,19 @@ export interface DriverMe {
   pendingRequests?: number;
   companiesSharing?: number;
   company: { id: string; name: string; phone: string | null };
-  vehicle: { id: string; name: string; licensePlate: string | null } | null;
+  vehicle: { id: string; name: string; licensePlate: string | null; description?: string | null } | null;
   sharing: { always: true; note: string };
   locationRequest: { at: string; from: string | null } | null;
   /** Sign-in v2: can sign in with a password (older servers leave it out). */
   account?: { hasPassword: boolean; email: string | null };
+}
+export type DriverDocKind = "licence" | "medical" | "id" | "insurance" | "other";
+export interface DriverDocument {
+  id: string;
+  kind: DriverDocKind | "contract";
+  title: string;
+  expiresOn: string | null;
+  createdAt: string;
 }
 /** Sign-up v2: the account details sent with the one-time code. */
 export type NewAccount = { email?: string | null; password?: string | null };
@@ -145,6 +153,16 @@ export const driver = {
     form.append("file", { uri: f.uri, name: f.name, type: f.type } as unknown as Blob);
     return driverApi.upload<LoadPaperwork>(`driver-app/loads/${loadId}/paperwork`, form);
   },
+  /** My documents (licence, medical card…), kept with my company. */
+  documents: () => driverApi.get<{ documents: DriverDocument[] }>("driver-app/documents").then((r) => r.documents),
+  addDocument: (d: { kind: DriverDocKind; expiresOn: string | null; uri: string; name: string; type: string }) => {
+    const form = new FormData();
+    form.append("kind", d.kind);
+    if (d.expiresOn) form.append("expiresOn", d.expiresOn);
+    form.append("file", { uri: d.uri, name: d.name, type: d.type } as unknown as Blob);
+    return driverApi.upload<{ document: DriverDocument }>("driver-app/documents", form).then((r) => r.document);
+  },
+  removeDocument: (id: string) => driverApi.delete<{ ok: true }>(`driver-app/documents/${id}`),
   /** Deletes the driver account; every company stops seeing this phone. Then sign out locally. */
   deleteAccount: () => driverApi.post<{ deleted: true; companiesLeft: number }>("driver-app/account/delete", { confirm: "DELETE" }),
   setPushToken: (token: string | null) => driverApi.send<void>("driver-app/push", { method: "PUT", body: { token } }),

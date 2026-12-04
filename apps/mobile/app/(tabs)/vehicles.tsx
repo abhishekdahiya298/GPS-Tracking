@@ -7,6 +7,8 @@ import { Button } from "@/components/ui";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
 import { FILTERS, STATE_META, countByFilter, selectDevices, type FleetDevice, type FleetFilter } from "@/fleet/model";
 import { ROW_HEIGHT, VehicleRow } from "@/fleet/VehicleRow";
+import { Locked } from "@/loads/Locked";
+import { useRole } from "@/loads/RoleProvider";
 import { colors, space, themed } from "@/theme";
 
 type Kind = "all" | "truck" | "trailer" | "asset";
@@ -19,6 +21,10 @@ export default function VehiclesScreen() {
   const now = useNow();
   const params = useLocalSearchParams<{ filter?: string }>();
   const [filter, setFilter] = useState<FleetFilter>("all");
+  // GPS trackers | Cameras (U6): Cameras follows the plan (Console › Plans), locked until it's in.
+  const { locked } = useRole();
+  const camerasLocked = locked("cameras");
+  const [view, setView] = useState<"gps" | "cameras">("gps");
 
   // Opened from a status tile on Home: start with that status chosen.
   useEffect(() => {
@@ -52,25 +58,51 @@ export default function VehiclesScreen() {
 
   const header = (
     <ScreenHeader org={orgName} title="Vehicles" badge={loading ? undefined : String(devices.length)}>
-      <SearchBox value={search} onChangeText={setSearch} placeholder="Search name or plate" label="Search vehicles" />
       <Segmented
-        label="Kind of vehicle"
-        value={kind}
-        onChange={setKind}
+        label="GPS trackers or cameras"
+        value={view}
+        onChange={setView}
         options={[
-          { value: "all", label: "All" },
-          { value: "truck", label: "Vehicles" },
-          { value: "trailer", label: "Trailers" },
-          { value: "asset", label: "Assets" }
+          { value: "gps", label: "GPS trackers", icon: "radio-outline" },
+          { value: "cameras", label: camerasLocked ? "Cameras · Upgrade" : "Cameras", icon: camerasLocked ? "lock-closed" : "videocam-outline" }
         ]}
       />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
-        {FILTERS.map((f) => (
-          <Chip key={f.key} label={f.label} count={loading ? undefined : counts[f.key]} selected={f.key === filter} dot={f.key === "all" ? undefined : STATE_META[f.key].color} glyph={f.key} onPress={() => setFilter(f.key)} />
-        ))}
-      </ScrollView>
+      {view === "cameras" ? null : (
+        <>
+          <SearchBox value={search} onChangeText={setSearch} placeholder="Search name or plate" label="Search vehicles" />
+          <Segmented
+            label="Kind of vehicle"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "all", label: "All" },
+              { value: "truck", label: "Vehicles" },
+              { value: "trailer", label: "Trailers" },
+              { value: "asset", label: "Assets" }
+            ]}
+          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+            {FILTERS.map((f) => (
+              <Chip key={f.key} label={f.label} count={loading ? undefined : counts[f.key]} selected={f.key === filter} dot={f.key === "all" ? undefined : STATE_META[f.key].color} glyph={f.key} onPress={() => setFilter(f.key)} />
+            ))}
+          </ScrollView>
+        </>
+      )}
     </ScreenHeader>
   );
+
+  if (view === "cameras") {
+    return (
+      <View style={styles.wrap}>
+        {header}
+        {camerasLocked ? (
+          <Locked what="Cameras" />
+        ) : (
+          <EmptyState icon="videocam-outline" tone="brand" title="No dash cams connected yet" note="When your dash cams are connected, live video and events show here next to each truck." />
+        )}
+      </View>
+    );
+  }
 
   if (loading) {
     return (

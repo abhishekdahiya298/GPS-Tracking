@@ -182,8 +182,7 @@ export default function AccountScreen() {
           <Card style={styles.group}>
             <LinkRow icon="lock-closed-outline" label="Change password" onPress={() => router.push("/password")} color="#5a1fc0" soft="#d0bbf9" />
             <LinkRow icon="help-circle-outline" label="Help" onPress={() => void Linking.openURL("https://www.riogps.com/help")} color="#0f5c2c" soft="#b4e0c2" />
-            <LinkRow icon="shield-checkmark-outline" label="Privacy policy" onPress={() => void Linking.openURL("https://www.riogps.com/privacy")} color="#8f3d06" soft="#fbcd9b" />
-            <LinkRow icon="trash-outline" label="Delete account" onPress={() => router.push("/account-delete")} color="#9c1818" soft="#f6c4c4" last />
+            <LinkRow icon="shield-checkmark-outline" label="Privacy and data" onPress={() => router.push("/privacy")} color="#334155" soft="#e2e8f0" last />
           </Card>
         </FadeInUp>
 
