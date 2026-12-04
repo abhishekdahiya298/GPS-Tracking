@@ -91,3 +91,18 @@ describe("isLoadPositionStale", () => {
     expect(isLoadPositionStale(new Date("2026-11-02T11:29:00Z"), now)).toBe(true);
   });
 });
+
+describe("load distance", () => {
+  const toronto = { latitude: 43.6453, longitude: -79.3806 };
+  const montreal = { latitude: 45.5048, longitude: -73.5566 };
+  it("uses the road route when there is one, else straight line × road factor marked estimated", async () => {
+    const { loadDistance, formatLoadDistance } = await import("./loads.js");
+    expect(loadDistance(541_000, toronto, montreal)).toEqual({ meters: 541_000, estimated: false });
+    const est = loadDistance(null, toronto, montreal);
+    expect(est.estimated).toBe(true);
+    expect(est.meters).toBeGreaterThan(600_000);
+    expect(formatLoadDistance({ meters: 663_000, estimated: false }, "imperial")).toBe("412 mi");
+    expect(formatLoadDistance({ meters: 663_000, estimated: true }, "metric")).toBe("about 663 km");
+    expect(formatLoadDistance(null, "metric")).toBeNull();
+  });
+});

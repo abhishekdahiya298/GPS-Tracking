@@ -45,6 +45,7 @@ export default function NewLoadScreen() {
   const [lookup, setLookup] = useState<DriverLookup | null>(null);
   const [reference, setReference] = useState("");
   const [customer, setCustomer] = useState("");
+  const [pickupNumber, setPickupNumber] = useState("");
   const [carrier, setCarrier] = useState("");
   const [pickup, setPickup] = useState<PickedPlace | null>(null);
   const [delivery, setDelivery] = useState<PickedPlace | null>(null);
@@ -98,6 +99,7 @@ export default function NewLoadScreen() {
       const r = await loadsApi.create({
         reference: reference.trim(),
         customerName: customer.trim() || null,
+        pickupNumber: pickupNumber.trim() || null,
         carrierName: broker ? carrier.trim() || null : null,
         driverName: broker ? (lookup?.name ?? null) : driver!.name,
         driverPhone: broker ? e164 : driver!.phone,
@@ -191,10 +193,11 @@ export default function NewLoadScreen() {
           <View style={styles.flex}>
             <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" />
           </View>
-          <View style={styles.flex2}>
-            <Field label="Customer · their ref" value={customer} onChangeText={setCustomer} placeholder="Optional" />
+          <View style={styles.flex}>
+            <Field label="Pickup number" value={pickupNumber} onChangeText={setPickupNumber} placeholder="PO, pickup #" autoCapitalize="characters" />
           </View>
         </View>
+        <Field label="Customer (optional)" value={customer} onChangeText={setCustomer} placeholder="Who the load is for" icon="business-outline" />
         <PlaceField label="Pickup" value={pickup} onChange={setPickup} />
         <PlaceField label="Delivery" value={delivery} onChange={setDelivery} near={pickup} />
         <View style={styles.pair}>

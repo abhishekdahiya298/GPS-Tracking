@@ -1,3 +1,4 @@
+import { formatLoadDistance, loadDistance, type LoadDistance } from "@rio-gps/core/loads";
 /**
  * Driver mode, plain TypeScript (unit-tested): what the phone sends and how it is shown.
  * Location is shared all the time while the driver is signed in. There is no duty switch.
@@ -79,6 +80,24 @@ export interface DriverLoad {
   byPhone?: boolean;
   /** The driver stopped sharing for this load. */
   paused?: boolean;
+  /** The number to give at the shipper (older servers leave it out). */
+  pickupNumber?: string | null;
+  /** Pickup → delivery (older servers leave it out). */
+  distance?: LoadDistance;
+  /** The sending company's units. */
+  units?: "imperial" | "metric";
+}
+
+/** "412 mi" / "about 663 km" for a load, in its company's units; null when unknown. */
+export function loadMiles(l: { distance?: LoadDistance; units?: "imperial" | "metric" }): string | null {
+  return formatLoadDistance(l.distance, l.units ?? "imperial");
+}
+
+/** Miles (or km) still to go from the phone's last fix to the delivery: straight line × road factor, "about". */
+export function milesLeft(l: { delivery: { lat: number; lon: number }; units?: "imperial" | "metric" }, at: { latitude: number; longitude: number } | null): string | null {
+  if (!at) return null;
+  const d = loadDistance(null, at, { latitude: l.delivery.lat, longitude: l.delivery.lon });
+  return formatLoadDistance(d, l.units ?? "imperial");
 }
 
 /** The load the driver is working on now: on the road first, then the next pickup. */

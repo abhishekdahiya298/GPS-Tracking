@@ -69,6 +69,7 @@ function Screens() {
     if (driverIn) {
       if (data.type === "driver_request" || data.type === "load_request") router.navigate("/today");
       else if (data.type === "driver_removed") router.navigate({ pathname: "/driver/removed", params: { company: String(data.company ?? "") } });
+      else if (data.type === "load" && data.loadId) router.navigate({ pathname: "/driver/load", params: { id: String(data.loadId) } });
       else if (data.type === "paperwork" && data.loadId) router.navigate({ pathname: "/driver/paperwork", params: { id: String(data.loadId) } });
       else if (data.type === "location_request") router.navigate({ pathname: "/driver/request", params: { from: String(data.from ?? ""), message: String(data.message ?? ""), at: String(data.at ?? "") } });
       else void driver.refresh();
@@ -119,6 +120,7 @@ function Screens() {
         <Stack.Screen name="account-delete" options={{ ...pushed, title: "Delete account" }} />
         <Stack.Screen name="load/[id]" options={{ ...pushed, title: "Load" }} />
         <Stack.Screen name="load/new" options={{ ...pushed, title: "New load", presentation: "modal" }} />
+        <Stack.Screen name="load/edit" options={{ ...pushed, title: "Edit load", presentation: "modal" }} />
         <Stack.Screen name="driver-detail/[id]" options={{ ...pushed, title: "Driver" }} />
       </Stack.Protected>
       <Stack.Protected guard={driverIn && setupDone}>

@@ -292,6 +292,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
       reference: String(f.get("reference") ?? "").trim(),
       carrierName: String(f.get("carrierName") ?? "").trim() || null,
       customerName: String(f.get("customerName") ?? "").trim() || null,
+      pickupNumber: String(f.get("pickupNumber") ?? "").trim() || null,
       driverName: String(f.get("driverName") ?? "").trim() || null,
       driverPhone: String(f.get("driverPhone") ?? "").trim() || null,
       ...(mode === "vehicle" ? { vehicleId: vehicleId || null } : {}),
@@ -397,8 +398,11 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
           <Field id="reference" label="Load number" required>
             <Input id="reference" name="reference" required maxLength={40} defaultValue={initial?.reference} placeholder="L-10432" autoFocus={!initial} />
           </Field>
-          <Field id="customerName" label="Customer · their ref">
-            <Input id="customerName" name="customerName" maxLength={120} defaultValue={initial?.customerName ?? ""} placeholder="Metro Foods · PO 88213" />
+          <Field id="pickupNumber" label="Pickup number" description="The number the driver gives at the shipper (pickup #, PO).">
+            <Input id="pickupNumber" name="pickupNumber" maxLength={40} defaultValue={initial?.pickupNumber ?? ""} placeholder="PO 88213" />
+          </Field>
+          <Field id="customerName" label="Customer">
+            <Input id="customerName" name="customerName" maxLength={120} defaultValue={initial?.customerName ?? ""} placeholder="Metro Foods" />
           </Field>
           <Field id="carrierName" label="Carrier">
             <Input id="carrierName" name="carrierName" maxLength={120} defaultValue={initial?.carrierName ?? ""} />

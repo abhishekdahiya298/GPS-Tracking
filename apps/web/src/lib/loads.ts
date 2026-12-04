@@ -12,6 +12,8 @@ import {
   isLoadEnded,
   isLoadPositionStale,
   isLoadTracking,
+  loadDistance,
+  type LoadDistance,
   type LoadEventType,
   type LoadStatus
 } from "@rio-gps/core/loads";
@@ -93,8 +95,10 @@ const StopSchema = z.object({
 const LoadFields = z.object({
   reference: z.string().trim().min(1).max(40),
   carrierName: optionalText(120),
-  /** Who the load is for (shipper / customer), with their reference if any. */
+  /** Who the load is for (shipper / customer). */
   customerName: optionalText(120),
+  /** The number the driver gives at the shipper (pickup #, PO, BOL). */
+  pickupNumber: optionalText(40),
   driverName: optionalText(80),
   driverPhone: PhoneSchema.nullish().transform((v) => v ?? null),
   notes: optionalText(1_000),
@@ -155,6 +159,9 @@ export interface LoadSummaryDto {
   status: LoadStatus;
   carrierName: string | null;
   customerName: string | null;
+  pickupNumber: string | null;
+  /** Pickup → delivery: the road route, or an estimate ("about"). */
+  distance: LoadDistance;
   /** Why it was cancelled, when it was. */
   cancelReason: string | null;
   /** Road distance pickup -> delivery (metres) when a routing service worked it out; else null. */
@@ -223,6 +230,8 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     status: r.status,
     carrierName: r.carrierName,
     customerName: r.customerName,
+    pickupNumber: r.pickupNumber ?? null,
+    distance: loadDistance(r.routeDistanceM, pickup, delivery),
     cancelReason: r.cancelReason,
     routeDistanceM: r.routeDistanceM ?? null,
     driverName: r.driverName,
@@ -433,6 +442,7 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
         reference: input.reference,
         carrierName: input.carrierName,
         customerName: input.customerName,
+        pickupNumber: input.pickupNumber,
         driverName: input.driverName,
         driverPhone: input.driverPhone,
         trackingMode: input.trackingMode,
@@ -547,7 +557,7 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   const newDriver = mode === "phone" && ((switching && Boolean(patch.driverPhone ?? row.driverPhone)) || (patch.driverPhone !== undefined && patch.driverPhone !== null && patch.driverPhone !== row.driverPhone));
   if (newDriver) Object.assign(set, { acceptedAt: null, sharingStoppedAt: null, ...(row.status === "tracking" ? { status: "invited" } : {}) });
   if (patch.vehicleId !== undefined) set.vehicleId = patch.vehicleId;
-  for (const k of ["reference", "carrierName", "customerName", "driverName", "driverPhone", "notes"] as const) if (patch[k] !== undefined) set[k] = patch[k];
+  for (const k of ["reference", "carrierName", "customerName", "pickupNumber", "driverName", "driverPhone", "notes"] as const) if (patch[k] !== undefined) set[k] = patch[k];
   if (patch.pickup) Object.assign(set, stopColumns("pickup", patch.pickup));
   if (patch.delivery) Object.assign(set, stopColumns("delivery", patch.delivery));
   try {
@@ -568,6 +578,11 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   if (newDriver) await sendToDriverApp(ctx, { id, reference: patch.reference ?? row.reference, driverPhone: (patch.driverPhone ?? row.driverPhone)!, driverName: patch.driverName ?? row.driverName }, false);
   // A truck load given to another truck or driver: tell the new one.
   const truckChanged = mode === "vehicle" && ((patch.vehicleId !== undefined && patch.vehicleId !== row.vehicleId) || (patch.driverPhone != null && patch.driverPhone !== row.driverPhone) || switching);
+  // Same driver, new stops, times or numbers: tell their app (they already have the load).
+  const detailsChanged = Boolean(patch.pickup || patch.delivery || patch.pickupNumber !== undefined || patch.reference !== undefined || patch.notes !== undefined);
+  const phoneNow = patch.driverPhone !== undefined ? patch.driverPhone : row.driverPhone;
+  if (detailsChanged && !newDriver && !truckChanged && phoneNow && mode === "phone" && row.acceptedAt)
+    await notifyDriverPhone(phoneNow, `Load ${patch.reference ?? row.reference} changed`, "Open RIO GPS to see the new stops, times or numbers.", { type: "load", loadId: id });
   if (truckChanged)
     await notifyTruckLoad(ctx.organizationId, { reference: patch.reference ?? row.reference, vehicleId: patch.vehicleId !== undefined ? patch.vehicleId : row.vehicleId, driverPhone: patch.driverPhone !== undefined ? patch.driverPhone : row.driverPhone, pickup: patch.pickup ? (patch.pickup.name ?? patch.pickup.address) : (row.pickupName ?? row.pickupAddress), delivery: patch.delivery ? (patch.delivery.name ?? patch.delivery.address) : (row.deliveryName ?? row.deliveryAddress) });
 }

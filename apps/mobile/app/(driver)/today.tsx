@@ -8,7 +8,7 @@ import type { DriverRequest, LoadAnswer, LoadRequest } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
 import { ago, currentLoad, greeting } from "@/driver/model";
-import { DriverHeader, driverStyles as ds, Group, LoadCard, Row } from "@/driver/parts";
+import { DriverHeader, driverStyles as ds, Group, LoadCard, LoadFacts, Row } from "@/driver/parts";
 import { colors, elevation, space, themed } from "@/theme";
 
 /** Today (D3B, D3, D4, D12): the driver is on the map with or without a load. */
@@ -245,6 +245,7 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
           </View>
         </View>
       </View>
+      <LoadFacts load={r} />
       <Text style={styles.reqText}>If you accept, {r.from.name} sees your location for this load only, until it&apos;s delivered. You can stop sharing any time.</Text>
       <View style={styles.reqBtns}>
         <Pressable onPress={confirmDecline} disabled={!!busy} style={[styles.reqBtn, styles.reqNo]} accessibilityRole="button" accessibilityLabel={`Decline load ${r.reference}`}>

@@ -1,0 +1,1 @@
+ALTER TABLE "loads" ADD COLUMN "pickup_number" text;

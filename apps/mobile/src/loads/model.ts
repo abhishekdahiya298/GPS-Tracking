@@ -1,3 +1,4 @@
+import type { LoadDistance } from "@rio-gps/core/loads";
 /**
  * Loads for owners and brokers (web /api/loads): the shapes the server sends, and the plain words
  * the screens show for them. No React here, so it is unit-tested.
@@ -20,6 +21,10 @@ export interface LoadSummary {
   status: LoadStatus;
   carrierName: string | null;
   customerName: string | null;
+  /** The number the driver gives at the shipper (older servers leave it out). */
+  pickupNumber?: string | null;
+  /** Pickup → delivery (older servers leave it out). */
+  distance?: LoadDistance;
   cancelReason: string | null;
   routeDistanceM: number | null;
   driverName: string | null;

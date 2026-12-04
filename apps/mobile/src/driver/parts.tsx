@@ -6,7 +6,7 @@ import { Image, Linking, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, elevation, radius, space, themed } from "@/theme";
 import { navigateTo } from "./DriverData";
-import { loadStage, placeName, type DriverLoad } from "./model";
+import { loadMiles, loadStage, placeName, type DriverLoad } from "./model";
 
 /* eslint-disable-next-line @typescript-eslint/no-require-imports -- React Native loads images with require() */
 const LOGO = require("../../assets/logo.png");
@@ -63,6 +63,30 @@ const timeOf = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([
 const dayOf = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) : null);
 
 /** A load as a card with a status edge (D9): reference, stage, route, next stop, Navigate. */
+/** Miles and the pickup number, on every load card and screen. */
+export function LoadFacts({ load }: { load: Pick<DriverLoad, "distance" | "units" | "pickupNumber"> }) {
+  const miles = loadMiles(load);
+  if (!miles && !load.pickupNumber) return null;
+  return (
+    <View style={styles.facts}>
+      {miles ? (
+        <View style={styles.fact} accessibilityLabel={`Distance ${miles}`}>
+          <Ionicons name="git-commit-outline" size={14} color={colors.foreground} />
+          <Text style={styles.factText}>{miles}</Text>
+        </View>
+      ) : null}
+      {load.pickupNumber ? (
+        <View style={styles.fact} accessibilityLabel={`Pickup number ${load.pickupNumber}`}>
+          <Text style={styles.factLabel}>Pickup #</Text>
+          <Text style={styles.factText} selectable>
+            {load.pickupNumber}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function LoadCard({ load, expanded, onPress, dispatchPhone }: { load: DriverLoad; expanded?: boolean; onPress?: () => void; dispatchPhone?: string | null }) {
   const st = loadStage(load.status);
   const [fg, bg] = TONE[st.tone];
@@ -87,6 +111,7 @@ export function LoadCard({ load, expanded, onPress, dispatchPhone }: { load: Dri
           ) : null}
         </View>
       </View>
+      <LoadFacts load={load} />
       {next ? (
         <View style={styles.next}>
           <Ionicons name="location" size={16} color={st.next === "pickup" ? "#136c35" : "#d81e2c"} />
@@ -182,6 +207,10 @@ const styles = themed(() => ({
   loadTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   loadRef: { fontSize: 17, fontWeight: "700", color: colors.foreground },
   route: { fontSize: 13, color: colors.mutedForeground, marginTop: 2 },
+  facts: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  fact: { flexDirection: "row", alignItems: "center", gap: 5, height: 28, paddingHorizontal: 10, borderRadius: 10, backgroundColor: colors.muted },
+  factLabel: { fontSize: 12, fontWeight: "600", color: colors.mutedForeground },
+  factText: { fontSize: 13, fontWeight: "800", color: colors.foreground },
   from: { fontSize: 12, fontWeight: "600", color: colors.primary, marginTop: 2 },
   next: { flexDirection: "row", gap: space.sm, padding: 12, borderRadius: radius.lg, backgroundColor: colors.muted },
   nextLabel: { fontSize: 11, fontWeight: "800", letterSpacing: 0.5, color: colors.mutedForeground },

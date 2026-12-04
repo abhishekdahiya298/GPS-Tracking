@@ -275,5 +275,19 @@ describe("loads: decline and manual outcomes", () => {
     expect(d.driverPhone).toBe("+16475550199");
     expect(d.events.at(-1)?.type).toBe("updated");
   });
+
+  it("the pickup number and distance come back; editing them is logged", async () => {
+    const { json } = await create("dispatch", newLoad({ reference: "L-303", pickupNumber: "PO 88213" }));
+    const g = (await (await loadGET(req("GET", `/api/loads/${json.id}`, "dispatch"), p(json.id))).json()) as { pickupNumber: string; distance: { meters: number; estimated: boolean } };
+    expect(g.pickupNumber).toBe("PO 88213");
+    expect(g.distance.estimated).toBe(true);
+    expect(g.distance.meters).toBeGreaterThan(500_000);
+    const r = await loadPATCH(req("PATCH", `/api/loads/${json.id}`, "dispatch", { pickupNumber: "PO 99000", reference: "L-303B" }), p(json.id));
+    const d = (await r.json()) as { pickupNumber: string; reference: string; events: { type: string }[] };
+    expect(d).toMatchObject({ pickupNumber: "PO 99000", reference: "L-303B" });
+    expect(d.events.at(-1)?.type).toBe("updated");
+    const cleared = (await (await loadPATCH(req("PATCH", `/api/loads/${json.id}`, "dispatch", { pickupNumber: null }), p(json.id))).json()) as { pickupNumber: string | null };
+    expect(cleared.pickupNumber).toBeNull();
+  });
 });
 

@@ -77,9 +77,11 @@ describe("filters and counts", () => {
 
 describe("stop times", () => {
   it("joins arrival and departure", () => {
+    // Today (UTC), so the times show without a weekday.
+    const day = new Date().toISOString().slice(0, 10);
     const ev = [
-      { type: "arrived_pickup", at: "2026-12-03T14:02:00Z", actorName: null, latitude: null, longitude: null },
-      { type: "departed_pickup", at: "2026-12-03T14:48:00Z", actorName: null, latitude: null, longitude: null }
+      { type: "arrived_pickup", at: `${day}T14:02:00Z`, actorName: null, latitude: null, longitude: null },
+      { type: "departed_pickup", at: `${day}T14:48:00Z`, actorName: null, latitude: null, longitude: null }
     ];
     expect(stopTimes(ev, "pickup", "UTC")).toBe("Arrived 2:02 PM · Left 2:48 PM");
     expect(stopTimes(ev, "delivery", "UTC")).toBeNull();

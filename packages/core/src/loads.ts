@@ -156,3 +156,24 @@ export const LOAD_STALE_MINUTES = 30;
 export function isLoadPositionStale(lastPositionAt: Date | null, now: Date): boolean {
   return lastPositionAt === null || now.getTime() - lastPositionAt.getTime() > LOAD_STALE_MINUTES * 60_000;
 }
+
+export interface LoadDistance {
+  /** Pickup → delivery, metres. */
+  meters: number;
+  /** True when it's the straight line × ROAD_FACTOR, not a real road route ("about"). */
+  estimated: boolean;
+}
+
+/** The load's length: the road route when a routing service gave one, else straight line × ROAD_FACTOR. */
+export function loadDistance(routeDistanceM: number | null | undefined, pickup: { latitude: number; longitude: number }, delivery: { latitude: number; longitude: number }): LoadDistance {
+  if (routeDistanceM && routeDistanceM > 0) return { meters: routeDistanceM, estimated: false };
+  return { meters: Math.round(haversineMeters(ll(pickup), ll(delivery)) * ROAD_FACTOR), estimated: true };
+}
+
+/** "412 mi" / "about 663 km": whole units, "about" for an estimate. */
+export function formatLoadDistance(d: LoadDistance | null | undefined, system: "imperial" | "metric"): string | null {
+  if (!d || !(d.meters > 0)) return null;
+  const v = Math.round(system === "imperial" ? d.meters / 1609.344 : d.meters / 1000);
+  const s = `${Math.max(1, v).toLocaleString("en-US")} ${system === "imperial" ? "mi" : "km"}`;
+  return d.estimated ? `about ${s}` : s;
+}
