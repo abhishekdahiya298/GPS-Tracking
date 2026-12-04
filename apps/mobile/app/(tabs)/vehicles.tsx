@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, Platform, RefreshControl, ScrollView, View } from "react-native";
+import { FlatList, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Banner, Chip, EmptyState, ListSkeleton, ScreenHeader, SearchBox, Segmented } from "@/components/kit";
 import { FadeInUp, LoadingBar } from "@/components/motion";
 import { Button } from "@/components/ui";
@@ -9,7 +9,8 @@ import { FILTERS, STATE_META, countByFilter, selectDevices, type FleetDevice, ty
 import { ROW_HEIGHT, VehicleRow } from "@/fleet/VehicleRow";
 import { Locked } from "@/loads/Locked";
 import { useRole } from "@/loads/RoleProvider";
-import { colors, space, themed } from "@/theme";
+import { Ionicons } from "@expo/vector-icons";
+import { colors, isDark, space, themed } from "@/theme";
 
 type Kind = "all" | "truck" | "trailer" | "asset";
 /** Anything with an engine (truck, semi, van, pickup, car, bus) is a vehicle; trailers on their own; equipment and other are assets. */
@@ -58,15 +59,7 @@ export default function VehiclesScreen() {
 
   const header = (
     <ScreenHeader org={orgName} title="Vehicles" badge={loading ? undefined : String(devices.length)}>
-      <Segmented
-        label="GPS trackers or cameras"
-        value={view}
-        onChange={setView}
-        options={[
-          { value: "gps", label: "GPS trackers", icon: "radio-outline" },
-          { value: "cameras", label: camerasLocked ? "Cameras · Upgrade" : "Cameras", icon: camerasLocked ? "lock-closed" : "videocam-outline" }
-        ]}
-      />
+      <ViewTiles view={view} onChange={setView} camerasLocked={camerasLocked} live={devices.length} />
       {view === "cameras" ? null : (
         <>
           <SearchBox value={search} onChangeText={setSearch} placeholder="Search name or plate" label="Search vehicles" />
@@ -180,4 +173,58 @@ const styles = themed(() => ({
   // The chips run to the screen edge, so a chip half in view shows there are more to the side.
   chipScroll: { marginHorizontal: -space.lg },
   chips: { paddingHorizontal: space.lg, gap: 6 }
+}));
+
+/** GPS trackers | Cameras (U6): two big tiles. Cameras wears a lock and "Upgrade to unlock" when the plan doesn't include it. */
+function ViewTiles({ view, onChange, camerasLocked, live }: { view: "gps" | "cameras"; onChange: (v: "gps" | "cameras") => void; camerasLocked: boolean; live: number }) {
+  const tile = (key: "gps" | "cameras", icon: keyof typeof Ionicons.glyphMap, title: string, sub: string) => {
+    const on = view === key;
+    const locked = key === "cameras" && camerasLocked;
+    return (
+      <Pressable
+        key={key}
+        onPress={() => onChange(key)}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: on }}
+        accessibilityLabel={`${title}. ${sub}`}
+        style={[tiles.tile, on ? tiles.on : locked ? tiles.locked : tiles.off]}
+      >
+        <View style={[tiles.icon, { backgroundColor: on ? "rgba(255,255,255,0.18)" : locked ? "#fef3c7" : colors.muted }]}>
+          <Ionicons name={icon} size={18} color={on ? "#ffffff" : locked ? "#92400e" : colors.primary} />
+          {locked ? (
+            <View style={tiles.lock}>
+              <Ionicons name="lock-closed" size={9} color="#ffffff" />
+            </View>
+          ) : null}
+        </View>
+        <View style={tiles.flex}>
+          <Text style={[tiles.title, { color: on ? "#ffffff" : locked ? "#78350f" : colors.foreground }]} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={[tiles.sub, { color: on ? "rgba(255,255,255,0.85)" : locked ? "#b45309" : colors.mutedForeground }]} numberOfLines={1}>
+            {sub}
+          </Text>
+        </View>
+      </Pressable>
+    );
+  };
+  return (
+    <View style={tiles.row} accessibilityRole="tablist">
+      {tile("gps", "radio-outline", "GPS trackers", `${live} vehicle${live === 1 ? "" : "s"}`)}
+      {tile("cameras", "videocam-outline", "Cameras", camerasLocked ? "Upgrade to unlock" : "Dash cams")}
+    </View>
+  );
+}
+
+const tiles = themed(() => ({
+  row: { flexDirection: "row", gap: 8 },
+  flex: { flex: 1, minWidth: 0 },
+  tile: { flex: 1, height: 56, borderRadius: 16, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, borderWidth: 1.5 },
+  on: { backgroundColor: colors.primary, borderColor: colors.primary },
+  off: { backgroundColor: colors.background, borderColor: colors.border },
+  locked: { backgroundColor: isDark ? colors.background : "#fffbeb", borderColor: "#f3d38a" },
+  icon: { width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  lock: { position: "absolute", right: -4, bottom: -4, width: 18, height: 18, borderRadius: 9, backgroundColor: "#92400e", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: isDark ? colors.background : "#fffbeb" },
+  title: { fontSize: 14.5, fontWeight: "800" },
+  sub: { fontSize: 11.5, fontWeight: "700" }
 }));
