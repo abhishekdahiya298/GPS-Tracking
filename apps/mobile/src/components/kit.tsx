@@ -299,19 +299,24 @@ const FILTER_GLYPH: Record<string, IconName> = { all: "layers", moving: "play", 
 export const Chip = memo(function Chip({ label, count, selected, dot, glyph, onPress }: { label: string; count?: number; selected: boolean; dot?: string; glyph?: string; onPress: () => void }) {
   const tint = dot ?? colors.primary;
   const icon = glyph ? FILTER_GLYPH[glyph] : undefined;
+  // Status chips (U6) wear their status colour: a light wash and border, filled when chosen.
+  const status = dot ? (selected ? { backgroundColor: ink(dot), borderColor: ink(dot) } : { backgroundColor: isDark ? colors.background : `${dot}1f`, borderColor: `${dot}66` }) : null;
+  const fg = selected ? colors.primaryForeground : dot ? ink(dot) : colors.foreground;
   return (
-    <PressableScale onPress={onPress} hitSlop={4} style={[styles.chip, selected && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={count === undefined ? label : `${label}, ${count}`}>
+    <PressableScale onPress={onPress} hitSlop={4} style={[styles.chip, selected && styles.chipOn, status]} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={count === undefined ? label : `${label}, ${count}`}>
       {icon ? (
-        <View style={[styles.chipTile, { backgroundColor: selected ? "rgba(255,255,255,0.18)" : softTint(tint, colors.primarySoft) }]}>
+        <View style={[styles.chipTile, { backgroundColor: selected ? "rgba(255,255,255,0.18)" : dot ? colors.background : softTint(tint, colors.primarySoft) }]}>
           <Ionicons name={icon} size={11} color={selected ? colors.primaryForeground : ink(tint)} />
         </View>
       ) : dot && !selected ? (
         <View style={[styles.chipDot, { backgroundColor: ink(dot) }]} />
       ) : null}
-      <Text style={[styles.chipText, selected && styles.chipTextOn]}>
-        {label}
-        {count !== undefined ? <Text style={styles.chipCount}>{` ${count}`}</Text> : ""}
-      </Text>
+      <Text style={[styles.chipText, { color: fg, fontWeight: dot ? "800" : "600" }]}>{label}</Text>
+      {count !== undefined ? (
+        <View style={[styles.chipBubble, { backgroundColor: selected ? "rgba(255,255,255,0.22)" : colors.background }]}>
+          <Text style={[styles.chipBubbleText, { color: fg }]}>{count}</Text>
+        </View>
+      ) : null}
     </PressableScale>
   );
 });
@@ -501,6 +506,8 @@ const styles = themed(() => ({
   chipOn: { backgroundColor: isDark ? colors.primary : "#0f1f4d", borderColor: isDark ? colors.primary : "#0f1f4d" },
   chipTile: { width: 22, height: 22, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   chipCount: { fontWeight: "600", opacity: 0.7 },
+  chipBubble: { minWidth: 22, height: 20, paddingHorizontal: 6, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  chipBubbleText: { fontSize: 11.5, fontWeight: "800", fontVariant: ["tabular-nums"] },
   chipDot: { width: 7, height: 7, borderRadius: 4 },
   chipText: { fontSize: font.small, lineHeight: 18, fontWeight: "600", color: colors.foreground, fontVariant: ["tabular-nums"] },
   chipTextOn: { color: colors.primaryForeground },
