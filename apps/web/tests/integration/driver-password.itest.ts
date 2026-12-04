@@ -130,4 +130,14 @@ describe("driver sign-in v2: password after one code", () => {
     const f = (await (await forgotPOST(req("POST", "/api/driver-app/password/forgot", { login: "(416) 555-0799" }))).json()) as { via: string; phone: string };
     expect(f).toEqual({ via: "code", phone: "+14165550799" });
   });
+
+  it("forgot password by text: sends the code for a number with an account, refuses one with none", async () => {
+    await getDb().execute(sql`truncate rate_limits, phone_codes`); // earlier tests already texted this number
+    const known = await startPOST(req("POST", "/api/driver-app/phone/start", { phone, intent: "reset" }));
+    expect(known.status).toBe(202);
+    expect(((await known.json()) as { newDriver: boolean }).newDriver).toBe(false);
+    const unknown = await startPOST(req("POST", "/api/driver-app/phone/start", { phone: "(416) 555-0799", intent: "reset" }));
+    expect(unknown.status).toBe(400);
+    expect(((await unknown.json()) as { error: { message: string } }).error.message).toMatch(/couldn't find a RIO GPS account/);
+  });
 });

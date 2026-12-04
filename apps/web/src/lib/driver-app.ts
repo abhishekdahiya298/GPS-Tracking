@@ -162,13 +162,15 @@ export async function isTestDriverNumber(phone: string): Promise<boolean> {
  * needed). The code goes by text when texts work; for a driver a company already has, by email
  * until then; for test numbers it comes back to the app.
  */
-export async function startDriverPhoneSignIn(phoneRaw: string, ip: string | null, intent: "signin" | "signup" = "signin"): Promise<PhoneStartDto> {
+export async function startDriverPhoneSignIn(phoneRaw: string, ip: string | null, intent: "signin" | "signup" | "reset" = "signin"): Promise<PhoneStartDto> {
   await assertRateLimit("driver-app-phone", ip ?? "unknown", 10, 3600, "Too many tries. Try again later.");
   const phone = normalizePhone(phoneRaw);
   if (!phone) throw new ValidationError("Enter your mobile number, like (905) 555-0121.");
   // Sign-up for a number that already has a password: no text needed, they sign in instead.
   if (intent === "signup" && (await findDriverAccount(phone))) throw new ValidationError("This number already has a RIO GPS account. Sign in with your password, or reset it.");
   const [d] = await activeDriversByPhone(phone);
+  // Forgot password: only for numbers that have an account, so we never text a stranger a sign-up code.
+  if (intent === "reset" && !d && !(await findDriverAccount(phone))) throw new ValidationError("We couldn't find a RIO GPS account for this number. Check the number, or create a free account.");
   if (await isTestDriverNumber(phone)) {
     return { sentTo: null, channel: "test", newDriver: !d, testCode: await issueDriverTestCode(phone) };
   }

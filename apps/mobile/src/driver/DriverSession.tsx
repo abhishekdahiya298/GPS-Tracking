@@ -13,7 +13,7 @@ type State = { status: "loading" } | { status: "none" } | { status: "ended"; com
 interface DriverSessionValue {
   state: State;
   signInWithInvite(token: string): Promise<void>;
-  startPhone(phone: string, intent?: "signin" | "signup"): Promise<PhoneStart>;
+  startPhone(phone: string, intent?: "signin" | "signup" | "reset"): Promise<PhoneStart>;
   verifyPhone(phone: string, code: string, name?: string, account?: NewAccount): Promise<void>;
   /** Sign-in v2: mobile number or email + password. */
   signInPassword(login: string, password: string): Promise<void>;

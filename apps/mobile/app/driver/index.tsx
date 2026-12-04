@@ -1,6 +1,7 @@
 import { PhoneField, phoneE164, phoneProblem } from "@/components/PhoneField";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ApiError } from "@/api";
@@ -12,6 +13,7 @@ import { runPhoneCheck } from "@/auth/firebasePhone";
 import { driver, type InvitePeek, type PhoneStart } from "@/driver/api";
 import { useDriverSession } from "@/driver/DriverSession";
 import { inviteToken, pwStrength } from "@/driver/model";
+import { PW_RESET_KEY } from "./password";
 import { colors, space, themed } from "@/theme";
 
 /** Sign-up v2: what the driver typed on Create account, sent with the one-time code. */
@@ -19,7 +21,7 @@ type NewDriver = { name: string; email: string; password: string };
 type Mode =
   | { m: "phone" }
   | { m: "create" }
-  | { m: "code"; phone: string; start: PhoneStart; account?: NewDriver }
+  | { m: "code"; phone: string; start: PhoneStart; account?: NewDriver; reset?: boolean }
   | { m: "name"; phone: string; code: string }
   | { m: "invite"; token: string }
   | { m: "paste" };
@@ -32,11 +34,11 @@ const T = DRIVER_TONE;
  * No company needed. Also opened by a company's one-tap link (riogps://driver?t=…).
  */
 export default function DriverSignIn() {
-  const params = useLocalSearchParams<{ t?: string; create?: string }>();
+  const params = useLocalSearchParams<{ t?: string; create?: string; phone?: string; reset?: string }>();
   const router = useRouter();
   const session = useDriverSession();
   const [mode, setMode] = useState<Mode>(() => (params.t ? { m: "invite", token: params.t } : params.create === "1" ? { m: "create" } : { m: "phone" }));
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(params.phone ?? "");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -75,6 +77,27 @@ export default function DriverSignIn() {
       if (filling.current) clearInterval(filling.current);
     };
   }, [mode]);
+
+  // Forgot password (phone, no email on file): the number came from the Forgot screen, so send the code straight away.
+  const resetSent = useRef(false);
+  useEffect(() => {
+    if (params.reset !== "1" || !params.phone || resetSent.current) return;
+    resetSent.current = true;
+    void run(async () => {
+      try {
+        const start = await session.startPhone(phoneE164(params.phone!) ?? params.phone!, "reset");
+        setCode("");
+        setMode({ m: "code", phone: params.phone!, start, reset: true });
+      } catch (e) {
+        setError(say(e, "Couldn't send a code. Try again."));
+      }
+    });
+  }, [params.reset, params.phone]);
+
+  /** Signing in to reset the password: after the code, the app opens Set a new password. */
+  const markReset = async (m: { reset?: boolean }) => {
+    if (m.reset) await SecureStore.setItemAsync(PW_RESET_KEY, "1").catch(() => undefined);
+  };
 
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -147,17 +170,18 @@ export default function DriverSignIn() {
         const proof = await runPhoneCheck(phoneE164(mode.phone) ?? mode.phone).catch(() => null);
         if (!proof) return setError("We couldn't confirm your number. Try again.");
         if (mode.account) return void (await session.verifyPhone(mode.phone, proof, mode.account.name, mode.account).catch((e) => setError(say(e, "That check didn't work. Try again."))));
-        if (start.newDriver) return setMode({ m: "name", phone: mode.phone, code: proof });
+        if (start.newDriver && !mode.reset) return setMode({ m: "name", phone: mode.phone, code: proof });
+        await markReset(mode);
         await session.verifyPhone(mode.phone, proof).catch((e) => setError(say(e, "That check didn't work. Try again.")));
       });
     return (
-      <AuthShell back photo="driver" title="Confirm your" accent="number" tagline={`We'll text a 6-digit code to ${start.sentTo ?? mode.phone}.`} cardKey="code">
-        <StepDots step={2} of={mode.account ? 2 : 3} tone={T} />
+      <AuthShell back photo="driver" title={mode.reset ? "Reset your" : "Confirm your"} accent={mode.reset ? "password" : "number"} tagline={`We'll text a 6-digit code to ${start.sentTo ?? mode.phone}.`} cardKey="code">
+        <StepDots step={mode.reset ? 1 : 2} of={mode.account || mode.reset ? 2 : 3} tone={T} />
         <Text style={styles.h1}>Confirm your number</Text>
         <Text style={styles.muted}>A secure page opens, texts you a code and brings you back here.</Text>
         <View style={styles.row}>
           <Text style={styles.muted}>Codes expire after 10 minutes</Text>
-          <Pressable onPress={() => setMode({ m: "phone" })} hitSlop={8}>
+          <Pressable onPress={() => (mode.reset ? router.replace("/forgot") : setMode({ m: "phone" }))} hitSlop={8}>
             <Text style={styles.linkSmall}>Change number</Text>
           </Pressable>
         </View>
@@ -175,22 +199,23 @@ export default function DriverSignIn() {
       run(async () => {
         if (code.length !== 6) return setError("Enter the 6-digit code.");
         if (mode.account) return void (await session.verifyPhone(mode.phone, code, mode.account.name, mode.account).catch((e) => setError(say(e, "That code didn't work."))));
-        if (start.newDriver) return setMode({ m: "name", phone: mode.phone, code });
+        if (start.newDriver && !mode.reset) return setMode({ m: "name", phone: mode.phone, code });
+        await markReset(mode);
         await session.verifyPhone(mode.phone, code).catch((e) => setError(say(e, "That code didn't work.")));
       });
     return (
-      <AuthShell back photo="driver" title="Check your" accent={start.channel === "email" ? "email" : "texts"} tagline={where} cardKey="code">
-        <StepDots step={2} of={mode.account ? 2 : 3} tone={T} />
+      <AuthShell back photo="driver" title={mode.reset ? "Reset your" : "Check your"} accent={mode.reset ? "password" : start.channel === "email" ? "email" : "texts"} tagline={where} cardKey="code">
+        <StepDots step={mode.reset ? 1 : 2} of={mode.account || mode.reset ? 2 : 3} tone={T} />
         <Text style={styles.h1}>Enter the code</Text>
         <CodeBoxes value={code} onChange={setCode} tone={T} autoFocus={!start.testCode} />
         <View style={styles.row}>
           <Text style={styles.muted}>Codes expire after 10 minutes</Text>
-          <Pressable onPress={() => setMode({ m: "phone" })} hitSlop={8}>
+          <Pressable onPress={() => (mode.reset ? router.replace("/forgot") : setMode({ m: "phone" }))} hitSlop={8}>
             <Text style={styles.linkSmall}>Change number</Text>
           </Pressable>
         </View>
         {error && <ErrorNote text={error} />}
-        <ArrowButton tone={T} title={start.newDriver ? "Continue" : "Verify"} onPress={next} loading={busy} />
+        <ArrowButton tone={T} title={mode.reset ? "Verify and set new password" : start.newDriver ? "Continue" : "Verify"} onPress={next} loading={busy} />
         <Note tone={T} text="Nothing is shared until you accept a request." />
       </AuthShell>
     );
@@ -289,6 +314,24 @@ export default function DriverSignIn() {
     );
   }
 
+  if (params.reset === "1" && params.phone) {
+    return (
+      <AuthShell back photo="driver" title="Reset your" accent="password" tagline={`We're texting a code to ${params.phone}.`} cardKey="reset">
+        {error ? (
+          <>
+            <ErrorNote text={error} />
+            <ArrowButton tone={T} title="Back" onPress={() => router.replace({ pathname: "/forgot", params: { login: params.phone } })} />
+          </>
+        ) : (
+          <View style={styles.sending}>
+            <ActivityIndicator color={T.ink} />
+            <Text style={styles.muted}>Sending your code…</Text>
+          </View>
+        )}
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell back={router.canGoBack()} photo="driver" title="Drive with" accent="RIO GPS" tagline="One free account for every carrier and broker you drive for." cardKey="phone">
       <RoleSwitch active="driver" onChange={toFleet} />
@@ -325,6 +368,7 @@ export default function DriverSignIn() {
 
 const styles = themed(() => ({
   flexShrink: { flexShrink: 1 },
+  sending: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 18 },
   h1: { fontSize: 18, fontWeight: "800", textAlign: "center", color: colors.foreground },
   who: { flexDirection: "row", alignItems: "center", gap: space.md, padding: 10, borderRadius: 16, backgroundColor: T.soft },
   whoName: { fontSize: 16, fontWeight: "700", color: colors.foreground },
