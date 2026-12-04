@@ -1,4 +1,5 @@
-import { boolean, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { drivers } from "./drivers";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -77,4 +78,29 @@ export const driverInvites = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
   },
   (t) => [index("driver_invites_driver_idx").on(t.driverId)]
+);
+
+/**
+ * A driver's own sign-in (sign-in v2): one per mobile number, across every company the driver
+ * works for. The number is confirmed once with a text code; after that the driver signs in with
+ * the number or email and this password. Only hashes are kept (password and reset token).
+ */
+export const driverAccounts = pgTable(
+  "driver_accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** E.164, e.g. +14165550123. Matches drivers.phone. */
+    phone: text("phone").notNull().unique(),
+    email: text("email"),
+    passwordHash: text("password_hash").notNull(),
+    phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true }),
+    /** Wrong passwords in a row; 5 locks sign-in for 15 minutes. */
+    failedAttempts: integer("failed_attempts").notNull().default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    resetTokenHash: text("reset_token_hash"),
+    resetExpiresAt: timestamp("reset_expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [uniqueIndex("driver_accounts_email_uq").on(sql`lower(${t.email})`).where(sql`${t.email} is not null`), index("driver_accounts_reset_idx").on(t.resetTokenHash)]
 );

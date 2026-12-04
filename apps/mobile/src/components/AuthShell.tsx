@@ -23,6 +23,7 @@ export const AUTH_IMAGES = { truck: require("../../assets/auth-truck.jpg"), driv
 
 export const DRIVER_TONE = { main: "#ea580c", top: "#f97316", soft: "#fff3e6", border: "#f8c99a", ink: "#7c2d12" };
 export const FLEET_TONE = { main: "#1d4ed8", top: "#2563eb", soft: "#eef3fb", border: "#9db6ea", ink: "#0a1f5c" };
+export const SIGNIN_TONE = { main: "#15803d", top: "#16a34a", soft: "#e9f7ee", border: "#b4e0c2", ink: "#0f5c2c" };
 export type Tone = typeof DRIVER_TONE;
 const NAVY = "#0a1f5c";
 
@@ -35,7 +36,8 @@ export function AuthShell({
   footer,
   back,
   cardKey,
-  photo = "truck"
+  photo = "truck",
+  size = "compact"
 }: {
   title: string;
   /** The second title line, in yellow italics. */
@@ -48,7 +50,10 @@ export function AuthShell({
   back?: boolean;
   cardKey?: string;
   photo?: "truck" | "driver" | "none";
+  /** "hero": the tall welcome banner with a two-line title. "compact" (every other screen): a slim banner, one-line title, so the form sits high. */
+  size?: "hero" | "compact";
 }) {
+  const hero = size === "hero";
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const bottom = useBottomInset();
@@ -73,12 +78,12 @@ export function AuthShell({
       {typing ? null : <Image source={WAVES} style={[styles.waves, isDark && { opacity: 0.08 }]} resizeMode="stretch" accessibilityElementsHidden importantForAccessibility="no" />}
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: space.xxl + bottom }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
-          <View onLayout={(e: LayoutChangeEvent) => setBannerH(e.nativeEvent.layout.height)} style={[styles.banner, { paddingTop: insets.top + 8 }]}>
+          <View onLayout={(e: LayoutChangeEvent) => setBannerH(e.nativeEvent.layout.height)} style={[styles.banner, !hero && styles.bannerCompact, { paddingTop: insets.top + 8 }]}>
             <LinearGradient colors={["#0a2a86", "#1446c4", "#2f6bea"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheetFill} />
             {photo !== "none" && bannerH > 0 ? (
               <Animated.View
                 pointerEvents="none"
-                style={[styles.photoWrap, { top: insets.top + 36, height: bannerH - insets.top - 36, opacity: enter, transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }] }]}
+                style={[styles.photoWrap, !hero && styles.photoWrapCompact, { top: insets.top + 36, height: bannerH - insets.top - 36, opacity: enter, transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }] }]}
               >
                 <Image source={photo === "driver" ? AUTH_IMAGES.driver : AUTH_IMAGES.truck} style={styles.photo} resizeMode="cover" accessibilityElementsHidden importantForAccessibility="no" />
                 <LinearGradient colors={["#1446c4", "rgba(20,70,196,0)"]} start={{ x: 0, y: 0.5 }} end={{ x: 0.55, y: 0.5 }} style={StyleSheetFill} />
@@ -90,21 +95,30 @@ export function AuthShell({
                 <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back" style={styles.back}>
                   <Ionicons name="chevron-back" size={22} color="#ffffff" />
                 </Pressable>
-              ) : (
-                <View style={styles.backSpace} />
-              )}
-              <View style={styles.badge}>
-                <Image source={LOGO} style={styles.logo} resizeMode="contain" accessibilityLabel="RIO GPS" />
+              ) : null}
+              <View style={[styles.badge, !hero && styles.badgeSmall]}>
+                <Image source={LOGO} style={hero ? styles.logo : styles.logoSmall} resizeMode="contain" accessibilityLabel="RIO GPS" />
               </View>
-              <View style={styles.backSpace} />
             </View>
-            <FadeInUp distance={14} style={[styles.titleBox, photo === "none" && { maxWidth: "100%" }]}>
-              <Text style={styles.title} accessibilityRole="header">
-                {title}
-                {accent ? "\n" : ""}
-                {accent ? <Text style={styles.accent}>{accent}</Text> : null}
-              </Text>
-              {tagline ? <Text style={styles.tagline}>{tagline}</Text> : null}
+            <FadeInUp distance={14} style={[styles.titleBox, !hero && styles.titleBoxCompact, photo === "none" && { maxWidth: "100%" }]}>
+              {hero ? (
+                <Text style={styles.title} accessibilityRole="header">
+                  {title}
+                  {accent ? "\n" : ""}
+                  {accent ? <Text style={styles.accent}>{accent}</Text> : null}
+                </Text>
+              ) : (
+                <Text style={styles.titleCompact} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {title}
+                  {accent ? " " : ""}
+                  {accent ? <Text style={styles.accentCompact}>{accent}</Text> : null}
+                </Text>
+              )}
+              {tagline ? (
+                <Text style={styles.tagline} numberOfLines={hero ? 3 : 2}>
+                  {tagline}
+                </Text>
+              ) : null}
             </FadeInUp>
           </View>
           <FadeInUp key={cardKey} index={1} distance={18} style={styles.card}>
@@ -310,16 +324,22 @@ const styles = themed(() => ({
   banner: { minHeight: 236, paddingHorizontal: 20, paddingBottom: 44, overflow: "hidden" },
   photoWrap: { position: "absolute", right: -6, width: "44%", overflow: "hidden" },
   photo: { width: "100%", height: "100%" },
-  topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  bannerCompact: { minHeight: 0, paddingBottom: 38 },
+  photoWrapCompact: { width: "34%" },
+  topRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   back: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.16)" },
-  backSpace: { width: 38, height: 38 },
   badge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: "#ffffff", ...elevation.md },
   logo: { width: 80, height: 36 },
+  badgeSmall: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10 },
+  logoSmall: { width: 62, height: 28 },
+  titleBoxCompact: { marginTop: 12, maxWidth: "66%", gap: 3 },
+  titleCompact: { fontSize: 22, lineHeight: 27, fontWeight: "900", color: "#ffffff", letterSpacing: -0.4 },
+  accentCompact: { fontStyle: "italic", color: "#fbbf24" },
   titleBox: { marginTop: 18, maxWidth: "60%", gap: 6 },
   title: { fontSize: 25, lineHeight: 30, fontWeight: "800", color: "#ffffff", letterSpacing: -0.4 },
   accent: { fontSize: 30, lineHeight: 36, fontWeight: "900", fontStyle: "italic", color: "#fbbf24" },
   tagline: { fontSize: 13, lineHeight: 18, color: "rgba(255,255,255,0.92)" },
-  card: { marginTop: -28, marginHorizontal: 12, gap: space.md, padding: 14, paddingBottom: 16, borderRadius: 24, backgroundColor: colors.background, ...elevation.lg },
+  card: { marginTop: -22, marginHorizontal: 12, gap: space.md, padding: 14, paddingBottom: 16, borderRadius: 24, backgroundColor: colors.background, ...elevation.lg },
   below: { marginTop: space.md, marginHorizontal: 12, gap: space.sm },
   foot: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: space.md, paddingHorizontal: space.lg },
   footText: { fontSize: 12, color: isDark ? colors.mutedForeground : "#1e3a8a", textAlign: "center" },

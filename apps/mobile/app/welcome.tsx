@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Image, Text, View } from "react-native";
-import { ArrowButton, AUTH_IMAGES, AuthShell, DRIVER_TONE, FLEET_TONE, OutlineButton, type Tone } from "@/components/AuthShell";
+import { ArrowButton, AUTH_IMAGES, AuthShell, DRIVER_TONE, FLEET_TONE, SIGNIN_TONE, type Tone } from "@/components/AuthShell";
 import { FadeInUp } from "@/components/motion";
 import { colors, isDark, space, themed } from "@/theme";
 
@@ -10,22 +10,22 @@ import { colors, isDark, space, themed } from "@/theme";
 export default function WelcomeScreen() {
   const router = useRouter();
   return (
-    <AuthShell title="Everything you" accent="move, live" tagline="Trucks, drivers and loads on one map, for fleets in Canada and the US." photo="truck">
-      <Text style={styles.h1} accessibilityRole="header">
-        How will you use RIO GPS?
-      </Text>
-      <FadeInUp index={2}>
-        <RoleCard tone={DRIVER_TONE} image={AUTH_IMAGES.driver} icon="car-outline" title="I'm a driver" text="Free, no company needed. Get loads and requests on your phone." cta="Continue with mobile number" onPress={() => router.push("/driver")} />
-      </FadeInUp>
-      <FadeInUp index={3}>
-        <RoleCard tone={FLEET_TONE} image={AUTH_IMAGES.fleet} icon="grid-outline" title="I run trucks or loads" text="Carriers, dispatchers and brokers: track trucks, drivers and loads." cta="Create account" onPress={() => router.push("/signup")} />
-      </FadeInUp>
+    <AuthShell size="hero" title="Everything you" accent="move, live" tagline="Trucks, drivers and loads on one map, in Canada and the US." photo="truck">
       <View style={styles.divider}>
         <View style={styles.line} />
         <Text style={styles.dividerText}>Already have an account?</Text>
         <View style={styles.line} />
       </View>
-      <OutlineButton title="Sign in" icon="log-in-outline" onPress={() => router.push("/login")} />
+      <ArrowButton title="Sign in" tone={SIGNIN_TONE} onPress={() => router.push("/login")} />
+      <Text style={styles.h1} accessibilityRole="header">
+        How will you use RIO GPS?
+      </Text>
+      <FadeInUp index={2}>
+        <RoleCard tone={DRIVER_TONE} image={AUTH_IMAGES.driver} icon="car-outline" title="I'm a driver" text="Free, no company needed. Get loads and requests on your phone." cta="Create account" onPress={() => router.push("/driver?create=1")} />
+      </FadeInUp>
+      <FadeInUp index={3}>
+        <RoleCard tone={FLEET_TONE} image={AUTH_IMAGES.fleet} icon="grid-outline" title="I run trucks or loads" text="Carriers, dispatchers and brokers: track trucks, drivers and loads." cta="Create account" onPress={() => router.push("/signup")} />
+      </FadeInUp>
     </AuthShell>
   );
 }

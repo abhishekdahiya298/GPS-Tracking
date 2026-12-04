@@ -16,6 +16,7 @@ import { getPlatformSettings } from "./platform-settings";
 import { sendPushMessages } from "./push";
 import { phoneCodesVia } from "./firebase-phone";
 import { createSelfDriver, feedingLoadIds, ownOrgIds, startOwnLoads } from "./driver-loads";
+import { assertDriverAccountInput, checkDriverPassword, driverHasPassword, findDriverAccount, setDriverPassword } from "./driver-password";
 import { recordAppLoadPositions } from "./load-public";
 import { raiseLoadAlerts } from "./load-tracking";
 
@@ -160,10 +161,12 @@ export async function isTestDriverNumber(phone: string): Promise<boolean> {
  * needed). The code goes by text when texts work; for a driver a company already has, by email
  * until then; for test numbers it comes back to the app.
  */
-export async function startDriverPhoneSignIn(phoneRaw: string, ip: string | null): Promise<PhoneStartDto> {
+export async function startDriverPhoneSignIn(phoneRaw: string, ip: string | null, intent: "signin" | "signup" = "signin"): Promise<PhoneStartDto> {
   await assertRateLimit("driver-app-phone", ip ?? "unknown", 10, 3600, "Too many tries. Try again later.");
   const phone = normalizePhone(phoneRaw);
   if (!phone) throw new ValidationError("Enter your mobile number, like (905) 555-0121.");
+  // Sign-up for a number that already has a password: no text needed, they sign in instead.
+  if (intent === "signup" && (await findDriverAccount(phone))) throw new ValidationError("This number already has a RIO GPS account. Sign in with your password, or reset it.");
   const [d] = await activeDriversByPhone(phone);
   if (await isTestDriverNumber(phone)) {
     return { sentTo: null, channel: "test", newDriver: !d, testCode: await issueDriverTestCode(phone) };
@@ -181,17 +184,43 @@ export async function startDriverPhoneSignIn(phoneRaw: string, ip: string | null
 }
 
 /** Step 2: the right code signs the driver in; a new number becomes a free driver account (needs a name). */
-export async function verifyDriverPhoneSignIn(phoneRaw: string, code: string, info: DeviceInfo, name?: string | null): Promise<DriverSessionDto & { created: boolean }> {
+export async function verifyDriverPhoneSignIn(phoneRaw: string, code: string, info: DeviceInfo, name?: string | null, account?: { email?: string | null; password?: string | null }): Promise<DriverSessionDto & { created: boolean }> {
   const phone = normalizePhone(phoneRaw);
   if (!phone) throw new ValidationError("Enter your mobile number, like (905) 555-0121.");
   const [d0] = await activeDriversByPhone(phone);
   if (!d0 && !name?.trim()) throw new ValidationError("Enter your name to create your account.");
+  // Sign-in v2: a password chosen at sign-up is checked before the code is used up.
+  if (account?.password) await assertDriverAccountInput(phone, account.email, account.password);
   await checkDriverSignInCode(phone, code);
+  if (account?.password) await setDriverPassword(phone, account.password, account.email);
   const [d] = await activeDriversByPhone(phone);
-  if (d) return { ...(await startSession(d.id, info)), created: false };
+  if (d) {
+    if (account?.email && !d.email) await getDb().update(schema.drivers).set({ email: account.email.trim().toLowerCase(), updatedAt: new Date() }).where(eq(schema.drivers.id, d.id));
+    return { ...(await startSession(d.id, info)), created: false };
+  }
   const id = await createSelfDriver(phone, name!.trim());
-  await writeAudit({ action: "driver.signed_up", actorUserId: null, organizationId: null, targetType: "driver", targetId: id, metadata: {}, ipAddress: null, userAgent: null });
+  if (account?.email) await getDb().update(schema.drivers).set({ email: account.email.trim().toLowerCase() }).where(eq(schema.drivers.id, id));
+  await writeAudit({ action: "driver.signed_up", actorUserId: null, organizationId: null, targetType: "driver", targetId: id, metadata: { password: Boolean(account?.password) }, ipAddress: null, userAgent: null });
   return { ...(await startSession(id, info)), created: true };
+}
+
+/** Sign-in v2: mobile number or email + password. No text is sent. */
+export async function signInDriverWithPassword(login: string, password: string, info: DeviceInfo, ip: string | null): Promise<DriverSessionDto> {
+  const phone = await checkDriverPassword(login, password, ip);
+  const [d] = await activeDriversByPhone(phone);
+  if (d) return startSession(d.id, info);
+  // Every company let the driver go: they keep their own free account.
+  const [any] = await getDb().select({ name: schema.drivers.name }).from(schema.drivers).where(eq(schema.drivers.phone, phone)).orderBy(desc(schema.drivers.updatedAt)).limit(1);
+  return startSession(await createSelfDriver(phone, any?.name || "Driver"), info);
+}
+
+/** A signed-in driver sets or changes their password (after a code sign-in, or from Me). */
+export async function setSignedInDriverPassword(auth: DriverAuth, password: string, email?: string | null): Promise<{ hasPassword: true; email: string | null }> {
+  const [d] = await getDb().select({ phone: schema.drivers.phone }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
+  if (!d?.phone) throw new ValidationError("Add your mobile number first: your company has none for you.");
+  await setDriverPassword(d.phone, password, email);
+  await writeAudit({ action: "driver.password_set", actorUserId: null, organizationId: auth.organizationId, targetType: "driver", targetId: auth.driverId, metadata: { email: Boolean(email) }, ipAddress: null, userAgent: null });
+  return { hasPassword: true, email: (await driverHasPassword(d.phone)).email };
 }
 
 function activeDriversByPhone(phone: string) {
@@ -503,6 +532,8 @@ export interface DriverMeDto {
   sharing: { always: true; note: string };
   /** The company asked to turn location on in the last hour. */
   locationRequest: { at: string; from: string | null } | null;
+  /** Sign-in v2: whether the driver can sign in with a password (else the app offers to set one). */
+  account: { hasPassword: boolean; email: string | null };
 }
 
 /** A request from the company in the last hour, shown on D14 when the app opens. */
@@ -546,7 +577,8 @@ export async function driverMe(auth: DriverAuth): Promise<DriverMeDto> {
     company: self ? { id: r.orgId, name: "RIO GPS", phone: null } : { id: r.orgId, name: r.orgName, phone: r.orgPhone },
     vehicle: r.vId ? { id: r.vId, name: r.vName!, licensePlate: r.vPlate } : null,
     sharing: { always: true, note: self && companiesSharing === 0 ? "No company sees your location. A company you accept a load from sees that load only." : companiesSharing > 1 ? `${companiesSharing} companies see your location while you're signed in.` : companiesSharing === 1 ? `${r.link === "active" ? r.orgName : "One company"} sees your location while you're signed in.` : "No company sees your location yet." },
-    locationRequest: await recentLocationRequest(auth.driverId)
+    locationRequest: await recentLocationRequest(auth.driverId),
+    account: await driverHasPassword(r.phone)
   };
 }
 

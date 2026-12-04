@@ -46,3 +46,12 @@ describe("driver model", () => {
     expect(ago(null, now)).toBe("not yet");
   });
 });
+
+describe("pwStrength", () => {
+  it("rates short passwords too short and longer mixed ones higher", async () => {
+    const { pwStrength } = await import("./model");
+    expect(pwStrength("abc").label).toBe("Too short");
+    expect(pwStrength("abcdefgh").score).toBeLessThan(pwStrength("Truck-202-go!x").score);
+    expect(pwStrength("Truck-202-go!x").label).toBe("Strong");
+  });
+});

@@ -11,12 +11,15 @@ import { ErrorNote, Field } from "@/components/ui";
 import { runPhoneCheck } from "@/auth/firebasePhone";
 import { driver, type InvitePeek, type PhoneStart } from "@/driver/api";
 import { useDriverSession } from "@/driver/DriverSession";
-import { inviteToken } from "@/driver/model";
+import { inviteToken, pwStrength } from "@/driver/model";
 import { colors, space, themed } from "@/theme";
 
+/** Sign-up v2: what the driver typed on Create account, sent with the one-time code. */
+type NewDriver = { name: string; email: string; password: string };
 type Mode =
   | { m: "phone" }
-  | { m: "code"; phone: string; start: PhoneStart }
+  | { m: "create" }
+  | { m: "code"; phone: string; start: PhoneStart; account?: NewDriver }
   | { m: "name"; phone: string; code: string }
   | { m: "invite"; token: string }
   | { m: "paste" };
@@ -29,13 +32,15 @@ const T = DRIVER_TONE;
  * No company needed. Also opened by a company's one-tap link (riogps://driver?t=…).
  */
 export default function DriverSignIn() {
-  const params = useLocalSearchParams<{ t?: string }>();
+  const params = useLocalSearchParams<{ t?: string; create?: string }>();
   const router = useRouter();
   const session = useDriverSession();
-  const [mode, setMode] = useState<Mode>(() => (params.t ? { m: "invite", token: params.t } : { m: "phone" }));
+  const [mode, setMode] = useState<Mode>(() => (params.t ? { m: "invite", token: params.t } : params.create === "1" ? { m: "create" } : { m: "phone" }));
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [agree, setAgree] = useState(true);
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
@@ -141,12 +146,13 @@ export default function DriverSignIn() {
       run(async () => {
         const proof = await runPhoneCheck(phoneE164(mode.phone) ?? mode.phone).catch(() => null);
         if (!proof) return setError("We couldn't confirm your number. Try again.");
+        if (mode.account) return void (await session.verifyPhone(mode.phone, proof, mode.account.name, mode.account).catch((e) => setError(say(e, "That check didn't work. Try again."))));
         if (start.newDriver) return setMode({ m: "name", phone: mode.phone, code: proof });
         await session.verifyPhone(mode.phone, proof).catch((e) => setError(say(e, "That check didn't work. Try again.")));
       });
     return (
       <AuthShell back photo="driver" title="Confirm your" accent="number" tagline={`We'll text a 6-digit code to ${start.sentTo ?? mode.phone}.`} cardKey="code">
-        <StepDots step={2} tone={T} />
+        <StepDots step={2} of={mode.account ? 2 : 3} tone={T} />
         <Text style={styles.h1}>Confirm your number</Text>
         <Text style={styles.muted}>A secure page opens, texts you a code and brings you back here.</Text>
         <View style={styles.row}>
@@ -168,12 +174,13 @@ export default function DriverSignIn() {
     const next = () =>
       run(async () => {
         if (code.length !== 6) return setError("Enter the 6-digit code.");
+        if (mode.account) return void (await session.verifyPhone(mode.phone, code, mode.account.name, mode.account).catch((e) => setError(say(e, "That code didn't work."))));
         if (start.newDriver) return setMode({ m: "name", phone: mode.phone, code });
         await session.verifyPhone(mode.phone, code).catch((e) => setError(say(e, "That code didn't work.")));
       });
     return (
       <AuthShell back photo="driver" title="Check your" accent={start.channel === "email" ? "email" : "texts"} tagline={where} cardKey="code">
-        <StepDots step={2} tone={T} />
+        <StepDots step={2} of={mode.account ? 2 : 3} tone={T} />
         <Text style={styles.h1}>Enter the code</Text>
         <CodeBoxes value={code} onChange={setCode} tone={T} autoFocus={!start.testCode} />
         <View style={styles.row}>
@@ -220,6 +227,64 @@ export default function DriverSignIn() {
           }
         />
         <Text style={styles.mutedCenter}>No company needed. Nothing is shared until you accept.</Text>
+      </AuthShell>
+    );
+  }
+
+  if (mode.m === "create") {
+    const strength = pwStrength(password);
+    const submit = () =>
+      run(async () => {
+        if (name.trim().length < 2) return setError("Enter your name.");
+        const bad = phoneProblem(phone);
+        if (bad) return setError(bad);
+        if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter your email, like you@example.com. It lets you reset your password for free.");
+        if (password.length < 8) return setError("Use at least 8 characters for your password.");
+        if (!agree) return setError("Tick the box to agree to the Terms and Privacy policy.");
+        try {
+          const start = await session.startPhone(phoneE164(phone)!, "signup");
+          setCode("");
+          setMode({ m: "code", phone: phone.trim(), start, account: { name: name.trim(), email: email.trim(), password } });
+        } catch (e) {
+          setError(say(e, "Couldn't send a code. Try again."));
+        }
+      });
+    return (
+      <AuthShell back photo="driver" title="Drive with" accent="RIO GPS" tagline="Free forever. No company needed." cardKey="create">
+        <StepDots step={1} of={2} tone={T} />
+        <Text style={styles.h1}>Create your driver account</Text>
+        <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} autoComplete="name" textContentType="name" placeholder="First and last name" />
+        <PhoneField value={phone} onChangeText={setPhone} />
+        <Text style={styles.muted}>We text a code once to confirm it. After that you sign in with your password.</Text>
+        <Field label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" placeholder="you@example.com" />
+        <Field
+          label="Password"
+          icon="lock-closed-outline"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoComplete="new-password"
+          textContentType="newPassword"
+          placeholder="At least 8 characters"
+        />
+        {password ? (
+          <View style={styles.meter} accessibilityLabel={`Password strength: ${strength.label}`}>
+            {[0, 1, 2, 3].map((i) => (
+              <View key={i} style={[styles.meterBar, i < strength.score && { backgroundColor: strength.color }]} />
+            ))}
+            <Text style={[styles.meterText, { color: strength.color }]}>{strength.label}</Text>
+          </View>
+        ) : null}
+        <Pressable onPress={() => setAgree((a) => !a)} style={styles.agree} accessibilityRole="checkbox" accessibilityState={{ checked: agree }}>
+          <View style={[styles.box, agree && { backgroundColor: T.main, borderColor: T.main }]}>{agree ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}</View>
+          <Text style={styles.agreeText}>I agree to the Terms and Privacy policy.</Text>
+        </Pressable>
+        <SmsConsent action="Create account" />
+        {error && <ErrorNote text={error} />}
+        <ArrowButton tone={T} title="Create account" loading={busy} onPress={submit} />
+        <Text style={styles.link} onPress={() => router.replace("/login")}>
+          Already have an account? Sign in
+        </Text>
       </AuthShell>
     );
   }
@@ -273,5 +338,8 @@ const styles = themed(() => ({
   confirmedText: { fontSize: 14, color: "#0f5c2c" },
   agree: { flexDirection: "row", alignItems: "center", gap: 10 },
   box: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: "center", justifyContent: "center" },
-  agreeText: { flex: 1, fontSize: 13, color: colors.foreground }
+  agreeText: { flex: 1, fontSize: 13, color: colors.foreground },
+  meter: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: -space.xs },
+  meterBar: { flex: 1, height: 5, borderRadius: 9, backgroundColor: colors.border },
+  meterText: { fontSize: 12, fontWeight: "700", marginLeft: 4, minWidth: 44 }
 }));
