@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { lazy, Suspense, useCallback, useState } from "react";
+import * as Location from "expo-location";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Loading } from "@/components/kit";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui";
 import { driver as driverCalls, type LoadPaperwork } from "@/driver/api";
 import { navigateTo, useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { loadStage, placeName } from "@/driver/model";
+import { loadMiles, loadStage, milesLeft, placeName } from "@/driver/model";
 import { StopLine, ToneChip } from "@/loads/parts";
 import { colors, ink, radius, space, themed, type } from "@/theme";
 
@@ -23,6 +24,31 @@ const timeOf = (iso: string) => {
   return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}, ${t}`;
 };
 
+/** Total miles, miles left from the phone, and the pickup number (U3). */
+function FactsPanel({ total, left, pickupNumber }: { total: string | null; left: string | null; pickupNumber: string | null }) {
+  const cells = [
+    total ? { k: "Total", v: total, s: "Pickup → delivery" } : null,
+    left ? { k: "Left", v: left, s: "From you now" } : null,
+    pickupNumber ? { k: "Pickup #", v: pickupNumber, s: "Give it at the shipper" } : null
+  ].filter((c): c is { k: string; v: string; s: string } => Boolean(c));
+  if (!cells.length) return null;
+  return (
+    <View style={styles.facts}>
+      {cells.map((c) => (
+        <View key={c.k} style={styles.fact}>
+          <Text style={styles.factK}>{c.k.toUpperCase()}</Text>
+          <Text style={styles.factV} numberOfLines={1} adjustsFontSizeToFit selectable>
+            {c.v}
+          </Text>
+          <Text style={styles.factS} numberOfLines={1}>
+            {c.s}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Driver: one load (D5B). Map, the next stop with Navigate and Call, both stops with their paperwork, and Delivered. */
 export default function DriverLoad() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -32,6 +58,13 @@ export default function DriverLoad() {
   const [pw, setPw] = useState<LoadPaperwork | null>(null);
   const [pulling, setPulling] = useState(false);
   const l = data.loads?.find((x) => x.id === id) ?? null;
+  // The phone's last fix, for "miles left" (no new GPS request; the tracker keeps it fresh).
+  const [here, setHere] = useState<{ latitude: number; longitude: number } | null>(null);
+  useEffect(() => {
+    void Location.getLastKnownPositionAsync({ maxAge: 30 * 60_000 })
+      .then((p) => p && setHere({ latitude: p.coords.latitude, longitude: p.coords.longitude }))
+      .catch(() => undefined);
+  }, [data.lastSentAt]);
 
   const loadPaper = useCallback(() => void driverCalls.paperwork(id).then(setPw).catch(() => undefined), [id]);
   useFocusEffect(loadPaper);
@@ -72,6 +105,8 @@ export default function DriverLoad() {
             </Suspense>
           ) : null}
         </View>
+
+        <FactsPanel total={loadMiles(l)} left={l.status === "in_transit" || l.status === "at_pickup" || l.status === "tracking" ? milesLeft(l, here) : null} pickupNumber={l.pickupNumber ?? null} />
 
         {next ? (
           <View style={styles.card}>
@@ -135,6 +170,11 @@ export default function DriverLoad() {
 const short = (label: string) => /\(([^)]+)\)/.exec(label)?.[1] ?? label;
 
 const styles = themed(() => ({
+  facts: { flexDirection: "row", gap: 8 },
+  fact: { flex: 1, gap: 2, padding: 10, borderRadius: radius.lg, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
+  factK: { fontSize: 11, fontWeight: "800", letterSpacing: 0.5, color: colors.mutedForeground },
+  factV: { fontSize: 17, fontWeight: "900", color: colors.foreground },
+  factS: { fontSize: 11.5, color: colors.mutedForeground },
   wrap: { flex: 1, backgroundColor: colors.canvas },
   pad: { padding: space.lg },
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },

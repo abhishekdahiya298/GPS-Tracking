@@ -1,3 +1,4 @@
+import type { LoadDistance } from "@rio-gps/core/loads";
 /**
  * The driver app's own sign-in, kept apart from an owner's account: a different token, stored
  * under its own key, sent only to /api/v1/driver-app/*. A phone is signed in as one or the other.
@@ -75,6 +76,9 @@ export interface LoadRequest {
   delivery: { name: string | null; address: string; appointmentAt: string | null };
   notes: string | null;
   askedAt: string;
+  pickupNumber?: string | null;
+  distance?: LoadDistance;
+  units?: "imperial" | "metric";
 }
 export type LoadAnswer = "accept" | "decline" | "stop" | "resume";
 export type StatsRange = "today" | "week" | "month";

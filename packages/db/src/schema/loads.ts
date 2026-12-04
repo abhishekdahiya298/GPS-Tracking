@@ -34,6 +34,8 @@ export const loads = pgTable(
     carrierName: text("carrier_name"),
     /** Who the load is for (the shipper / customer) and their reference. */
     customerName: text("customer_name"),
+    /** The number the driver gives at the shipper (pickup #, PO, BOL). */
+    pickupNumber: text("pickup_number"),
     /** Why it was cancelled (asked in the Cancel load popup). */
     cancelReason: text("cancel_reason"),
     /** Road distance pickup -> delivery for a truck, when a routing service is set up. */

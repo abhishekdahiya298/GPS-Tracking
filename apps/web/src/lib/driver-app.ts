@@ -1,4 +1,5 @@
 import { phoneHealthAlerts, type NormalizedPosition, type PhoneHealth, type TenantContext } from "@rio-gps/core";
+import { loadDistance, type LoadDistance } from "@rio-gps/core/loads";
 import { getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
@@ -750,6 +751,12 @@ export interface DriverLoadDto {
   byPhone: boolean;
   /** The driver stopped sharing for this load. */
   paused: boolean;
+  /** The number the driver gives at the shipper. */
+  pickupNumber: string | null;
+  /** Pickup → delivery: the road route, or an estimate. */
+  distance: LoadDistance;
+  /** The sending company's units: miles (imperial) or km (metric). */
+  units: "imperial" | "metric";
 }
 
 /**
@@ -768,10 +775,11 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
   const linked = await sharingTargets(auth.driverId);
   const trucks = linked.filter((t) => t.vehicleId).map((t) => sql`(l.organization_id = ${t.organizationId} and l.vehicle_id = ${t.vehicleId})`);
   const ownIn = own.length ? sql`l.organization_id in (${sql.join(own.map((o) => sql`${o}`), sql`, `)})` : sql`false`;
-  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean }>(sql`
+  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric" }>(sql`
     select l.id, l.reference, l.status, l.notes, l.pickup_name, l.pickup_address, l.pickup_lat, l.pickup_lon, l.pickup_appointment_at,
            l.delivery_name, l.delivery_address, l.delivery_lat, l.delivery_lon, l.delivery_appointment_at, l.ended_at as delivered_at,
-           o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.tracking_mode, l.sharing_stopped_at, ${ownIn} as is_own
+           o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.tracking_mode, l.sharing_stopped_at, ${ownIn} as is_own,
+           l.pickup_number, l.route_distance_m, o.unit_system
     from loads l join organizations o on o.id = l.organization_id and o.status = 'active'
     where (
         ${trucks.length ? sql.join(trucks, sql` or `) : sql`false`}
@@ -793,6 +801,9 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
     from: { id: r.org_id, name: r.org_name, phone: r.org_phone },
     kind: r.is_own ? "own" : "outside",
     byPhone: r.tracking_mode === "phone",
-    paused: Boolean(r.sharing_stopped_at)
+    paused: Boolean(r.sharing_stopped_at),
+    pickupNumber: r.pickup_number,
+    distance: loadDistance(r.route_distance_m === null ? null : Number(r.route_distance_m), { latitude: Number(r.pickup_lat), longitude: Number(r.pickup_lon) }, { latitude: Number(r.delivery_lat), longitude: Number(r.delivery_lon) }),
+    units: r.unit_system === "metric" ? "metric" : "imperial"
   }));
 }

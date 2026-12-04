@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { formatLoadDistance } from "@rio-gps/core/loads";
 import { lazy, Suspense, useState } from "react";
 import { ActionSheetIOS, Alert, Linking, Platform, RefreshControl, ScrollView, Share, Text, View } from "react-native";
 import { Banner, Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
@@ -24,7 +25,8 @@ const LoadMap = inExpoGo ? null : lazy(() => import("@/loads/LoadMap"));
 export default function LoadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role } = useRole();
-  const { timeZone } = useFleet();
+  const router = useRouter();
+  const { timeZone, units } = useFleet();
   const broker = role === "broker";
   const now = useNow();
   const load = usePolled(() => loadsApi.get(id), [id]);
@@ -130,16 +132,25 @@ export default function LoadScreen() {
     return { label: `${items.filter((i) => !i.docs.length).map((i) => shortLabel(i.label)).join(", ")} ${items.some((i) => i.missing) ? "missing" : "to come"}`, tone: items.some((i) => i.missing) ? ("bad" as const) : ("warn" as const) };
   };
 
+  const miles = formatLoadDistance(l.distance, units?.system ?? "imperial");
   return (
     <View style={styles.wrap}>
       <Stack.Screen
         options={{
           title: `Load ${l.reference}`,
-          headerRight: ended ? undefined : () => (
-            <PressableScale onPress={more} hitSlop={8} accessibilityRole="button" accessibilityLabel="More actions">
-              <Ionicons name="ellipsis-horizontal-circle-outline" size={26} color={colors.foreground} />
-            </PressableScale>
-          )
+          headerRight: ended
+            ? undefined
+            : () => (
+                <View style={styles.headActions}>
+                  <PressableScale onPress={() => router.push({ pathname: "/load/edit", params: { id: l.id } })} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Edit load ${l.reference}`} style={styles.editBtn}>
+                    <Ionicons name="create-outline" size={16} color="#ffffff" />
+                    <Text style={styles.editText}>Edit</Text>
+                  </PressableScale>
+                  <PressableScale onPress={more} hitSlop={8} accessibilityRole="button" accessibilityLabel="More actions">
+                    <Ionicons name="ellipsis-horizontal-circle-outline" size={26} color={colors.foreground} />
+                  </PressableScale>
+                </View>
+              )
         }}
       />
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}>
@@ -160,6 +171,24 @@ export default function LoadScreen() {
             {eta ? <Text style={styles.strong}>{eta}</Text> : null}
             {late != null && !ended ? <Text style={[type.small, { color: late > 0 ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{late > 0 ? `· ${late} min late` : "· on time"}</Text> : null}
           </View>
+          {miles || l.pickupNumber ? (
+            <View style={styles.facts}>
+              {miles ? (
+                <View style={styles.fact}>
+                  <Text style={styles.factK}>DISTANCE</Text>
+                  <Text style={styles.factV}>{miles}</Text>
+                </View>
+              ) : null}
+              {l.pickupNumber ? (
+                <View style={styles.fact}>
+                  <Text style={styles.factK}>PICKUP #</Text>
+                  <Text style={styles.factV} selectable>
+                    {l.pickupNumber}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           {l.customerName ? (
             <View style={styles.row}>
               <Ionicons name="business-outline" size={16} color={colors.mutedForeground} />
@@ -251,6 +280,13 @@ const shortLabel = (label: string) => /\(([^)]+)\)/.exec(label)?.[1] ?? label;
 
 
 const styles = themed(() => ({
+  headActions: { flexDirection: "row", alignItems: "center", gap: 10 },
+  editBtn: { flexDirection: "row", alignItems: "center", gap: 5, height: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.primary },
+  editText: { fontSize: 14, fontWeight: "700", color: "#ffffff" },
+  facts: { flexDirection: "row", gap: 8 },
+  fact: { flex: 1, gap: 2, padding: 9, borderRadius: radius.md, backgroundColor: colors.muted },
+  factK: { fontSize: 11, fontWeight: "800", letterSpacing: 0.5, color: colors.mutedForeground },
+  factV: { fontSize: 16, fontWeight: "800", color: colors.foreground },
   wrap: { flex: 1, backgroundColor: colors.canvas },
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
   map: { height: 230, borderRadius: radius.xl + 2, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.muted },

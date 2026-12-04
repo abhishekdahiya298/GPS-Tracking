@@ -1,8 +1,8 @@
 "use client";
 import { CancelLoadDialog } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
-import { isLoadEnded } from "@rio-gps/core/loads";
-import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, XCircle } from "lucide-react";
+import { formatLoadDistance, isLoadEnded } from "@rio-gps/core/loads";
+import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Hash, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, XCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { LoadMap } from "@/components/app/load-map";
@@ -134,6 +134,11 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
 
   const actions = canWrite && (
     <>
+      {!ended && (
+        <Button onClick={() => setEditing(true)}>
+          <Pencil aria-hidden="true" /> Edit load
+        </Button>
+      )}
       {!ended && load.trackingMode === "phone" && (
         <Button variant="secondary" onClick={() => setConfirm("driver-link")} >
           <Send aria-hidden="true" /> Send to driver
@@ -153,11 +158,6 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
         <DropdownMenuContent>
           {!ended && (
             <>
-              <DropdownMenuItem onSelect={() => setEditing(true)}>
-                <span className="contents">
-                  <Pencil className="size-4" aria-hidden="true" /> Edit load
-                </span>
-              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setConfirm("delivered")}>
                 <CheckCircle2 className="size-4" aria-hidden="true" /> Mark delivered
               </DropdownMenuItem>
@@ -243,7 +243,9 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                       ["Remaining", load.eta ? fmtDistanceM(load.eta.distanceM, u.system === "imperial") : ended ? (load.status === "delivered" ? "Delivered" : load.status === "cancelled" ? "Cancelled" : "Ended") : load.lastPosition ? "No fresh ping" : "—", Route],
                       [load.eta?.target === "pickup" ? "ETA to pickup" : "ETA", load.eta ? t.time(load.eta.at) : "—", Clock],
                       ["Deliver by", load.delivery.appointmentAt ? t.dateTime(load.delivery.appointmentAt) : "No appointment", CalendarClock],
-                      ["Last location", load.lastPosition ? <RelativeTime key="rt" iso={load.lastPosition.at} /> : "None yet", MapPin]
+                      ["Last location", load.lastPosition ? <RelativeTime key="rt" iso={load.lastPosition.at} /> : "None yet", MapPin],
+                      ["Distance", formatLoadDistance(load.distance, u.system) ?? "—", Route],
+                      ["Pickup #", load.pickupNumber ?? "—", Hash]
                     ] as const
                   ).map(([label, value, Icon]) => (
                     <div key={label} className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-1.5" title={label.startsWith("ETA") && load.eta ? "An estimate from distance and average truck speed." : undefined}>

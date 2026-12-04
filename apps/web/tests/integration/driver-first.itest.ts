@@ -114,10 +114,13 @@ describe("driver-first links", () => {
     const plans = Object.fromEntries((await listPlans()).map((p) => [p.name, p.id]));
     const orgC = (await createCustomer(rootId, { name: "Charlie Brokers", slug: "charlie-brokers", timeZone: "America/Toronto", unitSystem: "imperial", planId: plans["Loads Starter"] ?? plans["Free Basic"], admin: { email: "c@first.test", name: "C" } }, meta)).organizationId;
     const stop = (lat: number) => ({ name: null, address: "Somewhere", latitude: lat, longitude: -79.4, radiusM: 500, appointmentAt: null });
-    const created = await createLoad(ctx(orgC), LoadInputSchema.parse({ reference: "C-1", driverPhone: PHONE, driverName: "Sam", pickup: stop(43.7), delivery: stop(45.5) }), meta);
+    const created = await createLoad(ctx(orgC), LoadInputSchema.parse({ reference: "C-1", pickupNumber: "PO 55120", driverPhone: PHONE, driverName: "Sam", pickup: stop(43.7), delivery: stop(45.5) }), meta);
     expect(created.hasApp).toBe(true);
-    const r = (await (await requestsAllGET(app("GET", "/api/driver-app/requests"))).json()) as { loads: { id: string; from: { name: string } }[] };
+    const r = (await (await requestsAllGET(app("GET", "/api/driver-app/requests"))).json()) as { loads: { id: string; from: { name: string }; pickupNumber: string | null; distance: { meters: number; estimated: boolean }; units: string }[] };
     expect(r.loads).toEqual([expect.objectContaining({ id: created.id, from: expect.objectContaining({ name: "Charlie Brokers" }) })]);
+    // The request shows the pickup number and the miles (an estimate: no routing key in tests).
+    expect(r.loads[0]).toMatchObject({ pickupNumber: "PO 55120", units: "imperial", distance: { estimated: true } });
+    expect(r.loads[0]!.distance.meters).toBeGreaterThan(200_000);
     // Not in the loads list until accepted.
     const before = (await (await loadsGET(app("GET", "/api/driver-app/loads"))).json()) as { loads: { id: string }[] };
     expect(before.loads.map((l) => l.id)).not.toContain(created.id);
@@ -125,7 +128,7 @@ describe("driver-first links", () => {
     expect(ok.status).toBe(200);
     const after = (await ok.json()) as { loads: { id: string; kind: string; from: { name: string } }[]; requests: unknown[] };
     expect(after.requests).toHaveLength(0);
-    expect(after.loads.find((l) => l.id === created.id)).toMatchObject({ kind: "outside", from: { name: "Charlie Brokers" } });
+    expect(after.loads.find((l) => l.id === created.id)).toMatchObject({ kind: "outside", from: { name: "Charlie Brokers" }, pickupNumber: "PO 55120" });
     const told = await getDb().execute<{ org: string }>(sql`select organization_id as org from audit_logs where action = 'driver.accepted_outside_load'`);
     expect(told.map((t) => t.org).sort()).toEqual([orgA, orgB].sort());
     // The broker gets the load's positions (from Accept on), not the driver's history.
