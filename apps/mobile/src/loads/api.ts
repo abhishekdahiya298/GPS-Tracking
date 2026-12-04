@@ -68,8 +68,10 @@ export interface PlaceHit {
 }
 
 export interface DriverLookup {
-  /** The number has the RIO GPS app signed in: the load goes straight to it. */
+  /** The driver has a RIO GPS account: the load waits in their app. */
   onRio: boolean;
+  /** Signed in on a phone right now: they also get a notification at once. */
+  appNow?: boolean;
   known: boolean;
   /** Full name when known, else "Marcus J.", null when not on RIO. */
   name: string | null;

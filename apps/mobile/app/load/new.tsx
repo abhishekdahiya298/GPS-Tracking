@@ -145,7 +145,7 @@ export default function NewLoadScreen() {
                   <Ionicons name={lookup?.onRio ? "checkmark-circle" : "chatbubble-ellipses-outline"} size={22} color={lookup?.onRio ? colors.success : colors.mutedForeground} />
                   <Text style={[type.rowTitle, styles.flex]}>{lookup ? (lookup.onRio ? `${lookup.name ?? "Driver"} · on RIO GPS` : "Not on RIO GPS yet") : "Checking the number…"}</Text>
                 </View>
-                <Text style={type.small}>{lookup?.onRio ? "They get the load in the app and tap Accept. You see them once they accept." : "After you create it, send them the app link from your phone (Messages or WhatsApp). They install RIO GPS and tap Accept."}</Text>
+                <Text style={type.small}>{lookup?.onRio ? (lookup.appNow === false ? "Signed out right now. The load waits in their app until they sign in; send them the app link to remind them." : "They get the load in the app and tap Accept. You see them once they accept.") : "After you create it, send them the app link from your phone (Messages or WhatsApp). They install RIO GPS and tap Accept."}</Text>
               </Card>
             ) : null}
             <Field label="Carrier (optional)" value={carrier} onChangeText={setCarrier} placeholder="Company that hauls it" icon="business-outline" />

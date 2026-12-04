@@ -40,7 +40,14 @@ export function DriverLookupNote({ phone, onName }: { phone: string; onName: (na
         {r.onRio ? (
           <>
             <b>On the RIO GPS app{r.name ? ` · ${r.name}` : ""}.</b>
-            {r.known && r.loadsWithYou > 0 ? ` ${r.loadsWithYou} load${r.loadsWithYou > 1 ? "s" : ""} with you.` : ""} The load goes straight to the app <BellRing className="inline size-3" aria-hidden="true" />, no text needed.
+            {r.known && r.loadsWithYou > 0 ? ` ${r.loadsWithYou} load${r.loadsWithYou > 1 ? "s" : ""} with you.` : ""}{" "}
+            {r.appNow ? (
+              <>
+                The load goes straight to their app <BellRing className="inline size-3" aria-hidden="true" />, no text needed.
+              </>
+            ) : (
+              "Signed out right now: the load waits in their app and they see it when they sign in. Send them the app link to remind them."
+            )}
           </>
         ) : (
           <>

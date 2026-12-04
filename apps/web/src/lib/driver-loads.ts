@@ -258,8 +258,13 @@ export async function feedingLoadIds(phone: string): Promise<string[]> {
 }
 
 export interface DriverLookup {
-  /** The number has the RIO GPS app signed in: a load goes straight to it, no text needed. */
+  /**
+   * The driver has a RIO GPS account (signed in to the app at least once, or signed up in it): the
+   * load waits in their app, no text needed.
+   */
   onRio: boolean;
+  /** Signed in on a phone right now: they also get a notification at once. */
+  appNow: boolean;
   /** This company already worked with the driver (their driver, or a load before). */
   known: boolean;
   /** Full name when known; otherwise first name and last initial (privacy); null when not on RIO. */
@@ -279,13 +284,17 @@ export async function lookupDriverPhone(organizationId: string, phone: string): 
     .from(schema.drivers)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
     .where(and(eq(schema.drivers.phone, phone), eq(schema.drivers.status, "active"), eq(schema.organizations.status, "active")));
-  const [open] = rows.length
+  // Signed in now, or ever: a driver who signed out (or whose app was reinstalled) still has an
+  // account, and the load waits for them in the app.
+  const [app] = rows.length
     ? await db
-        .select({ id: schema.driverAppSessions.id })
+        .select({ now: sql<boolean>`bool_or(${schema.driverAppSessions.revokedAt} is null)`, ever: sql<number>`count(*)::int` })
         .from(schema.driverAppSessions)
-        .where(and(inArray(schema.driverAppSessions.driverId, rows.map((r) => r.id)), isNull(schema.driverAppSessions.revokedAt)))
-        .limit(1)
+        .where(inArray(schema.driverAppSessions.driverId, rows.map((r) => r.id)))
     : [];
+  const appNow = Boolean(app?.now);
+  // Not appLink "self" alone: a load to a new number makes a hidden "self" row before anyone signs in.
+  const onRio = appNow || Number(app?.ever ?? 0) > 0;
   const mine = rows.find((r) => r.organizationId === organizationId);
   const [past] = await db
     .select({ n: sql<number>`count(*)::int`, name: sql<string | null>`max(${schema.loads.driverName})` })
@@ -298,5 +307,5 @@ export async function lookupDriverPhone(organizationId: string, phone: string): 
     const parts = n.trim().split(/\s+/);
     return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]![0]!.toUpperCase()}.` : parts[0]!;
   };
-  return { onRio: Boolean(open), known, name: anyName ? (known ? anyName : open ? short(anyName) : null) : null, loadsWithYou };
+  return { onRio, appNow, known, name: anyName ? (known ? anyName : onRio ? short(anyName) : null) : null, loadsWithYou };
 }
