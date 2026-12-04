@@ -1,6 +1,6 @@
 import "./setup-env";
 import { closeDb, getDb, schema } from "@rio-gps/db";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
@@ -177,9 +177,26 @@ describe("driver number lookup", () => {
     expect(other.onRio).toBe(true);
     expect(other.known).toBe(false);
     expect(other.name === null || /^\S+( \S\.)?$/.test(other.name)).toBe(true);
+    expect(mine).toMatchObject({ appNow: true });
     const none = (await (await lookupGET(req("GET", `/api/drivers/lookup?phone=${encodeURIComponent("(905) 555-0199")}`, "dispatch"))).json()) as { onRio: boolean; name: string | null };
-    expect(none).toMatchObject({ onRio: false, name: null });
+    expect(none).toMatchObject({ onRio: false, appNow: false, name: null });
     expect((await lookupGET(req("GET", "/api/drivers/lookup?phone=123", "dispatch"))).status).toBe(400);
+  });
+
+  it("a driver who signed out of the app is still on RIO GPS (not signed in now)", async () => {
+    const db = getDb();
+    const drv = await db.select({ id: schema.drivers.id }).from(schema.drivers).where(eq(schema.drivers.phone, "+14165550132"));
+    const ids = drv.map((d) => d.id);
+    const open = await db.select({ id: schema.driverAppSessions.id }).from(schema.driverAppSessions).where(and(inArray(schema.driverAppSessions.driverId, ids), isNull(schema.driverAppSessions.revokedAt)));
+    await db.update(schema.driverAppSessions).set({ revokedAt: new Date() }).where(inArray(schema.driverAppSessions.id, open.map((o) => o.id)));
+    try {
+      const r = (await (await lookupGET(req("GET", `/api/drivers/lookup?phone=${encodeURIComponent("(416) 555-0132")}`, "dispatch"))).json()) as { onRio: boolean; appNow: boolean; known: boolean };
+      expect(r).toMatchObject({ onRio: true, appNow: false, known: true });
+      const all = await listPlatformDrivers({ search: "416" });
+      expect(all.items.find((d) => d.phone === "+14165550132")?.app).toBe("signed_out");
+    } finally {
+      await db.update(schema.driverAppSessions).set({ revokedAt: null }).where(inArray(schema.driverAppSessions.id, open.map((o) => o.id)));
+    }
   });
 });
 

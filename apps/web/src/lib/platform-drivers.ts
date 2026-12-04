@@ -31,7 +31,7 @@ export async function listPlatformDrivers(q: { search?: string; filter?: (typeof
   const size = [25, 50, 100].includes(q.pageSize ?? 0) ? q.pageSize! : 25;
   const search = q.search?.trim() ? sql`and (d.name ilike ${likePattern(q.search.trim())} or coalesce(d.phone,'') ilike ${likePattern(q.search.trim())} or o.name ilike ${likePattern(q.search.trim())})` : sql``;
   const rows = await getDb().execute<{
-    key: string; name: string; phone: string | null; companies: PlatformDriverRow["companies"]; signed_in: boolean; loc_off: boolean; last_at: Date | string | null;
+    key: string; name: string; phone: string | null; companies: PlatformDriverRow["companies"]; signed_in: boolean; ever_joined: boolean; loc_off: boolean; last_at: Date | string | null;
     lat: number | null; lon: number | null; load: PlatformDriverRow["load"]; joined_at: Date | string; total: number; platform: string | null; app_version: string | null; battery_pct: number | null; vehicle_name: string | null;
     c_all: number; c_independent: number; c_company: number; c_app_on: number; c_location_off: number; c_not_joined: number;
   }>(sql`
@@ -46,6 +46,7 @@ export async function listPlatformDrivers(q: { search?: string; filter?: (typeof
         max(d.phone) as phone,
         json_agg(json_build_object('id', d.organization_id, 'name', d.org_name, 'link', d.app_link, 'independent', d.org_slug = ${DRIVERS_ORG_SLUG}) order by d.org_name) as companies,
         bool_or(exists (select 1 from driver_app_sessions x where x.driver_id = d.id and x.revoked_at is null)) as signed_in,
+        bool_or(exists (select 1 from driver_app_sessions x where x.driver_id = d.id)) as ever_joined,
         bool_or(exists (select 1 from driver_app_status s where s.driver_id = d.id and (s.permission = 'off' or s.location_enabled = false))) as loc_off,
         max(cl.recorded_at) as last_at,
         (array_agg(cl.latitude order by cl.recorded_at desc nulls last))[1] as lat,
@@ -69,7 +70,7 @@ export async function listPlatformDrivers(q: { search?: string; filter?: (typeof
         count(*) filter (where not only_independent) over() as c_company,
         count(*) filter (where signed_in and not loc_off) over() as c_app_on,
         count(*) filter (where signed_in and loc_off) over() as c_location_off,
-        count(*) filter (where not signed_in) over() as c_not_joined
+        count(*) filter (where not ever_joined) over() as c_not_joined
       from people p
     )
     select c.*,
@@ -78,7 +79,7 @@ export async function listPlatformDrivers(q: { search?: string; filter?: (typeof
       count(*) over() as total
     from counted c
     where ${
-      q.filter === "independent" ? sql`only_independent` : q.filter === "company" ? sql`not only_independent` : q.filter === "app_on" ? sql`signed_in and not loc_off` : q.filter === "location_off" ? sql`signed_in and loc_off` : q.filter === "not_joined" ? sql`not signed_in` : sql`true`
+      q.filter === "independent" ? sql`only_independent` : q.filter === "company" ? sql`not only_independent` : q.filter === "app_on" ? sql`signed_in and not loc_off` : q.filter === "location_off" ? sql`signed_in and loc_off` : q.filter === "not_joined" ? sql`not ever_joined` : sql`true`
     }
     order by last_at desc nulls last, name
     limit ${size} offset ${(page - 1) * size}`);
@@ -91,7 +92,7 @@ export async function listPlatformDrivers(q: { search?: string; filter?: (typeof
         name: r.name,
         phone: r.phone,
         companies: r.companies ?? [],
-        app: !r.signed_in ? "not_joined" : r.loc_off ? "location_off" : "on",
+        app: r.signed_in ? (r.loc_off ? "location_off" : "on") : r.ever_joined ? "signed_out" : "not_joined",
         lastAt: iso(r.last_at),
         latitude: r.lat == null ? null : Number(r.lat),
         longitude: r.lon == null ? null : Number(r.lon),
