@@ -118,6 +118,7 @@ function Screens() {
         <Stack.Screen name="alert/[id]" options={{ ...pushed, title: "Alert" }} />
         <Stack.Screen name="password" options={{ ...pushed, title: "Change password" }} />
         <Stack.Screen name="account-delete" options={{ ...pushed, title: "Delete account" }} />
+        <Stack.Screen name="privacy" options={{ ...pushed, title: "Privacy and data" }} />
         <Stack.Screen name="load/[id]" options={{ ...pushed, title: "Load" }} />
         <Stack.Screen name="load/new" options={{ ...pushed, title: "New load", presentation: "modal" }} />
         <Stack.Screen name="load/edit" options={{ ...pushed, title: "Edit load", presentation: "modal" }} />
@@ -134,6 +135,8 @@ function Screens() {
         <Stack.Screen name="driver/reports" options={{ ...pushed, title: "My reports" }} />
         <Stack.Screen name="driver/navigation" options={{ ...pushed, title: "Navigate with" }} />
         <Stack.Screen name="driver/password" options={{ presentation: "modal" }} />
+        <Stack.Screen name="driver/document" options={{ ...pushed, title: "Add a document", presentation: "modal" }} />
+        <Stack.Screen name="driver/privacy" options={{ ...pushed, title: "Privacy and data" }} />
         <Stack.Screen name="driver/removed" options={{ presentation: "modal" }} />
       </Stack.Protected>
       <Stack.Protected guard={driverIn && !setupDone}>

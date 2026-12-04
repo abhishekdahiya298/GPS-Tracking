@@ -7,6 +7,10 @@ import { getAuth } from "@/lib/auth";
 import { GET as listGET, POST as addPOST } from "@/app/api/drivers/[id]/documents/route";
 import { GET as driverGET } from "@/app/api/drivers/[id]/route";
 import { DELETE as docDELETE, GET as docGET } from "@/app/api/drivers/[id]/documents/[docId]/route";
+import { GET as myListGET, POST as myAddPOST } from "@/app/api/driver-app/documents/route";
+import { DELETE as myDELETE, GET as myFileGET } from "@/app/api/driver-app/documents/[id]/route";
+import { GET as meGET } from "@/app/api/driver-app/me/route";
+import { createHash } from "node:crypto";
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
@@ -103,5 +107,54 @@ describe("one driver (GET /api/drivers/:id)", () => {
     expect((await driverGET(get(`/api/drivers/${driverId}`, "viewer"), p(driverId))).status).toBe(200);
     expect((await driverGET(get(`/api/drivers/${driverId}`, "other"), p(driverId))).status).toBe(404);
     expect((await driverGET(get("/api/drivers/not-a-uuid", "admin"), p("not-a-uuid"))).status).toBe(404);
+  });
+});
+
+describe("the driver's own documents (driver app)", () => {
+  const token = "driver-docs-test-token-0123456789";
+  const app = (method: string, path: string, body?: FormData) => new Request(`${BASE}${path}`, { method, headers: { authorization: `Bearer ${token}` }, body });
+  const form = (fields: Record<string, string>, file: Buffer) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.set(k, v);
+    fd.set("file", new Blob([new Uint8Array(file)]), "scan.png");
+    return fd;
+  };
+  let org = "";
+  beforeAll(async () => {
+    const db = getDb();
+    const [d] = await db.select().from(schema.drivers).where(eq(schema.drivers.id, driverId));
+    org = d!.organizationId;
+    const [v] = await db.insert(schema.vehicles).values({ organizationId: org, name: "Truck 202", licensePlate: "BX4 21K", make: "Freightliner", model: "Cascadia", modelYear: 2022 }).returning();
+    await db.update(schema.drivers).set({ vehicleId: v!.id }).where(eq(schema.drivers.id, driverId));
+    const hash = createHash("sha256").update(`${process.env.AUTH_SECRET}:driver-app:${token}`).digest("hex");
+    await db.insert(schema.driverAppSessions).values({ driverId, organizationId: org, tokenHash: hash });
+  });
+
+  it("sees the truck assigned to them", async () => {
+    const me = (await (await meGET(app("GET", "/api/driver-app/me"))).json()) as { vehicle: { name: string; licensePlate: string; description: string } };
+    expect(me.vehicle).toMatchObject({ name: "Truck 202", licensePlate: "BX4 21K", description: "2022 Freightliner Cascadia" });
+  });
+
+  it("adds, lists, opens and removes their own document; the company sees it; contracts are the company's", async () => {
+    const add = await myAddPOST(app("POST", "/api/driver-app/documents", form({ kind: "medical", expiresOn: "2027-01-31" }, PNG)));
+    expect(add.status).toBe(201);
+    const { document } = (await add.json()) as { document: { id: string; kind: string; expiresOn: string } };
+    expect(document).toMatchObject({ kind: "medical", expiresOn: "2027-01-31" });
+    const list = (await (await myListGET(app("GET", "/api/driver-app/documents"))).json()) as { documents: { id: string }[] };
+    expect(list.documents.map((d) => d.id)).toContain(document.id);
+    const company = (await (await listGET(get(`/api/drivers/${driverId}/documents`, "admin"), p(driverId))).json()) as { documents: { id: string }[] };
+    expect(company.documents.map((d) => d.id)).toContain(document.id);
+    const file = await myFileGET(app("GET", `/api/driver-app/documents/${document.id}`), p(document.id));
+    expect(file.status).toBe(200);
+    expect(file.headers.get("content-type")).toBe("image/png");
+    expect((await myAddPOST(app("POST", "/api/driver-app/documents", form({ kind: "contract" }, PNG)))).status).toBe(400);
+    expect((await myDELETE(app("DELETE", `/api/driver-app/documents/${document.id}`), p(document.id))).status).toBe(200);
+    expect((await myFileGET(app("GET", `/api/driver-app/documents/${document.id}`), p(document.id))).status).toBe(404);
+  });
+
+  it("can't remove a document the company added", async () => {
+    const add = await addPOST(upload(`/api/drivers/${driverId}/documents`, "admin", { kind: "contract" }, PNG), p(driverId));
+    const { document } = (await add.json()) as { document: { id: string } };
+    expect((await myDELETE(app("DELETE", `/api/driver-app/documents/${document.id}`), p(document.id))).status).toBe(404);
   });
 });

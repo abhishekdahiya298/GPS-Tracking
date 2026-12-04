@@ -58,7 +58,8 @@ export interface CurrentDeviceLocation {
   model: string | null;
   name: string | null;
   deviceStatus: string;
-  vehicle: { id: string; name: string; licensePlate: string | null; type: string } | null;
+  /** driverName: who drives it now (assigned on the website or app), when anyone. */
+  vehicle: { id: string; name: string; licensePlate: string | null; type: string; driverName?: string | null } | null;
   connectivity: ConnectivityStatus;
   lastSeenAt: string | null;
   location: (LocationPoint & { receivedAt: string }) | null;
@@ -83,6 +84,7 @@ export async function listCurrentLocations(
       vehicleName: schema.vehicles.name,
       licensePlate: schema.vehicles.licensePlate,
       vehicleType: schema.vehicles.type,
+      driverName: schema.drivers.name,
       loc: schema.currentLocations
     })
     .from(schema.gpsDevices)
@@ -105,6 +107,8 @@ export async function listCurrentLocations(
       schema.vehicles,
       and(eq(schema.vehicles.id, schema.deviceAssignments.vehicleId), eq(schema.vehicles.organizationId, organizationId))
     )
+    // One driver per vehicle at a time (drivers_vehicle_uq).
+    .leftJoin(schema.drivers, and(eq(schema.drivers.vehicleId, schema.vehicles.id), eq(schema.drivers.organizationId, organizationId), eq(schema.drivers.status, "active")))
     .where(and(eq(schema.gpsDevices.organizationId, organizationId), eq(schema.gpsDevices.status, "active")))
     .orderBy(asc(schema.gpsDevices.createdAt));
 
@@ -113,7 +117,7 @@ export async function listCurrentLocations(
     model: r.model,
     name: r.name,
     deviceStatus: r.deviceStatus,
-    vehicle: r.vehicleId ? { id: r.vehicleId, name: r.vehicleName!, licensePlate: r.licensePlate, type: r.vehicleType ?? "truck" } : null,
+    vehicle: r.vehicleId ? { id: r.vehicleId, name: r.vehicleName!, licensePlate: r.licensePlate, type: r.vehicleType ?? "truck", driverName: r.driverName ?? null } : null,
     connectivity: connectivityStatus(r.lastSeenAt, now, offlineThresholdSeconds),
     lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
     powerV: powerFromRaw(r.loc?.rawPayload),

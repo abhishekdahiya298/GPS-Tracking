@@ -6,7 +6,7 @@ import { PressableScale } from "../components/motion";
 import { useAddress } from "../map/useAddress";
 import { useFleet } from "../fleet/FleetProvider";
 import type { IconName } from "../components/kit";
-import { colors, ink, radius, size, softTint, space, themed, type } from "../theme";
+import { colors, ink, isDark, radius, size, softTint, space, themed, type } from "../theme";
 import { agoText, etaText, loadState, stopTown, whoText, type LoadSummary, type Tone } from "./model";
 
 /** Text colour and pale background for a tone. Read at render so the look can switch. */
@@ -25,6 +25,23 @@ export function toneColors(t: Tone): { fg: string; bg: string } {
   }
 }
 
+/** The light status wash behind a whole row or card (U1): same rule on every list. */
+export function toneWash(t: Tone): { bg: string; border: string } {
+  if (isDark) return { bg: colors.background, border: toneColors(t).bg };
+  switch (t) {
+    case "good":
+      return { bg: "#e9f7ee", border: "#b4e0c2" };
+    case "brand":
+      return { bg: "#eaf1ff", border: "#bcd0fb" };
+    case "warn":
+      return { bg: "#fff3e6", border: "#fbcd9b" };
+    case "bad":
+      return { bg: "#fdeeee", border: "#f4bcbc" };
+    default:
+      return { bg: "#f1f3f7", border: "#c6cdd8" };
+  }
+}
+
 export function ToneChip({ label, tone, icon }: { label: string; tone: Tone; icon?: IconName }) {
   const c = toneColors(tone);
   return (
@@ -39,12 +56,13 @@ export function ToneChip({ label, tone, icon }: { label: string; tone: Tone; ico
 export const LoadCard = memo(function LoadCard({ load, broker, onPress, now }: { load: LoadSummary; broker: boolean; onPress: (id: string) => void; now: number }) {
   const st = loadState(load);
   const c = toneColors(st.tone);
+  const w = toneWash(st.tone);
   const { timeZone } = useFleet();
   const eta = etaText(load, timeZone);
   const addr = useAddress(load.lastPosition?.latitude, load.lastPosition?.longitude);
   const where = load.lastPosition ? `${addr?.label ?? "Last update"} · ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : "No position yet";
   return (
-    <PressableScale onPress={() => onPress(load.id)} style={styles.card} accessibilityRole="button" accessibilityLabel={`Load ${load.reference}, ${st.label}`}>
+    <PressableScale onPress={() => onPress(load.id)} style={[styles.card, { backgroundColor: w.bg, borderColor: w.border }]} accessibilityRole="button" accessibilityLabel={`Load ${load.reference}, ${st.label}`}>
       <View style={[styles.edge, { backgroundColor: c.fg }]} />
       <View style={styles.row}>
         <Text style={styles.ref} numberOfLines={1}>{load.reference}</Text>
@@ -165,7 +183,7 @@ export function BigSwitch<T extends string>({ options, value, onChange, label }:
  */
 export function PlainRow({ icon, title, rest, sub, chip, chipBelow, onPress, label }: { icon: IconName; title: string; rest?: string | null; sub?: string | null; chip?: { label: string; tone: Tone } | null; chipBelow?: boolean; onPress: () => void; label: string }) {
   return (
-    <PressableScale onPress={onPress} style={sw.row} accessibilityRole="button" accessibilityLabel={label}>
+    <PressableScale onPress={onPress} style={[sw.row, chip ? { backgroundColor: toneWash(chip.tone).bg, borderColor: toneWash(chip.tone).border } : null]} accessibilityRole="button" accessibilityLabel={label}>
       <Ionicons name={icon} size={26} color={colors.foreground} />
       <View style={sw.rule} />
       <View style={styles.flex}>

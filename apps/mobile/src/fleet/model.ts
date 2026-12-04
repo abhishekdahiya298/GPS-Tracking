@@ -24,7 +24,8 @@ export interface FleetDevice {
   model: string | null;
   name: string | null;
   deviceStatus: string;
-  vehicle: { id: string; name: string; licensePlate: string | null; type: string } | null;
+  /** driverName: who drives it now (older servers leave it out). */
+  vehicle: { id: string; name: string; licensePlate: string | null; type: string; driverName?: string | null } | null;
   connectivity: "online" | "offline" | "never_seen";
   lastSeenAt: string | null;
   location: LocationPoint | null;
