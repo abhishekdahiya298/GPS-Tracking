@@ -1,6 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { driver, driverTokens, onDriverSignedOut, type DriverMe, type PhoneStart } from "./api";
+import { driver, driverTokens, onDriverSignedOut, type DriverMe, type NewAccount, type PhoneStart } from "./api";
 import { registerDriverPush } from "./push";
 import { phonePermission, sendReport, startTracking, stopTracking } from "./tracking";
 
@@ -13,8 +13,12 @@ type State = { status: "loading" } | { status: "none" } | { status: "ended"; com
 interface DriverSessionValue {
   state: State;
   signInWithInvite(token: string): Promise<void>;
-  startPhone(phone: string): Promise<PhoneStart>;
-  verifyPhone(phone: string, code: string, name?: string): Promise<void>;
+  startPhone(phone: string, intent?: "signin" | "signup"): Promise<PhoneStart>;
+  verifyPhone(phone: string, code: string, name?: string, account?: NewAccount): Promise<void>;
+  /** Sign-in v2: mobile number or email + password. */
+  signInPassword(login: string, password: string): Promise<void>;
+  /** Set or change the password (after a code sign-in, or from Me). */
+  setPassword(password: string, email?: string | null): Promise<void>;
   /** After D2/D2B/D2C: remember set-up is done and start sharing. */
   finishSetup(): Promise<void>;
   refresh(): Promise<void>;
@@ -95,9 +99,18 @@ export function DriverSessionProvider({ children }: { children: ReactNode }) {
         await SecureStore.deleteItemAsync(SETUP_KEY).catch(() => undefined);
         await enter();
       },
-      startPhone: (phone) => driver.startPhone(phone),
-      async verifyPhone(phone, code, name) {
-        const r = await driver.verifyPhone(phone, code, name);
+      startPhone: (phone, intent) => driver.startPhone(phone, intent),
+      async signInPassword(login, password) {
+        await driver.signInPassword(login, password);
+        await SecureStore.deleteItemAsync(SETUP_KEY).catch(() => undefined);
+        await enter();
+      },
+      async setPassword(password, email) {
+        await driver.setPassword(password, email);
+        await enter();
+      },
+      async verifyPhone(phone, code, name, account) {
+        const r = await driver.verifyPhone(phone, code, name, account);
         // A brand-new account sees "You're in" (D1C) before the set-up steps.
         if (r.created) await SecureStore.setItemAsync(NEW_KEY, "1").catch(() => undefined);
         await SecureStore.deleteItemAsync(SETUP_KEY).catch(() => undefined);

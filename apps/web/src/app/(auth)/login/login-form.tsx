@@ -18,6 +18,13 @@ export function LoginForm({ next }: { next: string }) {
     setError(null);
     setPending(true);
     const form = new FormData(e.currentTarget);
+    const login = String(form.get("email") ?? "").trim();
+    // Drivers (sign-in v2) sign in on the phone app with their mobile number; the website is for companies.
+    if (!login.includes("@") && login.replace(/\D/g, "").length >= 10) {
+      setPending(false);
+      setError("Drivers sign in on the RIO GPS app with their mobile number and password. On the website, sign in with your company email.");
+      return;
+    }
     const { data, error: err } = await authClient.signIn.email({
       email: String(form.get("email") ?? ""),
       password: String(form.get("password") ?? "")

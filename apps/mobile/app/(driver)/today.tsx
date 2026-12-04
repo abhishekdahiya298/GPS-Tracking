@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Battery from "expo-battery";
 import { useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import type { DriverRequest, LoadAnswer, LoadRequest } from "@/driver/api";
@@ -22,6 +23,16 @@ export default function Today() {
       .then((l) => setBattery(l >= 0 ? Math.round(l * 100) : null))
       .catch(() => undefined);
   }, [data.lastSentAt]);
+  // Sign-in v2: signed in with a text code and no password yet: ask once (again a week after "Not now").
+  const noPassword = state.status === "signedIn" && state.me.account?.hasPassword === false;
+  useEffect(() => {
+    if (!noPassword) return;
+    void SecureStore.getItemAsync("rio.driver-pw-later")
+      .catch(() => null)
+      .then((t) => {
+        if (!t || Date.now() - Number(t) > 7 * 24 * 3600_000) router.push("/driver/password");
+      });
+  }, [noPassword, router]);
   if (state.status !== "signedIn") return null;
   const { me } = state;
   const first = me.driver.name.split(/\s+/)[0] ?? me.driver.name;

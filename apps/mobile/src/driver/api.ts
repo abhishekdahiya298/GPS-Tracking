@@ -44,7 +44,11 @@ export interface DriverMe {
   vehicle: { id: string; name: string; licensePlate: string | null } | null;
   sharing: { always: true; note: string };
   locationRequest: { at: string; from: string | null } | null;
+  /** Sign-in v2: can sign in with a password (older servers leave it out). */
+  account?: { hasPassword: boolean; email: string | null };
 }
+/** Sign-up v2: the account details sent with the one-time code. */
+export type NewAccount = { email?: string | null; password?: string | null };
 interface SessionReply {
   token: string;
   driver: { id: string; name: string; phone: string | null };
@@ -103,8 +107,14 @@ export type PhoneStart = { sentTo: string | null; channel?: "sms" | "email" | "t
 export const driver = {
   peekInvite: (t: string) => driverApi.send<InvitePeek>("driver-app/invite", { query: { t }, anonymous: true }).then((r) => r.data),
   redeemInvite: async (t: string) => keep((await driverApi.send<SessionReply>("driver-app/invite", { method: "POST", anonymous: true, body: { token: t, device: device() } })).data),
-  startPhone: (phone: string) => driverApi.send<PhoneStart>("driver-app/phone/start", { method: "POST", anonymous: true, body: { phone } }).then((r) => r.data),
-  verifyPhone: async (phone: string, code: string, name?: string) => keep((await driverApi.send<SessionReply & { created?: boolean }>("driver-app/phone/verify", { method: "POST", anonymous: true, body: { phone, code, name: name || undefined, device: device() } })).data),
+  startPhone: (phone: string, intent?: "signin" | "signup") => driverApi.send<PhoneStart>("driver-app/phone/start", { method: "POST", anonymous: true, body: { phone, intent } }).then((r) => r.data),
+  verifyPhone: async (phone: string, code: string, name?: string, account?: NewAccount) =>
+    keep((await driverApi.send<SessionReply & { created?: boolean }>("driver-app/phone/verify", { method: "POST", anonymous: true, body: { phone, code, name: name || undefined, email: account?.email || undefined, password: account?.password || undefined, device: device() } })).data),
+  /** Sign-in v2: mobile number or email + password, no text. */
+  signInPassword: async (login: string, password: string) => keep((await driverApi.send<SessionReply>("driver-app/password/signin", { method: "POST", anonymous: true, body: { login, password, device: device() } })).data),
+  /** A reset link by email, or { via: "code" }: sign in with a text code, then set a new password. */
+  forgotPassword: (login: string) => driverApi.send<{ via: "email"; sentTo: string } | { via: "code"; phone: string | null }>("driver-app/password/forgot", { method: "POST", anonymous: true, body: { login } }).then((r) => r.data),
+  setPassword: (password: string, email?: string | null) => driverApi.post<{ hasPassword: true; email: string | null }>("driver-app/password", { password, email: email || undefined }),
   me: () => driverApi.get<DriverMe>("driver-app/me"),
   loads: () => driverApi.get<{ loads: DriverLoad[] }>("driver-app/loads").then((r) => r.loads),
   report: (body: { points: ReportPoint[]; battery?: { pct: number; charging?: boolean }; permission?: Permission; locationEnabled?: boolean }) =>

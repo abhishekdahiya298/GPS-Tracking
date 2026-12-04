@@ -138,3 +138,15 @@ export function hoursMinutes(min: number): string {
   if (!h) return `${m} min`;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
+
+/** A rough strength for the bar under the password: length plus character mix. */
+export function pwStrength(p: string): { score: number; label: string; color: string } {
+  let n = 0;
+  if (p.length >= 8) n++;
+  if (p.length >= 12) n++;
+  if (/[a-z]/.test(p) && /[A-Z0-9]/.test(p)) n++;
+  if (/[^A-Za-z0-9]/.test(p) || /\d.*\d/.test(p)) n++;
+  const score = p.length < 8 ? 1 : Math.max(1, n);
+  return score <= 1 ? { score, label: "Too short", color: "#9c1818" } : score === 2 ? { score, label: "OK", color: "#b45309" } : score === 3 ? { score, label: "Good", color: "#0f5c2c" } : { score, label: "Strong", color: "#0f5c2c" };
+}
+

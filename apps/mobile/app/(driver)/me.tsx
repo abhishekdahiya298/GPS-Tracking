@@ -79,6 +79,7 @@ export default function DriverAccount() {
         <Text style={ds.section}>MY RECORD</Text>
         <Group>
           <Row icon="person-circle-outline" color="#133a9e" soft="#dbe4f8" title="Edit profile" detail={[me.driver.email, me.driver.licenseNumber ? `Licence ${me.driver.licenseNumber}` : null].filter(Boolean).join(" · ") || "Name, email and licence"} onPress={() => router.push("/driver/profile")} />
+          <Row icon="key-outline" color="#136c35" soft="#c8e8d2" title={me.account?.hasPassword ? "Change password" : "Set a password"} detail={me.account?.hasPassword ? "Sign in with your number or email and password" : "Sign in next time without waiting for a text code"} onPress={() => router.push("/driver/password")} />
           <Row icon="navigate-outline" color="#b45309" soft="#fde7cf" title="Navigate with" detail={NAV_APP_INFO[navApp].name + (NAV_APP_INFO[navApp].truck ? " (truck routes)" : ": routes like a car")} onPress={() => router.push("/driver/navigation")} />
           <Row icon="bar-chart-outline" color="#136c35" soft="#c8e8d2" title="My reports" detail="How much you drove today, this week and this month" onPress={() => router.push("/driver/reports")} />
           <Row
