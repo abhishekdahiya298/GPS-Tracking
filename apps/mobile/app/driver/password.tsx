@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -12,6 +12,8 @@ import { colors, space, themed } from "@/theme";
 /** "Not now" on the set-password prompt: ask again after this long. */
 export const PW_LATER_KEY = "rio.driver-pw-later";
 export const PW_LATER_MS = 7 * 24 * 3600_000;
+/** Set by Forgot password (text-code path): after the code sign-in, open this screen to pick a new password. */
+export const PW_RESET_KEY = "rio.driver-pw-reset";
 
 /**
  * Sign-in v2 (V6): after a text-code sign-in, a driver with no password adds one (and an email),
@@ -19,6 +21,7 @@ export const PW_LATER_MS = 7 * 24 * 3600_000;
  */
 export default function DriverPassword() {
   const router = useRouter();
+  const reset = useLocalSearchParams<{ reset?: string }>().reset === "1";
   const session = useDriverSession();
   const me = session.state.status === "signedIn" ? session.state.me : null;
   const has = Boolean(me?.account?.hasPassword);
@@ -50,17 +53,17 @@ export default function DriverPassword() {
   }
 
   return (
-    <AuthShell back={has} title={has ? "Change your" : "You're"} accent={has ? "password" : "in!"} tagline={has ? "Sign in with it next time." : "One quick step for faster sign-in."} photo="driver" cardKey="pw">
+    <AuthShell back={has} title={reset ? "Choose a new" : has ? "Change your" : "You're"} accent={reset ? "password" : has ? "password" : "in!"} tagline={reset ? "Number confirmed. Pick a password you'll remember." : has ? "Sign in with it next time." : "One quick step for faster sign-in."} photo="driver" cardKey="pw">
       <View style={styles.icon}>
         <Ionicons name="key-outline" size={26} color="#15803d" />
       </View>
       <Text style={styles.h1}>{has ? "New password" : "Set a password"}</Text>
-      {has ? null : <Text style={styles.sub}>You signed in with a text code. Add a password and email so next time you just sign in, no code to wait for.</Text>}
+      {has || reset ? null : <Text style={styles.sub}>You signed in with a text code. Add a password and email so next time you just sign in, no code to wait for.</Text>}
       <Field label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" placeholder="you@example.com" />
       <Field label={has ? "New password" : "Password"} icon="lock-closed-outline" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" placeholder="At least 8 characters" returnKeyType="done" onSubmitEditing={save} />
       {error && <ErrorNote text={error} />}
       <ArrowButton title="Save and continue" tone={SIGNIN_TONE} loading={busy} onPress={save} />
-      {has ? null : (
+      {has || reset ? null : (
         <Text style={styles.later} onPress={later} accessibilityRole="button">
           Not now
         </Text>

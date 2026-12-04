@@ -10,6 +10,7 @@ import { useDriverSession } from "@/driver/DriverSession";
 import { ago, currentLoad, greeting } from "@/driver/model";
 import { DriverHeader, driverStyles as ds, Group, LoadCard, LoadFacts, Row } from "@/driver/parts";
 import { colors, elevation, space, themed } from "@/theme";
+import { PW_LATER_KEY, PW_LATER_MS, PW_RESET_KEY } from "../driver/password";
 
 /** Today (D3B, D3, D4, D12): the driver is on the map with or without a load. */
 export default function Today() {
@@ -24,15 +25,22 @@ export default function Today() {
       .catch(() => undefined);
   }, [data.lastSentAt]);
   // Sign-in v2: signed in with a text code and no password yet: ask once (again a week after "Not now").
+  // Forgot password (text-code path): go straight to "New password".
   const noPassword = state.status === "signedIn" && state.me.account?.hasPassword === false;
+  const signedIn = state.status === "signedIn";
   useEffect(() => {
-    if (!noPassword) return;
-    void SecureStore.getItemAsync("rio.driver-pw-later")
-      .catch(() => null)
-      .then((t) => {
-        if (!t || Date.now() - Number(t) > 7 * 24 * 3600_000) router.push("/driver/password");
-      });
-  }, [noPassword, router]);
+    if (!signedIn) return;
+    void (async () => {
+      const reset = await SecureStore.getItemAsync(PW_RESET_KEY).catch(() => null);
+      if (reset === "1") {
+        await SecureStore.deleteItemAsync(PW_RESET_KEY).catch(() => undefined);
+        return router.push({ pathname: "/driver/password", params: { reset: "1" } });
+      }
+      if (!noPassword) return;
+      const t = await SecureStore.getItemAsync(PW_LATER_KEY).catch(() => null);
+      if (!t || Date.now() - Number(t) > PW_LATER_MS) router.push("/driver/password");
+    })();
+  }, [signedIn, noPassword, router]);
   if (state.status !== "signedIn") return null;
   const { me } = state;
   const first = me.driver.name.split(/\s+/)[0] ?? me.driver.name;

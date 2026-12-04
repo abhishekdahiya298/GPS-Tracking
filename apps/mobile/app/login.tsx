@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { codeFailure, signInMessage, type CodeKind } from "@/auth/service";
 import { useSession } from "@/auth/SessionProvider";
-import { ArrowButton, AuthShell, OutlineButton, SIGNIN_TONE } from "@/components/AuthShell";
+import { ArrowButton, AuthShell, SIGNIN_TONE } from "@/components/AuthShell";
 import { useDriverSession } from "@/driver/DriverSession";
 import { ApiError } from "@/api";
 import { Button, ErrorNote, Field } from "@/components/ui";
@@ -160,12 +160,6 @@ export default function LoginScreen() {
       </Pressable>
       {error && <ErrorNote text={error} />}
       <ArrowButton title="Sign in" tone={SIGNIN_TONE} onPress={onSignIn} loading={busy} />
-      <View style={styles.divider}>
-        <View style={styles.line} />
-        <Text style={styles.dividerText}>or</Text>
-        <View style={styles.line} />
-      </View>
-      <OutlineButton title="Text me a sign-in code instead" icon="chatbubble-outline" onPress={() => router.push("/driver")} />
       <Text style={styles.newHere}>
         New to RIO GPS?{" "}
         <Text style={styles.newHereLink} onPress={() => router.replace("/welcome")} accessibilityRole="link">
@@ -184,8 +178,5 @@ const styles = themed(() => ({
   sub: { fontSize: 13, color: colors.mutedForeground, marginTop: -space.sm },
   newHere: { fontSize: 14, textAlign: "center", color: colors.foreground },
   newHereLink: { fontWeight: "800", color: colors.primary },
-  divider: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  line: { flex: 1, height: 1, backgroundColor: colors.border },
-  dividerText: { fontSize: 13, fontWeight: "600", color: colors.mutedForeground },
   links: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: -space.sm }
 }));

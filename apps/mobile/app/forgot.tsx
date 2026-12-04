@@ -37,8 +37,8 @@ export default function ForgotScreen() {
       const r = await driver.forgotPassword(v);
       if (r.via === "email") return setSent(`We emailed a reset link to ${r.sentTo}. It works for 1 hour.`);
       if (looksLikePhone(v)) {
-        // No email on the driver account: sign in with a text code, then the app asks for a new password.
-        router.replace("/driver");
+        // No email on the driver account: text the code straight away (no second number screen), then set a new password.
+        router.replace({ pathname: "/driver", params: { phone: r.via === "code" && r.phone ? r.phone : v, reset: "1" } });
         return;
       }
       await requestPasswordReset(v);

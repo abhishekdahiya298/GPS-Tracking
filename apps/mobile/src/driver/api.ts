@@ -119,7 +119,7 @@ export type PhoneStart = { sentTo: string | null; channel?: "sms" | "email" | "t
 export const driver = {
   peekInvite: (t: string) => driverApi.send<InvitePeek>("driver-app/invite", { query: { t }, anonymous: true }).then((r) => r.data),
   redeemInvite: async (t: string) => keep((await driverApi.send<SessionReply>("driver-app/invite", { method: "POST", anonymous: true, body: { token: t, device: device() } })).data),
-  startPhone: (phone: string, intent?: "signin" | "signup") => driverApi.send<PhoneStart>("driver-app/phone/start", { method: "POST", anonymous: true, body: { phone, intent } }).then((r) => r.data),
+  startPhone: (phone: string, intent?: "signin" | "signup" | "reset") => driverApi.send<PhoneStart>("driver-app/phone/start", { method: "POST", anonymous: true, body: { phone, intent } }).then((r) => r.data),
   verifyPhone: async (phone: string, code: string, name?: string, account?: NewAccount) =>
     keep((await driverApi.send<SessionReply & { created?: boolean }>("driver-app/phone/verify", { method: "POST", anonymous: true, body: { phone, code, name: name || undefined, email: account?.email || undefined, password: account?.password || undefined, device: device() } })).data),
   /** Sign-in v2: mobile number or email + password, no text. */
