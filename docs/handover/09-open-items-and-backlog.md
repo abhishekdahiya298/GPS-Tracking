@@ -50,6 +50,10 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 
 ## Done recently
 
+- Company signup gives Mobile a full-width row. Company name and Your name share a row when space allows and wrap on narrow screens. The form still scrolls when the keyboard opens.
+
+- Mobile welcome layout (local development, 2026-12-05). Each role card gives Create account its own full-width row. Welcome actions have centered labels and respond to a tap. Mobile auth uses compact buttons with colors tied to the action. Sign-in is navy, company setup is blue, driver setup is burnt orange, password recovery is violet and verification is teal. Check both signup paths on narrow phones.
+
 - 2026-12-02 A50 (#95): place names from our own town list, one Add load button, licence popup, Assign driver, compact New load page, map-style place search. #96: flaky share-link rate-limit test.
 - 2026-12-03: `/share`, `/d`, `/track` keep `Referrer-Policy: no-referrer` (Caddy now only sets a default); Deploy restarts Caddy when `infra/Caddyfile` changes (validated first); GitHub Actions on Node 24 versions.
 - 2026-12-04 Firebase phone codes live (second SMS provider, PR #118/#119): `SMS_CODES_VIA=firebase` on the server; Firebase region policy allows CA, US, IN; Blaze billing on. Driver lookup on New load counts drivers who signed out as on RIO GPS (PR #120, migration 0049 normalises old driver numbers).

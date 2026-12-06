@@ -1,10 +1,11 @@
+import { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { ApiError } from "@/api";
-import { ArrowButton, AuthShell, SIGNIN_TONE } from "@/components/AuthShell";
+import { AuthButton, AuthShell } from "@/components/AuthShell";
 import { ErrorNote, Field } from "@/components/ui";
 import { useDriverSession } from "@/driver/DriverSession";
 import { colors, space, themed } from "@/theme";
@@ -33,7 +34,7 @@ export default function DriverPassword() {
   async function save() {
     if (busy) return;
     if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter a valid email, like you@example.com.");
-    if (password.length < 8) return setError("Use at least 8 characters.");
+    if (password.length < MIN_PASSWORD_LENGTH) return setError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
     setBusy(true);
     setError(null);
     try {
@@ -60,9 +61,9 @@ export default function DriverPassword() {
       <Text style={styles.h1}>{has ? "New password" : "Set a password"}</Text>
       {has || reset ? null : <Text style={styles.sub}>You signed in with a text code. Add a password and email so next time you just sign in, no code to wait for.</Text>}
       <Field label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" placeholder="you@example.com" />
-      <Field label={has ? "New password" : "Password"} icon="lock-closed-outline" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" placeholder="At least 8 characters" returnKeyType="done" onSubmitEditing={save} />
+      <Field label={has ? "New password" : "Password"} icon="lock-closed-outline" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} returnKeyType="done" onSubmitEditing={save} />
       {error && <ErrorNote text={error} />}
-      <ArrowButton title="Save and continue" tone={SIGNIN_TONE} loading={busy} onPress={save} />
+      <AuthButton action="recovery" title="Save and continue" loading={busy} onPress={save} />
       {has || reset ? null : (
         <Text style={styles.later} onPress={later} accessibilityRole="button">
           Not now

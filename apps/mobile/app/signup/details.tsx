@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import { PhoneField, phoneProblem } from "@/components/PhoneField";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -7,7 +8,7 @@ import { signInMessage } from "@/auth/service";
 import { useSession } from "@/auth/SessionProvider";
 import { FLEET_SIZES, guessCountry, pendingSignIn, phoneZone, signup, type CompanyDetails, type Role } from "@/auth/signup";
 import { ApiError } from "@/api";
-import { ArrowButton, AuthShell, StepDots } from "@/components/AuthShell";
+import { AuthButton, AuthShell, StepDots } from "@/components/AuthShell";
 import { SmsConsent } from "@/components/SmsConsent";
 import { ErrorNote, Field } from "@/components/ui";
 import { colors, radius, space, themed } from "@/theme";
@@ -33,7 +34,7 @@ export default function SignupDetails() {
     if (!form.phone.trim() || !form.email.trim()) return setError("Enter your mobile number and work email.");
     const badPhone = phoneProblem(form.phone);
     if (badPhone) return setError(badPhone);
-    if (form.password.length < 10) return setError("Use at least 10 characters for the password.");
+    if (form.password.length < MIN_PASSWORD_LENGTH) return setError(`Use at least ${MIN_PASSWORD_LENGTH} characters for the password.`);
     setError(null);
     setBusy(true);
     try {
@@ -54,20 +55,20 @@ export default function SignupDetails() {
 
   const city = form.timeZone.split("/").pop()?.replace(/_/g, " ");
   return (
-    <AuthShell back title="Your" accent="company" tagline={`${ROLE_LABEL[role]} · You'll be the admin.`}>
-        <StepDots step={2} />
+    <AuthShell back title="Your" accent="company" tagline={`${ROLE_LABEL[role]} · You'll be the admin.`} footer={null}>
         <View style={styles.cardInner}>
-          <Field label="Company name" icon="business-outline" value={form.company} onChangeText={(v) => set("company", v)} autoComplete="organization" textContentType="organizationName" returnKeyType="next" onSubmitEditing={() => refs.name.current?.focus()} />
-          <View style={styles.two}>
-            <View style={styles.half}>
+          <StepDots step={2} />
+          <View style={styles.names}>
+            <View style={styles.nameField}>
+              <Field label="Company name" value={form.company} onChangeText={(v) => set("company", v)} autoComplete="organization" textContentType="organizationName" returnKeyType="next" onSubmitEditing={() => refs.name.current?.focus()} />
+            </View>
+            <View style={styles.nameField}>
               <Field ref={refs.name} label="Your name" value={form.name} onChangeText={(v) => set("name", v)} autoComplete="name" textContentType="name" returnKeyType="next" onSubmitEditing={() => refs.phone.current?.focus()} />
             </View>
-            <View style={styles.half}>
-              <PhoneField ref={refs.phone} value={form.phone} defaultCountry={form.country} onChangeText={(v) => set("phone", v)} returnKeyType="next" onSubmitEditing={() => refs.email.current?.focus()} />
-            </View>
           </View>
+          <PhoneField ref={refs.phone} value={form.phone} defaultCountry={form.country} onChangeText={(v) => set("phone", v)} returnKeyType="next" onSubmitEditing={() => refs.email.current?.focus()} />
           <Field ref={refs.email} label="Work email" icon="mail-outline" value={form.email} onChangeText={(v) => set("email", v)} placeholder="you@company.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" returnKeyType="next" onSubmitEditing={() => refs.password.current?.focus()} />
-          <Field ref={refs.password} label="Password" icon="lock-closed-outline" value={form.password} onChangeText={(v) => set("password", v)} placeholder="At least 10 characters" secureTextEntry autoComplete="new-password" textContentType="newPassword" returnKeyType="done" />
+          <Field ref={refs.password} label="Password" icon="lock-closed-outline" value={form.password} onChangeText={(v) => set("password", v)} placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} secureTextEntry autoComplete="new-password" textContentType="newPassword" returnKeyType="done" />
           {role !== "broker" && (
             <View style={styles.sizes}>
               <Text style={styles.label}>How many trucks?</Text>
@@ -91,31 +92,20 @@ export default function SignupDetails() {
             </Text>
             <Text style={styles.link}>Change</Text>
           </Pressable>
+          {error && <ErrorNote text={error} />}
+          <SmsConsent action="Send my code" />
+          <AuthButton title="Send my code" onPress={submit} loading={busy} />
+          <Text style={styles.fine}>By continuing you agree to the Terms and Privacy policy.</Text>
         </View>
-        {error && <ErrorNote text={error} />}
-        <SmsConsent action="Send my code" />
-        <ArrowButton title="Send my code" onPress={submit} loading={busy} />
-        <Text style={styles.fine}>One code goes to your email and phone. By continuing you agree to the Terms and Privacy policy.</Text>
     </AuthShell>
   );
 }
 
 const styles = themed(() => ({
-  cardInner: { gap: space.md },
-  screen: { flex: 1, backgroundColor: colors.canvas },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.sm, height: 52 },
-  back: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  headerTitle: { flex: 1, textAlign: "center", fontSize: 17, fontWeight: "600", color: colors.foreground },
-  body: { paddingHorizontal: space.lg, gap: space.md },
-  progress: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  bar: { flex: 1, height: 5, borderRadius: 9, backgroundColor: colors.border },
-  barOn: { backgroundColor: colors.primary },
-  step: { fontSize: 12, fontWeight: "700", color: colors.mutedForeground },
-  lead: { fontSize: 13, color: colors.mutedForeground },
+  cardInner: { gap: space.sm },
+  names: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  nameField: { flexGrow: 1, flexBasis: 128, minWidth: 0 },
   link: { color: colors.primary, fontWeight: "600", fontSize: 13 },
-  card: { gap: space.md, padding: 14, borderRadius: 18, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
-  two: { flexDirection: "row", gap: space.sm },
-  half: { flex: 1, minWidth: 0 },
   sizes: { gap: 6 },
   label: { fontSize: 13, fontWeight: "600", color: colors.foreground },
   chips: { flexDirection: "row", gap: 6 },

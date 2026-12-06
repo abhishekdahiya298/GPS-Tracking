@@ -1,14 +1,12 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Text } from "react-native";
 import { ApiError } from "@/api";
 import { signInMessage } from "@/auth/service";
 import { useSession } from "@/auth/SessionProvider";
-import { ArrowButton, AuthShell, Note, OutlineButton } from "@/components/AuthShell";
+import { AuthButton, AuthShell, Note, OutlineButton } from "@/components/AuthShell";
 import { PopIn } from "@/components/motion";
 import { ErrorNote, Field } from "@/components/ui";
 import { driver } from "@/driver/api";
-import { colors, space, themed } from "@/theme";
 
 const looksLikePhone = (s: string) => !s.includes("@") && s.replace(/\D/g, "").length >= 10;
 
@@ -51,30 +49,23 @@ export default function ForgotScreen() {
   }
 
   return (
-    <AuthShell back title="Forgot" accent="password?" tagline="We'll help you back in." cardKey={sent ? "sent" : "form"}>
+    <AuthShell back title="Forgot" accent="password?" tagline="Enter the mobile number or email on your account." cardKey={sent ? "sent" : "form"}>
       {sent ? (
         <>
           <PopIn>
             <Note icon="mail-open-outline" bold="Check your inbox." text={sent} />
           </PopIn>
-          <OutlineButton title="Back to sign in" icon="log-in-outline" onPress={() => router.replace("/login")} />
+          <OutlineButton action="signIn" title="Back to sign in" icon="log-in-outline" onPress={() => router.replace("/login")} />
         </>
       ) : (
         <>
-          <Text style={styles.h1}>Reset your password</Text>
-          <Text style={styles.sub}>Enter the mobile number or email on your account.</Text>
-          <Field label="Mobile number or email" icon="person-outline" placeholder="(905) 555-0121 or you@company.com" value={login} onChangeText={setLogin} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="username" returnKeyType="send" onSubmitEditing={send} />
+          <Field label="Mobile number or email" icon="person-outline" placeholder="Phone number or email" value={login} onChangeText={setLogin} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="username" returnKeyType="send" onSubmitEditing={send} />
           {error && <ErrorNote text={error} />}
-          <ArrowButton title="Send" onPress={send} loading={busy} />
-          <Note icon="time-outline" text="We email a reset link when your account has an email (free). Drivers with no email get a text code instead." />
-          <OutlineButton title="Back to sign in" icon="log-in-outline" onPress={() => router.replace("/login")} />
+          <AuthButton action="recovery" title="Continue" onPress={send} loading={busy} />
+          <Note icon="time-outline" text="We’ll email a reset link if your account has an email. Drivers without one can verify by text." />
+          <OutlineButton action="signIn" title="Back to sign in" icon="log-in-outline" onPress={() => router.replace("/login")} />
         </>
       )}
     </AuthShell>
   );
 }
-
-const styles = themed(() => ({
-  h1: { fontSize: 20, fontWeight: "900", color: colors.foreground },
-  sub: { fontSize: 13, color: colors.mutedForeground, marginTop: -space.sm }
-}));

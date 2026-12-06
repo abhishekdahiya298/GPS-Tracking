@@ -1,4 +1,5 @@
 "use client";
+import { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -7,8 +8,6 @@ import { Field } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { PasswordStrength } from "../password-strength";
 
-/** New passwords: the same 10-character minimum as Create account. */
-const MIN_NEW = 10;
 import { authClient } from "@/lib/client/auth-client";
 
 export function ResetForm({ token }: { token: string }) {
@@ -48,12 +47,12 @@ export function ResetForm({ token }: { token: string }) {
   return (
     <form method="post" onSubmit={onSubmit} className="grid gap-4">
       <Field id="newPassword" label="New password">
-        <PasswordInput id="newPassword" name="newPassword" autoComplete="new-password" required minLength={MIN_NEW} maxLength={128} value={pw} onChange={(e) => setPw(e.target.value)} className="h-10 text-base sm:text-sm" />
+        <PasswordInput id="newPassword" name="newPassword" autoComplete="new-password" required minLength={MIN_PASSWORD_LENGTH} maxLength={128} value={pw} onChange={(e) => setPw(e.target.value)} className="h-10 text-base sm:text-sm" />
       </Field>
       <Field id="confirm" label="Confirm new password">
-        <PasswordInput id="confirm" name="confirm" autoComplete="new-password" required minLength={MIN_NEW} maxLength={128} className="h-10 text-base sm:text-sm" />
+        <PasswordInput id="confirm" name="confirm" autoComplete="new-password" required minLength={MIN_PASSWORD_LENGTH} maxLength={128} className="h-10 text-base sm:text-sm" />
       </Field>
-      <PasswordStrength value={pw} min={MIN_NEW} />
+      <PasswordStrength value={pw} min={MIN_PASSWORD_LENGTH} />
       {msg && <Alert tone="danger" title={msg} />}
       <Button type="submit" size="lg" loading={busy} className="w-full">
         {busy ? "Saving…" : "Save new password"}

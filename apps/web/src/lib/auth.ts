@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -60,7 +61,7 @@ function buildAuth() {
       enabled: true,
       // B2B SaaS: accounts are created by administrators, never by public sign-up.
       disableSignUp: true,
-      minPasswordLength: 6,
+      minPasswordLength: MIN_PASSWORD_LENGTH,
       maxPasswordLength: 128,
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: RESET_TOKEN_SECONDS,

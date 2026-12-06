@@ -1,4 +1,5 @@
 "use client";
+import { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import { ArrowLeft, Building2, Globe2, Check, CheckCircle2, Mail, MessageSquareText, Package, Truck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -306,7 +307,7 @@ export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialC
         </Field>
       </div>
       <Field id="password" label="Password" required>
-        <PasswordInput id="password" name="password" required minLength={10} autoComplete="new-password" placeholder="At least 10 characters" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput id="password" name="password" required minLength={MIN_PASSWORD_LENGTH} autoComplete="new-password" placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       {role !== "broker" && (
         <fieldset className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-0 p-0">

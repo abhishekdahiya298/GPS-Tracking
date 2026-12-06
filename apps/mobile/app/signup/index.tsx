@@ -34,7 +34,6 @@ export default function SignupRole() {
             <Text style={styles.title}>{c.title}</Text>
             <Text style={styles.detail}>{c.detail}</Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
         </Pressable>
         </FadeInUp>
       ))}
@@ -45,10 +44,10 @@ export default function SignupRole() {
 
 const styles = themed(() => ({
   flex: { flex: 1 },
-  q: { fontSize: 18, fontWeight: "800", color: colors.foreground, textAlign: "center" },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 62, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 16, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.background },
+  q: { fontSize: 18, fontWeight: "800", color: colors.foreground },
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 56, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 16, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.background },
   pressed: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  icon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  icon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   title: { fontSize: 15, fontWeight: "700", color: colors.foreground },
   detail: { fontSize: 13, color: colors.mutedForeground }
 }));

@@ -1,5 +1,6 @@
 "use client";
 
+import { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import { CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -22,7 +23,7 @@ export function ResetClient() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (pw.length < 8) return setError("Use at least 8 characters.");
+    if (pw.length < MIN_PASSWORD_LENGTH) return setError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
     setBusy(true);
     setError(null);
     try {
@@ -54,12 +55,12 @@ export function ResetClient() {
         New password
       </label>
       <div className="relative">
-        <Input id="np" type={show ? "text" : "password"} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} minLength={8} maxLength={128} className="h-11 pr-11" autoFocus />
+        <Input id="np" type={show ? "text" : "password"} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} minLength={MIN_PASSWORD_LENGTH} maxLength={128} className="h-11 pr-11" autoFocus />
         <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0 grid w-11 cursor-pointer place-items-center border-0 bg-transparent text-muted-foreground">
           {show ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
         </button>
       </div>
-      <p className="m-0 text-xs text-muted-foreground">At least 8 characters.</p>
+      <p className="m-0 text-xs text-muted-foreground">At least {MIN_PASSWORD_LENGTH} characters.</p>
       {error && <Alert tone="danger">{error}</Alert>}
       <Button type="submit" className="h-11" loading={busy}>
         Save new password

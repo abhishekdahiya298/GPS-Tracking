@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { ScrollView, Share, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowButton, DRIVER_TONE, OutlineButton } from "@/components/AuthShell";
+import { AuthButton, OutlineButton } from "@/components/AuthShell";
 import { FadeInUp } from "@/components/motion";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
@@ -58,14 +58,14 @@ export default function DriverRemoved() {
         <View style={styles.card}>
           <Text style={styles.h2}>Work with another carrier</Text>
           <Text style={styles.text}>Give them your number. Their request shows on Today and you choose Accept.</Text>
-          <OutlineButton tone={DRIVER_TONE} title="Share my number" icon="share-social-outline" onPress={() => void Share.share({ message: `Add me as a driver in RIO GPS: ${me.driver.phone}` })} />
+          <OutlineButton title="Share my number" icon="share-social-outline" onPress={() => void Share.share({ message: `Add me as a driver in RIO GPS: ${me.driver.phone}` })} />
         </View>
       </FadeInUp>
       <Group>
         <Row icon="bar-chart-outline" color="#1d4ed8" soft="#dbe4f8" title="My record" detail="Trips, hours and miles" onPress={() => router.push("/driver/reports")} />
         <Row icon="business-outline" color="#6d28d9" soft="#e6dcfb" title="Companies I work for" detail="Requests, who sees me, leave" onPress={() => router.push("/driver/record")} />
       </Group>
-      <ArrowButton tone={DRIVER_TONE} title="Go to Today" onPress={() => router.replace("/today")} />
+      <AuthButton action="driver" title="Go to Today" onPress={() => router.replace("/today")} />
     </ScrollView>
   );
 }

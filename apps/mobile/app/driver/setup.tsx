@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
 import { Linking, Platform, ScrollView, Share, Text, View } from "react-native";
-import { ArrowButton, AuthShell, DRIVER_TONE, Note, OutlineButton } from "@/components/AuthShell";
+import { AuthButton, AuthShell, DRIVER_TONE, Note, OutlineButton } from "@/components/AuthShell";
 import { PopIn } from "@/components/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/ui";
@@ -105,8 +105,7 @@ export default function DriverSetup() {
           </View>
         </PopIn>
         <Text style={styles.lead}>Give this number to your carrier or broker. Their request shows on Today, and you choose Accept or Decline.</Text>
-        <ArrowButton
-          tone={DRIVER_TONE}
+        <AuthButton action="driver"
           title="Set up my phone"
           onPress={() => {
             void SecureStore.deleteItemAsync(NEW_KEY).catch(() => undefined);
@@ -182,7 +181,7 @@ export default function DriverSetup() {
         ) : null}
         {note ? <Text style={styles.note}>{note}</Text> : null}
         <View style={styles.flex} />
-        <Button title={c.cta} icon="arrow-forward" onPress={() => next(false)} loading={busy} />
+        <AuthButton action="driver" title={c.cta} onPress={() => next(false)} loading={busy} />
         <Button title={c.later} variant="ghost" onPress={() => next(true)} disabled={busy} />
       </ScrollView>
     </View>

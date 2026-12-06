@@ -8,11 +8,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Animated, Easing, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View, type LayoutChangeEvent } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View, type LayoutChangeEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptic } from "../haptics";
 import { useBottomInset } from "../layout";
-import { colors, elevation, isDark, space, themed } from "../theme";
+import { colors, elevation, isDark, radius, space, themed } from "../theme";
 import { FadeInUp, PressableScale } from "./motion";
 
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native loads images with require() */
@@ -23,7 +23,6 @@ export const AUTH_IMAGES = { truck: require("../../assets/auth-truck.jpg"), driv
 
 export const DRIVER_TONE = { main: "#ea580c", top: "#f97316", soft: "#fff3e6", border: "#f8c99a", ink: "#7c2d12" };
 export const FLEET_TONE = { main: "#1d4ed8", top: "#2563eb", soft: "#eef3fb", border: "#9db6ea", ink: "#0a1f5c" };
-export const SIGNIN_TONE = { main: "#15803d", top: "#16a34a", soft: "#e9f7ee", border: "#b4e0c2", ink: "#0f5c2c" };
 export type Tone = typeof DRIVER_TONE;
 const NAVY = "#0a1f5c";
 
@@ -67,11 +66,29 @@ export function AuthShell({
       hide.remove();
     };
   }, []);
-  // The photo glides in from the right and the banner settles once, when the screen opens.
-  const enter = useRef(new Animated.Value(0)).current;
+  const enter = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    Animated.timing(enter, { toValue: 1, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    let active = true;
+    const run = (reduced: boolean) => {
+      if (!active) return;
+      enter.stopAnimation();
+      enter.setValue(reduced ? 1 : 0);
+      if (!reduced) {
+        Animated.timing(enter, { toValue: 1, duration: 540, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+      }
+    };
+    void AccessibilityInfo.isReduceMotionEnabled().then(run).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", run);
+    return () => {
+      active = false;
+      sub.remove();
+      enter.stopAnimation();
+    };
   }, [enter]);
+  const truckHero = hero && photo === "truck";
+  const photoFrame = truckHero
+    ? styles.truckFrame
+    : { top: insets.top + 36, height: bannerH - insets.top - 36 };
 
   return (
     <View style={styles.screen}>
@@ -83,10 +100,21 @@ export function AuthShell({
             {photo !== "none" && bannerH > 0 ? (
               <Animated.View
                 pointerEvents="none"
-                style={[styles.photoWrap, !hero && styles.photoWrapCompact, { top: insets.top + 36, height: bannerH - insets.top - 36, opacity: enter, transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }] }]}
+                style={[
+                  styles.photoWrap,
+                  !hero && styles.photoWrapCompact,
+                  photoFrame,
+                  {
+                    opacity: enter,
+                    transform: [
+                      { translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [truckHero ? 74 : 24, 0] }) },
+                      { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [truckHero ? 0.82 : 1, 1] }) }
+                    ]
+                  }
+                ]}
               >
                 <Image source={photo === "driver" ? AUTH_IMAGES.driver : AUTH_IMAGES.truck} style={styles.photo} resizeMode="cover" accessibilityElementsHidden importantForAccessibility="no" />
-                <LinearGradient colors={["#1446c4", "rgba(20,70,196,0)"]} start={{ x: 0, y: 0.5 }} end={{ x: 0.55, y: 0.5 }} style={StyleSheetFill} />
+                <LinearGradient colors={["#1446c4", "rgba(20,70,196,0)"]} start={{ x: 0, y: 0.5 }} end={{ x: truckHero ? 0.22 : 0.55, y: 0.5 }} style={StyleSheetFill} />
                 <LinearGradient colors={["#0f3aa8", "rgba(15,58,168,0)"]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.3 }} style={StyleSheetFill} />
               </Animated.View>
             ) : null}
@@ -108,14 +136,14 @@ export function AuthShell({
                   {accent ? <Text style={styles.accent}>{accent}</Text> : null}
                 </Text>
               ) : (
-                <Text style={styles.titleCompact} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                <Text style={styles.titleCompact} accessibilityRole="header">
                   {title}
                   {accent ? " " : ""}
                   {accent ? <Text style={styles.accentCompact}>{accent}</Text> : null}
                 </Text>
               )}
               {tagline ? (
-                <Text style={styles.tagline} numberOfLines={hero ? 3 : 2}>
+                <Text style={styles.tagline}>
                   {tagline}
                 </Text>
               ) : null}
@@ -174,26 +202,50 @@ export function RoleSwitch({ active, onChange }: { active: "fleet" | "driver"; o
   );
 }
 
-/** The main action: a round button with a white arrow circle. */
-export function ArrowButton({ title, onPress, tone = FLEET_TONE, loading, disabled }: { title: string; onPress: () => void; tone?: Tone; loading?: boolean; disabled?: boolean }) {
+type AuthAction = "company" | "signIn" | "driver" | "recovery" | "verify";
+
+const actionStyles = {
+  company: { fill: "#1d4ed8", tint: "#eff4ff", border: "#a9bdef", darkTint: "#17284c", darkText: "#b4c8ff", icon: "mail-outline" },
+  signIn: { fill: "#122b5b", tint: "#eef2fa", border: "#aab9d5", darkTint: "#202d48", darkText: "#d6e3ff", icon: "log-in-outline" },
+  driver: { fill: "#a43f11", tint: "#fff4eb", border: "#e6ad89", darkTint: "#3a281e", darkText: "#ffd0ad", icon: "car-outline" },
+  recovery: { fill: "#6035a4", tint: "#f5efff", border: "#c9b3e9", darkTint: "#302446", darkText: "#dfc9ff", icon: "key-outline" },
+  verify: { fill: "#11685e", tint: "#eaf8f5", border: "#9bcfc5", darkTint: "#173533", darkText: "#a2e3d8", icon: "shield-checkmark-outline" }
+} satisfies Record<AuthAction, { fill: string; tint: string; border: string; darkTint: string; darkText: string; icon: keyof typeof Ionicons.glyphMap }>;
+
+/** A filled action with a label and a recognizable icon. */
+export function AuthButton({ title, onPress, loading, disabled, action = "company" }: { title: string; onPress: () => void; loading?: boolean; disabled?: boolean; action?: AuthAction }) {
   const off = disabled || loading;
+  const palette = actionStyles[action];
   return (
-    <PressableScale onPress={onPress} disabled={off} feedback="press" accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!off, busy: !!loading }} style={[styles.arrowBtn, { shadowColor: tone.main }, off && { opacity: 0.6 }]}>
-      <LinearGradient colors={[tone.top, tone.main]} style={[StyleSheetFill, { borderRadius: 999 }]} />
-      <View style={styles.arrowCircle}>{loading ? <ActivityIndicator color={tone.main} size="small" /> : <Ionicons name="arrow-forward" size={18} color={tone.main} />}</View>
-      <Text style={styles.arrowText} numberOfLines={1}>
-        {title}
-      </Text>
+    <PressableScale
+      onPress={onPress}
+      disabled={off}
+      feedback="press"
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!off, busy: !!loading }}
+      style={[styles.authButton, { backgroundColor: palette.fill, shadowColor: palette.fill }, off && { opacity: 0.6 }]}
+    >
+      {loading
+        ? <ActivityIndicator color="#ffffff" size="small" />
+        : <Ionicons name={palette.icon} size={17} color="#ffffff" importantForAccessibility="no" />}
+      <Text style={styles.buttonLabel}>{title}</Text>
     </PressableScale>
   );
 }
 
-/** The second action: an outline round button. */
-export function OutlineButton({ title, icon, onPress, tone = FLEET_TONE, badge }: { title: string; icon?: keyof typeof Ionicons.glyphMap; onPress: () => void; tone?: Tone; badge?: string }) {
+/** An outlined action for the secondary path on a screen. */
+export function OutlineButton({ title, icon, onPress, badge, action }: { title: string; icon?: keyof typeof Ionicons.glyphMap; onPress: () => void; badge?: string; action?: AuthAction }) {
+  const palette = action ? actionStyles[action] : undefined;
+  const tint = palette && {
+    backgroundColor: isDark ? palette.darkTint : palette.tint,
+    borderColor: isDark ? colors.borderStrong : palette.border
+  };
+  const labelColor = palette ? (isDark ? palette.darkText : palette.fill) : colors.primary;
   return (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={[styles.outline, { borderColor: tone.border }]}>
-      {icon ? <Ionicons name={icon} size={18} color={tone.main} /> : null}
-      <Text style={[styles.outlineText, { color: tone.main }]}>{title}</Text>
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={[styles.outline, tint]}>
+      {icon ? <Ionicons name={icon} size={17} color={labelColor} importantForAccessibility="no" /> : null}
+      <Text style={[styles.outlineText, { color: labelColor }]}>{title}</Text>
       {badge ? (
         <View style={styles.badgeGreen}>
           <Text style={styles.badgeGreenText}>{badge}</Text>
@@ -311,7 +363,6 @@ export function LinkCard({ icon, color, soft, title, detail, onPress }: { icon: 
         <Text style={styles.linkTitle}>{title}</Text>
         {detail ? <Text style={styles.linkDetail}>{detail}</Text> : null}
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
     </PressableScale>
   );
 }
@@ -325,6 +376,7 @@ const styles = themed(() => ({
   photoWrap: { position: "absolute", right: -6, width: "44%", overflow: "hidden" },
   photo: { width: "100%", height: "100%" },
   bannerCompact: { minHeight: 0, paddingBottom: 38 },
+  truckFrame: { bottom: 22, right: 0, width: "40%", maxWidth: 190, aspectRatio: 331 / 308 },
   photoWrapCompact: { width: "34%" },
   topRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   back: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.16)" },
@@ -339,7 +391,7 @@ const styles = themed(() => ({
   title: { fontSize: 25, lineHeight: 30, fontWeight: "800", color: "#ffffff", letterSpacing: -0.4 },
   accent: { fontSize: 30, lineHeight: 36, fontWeight: "900", fontStyle: "italic", color: "#fbbf24" },
   tagline: { fontSize: 13, lineHeight: 18, color: "rgba(255,255,255,0.92)" },
-  card: { marginTop: -22, marginHorizontal: 12, gap: space.md, padding: 14, paddingBottom: 16, borderRadius: 24, backgroundColor: colors.background, ...elevation.lg },
+  card: { marginTop: -22, marginHorizontal: 12, gap: 12, padding: 14, borderRadius: 20, backgroundColor: colors.background, ...elevation.lg },
   below: { marginTop: space.md, marginHorizontal: 12, gap: space.sm },
   foot: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: space.md, paddingHorizontal: space.lg },
   footText: { fontSize: 12, color: isDark ? colors.mutedForeground : "#1e3a8a", textAlign: "center" },
@@ -348,11 +400,10 @@ const styles = themed(() => ({
   seg: { flex: 1, height: 40, borderRadius: 999, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
   segOn: { backgroundColor: colors.background, ...elevation.md },
   segText: { fontSize: 13.5, fontWeight: "700" },
-  arrowBtn: { height: 52, borderRadius: 999, flexDirection: "row", alignItems: "center", paddingLeft: 7, paddingRight: 18, overflow: "hidden", shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
-  arrowCircle: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" },
-  arrowText: { flex: 1, marginRight: 30, textAlign: "center", fontSize: 15.5, fontWeight: "700", color: "#ffffff" },
-  outline: { height: 50, borderRadius: 999, borderWidth: 1.5, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, backgroundColor: colors.background },
-  outlineText: { fontSize: 15, fontWeight: "700" },
+  authButton: { minHeight: 46, paddingVertical: 9, paddingHorizontal: 14, borderRadius: radius.lg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, overflow: "hidden", shadowOpacity: 0.16, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  buttonLabel: { flexShrink: 1, textAlign: "center", fontSize: 15.5, fontWeight: "700", color: "#ffffff" },
+  outline: { minHeight: 44, paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.lg, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, backgroundColor: colors.background, borderColor: colors.borderStrong },
+  outlineText: { flexShrink: 1, textAlign: "center", fontSize: 15, fontWeight: "700" },
   badgeGreen: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: "#dcf3e4" },
   badgeGreenText: { fontSize: 11, fontWeight: "700", color: "#0f5c2c" },
   dots: { flexDirection: "row", justifyContent: "center", gap: 4 },
