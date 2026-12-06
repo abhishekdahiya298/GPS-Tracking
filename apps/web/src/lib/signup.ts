@@ -1,4 +1,4 @@
-import { cleanFeatures, cleanLimits } from "@rio-gps/core";
+import { cleanFeatures, cleanLimits, MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import { getPlatformSettings } from "./platform-settings";
 import { getDb, schema } from "@rio-gps/db";
 import { hashPassword } from "better-auth/crypto";
@@ -42,7 +42,7 @@ export const CompanySignupSchema = z.object({
   name: text(2, 80, "Enter your name"),
   phone,
   email: z.string().trim().toLowerCase().email("Enter an email like name@company.com").max(200),
-  password: z.string().min(10, "Use at least 10 characters").max(128),
+  password: z.string().min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`).max(128),
   fleetSize: z.enum(["1", "2-5", "6-20", "21-50", "50+"]).default("1"),
   country: z.enum(["CA", "US"]).default("CA"),
   timeZone: z.string().max(64).default("America/Toronto"),
@@ -217,12 +217,15 @@ async function assertNewAccount(email: string, phoneE164: string, onePerPhone: b
 /** Step 3: the code is right → the company is created. The browser sends the password again. */
 export async function verifySignup(input: z.infer<typeof VerifySchema>): Promise<{ status: "created"; email: string } | { status: "joined"; companyName: string }> {
   const pending = await readPending(input.token);
+  const password = input.password ?? "";
+  if (pending.kind === "company" && password.length < MIN_PASSWORD_LENGTH) {
+    throw new ValidationError(`Use at least ${MIN_PASSWORD_LENGTH} characters for the password`);
+  }
   await checkCode(pending.phone, input.code);
   if (pending.kind === "company") {
-    if (!input.password || input.password.length < 10) throw new ValidationError("Use at least 10 characters for the password");
     const settings = await getSignupSettings();
     await assertNewAccount(pending.email, pending.phone, settings.onePerPhone);
-    await createCompany({ ...pending, password: input.password, agree: true }, input.password);
+    await createCompany({ ...pending, password, agree: true }, password);
     await dropPending(input.token);
     return { status: "created", email: pending.email };
   }

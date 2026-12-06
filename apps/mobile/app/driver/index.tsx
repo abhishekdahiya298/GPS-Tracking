@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import { PhoneField, phoneE164, phoneProblem } from "@/components/PhoneField";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -5,7 +6,7 @@ import * as SecureStore from "expo-secure-store";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ApiError } from "@/api";
-import { ArrowButton, AuthShell, CodeBoxes, DRIVER_TONE, Note, RoleSwitch, StepDots } from "@/components/AuthShell";
+import { AuthButton, AuthShell, CodeBoxes, DRIVER_TONE, Note, OutlineButton, RoleSwitch, StepDots } from "@/components/AuthShell";
 import { SmsConsent } from "@/components/SmsConsent";
 import { PopIn } from "@/components/motion";
 import { ErrorNote, Field } from "@/components/ui";
@@ -128,13 +129,13 @@ export default function DriverSignIn() {
               </View>
             </View>
             {error && <ErrorNote text={error} />}
-            <ArrowButton tone={T} title={`Continue as ${(peek.driverName ?? "").split(" ")[0]}`} loading={busy} onPress={() => run(async () => session.signInWithInvite(mode.token).catch((e) => setError(say(e, "Couldn't sign in. Try again."))))} />
+            <AuthButton action="driver" title={`Continue as ${(peek.driverName ?? "").split(" ")[0]}`} loading={busy} onPress={() => run(async () => session.signInWithInvite(mode.token).catch((e) => setError(say(e, "Couldn't sign in. Try again."))))} />
             <Note tone={T} text={`${peek.companyName} sees your location while you're signed in. You can leave any time in Account.`} />
           </>
         ) : (
           <>
             <ErrorNote text={peek.state === "used" ? "This link was already used." : peek.state === "expired" ? "This link has expired." : "This link isn't valid."} />
-            <ArrowButton tone={T} title="Use my mobile number" onPress={() => setMode({ m: "phone" })} />
+            <AuthButton action="driver" title="Use my mobile number" onPress={() => setMode({ m: "phone" })} />
           </>
         )}
       </AuthShell>
@@ -146,8 +147,7 @@ export default function DriverSignIn() {
       <AuthShell back photo="driver" title="Your company's" accent="link" tagline="Paste the RIO GPS link your company sent you." cardKey="paste">
         <Field label="Link" icon="link-outline" value={link} onChangeText={setLink} placeholder="https://app.riogps.com/driver-app?t=…" autoCapitalize="none" autoCorrect={false} />
         {error && <ErrorNote text={error} />}
-        <ArrowButton
-          tone={T}
+        <AuthButton action="driver"
           title="Continue"
           onPress={() => {
             const t = inviteToken(link);
@@ -186,7 +186,7 @@ export default function DriverSignIn() {
           </Pressable>
         </View>
         {error && <ErrorNote text={error} />}
-        <ArrowButton tone={T} title="Text me a code" onPress={check} loading={busy} />
+        <AuthButton action="verify" title="Text me a code" onPress={check} loading={busy} />
         <Note tone={T} text="Nothing is shared until you accept a request." />
       </AuthShell>
     );
@@ -215,7 +215,7 @@ export default function DriverSignIn() {
           </Pressable>
         </View>
         {error && <ErrorNote text={error} />}
-        <ArrowButton tone={T} title={mode.reset ? "Verify and set new password" : start.newDriver ? "Continue" : "Verify"} onPress={next} loading={busy} />
+        <AuthButton action="verify" title={mode.reset ? "Verify and set new password" : start.newDriver ? "Continue" : "Verify"} onPress={next} loading={busy} />
         <Note tone={T} text="Nothing is shared until you accept a request." />
       </AuthShell>
     );
@@ -239,8 +239,7 @@ export default function DriverSignIn() {
           <Text style={styles.agreeText}>I agree to the Terms and Privacy policy.</Text>
         </Pressable>
         {error && <ErrorNote text={error} />}
-        <ArrowButton
-          tone={T}
+        <AuthButton action="driver"
           title="Create my free account"
           loading={busy}
           disabled={!agree}
@@ -264,7 +263,7 @@ export default function DriverSignIn() {
         const bad = phoneProblem(phone);
         if (bad) return setError(bad);
         if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter your email, like you@example.com. It lets you reset your password for free.");
-        if (password.length < 8) return setError("Use at least 8 characters for your password.");
+        if (password.length < MIN_PASSWORD_LENGTH) return setError(`Use at least ${MIN_PASSWORD_LENGTH} characters for your password.`);
         if (!agree) return setError("Tick the box to agree to the Terms and Privacy policy.");
         try {
           const start = await session.startPhone(phoneE164(phone)!, "signup");
@@ -290,7 +289,7 @@ export default function DriverSignIn() {
           secureTextEntry
           autoComplete="new-password"
           textContentType="newPassword"
-          placeholder="At least 8 characters"
+          placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
         />
         {password ? (
           <View style={styles.meter} accessibilityLabel={`Password strength: ${strength.label}`}>
@@ -306,7 +305,7 @@ export default function DriverSignIn() {
         </Pressable>
         <SmsConsent action="Create account" />
         {error && <ErrorNote text={error} />}
-        <ArrowButton tone={T} title="Create account" loading={busy} onPress={submit} />
+        <AuthButton action="driver" title="Create account" loading={busy} onPress={submit} />
         <Text style={styles.link} onPress={() => router.replace("/login")}>
           Already have an account? Sign in
         </Text>
@@ -320,7 +319,7 @@ export default function DriverSignIn() {
         {error ? (
           <>
             <ErrorNote text={error} />
-            <ArrowButton tone={T} title="Back" onPress={() => router.replace({ pathname: "/forgot", params: { login: params.phone } })} />
+            <OutlineButton action="recovery" title="Back to password reset" onPress={() => router.replace({ pathname: "/forgot", params: { login: params.phone } })} />
           </>
         ) : (
           <View style={styles.sending}>
@@ -340,8 +339,7 @@ export default function DriverSignIn() {
       <Text style={styles.muted}>Carriers and brokers find you by this number.</Text>
       {error && <ErrorNote text={error} />}
       <SmsConsent />
-      <ArrowButton
-        tone={T}
+      <AuthButton action="driver"
         title="Continue"
         loading={busy}
         onPress={() =>

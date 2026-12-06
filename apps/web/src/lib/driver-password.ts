@@ -4,6 +4,7 @@
  * their mobile number or email and the password, so no text is sent (and paid for) each time.
  * One account per number, shared by every company row with that number. Only hashes are stored.
  */
+import { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
@@ -17,7 +18,7 @@ import { logger } from "./logger";
 import { normalizePhone } from "./phone";
 import { assertRateLimit } from "./rate-limit";
 
-export const DriverPasswordSchema = z.string().min(8, "Use at least 8 characters for your password.").max(128, "That password is too long.");
+export const DriverPasswordSchema = z.string().min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters for your password.`).max(128, "That password is too long.");
 export const DriverEmailSchema = z.string().trim().toLowerCase().email("Enter a valid email, like you@example.com.").max(200);
 
 /** Zod's first message as a 400 the app shows as is. */

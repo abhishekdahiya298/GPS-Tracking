@@ -120,10 +120,10 @@ describe("driver sign-in v2: password after one code", () => {
     const link = /https?:\/\/\S+\/driver-app\/reset#token=([\w-]+)/.exec(outbox[0]!.text);
     expect(link).toBeTruthy();
     const token = link![1]!;
-    expect((await resetPOST(req("POST", "/api/driver-app/password/reset", { token, password: "brand-new-pass" }))).status).toBe(200);
+    expect((await resetPOST(req("POST", "/api/driver-app/password/reset", { token, password: "753906" }))).status).toBe(200);
     expect((await resetPOST(req("POST", "/api/driver-app/password/reset", { token, password: "again-new-pass" }))).status).toBe(401);
     expect((await signin(phone, "truck-202-go")).status).toBe(400);
-    expect((await signin(phone, "brand-new-pass")).status).toBe(201);
+    expect((await signin(phone, "753906")).status).toBe(201);
   });
 
   it("forgot password with no email (or no account) falls back to a text-code sign-in", async () => {

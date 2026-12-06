@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Image, Text, View } from "react-native";
-import { ArrowButton, AUTH_IMAGES, AuthShell, DRIVER_TONE, FLEET_TONE, SIGNIN_TONE, type Tone } from "@/components/AuthShell";
+import { AuthButton, AUTH_IMAGES, AuthShell, DRIVER_TONE, FLEET_TONE, OutlineButton, type Tone } from "@/components/AuthShell";
 import { FadeInUp } from "@/components/motion";
 import { colors, isDark, space, themed } from "@/theme";
 
@@ -16,15 +16,15 @@ export default function WelcomeScreen() {
         <Text style={styles.dividerText}>Already have an account?</Text>
         <View style={styles.line} />
       </View>
-      <ArrowButton title="Sign in" tone={SIGNIN_TONE} onPress={() => router.push("/login")} />
+      <AuthButton action="signIn" title="Sign in" onPress={() => router.push("/login")} />
       <Text style={styles.h1} accessibilityRole="header">
         How will you use RIO GPS?
       </Text>
       <FadeInUp index={2}>
-        <RoleCard tone={DRIVER_TONE} image={AUTH_IMAGES.driver} icon="car-outline" title="I'm a driver" text="Free, no company needed. Get loads and requests on your phone." cta="Create account" onPress={() => router.push("/driver?create=1")} />
+        <RoleCard tone={DRIVER_TONE} image={AUTH_IMAGES.driver} icon="car-outline" title="I'm a driver" text="Free, no company needed. Get loads and requests on your phone." cta="Create driver account" onPress={() => router.push("/driver?create=1")} />
       </FadeInUp>
       <FadeInUp index={3}>
-        <RoleCard tone={FLEET_TONE} image={AUTH_IMAGES.fleet} icon="grid-outline" title="I run trucks or loads" text="Carriers, dispatchers and brokers: track trucks, drivers and loads." cta="Create account" onPress={() => router.push("/signup")} />
+        <RoleCard tone={FLEET_TONE} image={AUTH_IMAGES.fleet} icon="grid-outline" title="I run trucks or loads" text="Carriers, dispatchers and brokers: track trucks, drivers and loads." cta="Create company account" onPress={() => router.push("/signup")} />
       </FadeInUp>
     </AuthShell>
   );
@@ -34,29 +34,32 @@ function RoleCard({ tone, image, icon, title, text, cta, onPress }: { tone: Tone
   return (
     <View style={[styles.card, { borderColor: tone.border }]}>
       <LinearGradient colors={isDark ? [colors.muted, colors.muted] : [tone.soft, tone === DRIVER_TONE ? "#ffe1c2" : "#e3ecff"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fill} />
-      <Image source={image} style={styles.pic} resizeMode="cover" accessibilityElementsHidden importantForAccessibility="no" />
-      <View style={styles.body}>
-        <View style={styles.head}>
-          <View style={[styles.icon, { backgroundColor: tone.main }]}>
-            <Ionicons name={icon} size={18} color="#ffffff" />
+      <View style={styles.summary}>
+        <Image source={image} style={styles.pic} resizeMode="cover" accessibilityElementsHidden importantForAccessibility="no" />
+        <View style={styles.body}>
+          <View style={styles.head}>
+            <View style={[styles.icon, { backgroundColor: tone.main }]}>
+              <Ionicons name={icon} size={18} color="#ffffff" />
+            </View>
+            <Text style={styles.title}>{title}</Text>
           </View>
-          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.text}>{text}</Text>
         </View>
-        <Text style={styles.text}>{text}</Text>
-        <ArrowButton title={cta} tone={tone} onPress={onPress} />
       </View>
+      <OutlineButton action={tone === DRIVER_TONE ? "driver" : "company"} title={cta} onPress={onPress} />
     </View>
   );
 }
 
 const styles = themed(() => ({
-  h1: { fontSize: 19, fontWeight: "800", textAlign: "center", color: isDark ? colors.foreground : "#0a1f5c" },
-  card: { flexDirection: "row", borderRadius: 18, borderWidth: 1.5, overflow: "hidden", minHeight: 160 },
+  h1: { fontSize: 19, fontWeight: "800", color: isDark ? colors.foreground : "#0a1f5c" },
+  card: { borderRadius: 18, borderWidth: 1.5, overflow: "hidden", padding: 10, gap: 10 },
+  summary: { flexDirection: "row", alignItems: "center", gap: 10 },
   fill: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
-  pic: { width: 104, height: "100%" },
-  body: { flex: 1, padding: 12, gap: 7, justifyContent: "center" },
+  pic: { width: "27%", height: 74, borderRadius: 10 },
+  body: { flex: 1, minWidth: 0, gap: 5 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
-  icon: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  icon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   title: { flex: 1, fontSize: 16, fontWeight: "800", color: isDark ? colors.foreground : "#0a1f5c" },
   text: { fontSize: 12.5, lineHeight: 17, color: colors.mutedForeground },
   divider: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: 2 },

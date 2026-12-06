@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text } from "react-native";
@@ -5,13 +6,11 @@ import { ApiError, api, tokenStore } from "@/api";
 import { Ionicons } from "@expo/vector-icons";
 import { Card } from "@/components/kit";
 import { PopIn } from "@/components/motion";
-import { Button, ErrorNote, Field } from "@/components/ui";
+import { AuthButton } from "@/components/AuthShell";
+import { ErrorNote, Field } from "@/components/ui";
 import { haptic } from "@/haptics";
 import { useBottomInset } from "@/layout";
 import { colors, space, themed, type } from "@/theme";
-
-/** Same rule as the server (web lib/auth.ts minPasswordLength). */
-const MIN_LENGTH = 6;
 
 export default function ChangePasswordScreen() {
   const router = useRouter();
@@ -26,7 +25,7 @@ export default function ChangePasswordScreen() {
 
   async function submit() {
     if (!current || !next) return setError("Enter your current password and a new one.");
-    if (next.length < MIN_LENGTH) return setError(`The new password needs at least ${MIN_LENGTH} characters.`);
+    if (next.length < MIN_PASSWORD_LENGTH) return setError(`The new password needs at least ${MIN_PASSWORD_LENGTH} characters.`);
     if (next !== confirm) return setError("The new passwords do not match.");
     setBusy(true);
     setError(null);
@@ -66,7 +65,7 @@ export default function ChangePasswordScreen() {
               <Text style={styles.note}>
                 {kept ? "Your other devices have been signed out. Use the new password the next time you sign in, here and on the website." : "All devices have been signed out, including this phone. Sign in again with the new password."}
               </Text>
-              <Button title="Done" onPress={() => router.back()} />
+              <AuthButton action="verify" title="Done" onPress={() => router.back()} />
             </>
           ) : (
             <>
@@ -74,7 +73,7 @@ export default function ChangePasswordScreen() {
               <Field icon="key-outline" label="New password" value={next} onChangeText={setNext} secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" />
               <Field icon="key-outline" label="New password again" value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" onSubmitEditing={submit} returnKeyType="done" />
               {error ? <ErrorNote text={error} /> : null}
-              <Button title="Change password" onPress={submit} loading={busy} />
+              <AuthButton action="recovery" title="Change password" onPress={submit} loading={busy} />
             </>
           )}
         </Card>

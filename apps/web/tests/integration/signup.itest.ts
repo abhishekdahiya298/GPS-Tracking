@@ -13,6 +13,7 @@ import { POST as resendPOST } from "@/app/api/signup/resend/route";
 import { setEmailTransportForTests, type EmailMessage } from "@/lib/email";
 
 const BASE = "http://localhost:3000";
+const SIX_DIGIT_PASSWORD = "820491";
 let ipN = 1;
 const post = (path: string, body: unknown, cookie?: string) =>
   new Request(`${BASE}${path}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "x-forwarded-for": `203.0.114.${ipN++}`, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
@@ -44,7 +45,7 @@ let orgId = "";
 
 describe("public sign-up", () => {
   it("a fleet owner opens a company on RIO Fleet Free and is signed in", async () => {
-    const res = await startPOST(post("/api/signup/start", company()));
+    const res = await startPOST(post("/api/signup/start", company({ password: SIX_DIGIT_PASSWORD })));
     expect(res.status).toBe(201);
     expect(((await res.json()) as { signedIn: boolean }).signedIn).toBe(true);
     cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
@@ -71,7 +72,7 @@ describe("public sign-up", () => {
   it("bad input gets plain messages", async () => {
     const res = await startPOST(post("/api/signup/start", company({ email: "x@y.test", phone: "12", password: "short", agree: false })));
     expect(res.status).toBe(400);
-    expect(JSON.stringify(await res.json())).toMatch(/phone number like|10 characters|agree/);
+    expect(JSON.stringify(await res.json())).toMatch(/phone number like|6 characters|agree/);
   });
 
   it("a broker starts on RIO Broker Free", async () => {
@@ -139,7 +140,7 @@ describe("public sign-up", () => {
 
   it("the owner can delete their account; the empty company is archived", async () => {
     expect((await deletePOST(post("/api/account/delete", { password: "wrong-password", confirm: "DELETE" }, cookie))).status).toBe(400);
-    const res = await deletePOST(post("/api/account/delete", { password: "a-long-enough-password", confirm: "DELETE" }, cookie));
+    const res = await deletePOST(post("/api/account/delete", { password: SIX_DIGIT_PASSWORD, confirm: "DELETE" }, cookie));
     expect(res.status).toBe(200);
     expect(((await res.json()) as { archived: string[] }).archived).toEqual(["Dhillon Transport"]);
     const [u] = await getDb().select().from(schema.users).where(eq(schema.users.email, "gurpreet@dhillon.test"));
@@ -172,7 +173,10 @@ describe("public sign-up", () => {
       expect(again.status).toBe(200);
       const mail2 = sent.filter((m) => m.template === "signup_code").at(-1)!;
       const code2 = /\b(\d{6})\b/.exec(mail2.subject)![1]!;
-      const ok = await verifyPOST(post("/api/signup/verify", { token: r.token, code: code2, password: "a-long-enough-password" }));
+      const shortPassword = await verifyPOST(post("/api/signup/verify", { token: r.token, code: code2, password: "82049" }));
+      expect(shortPassword.status).toBe(400);
+      expect(JSON.stringify(await shortPassword.json())).toContain("at least 6 characters");
+      const ok = await verifyPOST(post("/api/signup/verify", { token: r.token, code: code2, password: SIX_DIGIT_PASSWORD }));
       expect(ok.status).toBeLessThan(300);
       const [u] = await getDb().select().from(schema.users).where(eq(schema.users.email, "owner@coded.test"));
       expect(u).toBeDefined();

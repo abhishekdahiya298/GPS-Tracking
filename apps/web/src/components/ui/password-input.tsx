@@ -4,8 +4,7 @@ import { forwardRef, useState, type ComponentPropsWithoutRef } from "react";
 import { cn } from "@/lib/cn";
 import { Input } from "./input";
 
-/** Shortest password the server accepts (keep in sync with `minPasswordLength` in lib/auth.ts). */
-export const MIN_PASSWORD_LENGTH = 6;
+export { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 
 /** Password field with a show/hide button. The button is a real toggle for keyboards and screen readers. */
 export const PasswordInput = forwardRef<HTMLInputElement, Omit<ComponentPropsWithoutRef<typeof Input>, "type">>(function PasswordInput({ className, ...props }, ref) {

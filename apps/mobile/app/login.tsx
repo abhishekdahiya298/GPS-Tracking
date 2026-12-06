@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { codeFailure, signInMessage, type CodeKind } from "@/auth/service";
 import { useSession } from "@/auth/SessionProvider";
-import { ArrowButton, AuthShell, SIGNIN_TONE } from "@/components/AuthShell";
+import { AuthButton, AuthShell } from "@/components/AuthShell";
 import { useDriverSession } from "@/driver/DriverSession";
 import { ApiError } from "@/api";
 import { Button, ErrorNote, Field } from "@/components/ui";
@@ -106,7 +106,7 @@ export default function LoginScreen() {
           style={styles.code}
         />
         {error && <ErrorNote text={error} />}
-        <Button title="Verify" onPress={onVerify} loading={busy} icon="shield-checkmark-outline" />
+        <AuthButton action="verify" title="Verify" onPress={onVerify} loading={busy} />
         <View style={styles.links}>
           <Button
             variant="ghost"
@@ -125,13 +125,11 @@ export default function LoginScreen() {
   }
 
   return (
-    <AuthShell title="Welcome" accent="back" tagline="Sign in with your password. No code needed." cardKey="password" back={router.canGoBack()}>
-      <Text style={styles.h1}>Sign in</Text>
-      <Text style={styles.sub}>Drivers, owners and dispatchers all sign in here.</Text>
+    <AuthShell title="Welcome" accent="back" tagline="For drivers, fleet teams and brokers." cardKey="password" back={router.canGoBack()}>
       <Field
         label="Mobile number or email"
         icon="person-outline"
-        placeholder="(905) 555-0121 or you@company.com"
+        placeholder="Phone number or email"
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
@@ -159,7 +157,7 @@ export default function LoginScreen() {
         <Text style={styles.forgotText}>Forgot password?</Text>
       </Pressable>
       {error && <ErrorNote text={error} />}
-      <ArrowButton title="Sign in" tone={SIGNIN_TONE} onPress={onSignIn} loading={busy} />
+      <AuthButton action="signIn" title="Sign in" onPress={onSignIn} loading={busy} />
       <Text style={styles.newHere}>
         New to RIO GPS?{" "}
         <Text style={styles.newHereLink} onPress={() => router.replace("/welcome")} accessibilityRole="link">
@@ -174,8 +172,6 @@ const styles = themed(() => ({
   forgot: { alignSelf: "flex-end", minHeight: 24, justifyContent: "center", marginTop: -space.xs },
   forgotText: { fontSize: 14, lineHeight: 20, fontWeight: "600", color: colors.primary },
   code: { letterSpacing: 4, fontSize: 20 },
-  h1: { fontSize: 20, fontWeight: "900", color: colors.foreground },
-  sub: { fontSize: 13, color: colors.mutedForeground, marginTop: -space.sm },
   newHere: { fontSize: 14, textAlign: "center", color: colors.foreground },
   newHereLink: { fontWeight: "800", color: colors.primary },
   links: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: -space.sm }

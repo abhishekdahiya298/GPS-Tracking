@@ -7,7 +7,7 @@ import { signInMessage } from "@/auth/service";
 import { useSession } from "@/auth/SessionProvider";
 import { runPhoneCheck } from "@/auth/firebasePhone";
 import { pendingSignIn, signup, type SentTo } from "@/auth/signup";
-import { AuthShell } from "@/components/AuthShell";
+import { AuthButton, AuthShell } from "@/components/AuthShell";
 import { Button, ErrorNote, Field } from "@/components/ui";
 import { colors, space, themed } from "@/theme";
 
@@ -72,7 +72,7 @@ export default function SignupCode() {
         )}
       </View>
       {error && <ErrorNote text={error} />}
-      <Button title="Verify and start" icon="arrow-forward" onPress={() => verify()} loading={busy} />
+      <AuthButton action="verify" title="Verify and start" onPress={() => verify()} loading={busy} />
       {phoneCheck ? (
         <Button
           title="Confirm by text instead"
@@ -98,7 +98,7 @@ function Sent({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: stri
   return (
     <View style={styles.chip}>
       <Ionicons name={icon} size={14} color={colors.success} />
-      <Text style={styles.chipText} numberOfLines={1}>
+      <Text style={styles.chipText}>
         {text}
       </Text>
     </View>
@@ -107,7 +107,7 @@ function Sent({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: stri
 
 const styles = themed(() => ({
   sent: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 10, borderRadius: 99, backgroundColor: colors.successSoft, maxWidth: "100%" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 99, backgroundColor: colors.successSoft, maxWidth: "100%" },
   chipText: { fontSize: 12.5, fontWeight: "600", color: colors.success, flexShrink: 1 },
   code: { letterSpacing: 8, fontSize: 22, fontWeight: "700" },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: -space.xs },

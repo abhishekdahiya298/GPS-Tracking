@@ -1,8 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Text, View } from "react-native";
-import { AuthShell } from "@/components/AuthShell";
-import { Button } from "@/components/ui";
+import { AuthButton, AuthShell } from "@/components/AuthShell";
 import { useDriverSession } from "@/driver/DriverSession";
 import { colors, space, themed } from "@/theme";
 
@@ -22,7 +21,7 @@ export default function DriverEnded() {
           <Text style={styles.sub}>Nothing is sent from this phone.</Text>
         </View>
       </View>
-      <Button
+      <AuthButton action="signIn"
         title="Sign in again"
         onPress={() => {
           dismissEnded();
