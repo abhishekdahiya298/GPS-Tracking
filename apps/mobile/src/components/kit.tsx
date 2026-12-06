@@ -181,17 +181,18 @@ const SYMBOL_OF: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = 
  * The vehicle's 3D picture by its type (truck with trailer, tractor only, trailer, box truck,
  * tanker, dump truck, mixer, garbage truck, van, pickup, car, bus, school bus), in its status
  * colour: green moving, orange idling, red stopped, purple parked, grey not reporting. The type
- * is set per vehicle on the website. Without a state it is the plain truck or trailer picture.
+ * is set per vehicle on the website. Without a state it is the plain truck or trailer picture, unless showTypeArt is set.
  */
-export const VehiclePicture = memo(function VehiclePicture({ type: kind, state, width = 72, height = 56 }: { type: string | undefined; state?: FleetState; width?: number; height?: number }) {
+export const VehiclePicture = memo(function VehiclePicture({ type: kind, state, showTypeArt, width = 72, height = 56 }: { type: string | undefined; state?: FleetState; showTypeArt?: boolean; width?: number; height?: number }) {
   const st = state === "never_seen" ? "offline" : state;
-  const symbol = st && kind ? SYMBOL_OF[kind] : undefined;
-  const source = st && !symbol ? PICTURES_3D[`${PICTURE_OF[kind ?? "truck"] ?? "truck"}-${st}`] : undefined;
+  const artState = st ?? (showTypeArt ? "idle" : undefined);
+  const symbol = artState && kind ? SYMBOL_OF[kind] : undefined;
+  const source = artState && !symbol ? PICTURES_3D[`${PICTURE_OF[kind ?? "truck"] ?? "truck"}-${artState}`] : undefined;
   const tint = st ? { backgroundColor: softTint(STATE_META[st].color, STATE_META[st].soft), borderColor: colors.border } : null;
   return (
-    <View style={[styles.picture, { width, height }, tint]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {symbol && st ? (
-        <MaterialCommunityIcons name={symbol} size={Math.round(height * 0.62)} color={STATE_META[st].color} />
+    <View style={[styles.picture, showTypeArt && !st && styles.unframedPicture, { width, height }, tint]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {symbol ? (
+        <MaterialCommunityIcons name={symbol} size={Math.round(height * 0.62)} color={st ? STATE_META[st].color : colors.primary} />
       ) : (
         <Image source={source ?? (kind === "trailer" ? PICTURES.trailer : PICTURES.truck)} style={{ width: width - 6, height: height - 4 }} resizeMode="contain" />
       )}
@@ -482,6 +483,7 @@ const styles = themed(() => ({
   brandOrg: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: "600", color: colors.foreground },
   pill: { flexDirection: "row", alignItems: "center", gap: 5, paddingLeft: 8, paddingRight: 9, paddingVertical: 3, borderRadius: 999 },
   pillText: { fontSize: font.caption, lineHeight: 16, fontWeight: "700" },
+  unframedPicture: { borderWidth: 0, backgroundColor: "transparent" },
   picture: { borderRadius: radius.lg, borderWidth: 1, borderColor: isDark ? colors.border : "#c6d2e4", backgroundColor: isDark ? "#1c2636" : "#d6e0f1", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   fact: { flex: 1, minWidth: 0, alignItems: "center", gap: 2, paddingTop: 10, paddingBottom: 9, paddingHorizontal: 4, borderRadius: radius.xl, borderWidth: 1 },
   factValue: { fontSize: 15, lineHeight: 20, fontWeight: "800" },

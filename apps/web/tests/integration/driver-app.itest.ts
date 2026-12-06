@@ -48,7 +48,7 @@ beforeAll(async () => {
   await createUserWithMembership({ email: "owner@phone.test", name: "Owner", password: PASSWORD, organizationSlug: "phone-freight", role: "ORG_ADMIN" });
   const res = await getAuth().handler(new Request(`${BASE}/api/auth/sign-in/email`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "x-forwarded-for": "198.18.9.1" }, body: JSON.stringify({ email: "owner@phone.test", password: PASSWORD }) }));
   cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-  const [v] = await db.insert(schema.vehicles).values({ organizationId: orgId, name: "Truck 7", type: "truck" }).returning();
+  const [v] = await db.insert(schema.vehicles).values({ organizationId: orgId, name: "Truck 7", type: "truck", make: "International", model: "LT", modelYear: 2020, licensePlate: "DEMO 7", plateRegion: "ON", unitNumber: "7" }).returning();
   vehicleId = v!.id;
   const [d] = await db.insert(schema.drivers).values({ organizationId: orgId, name: "Priya Nair", phone: "+14165550101", vehicleId }).returning();
   driverId = d!.id;
@@ -76,7 +76,22 @@ describe("driver app", () => {
     expect((await redeemPOST(app("POST", "/api/driver-app/invite", { token: t }, ""))).status).toBe(400);
     expect((await peek(t)).state).toBe("used");
     const me = (await (await meGET(app("GET", "/api/driver-app/me"))).json()) as { vehicle: { name: string } };
-    expect(me.vehicle.name).toBe("Truck 7");
+    expect(me.vehicle).toMatchObject({
+      name: "Truck 7", type: "truck", description: "2020 International LT",
+      licensePlate: "DEMO 7", plateRegion: "ON", unitNumber: "7"
+    });
+    const db = getDb();
+    const [otherOrg] = await db.insert(schema.organizations).values({ name: "Other Freight", slug: "other-driver-freight" }).returning();
+    const [foreignVehicle] = await db.insert(schema.vehicles).values({ organizationId: otherOrg!.id, name: "Other truck" }).returning();
+    await db.update(schema.drivers).set({ vehicleId: foreignVehicle!.id }).where(eq(schema.drivers.id, driverId));
+    try {
+      const foreign = await meGET(app("GET", "/api/driver-app/me"));
+      expect(foreign.status).toBe(200);
+      expect(await foreign.json()).toMatchObject({ vehicle: null });
+    } finally {
+      await db.update(schema.drivers).set({ vehicleId }).where(eq(schema.drivers.id, driverId));
+      await db.delete(schema.organizations).where(eq(schema.organizations.id, otherOrg!.id));
+    }
     // A load on the driver's truck shows in the driver app; nothing else does.
     await getDb().execute(sql`insert into loads (organization_id, reference, status, tracking_mode, vehicle_id, pickup_address, pickup_lat, pickup_lon, delivery_address, delivery_lat, delivery_lon, driver_token_hash)
       values (${orgId}, 'L-7001', 'tracking', 'vehicle', ${vehicleId}, '1 Peel St', 43.7, -79.7, '2 Rue Cohen', 45.5, -73.6, 'x1'), (${orgId}, 'L-7002', 'tracking', 'phone', null, 'A', 43, -79, 'B', 44, -78, 'x2')`);

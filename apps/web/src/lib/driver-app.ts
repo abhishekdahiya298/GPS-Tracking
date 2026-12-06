@@ -531,7 +531,7 @@ export interface DriverMeDto {
   /** Companies that see the driver's location now. */
   companiesSharing: number;
   company: { id: string; name: string; phone: string | null };
-  vehicle: { id: string; name: string; licensePlate: string | null; description: string | null } | null;
+  vehicle: { id: string; name: string; type: string; licensePlate: string | null; plateRegion: string | null; unitNumber: string | null; description: string | null } | null;
   sharing: { always: true; note: string };
   /** The company asked to turn location on in the last hour. */
   locationRequest: { at: string; from: string | null } | null;
@@ -553,11 +553,11 @@ async function recentLocationRequest(driverId: string): Promise<{ at: string; fr
 export async function driverMe(auth: DriverAuth): Promise<DriverMeDto> {
   const db = getDb();
   const [r] = await db
-    .select({ id: schema.drivers.id, name: schema.drivers.name, phone: schema.drivers.phone, email: schema.drivers.email, lic: schema.drivers.licenseNumber, licExp: schema.drivers.licenseExpiresOn, link: schema.drivers.appLink, orgId: schema.organizations.id, orgName: schema.organizations.name, orgPhone: schema.organizations.contactPhone, vId: schema.vehicles.id, vName: schema.vehicles.name, vPlate: schema.vehicles.licensePlate, vMake: schema.vehicles.make, vModel: schema.vehicles.model, vYear: schema.vehicles.modelYear })
+    .select({ id: schema.drivers.id, name: schema.drivers.name, phone: schema.drivers.phone, email: schema.drivers.email, lic: schema.drivers.licenseNumber, licExp: schema.drivers.licenseExpiresOn, link: schema.drivers.appLink, orgId: schema.organizations.id, orgName: schema.organizations.name, orgPhone: schema.organizations.contactPhone, vId: schema.vehicles.id, vName: schema.vehicles.name, vPlate: schema.vehicles.licensePlate, vRegion: schema.vehicles.plateRegion, vType: schema.vehicles.type, vUnit: schema.vehicles.unitNumber, vMake: schema.vehicles.make, vModel: schema.vehicles.model, vYear: schema.vehicles.modelYear })
     .from(schema.drivers)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
-    .leftJoin(schema.vehicles, eq(schema.vehicles.id, schema.drivers.vehicleId))
-    .where(eq(schema.drivers.id, auth.driverId));
+    .leftJoin(schema.vehicles, and(eq(schema.vehicles.id, schema.drivers.vehicleId), eq(schema.vehicles.organizationId, schema.drivers.organizationId)))
+    .where(and(eq(schema.drivers.id, auth.driverId), eq(schema.drivers.organizationId, auth.organizationId)));
   if (!r) throw new UnauthorizedError("Your sign-in has ended. Sign in again.");
   let pendingRequests = 0;
   let companiesSharing = r.link === "active" ? 1 : 0;
@@ -578,7 +578,15 @@ export async function driverMe(auth: DriverAuth): Promise<DriverMeDto> {
     pendingRequests,
     companiesSharing,
     company: self ? { id: r.orgId, name: "RIO GPS", phone: null } : { id: r.orgId, name: r.orgName, phone: r.orgPhone },
-    vehicle: r.vId ? { id: r.vId, name: r.vName!, licensePlate: r.vPlate, description: [r.vYear, r.vMake, r.vModel].filter(Boolean).join(" ") || null } : null,
+    vehicle: r.vId && r.vName !== null && r.vType !== null ? {
+      id: r.vId,
+      name: r.vName,
+      type: r.vType,
+      licensePlate: r.vPlate,
+      plateRegion: r.vRegion,
+      unitNumber: r.vUnit,
+      description: [r.vYear, r.vMake, r.vModel].filter(Boolean).join(" ") || null
+    } : null,
     sharing: { always: true, note: self && companiesSharing === 0 ? "No company sees your location. A company you accept a load from sees that load only." : companiesSharing > 1 ? `${companiesSharing} companies see your location while you're signed in.` : companiesSharing === 1 ? `${r.link === "active" ? r.orgName : "One company"} sees your location while you're signed in.` : "No company sees your location yet." },
     locationRequest: await recentLocationRequest(auth.driverId),
     account: await driverHasPassword(r.phone)
