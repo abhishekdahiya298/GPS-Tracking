@@ -1,15 +1,18 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Battery from "expo-battery";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import type { DriverRequest, LoadAnswer, LoadRequest } from "@/driver/api";
+import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { VehiclePicture } from "@/components/kit";
+import type { DriverMe, DriverRequest, LoadAnswer, LoadRequest } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
 import { ago, currentLoad, greeting } from "@/driver/model";
 import { DriverHeader, driverStyles as ds, Group, LoadCard, LoadFacts, Row } from "@/driver/parts";
-import { colors, elevation, space, themed } from "@/theme";
+import { typeLabel } from "@/fleet/model";
+import { colors, elevation, isDark, space, themed } from "@/theme";
 import { PW_LATER_KEY, PW_LATER_MS, PW_RESET_KEY } from "../driver/password";
 
 /** Today (D3B, D3, D4, D12): the driver is on the map with or without a load. */
@@ -51,6 +54,15 @@ export default function Today() {
   const off = data.permission === "off" || !data.locationEnabled;
   const notAlways = !off && data.permission === "while_using";
   const asked = me.locationRequest && (off || notAlways);
+  const outsideSharing = open.filter((load) => load.kind === "outside" && !load.paused).length;
+  const companyCount = me.companiesSharing ?? 1;
+  const sharingWith = companyCount > 1
+    ? `${companyCount} companies`
+    : companyCount === 1
+      ? me.company.name
+      : outsideSharing > 0
+        ? `${outsideSharing} accepted load${outsideSharing === 1 ? "" : "s"}`
+        : "No recipients yet";
 
   return (
     <View style={ds.screen}>
@@ -111,31 +123,18 @@ export default function Today() {
               <Text style={styles.greenText}>Open settings</Text>
             </Pressable>
           </View>
-        ) : (
-          <View style={styles.hero}>
-            <View style={styles.heroTop}>
-              <View style={styles.pulse}>
-                <View style={styles.pulseDot} />
-              </View>
-              <View style={styles.flex}>
-                <Text style={styles.heroTitle}>You&apos;re on the map</Text>
-                <Text style={styles.heroSub}>
-                  {me.companiesSharing === 0 ? (open.some((l) => l.kind === "outside" && !l.paused) ? `Sharing for ${open.filter((l) => l.kind === "outside" && !l.paused).length === 1 ? "1 load" : `${open.filter((l) => l.kind === "outside" && !l.paused).length} loads`} you accepted` : "No company sees you until you accept") : `Sharing with ${(me.companiesSharing ?? 1) > 1 ? `${me.companiesSharing} companies` : me.company.name}`}
-                  {battery != null ? ` · battery ${battery}%` : ""}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.facts}>
-              <Fact value={me.vehicle?.name ?? "No truck"} label="Your truck" />
-              <Fact value={ago(data.lastSentAt)} label="Last update" />
-              <Fact value="Always" label="While signed in" />
-            </View>
-            <Pressable onPress={() => router.push("/me")} style={styles.heroLink} accessibilityRole="button">
-              <Ionicons name="shield-checkmark-outline" size={16} color="#ffffff" />
-              <Text style={styles.heroLinkText}>What&apos;s shared and who sees it</Text>
-            </Pressable>
-          </View>
-        )}
+        ) : null}
+
+        <AssignedVehicle
+          vehicle={me.vehicle}
+          dispatchPhone={me.company.phone}
+          sharing={off || notAlways ? null : {
+            audience: sharingWith,
+            lastSentAt: data.lastSentAt,
+            battery,
+            openSettings: () => router.push("/me")
+          }}
+        />
 
         {now ? (
           <LoadCard load={now} dispatchPhone={now.from?.phone ?? me.company.phone} onPress={() => router.push({ pathname: "/driver/load", params: { id: now.id } })} />
@@ -158,10 +157,11 @@ export default function Today() {
           </>
         ) : null}
 
-        <Group>
-          {me.company.phone ? <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={me.company.phone} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} /> : null}
-          <Row icon="car-outline" color="#1d4ed8" soft="#dbe4f8" title={me.vehicle?.name ?? "No truck assigned"} detail={me.vehicle ? me.vehicle.licensePlate ?? "Your truck today" : "Your company assigns your truck"} />
-        </Group>
+        {me.company.phone ? (
+          <Group>
+            <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={me.company.phone} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} />
+          </Group>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -267,31 +267,113 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
   );
 }
 
-function Fact({ value, label }: { value: string; label: string }) {
+type VehicleSharing = {
+  audience: string;
+  lastSentAt: string | null;
+  battery: number | null;
+  openSettings: () => void;
+};
+
+function AssignedVehicle({ vehicle, dispatchPhone, sharing }: {
+  vehicle: DriverMe["vehicle"];
+  dispatchPhone: string | null;
+  sharing: VehicleSharing | null;
+}) {
+  const plate = vehicle?.licensePlate
+    ? [vehicle.licensePlate, vehicle.plateRegion].filter(Boolean).join(" · ")
+    : null;
   return (
-    <View style={styles.fact}>
-      <Text style={styles.factValue} numberOfLines={1}>
-        {value}
-      </Text>
-      <Text style={styles.factLabel}>{label}</Text>
+    <View style={styles.vehicleCard}>
+      <LinearGradient
+        colors={isDark ? ["#18253b", "#243e61"] : ["#f5f9ff", "#dceaff"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0.85 }}
+        pointerEvents="none"
+        style={StyleSheet.absoluteFill}
+      />
+      {sharing ? (
+        <Pressable onPress={sharing.openSettings} style={[styles.vehicleAction, styles.sharingRow]} accessibilityRole="button" accessibilityHint="Opens your location sharing settings">
+          <View style={styles.sharingMarker}><View style={styles.sharingDot} /></View>
+          <View style={styles.flex}>
+            <Text style={styles.sharingTitle}>Location sharing is on</Text>
+            <Text style={styles.vehicleDescription}>{sharing.audience}{sharing.battery !== null ? ` · Battery ${sharing.battery}%` : ""}</Text>
+          </View>
+          <Text style={styles.sharingTime}>{sharing.lastSentAt ? `Updated ${ago(sharing.lastSentAt)}` : "Waiting for update"}</Text>
+        </Pressable>
+      ) : null}
+      <View style={styles.vehicleRow}>
+        <View style={styles.flex}>
+          <Text style={styles.vehicleSection} accessibilityRole="header">Assigned vehicle</Text>
+          <Text style={styles.vehicleName}>{vehicle?.name ?? "No vehicle assigned"}</Text>
+          <Text style={styles.vehicleDescription}>
+            {vehicle ? vehicle.description || typeLabel(vehicle.type) || "Vehicle details pending" : "Your company can assign a vehicle to you."}
+          </Text>
+        </View>
+        {vehicle ? <VehiclePicture type={vehicle.type} showTypeArt width={106} height={70} /> : null}
+      </View>
+      {plate || vehicle?.unitNumber ? (
+        <View style={styles.vehicleFacts}>
+          {plate ? <VehicleDetail label="Plate" value={plate} /> : null}
+          {vehicle?.unitNumber ? <VehicleDetail label="Unit" value={vehicle.unitNumber} /> : null}
+        </View>
+      ) : null}
+      {vehicle ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint="Shows how to request this vehicle’s documents"
+          onPress={() => Alert.alert(
+            `Documents for ${vehicle.name}`,
+            dispatchPhone
+              ? "Ask dispatch for this vehicle’s registration, insurance, or inspection documents."
+              : "Ask your dispatcher for this vehicle’s registration, insurance, or inspection documents. There’s no dispatch phone number on file.",
+            dispatchPhone ? [
+              { text: "Cancel", style: "cancel" },
+              { text: "Call dispatch", onPress: () => void Linking.openURL(`tel:${dispatchPhone}`).catch(() => Alert.alert("Couldn't open the phone app")) }
+            ] : [{ text: "OK" }]
+          )}
+          style={[styles.vehicleAction, styles.vehicleDocuments]}
+        >
+          <View style={styles.documentsIcon}>
+            <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.vehicleValue}>Truck documents</Text>
+            <Text style={styles.vehicleDescription}>{dispatchPhone ? "Request from dispatch" : "Ask your dispatcher"}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function VehicleDetail({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.vehicleFact}>
+      <Text style={styles.vehicleDescription}>{label}</Text>
+      <Text style={styles.vehicleValue}>{value}</Text>
     </View>
   );
 }
 
 const styles = themed(() => ({
   flex: { flex: 1 },
-  hero: { gap: space.md, padding: 16, borderRadius: 20, backgroundColor: "#13286b", ...elevation.md },
-  heroTop: { flexDirection: "row", alignItems: "center", gap: space.md },
-  pulse: { width: 46, height: 46, borderRadius: 23, backgroundColor: "rgba(74,222,128,0.18)", alignItems: "center", justifyContent: "center" },
-  pulseDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: "#4ade80" },
-  heroTitle: { fontSize: 18, fontWeight: "700", color: "#ffffff" },
-  heroSub: { fontSize: 13, color: "rgba(255,255,255,0.8)" },
-  facts: { flexDirection: "row", gap: space.sm },
-  fact: { flex: 1, padding: 10, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.1)" },
-  factValue: { fontSize: 15, fontWeight: "700", color: "#ffffff" },
-  factLabel: { fontSize: 11.5, color: "rgba(255,255,255,0.75)" },
-  heroLink: { height: 40, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.14)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  heroLinkText: { fontSize: 13.5, fontWeight: "600", color: "#ffffff" },
+  vehicleCard: { gap: 9, padding: 13, borderRadius: 16, borderWidth: 1, borderColor: isDark ? "#42597e" : "#bdd2ef", backgroundColor: isDark ? "#192943" : "#edf5ff", overflow: "hidden" },
+  vehicleSection: { fontSize: 12, fontWeight: "700", color: colors.primary, marginBottom: 2 },
+  vehicleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  vehicleName: { fontSize: 21, fontWeight: "800", color: colors.foreground },
+  vehicleDescription: { fontSize: 13, lineHeight: 18, color: colors.mutedForeground },
+  vehicleFacts: { flexDirection: "row", flexWrap: "wrap", columnGap: 20, rowGap: 4 },
+  vehicleFact: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 6, maxWidth: "100%" },
+  vehicleValue: { fontSize: 14, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
+  vehicleAction: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 9 },
+  sharingRow: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 8 },
+  sharingTitle: { fontSize: 14, fontWeight: "700", color: colors.success },
+  sharingMarker: { width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: colors.successSoft },
+  sharingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
+  sharingTime: { maxWidth: "37%", flexShrink: 1, fontSize: 12, textAlign: "right", color: colors.mutedForeground },
+  vehicleDocuments: { borderWidth: 1, borderColor: isDark ? "#465e84" : "#bcd0ec", borderRadius: 11, backgroundColor: isDark ? "#192c46" : "#f7faff", paddingVertical: 5, paddingHorizontal: 8 },
+  documentsIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.primarySoft },
   alert: { position: "relative", gap: space.md, padding: 16, paddingLeft: 20, borderRadius: 20, overflow: "hidden", borderWidth: 1.5 },
   alertRed: { backgroundColor: "#fdecec", borderColor: "#e79a9a" },
   alertAmber: { backgroundColor: "#fff4e5", borderColor: "#f5c08d" },

@@ -42,7 +42,15 @@ export interface DriverMe {
   pendingRequests?: number;
   companiesSharing?: number;
   company: { id: string; name: string; phone: string | null };
-  vehicle: { id: string; name: string; licensePlate: string | null; description?: string | null } | null;
+  vehicle: {
+    id: string;
+    name: string;
+    licensePlate: string | null;
+    description?: string | null;
+    type?: string;
+    unitNumber?: string | null;
+    plateRegion?: string | null;
+  } | null;
   sharing: { always: true; note: string };
   locationRequest: { at: string; from: string | null } | null;
   /** Sign-in v2: can sign in with a password (older servers leave it out). */
