@@ -12,6 +12,7 @@ import {
   toWallTime,
   wallTimeToUtc,
   zoneAbbr,
+  zoneFamily,
   zoneOffset,
   zoneOptionLabel
 } from "./timezones";
@@ -77,6 +78,17 @@ describe("abbreviations and offsets (DST aware)", () => {
     // outside the curated list: numeric offsets only (runtimes disagree on names like "IST")
     expect(zoneAbbr("Asia/Kolkata", SUMMER)).toBe("UTC+5:30");
     expect(zoneAbbr("Europe/London", SUMMER)).toBe("UTC+1");
+  });
+  it("zones that keep the same clocks as a curated one get its letters", () => {
+    expect(zoneAbbr("America/Detroit", WINTER)).toBe("EST");
+    expect(zoneAbbr("America/Indiana/Indianapolis", SUMMER)).toBe("EDT");
+    expect(zoneAbbr("America/Kentucky/Louisville", WINTER)).toBe("EST");
+    expect(zoneAbbr("America/Boise", SUMMER)).toBe("MDT");
+    expect(zoneAbbr("America/Menominee", WINTER)).toBe("CST");
+    expect(zoneFamily("America/Detroit")).toBe("Eastern");
+    expect(zoneFamily("America/Chicago")).toBe("Central");
+    expect(zoneFamily("America/Regina")).toBe("Saskatchewan");
+    expect(zoneAbbr("Asia/Kolkata", SUMMER)).toBe("UTC+5:30");
   });
 });
 

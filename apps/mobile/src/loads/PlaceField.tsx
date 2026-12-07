@@ -14,6 +14,8 @@ export interface PickedPlace {
   address: string;
   latitude: number;
   longitude: number;
+  /** The stop's chosen time zone (kept while the place is unchanged). */
+  timeZone?: string | null;
 }
 
 const ICON: Record<PlaceHit["kind"], keyof typeof Ionicons.glyphMap> = { saved: "bookmark-outline", town: "business-outline", address: "location-outline", place: "storefront-outline" };

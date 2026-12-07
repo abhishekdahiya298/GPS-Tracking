@@ -23,7 +23,7 @@ import { cn } from "@/lib/cn";
 import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { DriverAvatar } from "../drivers-view";
-import { CancelLoadDialog, ChangeDriverDialog, LoadQuickView, PaperworkDialog, PickDriverDialog, progress, ShareLinkDialog, type NewLoadDriverPick } from "../../loads/load-popups";
+import { CancelLoadDialog, ChangeDriverDialog, LoadQuickView, NowLine, PaperworkDialog, PickDriverDialog, progress, ShareLinkDialog, type NewLoadDriverPick } from "../../loads/load-popups";
 import { NewLoadDialog } from "../../loads/new-load-dialog";
 
 type Chip = "all" | "road" | "pickup" | "nodriver" | "later" | "delivered" | "paperwork";
@@ -375,6 +375,7 @@ export function DriverLoadsView({ loads, q, canWrite, canManageEmails, tabs, not
                           <span className="block h-full rounded-full" style={{ width: `${delivered ? 100 : p.pct}%`, background: late ? "#b91c1c" : delivered ? "#15803d" : "#1d4ed8" }} />
                           {(isOnRoad(l) || delivered) && <span aria-hidden="true" className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-background" style={{ left: `${delivered ? 100 : p.pct}%`, borderColor: late ? "#b91c1c" : "#1d4ed8" }} />}
                         </span>
+                        <NowLine load={l} className="mt-1.5" />
                       </td>
                       <td className="whitespace-nowrap px-2 py-2.5 text-[13px] font-bold">
                         {delivered ? (

@@ -119,6 +119,8 @@ const ABBR_OVERRIDE: Record<string, string> = { "America/Whitehorse": "MST", "Am
  */
 export function zoneAbbr(tz: string, at: Instant = Date.now()): string {
   if (tz === "UTC" || tz === "Etc/UTC") return "UTC";
+  // Detroit, Indiana, Kentucky, Boise… keep the same clocks as a curated zone: use its letters.
+  tz = equivalentZone(tz, at);
   if (ABBR_OVERRIDE[tz]) return ABBR_OVERRIDE[tz]!;
   const d = toDate(at);
   if (!BY_ID.has(tz)) return zoneOffset(tz, d);
@@ -127,6 +129,38 @@ export function zoneAbbr(tz: string, at: Instant = Date.now()): string {
     if (s && !s.startsWith("GMT") && !s.startsWith("UTC")) return s;
   }
   return zoneOffset(tz, d);
+}
+
+const equivCache = new Map<string, string>();
+/**
+ * The curated North American zone that keeps the same clocks as `tz` all year (same offset in
+ * January and July of that year): "America/Detroit" → "America/Toronto", "America/Boise" →
+ * "America/Denver". Zones outside the Americas, or with no match, are returned unchanged.
+ */
+export function equivalentZone(tz: string, at: Instant = Date.now()): string {
+  if (BY_ID.has(tz) || !tz.startsWith("America/")) return tz;
+  const year = toDate(at).getUTCFullYear();
+  const key = `${tz}|${year}`;
+  const hit = equivCache.get(key);
+  if (hit) return hit;
+  const jan = new Date(Date.UTC(year, 0, 15, 12));
+  const jul = new Date(Date.UTC(year, 6, 15, 12));
+  let out = tz;
+  try {
+    const sig = (z: string) => `${zoneNamePart(z, "en-US", "shortOffset", jan)}|${zoneNamePart(z, "en-US", "shortOffset", jul)}`;
+    const want = sig(tz);
+    out = NORTH_AMERICA_ZONES.find((z) => z.id !== "UTC" && sig(z.id) === want)?.id ?? tz;
+  } catch {
+    out = tz;
+  }
+  equivCache.set(key, out);
+  return out;
+}
+
+/** "Eastern", "Central", "Mountain", "Pacific", "Atlantic", "Newfoundland", "Alaska", "Hawaii", "Arizona"… */
+export function zoneFamily(tz: string): string {
+  const z = BY_ID.get(equivalentZone(tz));
+  return z ? z.label.split(":")[0]! : tz === "UTC" ? "UTC" : tz.replace(/_/g, " ");
 }
 
 /** Human label for a zone: the curated label, else the IANA id made readable. */

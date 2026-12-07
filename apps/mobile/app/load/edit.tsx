@@ -6,12 +6,12 @@ import { Loading } from "@/components/kit";
 import { Button, ErrorNote, Field } from "@/components/ui";
 import { loadsApi } from "@/loads/api";
 import { isEnded, type LoadStop } from "@/loads/model";
-import { useExtraStops } from "@/loads/ExtraStops";
+import { AddStopButton, useExtraStops } from "@/loads/ExtraStops";
 import { PlaceField, type PickedPlace } from "@/loads/PlaceField";
 import { TimeField } from "@/loads/TimeField";
 import { colors, space, themed, type } from "@/theme";
 
-const placeOf = (s: LoadStop): PickedPlace => ({ name: s.name, address: s.address, latitude: s.latitude, longitude: s.longitude });
+const placeOf = (s: LoadStop): PickedPlace => ({ name: s.name, address: s.address, latitude: s.latitude, longitude: s.longitude, timeZone: s.timeZone ?? null });
 const same = (a: PickedPlace | null, b: LoadStop) => !!a && a.latitude === b.latitude && a.longitude === b.longitude && a.address === b.address;
 const when = (s: string | null) => (s ? new Date(s) : null);
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -27,6 +27,7 @@ export default function EditLoadScreen() {
   const [orig, setOrig] = useState<Awaited<ReturnType<typeof loadsApi.get>> | null>(null);
   const [reference, setReference] = useState("");
   const [pickupNumber, setPickupNumber] = useState("");
+  const [deliveryNumber, setDeliveryNumber] = useState("");
   const [customer, setCustomer] = useState("");
   const [notes, setNotes] = useState("");
   const extra = useExtraStops(!!orig && !["invited", "tracking"].includes(orig.status));
@@ -45,6 +46,7 @@ export default function EditLoadScreen() {
         extra.init(l.intermediateStops ?? []);
         setReference(l.reference);
         setPickupNumber(l.pickupNumber ?? "");
+        setDeliveryNumber(l.deliveryNumber ?? "");
         setCustomer(l.customerName ?? "");
         setNotes(l.notes ?? "");
         setPickup(placeOf(l.pickup));
@@ -67,10 +69,11 @@ export default function EditLoadScreen() {
     const patch: Parameters<typeof loadsApi.update>[1] = {};
     if (reference.trim() !== orig.reference) patch.reference = reference.trim();
     if ((pickupNumber.trim() || null) !== (orig.pickupNumber ?? null)) patch.pickupNumber = pickupNumber.trim() || null;
+    if ((deliveryNumber.trim() || null) !== (orig.deliveryNumber ?? null)) patch.deliveryNumber = deliveryNumber.trim() || null;
     if ((customer.trim() || null) !== orig.customerName) patch.customerName = customer.trim() || null;
     if ((notes.trim() || null) !== orig.notes) patch.notes = notes.trim() || null;
-    if (!pickedUp && (!same(pickup, orig.pickup) || iso(pickupAt) !== orig.pickup.appointmentAt)) patch.pickup = { ...pickup, appointmentAt: iso(pickupAt) };
-    if (!same(delivery, orig.delivery) || iso(apptAt) !== orig.delivery.appointmentAt) patch.delivery = { ...delivery, appointmentAt: iso(apptAt) };
+    if (!pickedUp && (!same(pickup, orig.pickup) || iso(pickupAt) !== orig.pickup.appointmentAt)) patch.pickup = { ...pickup, timeZone: pickup.timeZone ?? null, appointmentAt: iso(pickupAt) };
+    if (!same(delivery, orig.delivery) || iso(apptAt) !== orig.delivery.appointmentAt) patch.delivery = { ...delivery, timeZone: delivery.timeZone ?? null, appointmentAt: iso(apptAt) };
     if (extra.dirty) patch.intermediateStops = extra.payload();
     if (!Object.keys(patch).length) return router.back();
     setSaving(true);
@@ -111,26 +114,53 @@ export default function EditLoadScreen() {
     <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
       {header}
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.pair}>
-          <View style={styles.flex}>
-            <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" />
-          </View>
-          <View style={styles.flex}>
-            <Field label="Pickup number" value={pickupNumber} onChangeText={setPickupNumber} placeholder="PO, pickup #" autoCapitalize="characters" />
-          </View>
-        </View>
+        <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" />
         <Field label="Customer (optional)" value={customer} onChangeText={setCustomer} placeholder="Who the load is for" icon="business-outline" />
         {pickedUp ? (
           <Text style={type.caption}>Picked up: the pickup stays as it happened. You can still change the delivery.</Text>
         ) : (
           <>
-            <PlaceField label="Pickup" value={pickup} onChange={setPickup} />
+            <PlaceField label={extra.pickupCount > 1 ? "Pickup 1" : "Pickup"} value={pickup} onChange={setPickup} />
             <TimeField label="Pickup time" place={pickup} value={pickupAt} onChange={setPickupAt} />
           </>
         )}
-        {extra.editor}
-        <PlaceField label="Final delivery" value={delivery} onChange={setDelivery} near={pickup} />
+        <Field label={extra.pickupCount > 1 ? "Pickup 1 number (optional)" : "Pickup number (optional)"} value={pickupNumber} onChangeText={setPickupNumber} placeholder="PO, pickup #" autoCapitalize="characters" />
+        {extra.pickupsEditor}
+        {extra.lockedList}
+        {extra.deliveriesEditor}
+        <PlaceField label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} (final)` : "Final delivery"} value={delivery} onChange={setDelivery} near={pickup} />
         <TimeField label="Deliver by" place={delivery} value={apptAt} onChange={setApptAt} />
+        <Field label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} number (optional)` : "Delivery number (optional)"} value={deliveryNumber} onChangeText={setDeliveryNumber} placeholder="Delivery #, appt #" autoCapitalize="characters" />
+        {extra.deliveriesEditor !== null ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
+            {!extra.full && (
+              <AddStopButton
+                kind="delivery"
+                onPress={() => {
+                  extra.addDelivery({ place: delivery, at: apptAt, number: deliveryNumber });
+                  setDelivery(null);
+                  setApptAt(null);
+                  setDeliveryNumber("");
+                }}
+              />
+            )}
+            {extra.deliveryCount > 1 && (
+              <Text
+                accessibilityRole="button"
+                style={[type.small, { color: colors.mutedForeground, fontWeight: "700", padding: space.sm }]}
+                onPress={() => {
+                  const prev = extra.popDelivery();
+                  if (!prev) return;
+                  setDelivery(prev.place);
+                  setApptAt(prev.at);
+                  setDeliveryNumber(prev.number ?? "");
+                }}
+              >
+                Remove last delivery
+              </Text>
+            )}
+          </View>
+        ) : null}
         <Field label="Note for the driver (optional)" value={notes} onChangeText={setNotes} placeholder="Dock 4, call 15 min before" multiline />
         <Text style={type.caption}>The driver gets a notification when stops, times or numbers change.</Text>
         {error ? <ErrorNote text={error} /> : null}

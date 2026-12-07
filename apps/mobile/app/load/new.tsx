@@ -9,7 +9,7 @@ import { Button, ErrorNote, Field } from "@/components/ui";
 import { loadsApi, type DriverLookup } from "@/loads/api";
 import { driverState, type DriverItem } from "@/loads/model";
 import { ToneChip } from "@/loads/parts";
-import { useExtraStops } from "@/loads/ExtraStops";
+import { AddStopButton, useExtraStops } from "@/loads/ExtraStops";
 import { PlaceField, type PickedPlace } from "@/loads/PlaceField";
 import { useRole } from "@/loads/RoleProvider";
 import { TimeField } from "@/loads/TimeField";
@@ -47,6 +47,7 @@ export default function NewLoadScreen() {
   const [reference, setReference] = useState("");
   const [customer, setCustomer] = useState("");
   const [pickupNumber, setPickupNumber] = useState("");
+  const [deliveryNumber, setDeliveryNumber] = useState("");
   const [carrier, setCarrier] = useState("");
   const extra = useExtraStops();
   const [pickup, setPickup] = useState<PickedPlace | null>(null);
@@ -103,6 +104,7 @@ export default function NewLoadScreen() {
         reference: reference.trim(),
         customerName: customer.trim() || null,
         pickupNumber: pickupNumber.trim() || null,
+        deliveryNumber: deliveryNumber.trim() || null,
         carrierName: broker ? carrier.trim() || null : null,
         driverName: broker ? (lookup?.name ?? null) : driver!.name,
         driverPhone: broker ? e164 : driver!.phone,
@@ -193,20 +195,46 @@ export default function NewLoadScreen() {
           </Card>
         )}
 
-        <View style={styles.pair}>
-          <View style={styles.flex}>
-            <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" />
-          </View>
-          <View style={styles.flex}>
-            <Field label="Pickup number" value={pickupNumber} onChangeText={setPickupNumber} placeholder="PO, pickup #" autoCapitalize="characters" />
-          </View>
-        </View>
+        <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" />
         <Field label="Customer (optional)" value={customer} onChangeText={setCustomer} placeholder="Who the load is for" icon="business-outline" />
-        <PlaceField label="Pickup" value={pickup} onChange={setPickup} />
+        <PlaceField label={extra.pickupCount > 1 ? "Pickup 1" : "Pickup"} value={pickup} onChange={setPickup} />
         <TimeField label="Pickup time" place={pickup} value={pickupAt} onChange={setPickupAt} />
-        {extra.editor}
-        <PlaceField label="Final delivery" value={delivery} onChange={setDelivery} near={pickup} />
+        <Field label={extra.pickupCount > 1 ? "Pickup 1 number (optional)" : "Pickup number (optional)"} value={pickupNumber} onChangeText={setPickupNumber} placeholder="PO, pickup #" autoCapitalize="characters" />
+        {extra.pickupsEditor}
+        {extra.deliveriesEditor}
+        <PlaceField label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} (final)` : "Final delivery"} value={delivery} onChange={setDelivery} near={pickup} />
         <TimeField label="Delivery appointment" place={delivery} value={apptAt} onChange={setApptAt} />
+        <Field label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} number (optional)` : "Delivery number (optional)"} value={deliveryNumber} onChangeText={setDeliveryNumber} placeholder="Delivery #, appt #" autoCapitalize="characters" />
+        {extra.deliveriesEditor !== null ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
+            {!extra.full && (
+              <AddStopButton
+                kind="delivery"
+                onPress={() => {
+                  extra.addDelivery({ place: delivery, at: apptAt, number: deliveryNumber });
+                  setDelivery(null);
+                  setApptAt(null);
+                  setDeliveryNumber("");
+                }}
+              />
+            )}
+            {extra.deliveryCount > 1 && (
+              <Text
+                accessibilityRole="button"
+                style={[type.small, { color: colors.mutedForeground, fontWeight: "700", padding: space.sm }]}
+                onPress={() => {
+                  const prev = extra.popDelivery();
+                  if (!prev) return;
+                  setDelivery(prev.place);
+                  setApptAt(prev.at);
+                  setDeliveryNumber(prev.number ?? "");
+                }}
+              >
+                Remove last delivery
+              </Text>
+            )}
+          </View>
+        ) : null}
 
         {!broker && driver ? (
           <>

@@ -292,6 +292,42 @@ describe("loads: decline and manual outcomes", () => {
 });
 
 
+it("keeps an optional number on every pickup and delivery, never on the shipper's link", async () => {
+  const p2 = { ...PICKUP, ...north(PICKUP, 15000), kind: "pickup", address: "Second shipper", number: " PO-2 " };
+  const d1 = { ...PICKUP, ...north(PICKUP, 30000), kind: "delivery", address: "First receiver", number: "APPT-1" };
+  const d2 = { ...PICKUP, ...north(PICKUP, 40000), kind: "delivery", address: "Second receiver" };
+  const { json, res } = await create("dispatch", newLoad({ reference: "PNUM", pickupNumber: "PO-1", deliveryNumber: "APPT-9", intermediateStops: [p2, d1, d2] }));
+  expect(res.status).toBe(201);
+  const detail = await (await loadGET(req("GET", "/api/loads/" + json.id, "dispatch"), p(json.id))).json();
+  expect(detail).toMatchObject({ pickupNumber: "PO-1", deliveryNumber: "APPT-9" });
+  expect(detail.intermediateStops.map((s: { number?: string }) => s.number)).toEqual(["PO-2", "APPT-1", undefined]);
+  // Clearing the final delivery number.
+  expect((await loadPATCH(req("PATCH", "/api/loads/" + json.id, "dispatch", { deliveryNumber: null }), p(json.id))).status).toBe(200);
+  expect((await (await loadGET(req("GET", "/api/loads/" + json.id, "dispatch"), p(json.id))).json()).deliveryNumber).toBeNull();
+  const link = await (await shipperPOST(req("POST", "/api/loads/" + json.id + "/shipper-link", "dispatch"), p(json.id))).json();
+  const view = await (await trackPOST(pub("/api/track/view", { token: tokenOf(link.shipperLink) }))).json();
+  expect(view.intermediateStops.some((s: object) => "number" in s)).toBe(false);
+  expect(view).not.toHaveProperty("deliveryNumber");
+});
+
+it("keeps a time zone chosen for a stop, everywhere, and refuses unknown ones", async () => {
+  const bad = await create("dispatch", newLoad({ reference: "TZBAD", pickup: { ...PICKUP, timeZone: "Mars/Olympus" } }));
+  expect(bad.res.status).toBe(400);
+  const { json, res } = await create("dispatch", newLoad({ reference: "TZ1", pickup: { ...PICKUP, timeZone: "America/Chicago" } }));
+  expect(res.status).toBe(201);
+  const get = async () => (await (await loadGET(req("GET", "/api/loads/" + json.id, "dispatch"), p(json.id))).json()) as { pickup: { timeZone: string | null }; delivery: { timeZone: string | null } };
+  expect((await get()).pickup.timeZone).toBe("America/Chicago");
+  expect((await get()).delivery.timeZone).toBeNull();
+  // Changing the stop without a zone keeps it; null goes back to "from the address".
+  expect((await loadPATCH(req("PATCH", "/api/loads/" + json.id, "dispatch", { pickup: { ...PICKUP, name: "Renamed" } }), p(json.id))).status).toBe(200);
+  expect((await get()).pickup.timeZone).toBe("America/Chicago");
+  const link = await (await shipperPOST(req("POST", "/api/loads/" + json.id + "/shipper-link", "dispatch"), p(json.id))).json();
+  const view = await (await trackPOST(pub("/api/track/view", { token: tokenOf(link.shipperLink) }))).json();
+  expect(view.pickup.timeZone).toBe("America/Chicago");
+  expect((await loadPATCH(req("PATCH", "/api/loads/" + json.id, "dispatch", { pickup: { ...PICKUP, timeZone: null } }), p(json.id))).status).toBe(200);
+  expect((await get()).pickup.timeZone).toBeNull();
+});
+
 it("tracks mixed stops in order and only ends after the last delivery", async () => {
   const first = { ...PICKUP, ...north(PICKUP, 10000), kind: "delivery", address: "Intermediate warehouse" };
   const second = { ...PICKUP, ...north(PICKUP, 20000), kind: "pickup", address: "Second warehouse" };
@@ -315,11 +351,13 @@ it("tracks mixed stops in order and only ends after the last delivery", async ()
   const link = await (await shipperPOST(req("POST", "/api/loads/" + id + "/shipper-link", "dispatch"), p(id))).json();
   const view = await (await trackPOST(pub("/api/track/view", { token: tokenOf(link.shipperLink) }))).json();
   expect(view).toMatchObject({ stopIndex: 1, intermediateStops: [{ address: first.address }, { address: second.address }] });
+  // Where the truck is now: the nearest town from our own list (no outside lookup).
+  expect(view.near).toMatchObject({ name: expect.any(String), region: expect.any(String) });
   expect(view).not.toHaveProperty("driverPhone");
   expect((await change("dispatch")).ok).toBe(false);
   expect(await ping({ ...first, ...north(first, 3000) }, 4)).toBe("in_transit");
   const detail = await loadGET(req("GET", "/api/loads/" + id, "dispatch"), p(id));
-  expect(await detail.json()).toMatchObject({ stopIndex: 2, eta: { target: "pickup" } });
+  expect(await detail.json()).toMatchObject({ stopIndex: 2, eta: { target: "pickup", distanceM: expect.any(Number) }, near: { name: expect.any(String) } });
   expect(await ping(second, 5)).toBe("at_pickup");
   expect(await ping(DELIVERY, 6)).toBe("at_delivery");
   expect(await ping({ ...DELIVERY, ...north(DELIVERY, 2000) }, 7)).toBe("delivered");

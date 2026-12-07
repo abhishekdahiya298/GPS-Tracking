@@ -29,10 +29,10 @@ import { LoadStatusCell } from "../loads-view";
 const REFRESH_MS = 20_000;
 type DetailTab = "overview" | "paperwork" | "timeline";
 
-function StopCard({ title, color, stop, arrivedAt, departedAt }: { title: string; color: string; stop: LoadStopDto; arrivedAt?: string; departedAt?: string }) {
+function StopCard({ title, color, stop, arrivedAt, departedAt, number, numberLabel = "Pickup #" }: { title: string; color: string; stop: LoadStopDto; arrivedAt?: string; departedAt?: string; /** Pickup number for this stop. */ number?: string | null; numberLabel?: string }) {
   const t = useTime();
   const name = shortPlace(stop.name, stop.address);
-  const when = [stop.appointmentAt ? `Appt ${stopTime(stop, stop.appointmentAt, t.timeFormat)}` : "No appointment", arrivedAt ? `Arrived ${stopTime(stop, arrivedAt, t.timeFormat, true)}` : null, departedAt ? `Left ${stopTime(stop, departedAt, t.timeFormat, true)}` : null].filter(Boolean).join(" · ");
+  const when = [number ? `${numberLabel} ${number}` : null, stop.appointmentAt ? `Appt ${stopTime(stop, stop.appointmentAt, t.timeFormat)}` : "No appointment", arrivedAt ? `Arrived ${stopTime(stop, arrivedAt, t.timeFormat, true)}` : null, departedAt ? `Left ${stopTime(stop, departedAt, t.timeFormat, true)}` : null].filter(Boolean).join(" · ");
   return (
     <div className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-2 leading-snug">
       <span aria-hidden="true" className="mt-1 size-3 rounded-full border-[3px] bg-background" style={{ borderColor: color }} />
@@ -261,13 +261,13 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                   ))}
                 </dl>
                 <div className="grid gap-2.5 rounded-xl border border-border p-2.5">
-                  <StopCard title="Pickup" color="#0e7c66" stop={load.pickup} arrivedAt={firstAt("arrived_pickup", 0)} departedAt={firstAt("departed_pickup", 0)} />
+                  <StopCard title={load.intermediateStops.length ? "1 · Pickup" : "Pickup"} number={load.pickupNumber} color="#0e7c66" stop={load.pickup} arrivedAt={firstAt("arrived_pickup", 0)} departedAt={firstAt("departed_pickup", 0)} />
                   {load.intermediateStops.map((s, i) => (
                     <StopCard key={i} title={`${i + 2} · ${s.kind === "pickup" ? "Pickup" : "Delivery"}${load.stopIndex === i + 1 && !ended ? " · Current" : ""}`}
-                      color={s.kind === "pickup" ? "#0e7c66" : "#d81e2c"} stop={s}
+                      color={s.kind === "pickup" ? "#0e7c66" : "#d81e2c"} stop={s} number={s.number} numberLabel={s.kind === "pickup" ? "Pickup #" : "Delivery #"}
                       arrivedAt={firstAt("arrived_" + s.kind, i + 1)} departedAt={firstAt("departed_" + s.kind, i + 1)} />
                   ))}
-                  <StopCard title="Final delivery" color="#d81e2c" stop={load.delivery} arrivedAt={firstAt("arrived_delivery", load.intermediateStops.length + 1)} departedAt={firstAt("departed_delivery", load.intermediateStops.length + 1)} />
+                  <StopCard title="Final delivery" color="#d81e2c" stop={load.delivery} number={load.deliveryNumber} numberLabel="Delivery #" arrivedAt={firstAt("arrived_delivery", load.intermediateStops.length + 1)} departedAt={firstAt("departed_delivery", load.intermediateStops.length + 1)} />
                 </div>
                 {truckRouting && !load.intermediateStops.length && <TruckRoutePanel loadId={load.id} canWrite={canWrite} ended={ended} onRoute={setRouteLine} />}
                 <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-muted/50 px-2.5 py-2 text-[12.5px]">

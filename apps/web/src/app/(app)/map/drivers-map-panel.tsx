@@ -1,6 +1,8 @@
 "use client";
+import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverStatus, sinceText, type DriverStatus, type DriverStatusKey } from "@rio-gps/core/driver-status";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
-import { ChevronLeft, ChevronRight, Clock, FileText, Gauge, History, Link2, MapPin, MapPinOff, Package, Phone, Plus, Route, Send, ShieldCheck, Smartphone, Truck, UserPlus, Users, X } from "lucide-react";
+import { VehiclePicture, type PictureState } from "@/components/app/vehicle-picture";
+import { ChevronLeft, ChevronRight, Clock, FileText, Gauge, History, Link2, MapPin, MapPinOff, Package, Phone, Plus, Route, Send, ShieldCheck, Smartphone, UserPlus, Users, X } from "lucide-react";
 import Link from "next/link";
 import type { Map as MlMap, Marker } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
@@ -25,15 +27,15 @@ import { NewLoadDialog } from "../loads/new-load-dialog";
 import { ChangeDriverDialog, LoadQuickView, ProgressLine, progress, StopsTimeline } from "../loads/load-popups";
 import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
 
-type DFilter = "all" | "driving" | "stopped" | "location_off" | "no_app";
+type DFilter = "all" | "driving" | "stopped" | "no_signal" | "location_off" | "no_app";
 interface Row {
   d: MapDriverDto;
   loc: CurrentDeviceLocation["location"];
-  fresh: boolean;
+  /** One status for this driver (shared rules: packages/core/driver-status). */
+  st: DriverStatus;
   driving: boolean;
   speed: number;
 }
-const MOVING_KPH = 5;
 
 /**
  * Live map → Drivers (A03): every active driver, always on (no duty switch), with or without a
@@ -95,25 +97,25 @@ export function DriversMapPanel({
       const dev = d.deviceId ? devices.current.get(d.deviceId) : undefined;
       const loc = dev?.kind === "phone" ? dev.location : null;
       const speed = loc?.speedKph ?? 0;
-      const fresh = loc ? Date.now() - Date.parse(loc.recordedAt) < 10 * 60_000 : false;
-      const driving = d.app.state === "sharing" && fresh && speed >= MOVING_KPH;
-      return { d, loc, driving, speed, fresh };
+      const st = driverStatus({ appState: d.app.state, lastReportAt: d.app.lastReportAt, position: loc ? { at: loc.recordedAt, speedKph: loc.speedKph } : null });
+      return { d, loc, st, driving: st.key === "driving", speed };
     });
   }, [drivers, devices, version]);
 
   const counts = {
     all: rows.length,
     driving: rows.filter((r) => r.driving).length,
-    stopped: rows.filter((r) => driverState(r) === "stop").length,
-    location_off: rows.filter((r) => r.d.app.state === "location_off").length,
-    no_app: rows.filter((r) => r.d.app.state === "no_app" || r.d.app.state === "signed_out").length
+    stopped: rows.filter((r) => r.st.key === "stopped").length,
+    no_signal: rows.filter((r) => r.st.key === "no_signal").length,
+    location_off: rows.filter((r) => r.st.key === "location_off").length,
+    no_app: rows.filter((r) => r.st.key === "pending" || r.st.key === "signed_out").length
   };
   const sharing = rows.filter((r) => r.d.app.state === "sharing").length;
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => rows
-    .filter((r) => (filter === "all" ? true : filter === "driving" ? r.driving : filter === "stopped" ? driverState(r) === "stop" : filter === "location_off" ? r.d.app.state === "location_off" : r.d.app.state === "no_app" || r.d.app.state === "signed_out"))
+    .filter((r) => (filter === "all" ? true : filter === "no_app" ? r.st.key === "pending" || r.st.key === "signed_out" : r.st.key === filter))
     .filter((r) => !q || r.d.name.toLowerCase().includes(q) || (r.d.phone ?? "").includes(q) || r.d.load?.reference.toLowerCase().includes(q) || (r.d.vehicle?.name ?? "").toLowerCase().includes(q))
-    .sort((a, b) => Number(b.driving) - Number(a.driving) || Number(!!b.loc) - Number(!!a.loc) || a.d.name.localeCompare(b.d.name)), [rows, filter, q]);
+    .sort((a, b) => ORDER.indexOf(a.st.key) - ORDER.indexOf(b.st.key) || Number(!!b.loc) - Number(!!a.loc) || a.d.name.localeCompare(b.d.name)), [rows, filter, q]);
 
   useEffect(() => {
     onVisiblePhones(shown.flatMap(r => r.loc && r.d.deviceId ? [r.d.deviceId] : []));
@@ -186,11 +188,12 @@ export function DriversMapPanel({
   );
 
 
-  const TABS: { k: DFilter; label: string; color: string }[] = [
+  const TABS: { k: DFilter; label: string; full?: string; color: string }[] = [
     { k: "all", label: "All", color: "#0a2463" },
     { k: "driving", label: "Driving", color: "#15803d" },
     { k: "stopped", label: "Stopped", color: "#b91c1c" },
-    { k: "location_off", label: "Location off", color: "#b91c1c" },
+    { k: "no_signal", label: "No signal", color: "#64748b" },
+    { k: "location_off", label: "Loc. off", full: "Location off", color: "#b91c1c" },
     { k: "no_app", label: "Pending", color: "#c2410c" }
   ];
 
@@ -242,7 +245,7 @@ export function DriversMapPanel({
             </Link>
           )}
         </div>
-        <div role="radiogroup" aria-label="Filter drivers" className="grid grid-cols-5 gap-1">
+        <div role="radiogroup" aria-label="Filter drivers" className="grid grid-cols-6 gap-1">
           {TABS.map((t) => {
             const on = filter === t.k;
             return (
@@ -251,6 +254,8 @@ export function DriversMapPanel({
                 type="button"
                 role="radio"
                 aria-checked={on}
+                aria-label={`${counts[t.k]} ${t.full ?? t.label}`}
+                title={t.full ?? t.label}
                 onClick={() => setFilter(t.k)}
                 className={cn("grid cursor-pointer justify-items-center gap-px rounded-lg border-0 px-0.5 py-1 transition-[filter]", on ? "text-white shadow-sm" : "text-foreground hover:brightness-95")}
                 style={on ? { background: `linear-gradient(135deg, ${t.color}, color-mix(in srgb, ${t.color} 70%, #000))` } : { background: `color-mix(in srgb, ${t.color} 10%, var(--color-background))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${t.color} 30%, transparent)` }}
@@ -371,27 +376,24 @@ export function DriversMapPanel({
 
 // ---------- shared bits ----------
 
-type StateKey = "driving" | "stop" | "location_off" | "pending" | "quiet";
+type StateKey = DriverStatusKey;
+/** The truck picture's colour follows its driver. */
+const TRUCK_LOOK: Record<DriverStatusKey, PictureState | undefined> = { driving: "moving", stopped: "stopped", location_off: "offline", no_signal: "offline", signed_out: undefined, pending: undefined };
+/** Driving first, then stopped, then the ones that need a look. */
+const ORDER: DriverStatusKey[] = ["driving", "stopped", "location_off", "no_signal", "signed_out", "pending"];
 function driverState(r: Row): StateKey {
-  if (r.d.app.state === "no_app" || r.d.app.state === "signed_out") return "pending";
-  if (r.d.app.state === "location_off") return "location_off";
-  if (r.driving) return "driving";
-  if (r.loc && r.fresh && r.d.app.state === "sharing") return "stop";
-  return "quiet";
+  return r.st.key;
 }
-const STATE_LOOK: Record<StateKey, { label: string; color: string }> = {
-  driving: { label: "Driving", color: "#15803d" },
-  stop: { label: "Stopped", color: "#b91c1c" },
-  location_off: { label: "Location off", color: "#b91c1c" },
-  pending: { label: "Pending", color: "#c2410c" },
-  quiet: { label: "No signal", color: "#64748b" }
-};
+const STATE_LOOK: Record<StateKey, { label: string; color: string }> = Object.fromEntries(
+  (Object.keys(DRIVER_STATUS_LABEL) as DriverStatusKey[]).map((k) => [k, { label: DRIVER_STATUS_LABEL[k], color: DRIVER_STATUS_COLOR[k] }])
+) as Record<StateKey, { label: string; color: string }>;
 
-function StatePill({ k, speed }: { k: StateKey; speed?: string }) {
+/** "Driving · 59 mph", "Stopped · 2 h", "No signal · 3 h". */
+function StatePill({ k, speed, since }: { k: StateKey; speed?: string; since?: string | null }) {
   const s = STATE_LOOK[k];
   return (
     <span className="inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold" style={{ color: s.color, background: `color-mix(in srgb, ${s.color} 12%, transparent)` }}>
-      {s.label}{speed ? ` · ${speed}` : ""}
+      {s.label}{speed ? ` · ${speed}` : since && since !== "just now" ? ` · ${since}` : ""}
     </span>
   );
 }
@@ -455,9 +457,7 @@ function VehicleRow({ d, info, compact }: { d: MapDriverDto; info?: VehicleInfo;
   const model = info ? [info.modelYear, info.make, info.model].filter(Boolean).join(" ") : "";
   return (
     <div className={cn("flex items-center gap-2.5 rounded-lg bg-background/80 px-2.5 shadow-[inset_0_0_0_1px_var(--color-border)]", compact ? "py-1.5" : "py-2.5")}>
-      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
-        <Truck className="size-4" aria-hidden="true" />
-      </span>
+      <VehiclePicture type="truck" thumb className="h-9 w-12 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
           <Link2 className="size-3" aria-hidden="true" /> {d.vehicle ? "Attached" : "No truck"}
@@ -498,11 +498,11 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
           onPick();
         }
       }}
-      className={cn("relative grid cursor-pointer grid-cols-[minmax(0,1fr)] gap-1 overflow-hidden rounded-xl py-1.5 pl-3 pr-2 transition-shadow", k === "pending" && "border border-dashed")}
+      className={cn("relative grid cursor-pointer grid-cols-[minmax(0,1fr)] gap-1 overflow-hidden rounded-xl py-1.5 pl-3 pr-2 transition-shadow", (k === "pending" || k === "signed_out") && "border border-dashed")}
       style={{
         background: `linear-gradient(110deg, color-mix(in srgb, ${color} 9%, var(--color-background)), color-mix(in srgb, ${color} 19%, var(--color-background)))`,
         boxShadow: selected ? `inset 0 0 0 2px #1d4ed8, 0 6px 16px -8px rgb(29 78 216 / .45)` : `inset 0 0 0 1px color-mix(in srgb, ${color} 28%, transparent)`,
-        borderColor: k === "pending" ? color : undefined
+        borderColor: k === "pending" || k === "signed_out" ? color : undefined
       }}
     >
       <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r" style={{ background: color }} />
@@ -514,11 +514,11 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
         <span className="grid min-w-0 gap-0.5">
           <span className="flex flex-wrap items-start gap-1">
             <b className="min-w-[90px] flex-1 break-words text-[13px] leading-4">{d.name}</b>
-            <StatePill k={k} speed={driving ? u.fmtSpeed(speed) : undefined} />
+            <StatePill k={k} speed={driving ? u.fmtSpeed(speed) : undefined} since={k === "stopped" || k === "no_signal" ? sinceText(r.st.since) : null} />
           </span>
           <span className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
             <Battery pct={d.app.batteryPct} charging={d.app.charging} />
-            {loc ? <><span>{k === "quiet" || k === "location_off" ? "Last known" : "Updated"}</span><RelativeTime iso={loc.recordedAt} /></> : d.app.state === "signed_out" ? "Signed out" : k === "pending" ? "Waiting for the app" : "No phone position yet"}
+            {k === "no_signal" && d.app.lastReportAt ? <><span>Phone last checked in</span><RelativeTime iso={d.app.lastReportAt} /></> : loc ? <><span>{k === "driving" ? "Updated" : "Last move"}</span><RelativeTime iso={loc.recordedAt} /></> : k === "signed_out" ? "Signed out of the app" : k === "pending" ? "Waiting for the app" : "No phone position yet"}
           </span>
         </span>
       </div>
@@ -566,7 +566,7 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
         </span>
       )}
       {d.vehicle && <div className="flex min-w-0 items-center gap-1.5 border-t border-foreground/10 pt-1 text-[11.5px]">
-        <Truck className="size-3.5 shrink-0" aria-hidden="true" />
+        <VehiclePicture type="truck" state={TRUCK_LOOK[k]} thumb className="h-6 w-9 shrink-0 rounded-md" />
         <b className="break-all">{d.vehicle.name}</b>
         <span className="text-muted-foreground">Attached</span>
         <span className="ml-auto truncate text-muted-foreground">{[info?.make, info?.model].filter(Boolean).join(" ")}</span>
@@ -640,7 +640,7 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
           </div>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <StatePill k={k} />
+          <StatePill k={k} since={k === "stopped" || k === "no_signal" ? sinceText(r.st.since) : null} />
           <AppStateChip state={d.app.state} className="h-5 px-1.5 text-[10.5px]" />
           {position && <span className="ml-auto text-[11px] font-medium text-muted-foreground">{position}</span>}
         </div>

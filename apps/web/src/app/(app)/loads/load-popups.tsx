@@ -7,7 +7,7 @@ import { stopTime, etaStop } from "@rio-gps/core/stop-time";
  */
 import { haversineMeters } from "@rio-gps/core/geo";
 import { loadDistance, orderedStops, ROAD_FACTOR } from "@rio-gps/core/loads";
-import { AlertTriangle, Copy, Cpu, FileText, Lock, Mail, MessageSquareText, Search, Share2, Smartphone, Users } from "lucide-react";
+import { AlertTriangle, Copy, Cpu, FileText, Lock, Mail, MapPin, MessageSquareText, Search, Share2, Smartphone, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useTime } from "@/components/app/time-context";
@@ -21,6 +21,7 @@ import { cn } from "@/lib/cn";
 import type { MapDriverDto } from "@/lib/driver-app";
 import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
+import { townText } from "@/lib/town-text";
 import { useAddress } from "@/lib/use-address";
 import { PaperworkPanel } from "./[id]/paperwork-panel";
 
@@ -41,12 +42,38 @@ export function progress(load: LoadSummaryDto) {
   const ratio = straight > 0 ? total / straight : 1;
   const toDelivery = load.eta?.target === "delivery";
   // The ETA's distance already has the road allowance; take it off, then scale like the total.
-  const left = load.status === "delivered" ? 0 : toDelivery ? Math.min(total, (load.eta!.distanceM / ROAD_FACTOR) * ratio) : total;
+  // No ETA (old position): measure from the last position, like the "to delivery" line.
+  const pos = load.lastPosition;
+  const fromPos = !toDelivery && pos && (load.status === "in_transit" || load.status === "at_delivery") ? haversineMeters([pos.longitude, pos.latitude], [load.delivery.longitude, load.delivery.latitude]) * ratio : null;
+  const left = load.status === "delivered" ? 0 : toDelivery ? Math.min(total, (load.eta!.distanceM / ROAD_FACTOR) * ratio) : fromPos !== null ? Math.min(total, fromPos) : total;
   const done = Math.max(0, total - left);
-  const pct = total > 0 ? Math.min(100, Math.max(toDelivery ? 3 : 0, (done / total) * 100)) : 0;
+  const pct = total > 0 ? Math.min(100, Math.max(toDelivery || fromPos !== null ? 3 : 0, (done / total) * 100)) : 0;
   return { total, left, done, pct, road: load.routeDistanceM !== null };
 }
 
+
+/**
+ * Where the load is now, in one line: the town at the last position and how far to the next stop
+ * ("8 mi W of Battle Creek, MI · 120 mi to pickup"). Null before the first position.
+ */
+export function NowLine({ load, className }: { load: LoadSummaryDto; className?: string }) {
+  const u = useUnits();
+  if (!load.near || ["delivered", "cancelled", "declined"].includes(load.status)) return null;
+  // From the ETA when there is one; else from the last position, straight line × road allowance.
+  const target = load.eta?.target ?? (load.status === "in_transit" || load.status === "at_pickup" ? "delivery" : load.status === "tracking" ? "pickup" : null);
+  const stop = target === "pickup" ? load.pickup : load.delivery;
+  const meters = load.eta?.distanceM ?? (target && load.lastPosition ? haversineMeters([load.lastPosition.longitude, load.lastPosition.latitude], [stop.longitude, stop.latitude]) * ROAD_FACTOR : null);
+  const to = target && meters !== null ? (meters < 800 ? `at the ${target}` : `${u.fmtDist(meters / 1000, 0)} to ${target}`) : null;
+  return (
+    <span className={cn("flex min-w-0 items-center gap-1 text-[11.5px] text-muted-foreground", className)}>
+      <MapPin className="size-3 shrink-0 text-primary" aria-hidden="true" />
+      <span className="truncate">
+        {townText(load.near, u.system === "metric" ? "km" : "mi")}
+        {to && <b className="font-semibold text-foreground"> · {to}</b>}
+      </span>
+    </span>
+  );
+}
 
 export function StopsTimeline({ load }: { load: LoadSummaryDto }) {
   const t = useTime();

@@ -104,6 +104,7 @@ export interface LoadRequest {
   notes: string | null;
   askedAt: string;
   pickupNumber?: string | null;
+  deliveryNumber?: string | null;
   distance?: LoadDistance;
   units?: "imperial" | "metric";
 }

@@ -36,6 +36,8 @@ export const loads = pgTable(
     customerName: text("customer_name"),
     /** The number the driver gives at the shipper (pickup #, PO, BOL). */
     pickupNumber: text("pickup_number"),
+    /** The number the driver gives at the final delivery (optional). */
+    deliveryNumber: text("delivery_number"),
     /** Why it was cancelled (asked in the Cancel load popup). */
     cancelReason: text("cancel_reason"),
     /** Road distance pickup -> delivery for a truck, when a routing service is set up. */
@@ -56,6 +58,10 @@ export const loads = pgTable(
       longitude: number;
       radiusM: number;
       appointmentAt: string | null;
+      /** Pickup # or delivery # for this stop (PO, BOL, appointment #). */
+      number?: string | null;
+      /** Time zone chosen for this stop; absent = from the address. */
+      timeZone?: string | null;
     }>>().notNull().default([]),
     stopIndex: integer("stop_index").notNull().default(0),
     pickupName: text("pickup_name"),
@@ -64,6 +70,8 @@ export const loads = pgTable(
     pickupLon: doublePrecision("pickup_lon").notNull(),
     pickupRadiusM: integer("pickup_radius_m").notNull().default(500),
     pickupAppointmentAt: timestamp("pickup_appointment_at", { withTimezone: true }),
+    /** Time zone the dispatcher chose for this stop; null = from the stop's address. */
+    pickupTimeZone: text("pickup_time_zone"),
 
     deliveryName: text("delivery_name"),
     deliveryAddress: text("delivery_address").notNull(),
@@ -71,6 +79,8 @@ export const loads = pgTable(
     deliveryLon: doublePrecision("delivery_lon").notNull(),
     deliveryRadiusM: integer("delivery_radius_m").notNull().default(500),
     deliveryAppointmentAt: timestamp("delivery_appointment_at", { withTimezone: true }),
+    /** Time zone the dispatcher chose for this stop; null = from the stop's address. */
+    deliveryTimeZone: text("delivery_time_zone"),
 
     driverTokenHash: text("driver_token_hash").notNull(),
     shipperTokenHash: text("shipper_token_hash"),

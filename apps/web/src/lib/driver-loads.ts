@@ -132,6 +132,7 @@ export interface LoadRequestDto {
   notes: string | null;
   askedAt: string;
   pickupNumber: string | null;
+  deliveryNumber: string | null;
   distance: LoadDistance;
   units: "imperial" | "metric";
 }
@@ -143,10 +144,10 @@ export async function driverLoadRequests(auth: DriverAuth): Promise<LoadRequestD
   const d = await me(auth);
   if (!d.phone) return [];
   const own = await ownOrgIds(d.phone, d.id);
-  const rows = await getDb().execute<{ id: string; reference: string; org_id: string; org_name: string; org_phone: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_appointment_at: Date | null; delivery_name: string | null; delivery_address: string; delivery_appointment_at: Date | null; notes: string | null; asked: Date; pickup_number: string | null; route_distance_m: number | null; pickup_lat: number; pickup_lon: number; delivery_lat: number; delivery_lon: number; unit_system: string }>(sql`
-    select l.id, l.reference, o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.pickup_name, l.pickup_address, l.pickup_appointment_at,
+  const rows = await getDb().execute<{ id: string; reference: string; org_id: string; org_name: string; org_phone: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_appointment_at: Date | null; pickup_time_zone: string | null; delivery_name: string | null; delivery_address: string; delivery_appointment_at: Date | null; delivery_time_zone: string | null; notes: string | null; asked: Date; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; pickup_lat: number; pickup_lon: number; delivery_lat: number; delivery_lon: number; unit_system: string }>(sql`
+    select l.id, l.reference, o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.pickup_name, l.pickup_address, l.pickup_appointment_at, l.pickup_time_zone, l.delivery_time_zone,
            l.delivery_name, l.delivery_address, l.delivery_appointment_at, l.notes, coalesce(l.invite_sent_at, l.created_at) as asked,
-           l.intermediate_stops, l.stop_index, l.pickup_number, l.route_distance_m, l.pickup_lat, l.pickup_lon, l.delivery_lat, l.delivery_lon, o.unit_system
+           l.intermediate_stops, l.stop_index, l.pickup_number, l.delivery_number, l.route_distance_m, l.pickup_lat, l.pickup_lon, l.delivery_lat, l.delivery_lon, o.unit_system
     from loads l join organizations o on o.id = l.organization_id and o.status = 'active'
     where l.tracking_mode = 'phone' and l.driver_phone = ${d.phone} and l.accepted_at is null and l.status not in ('delivered', 'cancelled', 'declined')
       ${own.length ? sql`and l.organization_id not in (${sql.join(own.map((o) => sql`${o}`), sql`, `)})` : sql``}
@@ -158,11 +159,12 @@ export async function driverLoadRequests(auth: DriverAuth): Promise<LoadRequestD
     from: { id: r.org_id, name: r.org_name, phone: r.org_phone },
     intermediateStops: r.intermediate_stops,
     stopIndex: r.stop_index,
-    pickup: { timeZone: stopZone({ lat: Number(r.pickup_lat), lon: Number(r.pickup_lon) }), name: r.pickup_name, address: r.pickup_address, appointmentAt: iso(r.pickup_appointment_at) },
-    delivery: { timeZone: stopZone({ lat: Number(r.delivery_lat), lon: Number(r.delivery_lon) }), name: r.delivery_name, address: r.delivery_address, appointmentAt: iso(r.delivery_appointment_at) },
+    pickup: { timeZone: r.pickup_time_zone ?? stopZone({ lat: Number(r.pickup_lat), lon: Number(r.pickup_lon) }), name: r.pickup_name, address: r.pickup_address, appointmentAt: iso(r.pickup_appointment_at) },
+    delivery: { timeZone: r.delivery_time_zone ?? stopZone({ lat: Number(r.delivery_lat), lon: Number(r.delivery_lon) }), name: r.delivery_name, address: r.delivery_address, appointmentAt: iso(r.delivery_appointment_at) },
     notes: r.notes,
     askedAt: iso(r.asked)!,
     pickupNumber: r.pickup_number,
+    deliveryNumber: r.delivery_number ?? null,
     distance: loadDistance(r.route_distance_m === null ? null : Number(r.route_distance_m), { latitude: Number(r.pickup_lat), longitude: Number(r.pickup_lon) }, { latitude: Number(r.delivery_lat), longitude: Number(r.delivery_lon) }, r.intermediate_stops),
     units: r.unit_system === "metric" ? "metric" : "imperial"
   }));

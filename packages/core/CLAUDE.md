@@ -17,6 +17,7 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `trips.ts` | Trip detection (`TRIP_ENGINE_VERSION` 3: driving = ignition on OR ≥ 5 km/h; trip ≥ 200 m; stop ≥ 5 min; gap 20 min). Bump the version when results change: daily stats rebuild themselves |
 | `activity.ts` | Stops, idling, speeding, mileage per local day |
 | `freshness.ts` | Stale fix / parked / no-signal rules shared by map, dashboard and app |
+| `driver-status.ts` | One status per driver on the map (driving, stopped, no signal, location off, signed out, waiting) and "2 h" durations |
 | `gps.ts`, `geo.ts`, `units.ts` | Position normalisation helpers, distances, unit conversion |
 | `loads.ts` | Load status machine and ETA (`estimateLoadEta`; since PR #87 also `etaPositionFresh`: no ETA if the ping is > 12 h old or > 6,000 km away) |
 | `alerts.ts` | Alert rule evaluation helpers |

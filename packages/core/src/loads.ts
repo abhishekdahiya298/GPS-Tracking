@@ -193,6 +193,10 @@ export interface IntermediateStop extends LoadStop {
   name: string | null;
   address: string;
   appointmentAt: string | null;
+  /** Pickup # or delivery # for this stop (PO, BOL, appointment #). Optional. */
+  number?: string | null;
+  /** Time zone chosen for this stop; absent = from the address (stopZone). */
+  timeZone?: string | null;
 }
 
 export function orderedStops<T>(pickup: T, middle: readonly (T & { kind: StopKind })[] | undefined, delivery: T) {

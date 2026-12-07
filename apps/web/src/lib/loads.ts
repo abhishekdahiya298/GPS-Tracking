@@ -1,7 +1,8 @@
+import { nearestTown, type NearTown } from "./towns";
 import { assertCanAdd } from "./entitlements";
 import { createHash, randomBytes } from "node:crypto";
 import { normalizePhone } from "./phone";
-import { contextHasModule, type TenantContext } from "@rio-gps/core";
+import { canonicalTimeZone, contextHasModule, isValidTimeZone, type TenantContext } from "@rio-gps/core";
 import {
   LOAD_RADIUS_DEFAULT_M,
   LOAD_RADIUS_MAX_M,
@@ -89,7 +90,14 @@ const StopSchema = z.object({
     .string()
     .datetime({ offset: true })
     .nullish()
-    .transform((v) => (v ? new Date(v) : null))
+    .transform((v) => (v ? new Date(v) : null)),
+  /** Time zone chosen for the stop; omitted = keep, null = from the address. */
+  timeZone: z
+    .string()
+    .max(64)
+    .nullish()
+    .refine((v) => v == null || isValidTimeZone(v), "Choose a time zone from the list.")
+    .transform((v) => (v == null ? v : canonicalTimeZone(v)))
 });
 
 const LoadFields = z.object({
@@ -99,10 +107,12 @@ const LoadFields = z.object({
   customerName: optionalText(120),
   /** The number the driver gives at the shipper (pickup #, PO, BOL). */
   pickupNumber: optionalText(40),
+  /** The number the driver gives at the final delivery. */
+  deliveryNumber: optionalText(40),
   driverName: optionalText(80),
   driverPhone: PhoneSchema.nullish().transform((v) => v ?? null),
   notes: optionalText(1_000),
-  intermediateStops: z.array(StopSchema.extend({ kind: z.enum(["pickup", "delivery"]) })).max(48).optional(),
+  intermediateStops: z.array(StopSchema.extend({ kind: z.enum(["pickup", "delivery"]), /** Pickup # or delivery # for this stop. */ number: optionalText(40) })).max(48).optional(),
   pickup: StopSchema,
   delivery: StopSchema
 });
@@ -152,6 +162,8 @@ export interface LoadStopDto {
   longitude: number;
   radiusM: number;
   appointmentAt: string | null;
+  /** Chosen for this stop; null = from the address (stopZone). */
+  timeZone?: string | null;
 }
 
 export interface LoadSummaryDto {
@@ -161,6 +173,7 @@ export interface LoadSummaryDto {
   carrierName: string | null;
   customerName: string | null;
   pickupNumber: string | null;
+  deliveryNumber: string | null;
   /** Pickup → delivery: the road route, or an estimate ("about"). */
   distance: LoadDistance;
   /** Why it was cancelled, when it was. */
@@ -181,6 +194,8 @@ export interface LoadSummaryDto {
   /** Tracking, but no position for 30 minutes. */
   stale: boolean;
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  /** The town at the last position, from our own list (no outside lookup): "8 km W of Woodstock, ON". */
+  near: NearTown | null;
   hasShipperLink: boolean;
   /** Paperwork done/required and what's missing (lists and cards; filled by withPaperwork). */
   paperwork?: { requiredDone: number; requiredCount: number; missing: number; docs: number; fuelCount?: number };
@@ -217,7 +232,8 @@ const stopDto = (r: LoadRow, k: "pickup" | "delivery"): LoadStopDto => ({
   latitude: r[`${k}Lat`],
   longitude: r[`${k}Lon`],
   radiusM: r[`${k}RadiusM`],
-  appointmentAt: r[`${k}AppointmentAt`]?.toISOString() ?? null
+  appointmentAt: r[`${k}AppointmentAt`]?.toISOString() ?? null,
+  timeZone: r[`${k}TimeZone`] ?? null
 });
 
 export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string | null = null): LoadSummaryDto {
@@ -235,6 +251,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     carrierName: r.carrierName,
     customerName: r.customerName,
     pickupNumber: r.pickupNumber ?? null,
+    deliveryNumber: r.deliveryNumber ?? null,
     distance: loadDistance(r.routeDistanceM, pickup, delivery, r.intermediateStops),
     cancelReason: r.cancelReason,
     routeDistanceM: r.intermediateStops.length ? null : r.routeDistanceM ?? null,
@@ -251,6 +268,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     // Counted from acceptance until the first position arrives.
     stale: isLoadTracking(r.status) && r.sharingStoppedAt === null && isLoadPositionStale(r.lastPositionAt ?? r.acceptedAt ?? r.createdAt, now),
     eta: eta ? { target: eta.target, at: eta.eta.toISOString(), distanceM: eta.distanceM, lateByMinutes: eta.lateByMinutes, late: eta.late } : null,
+    near: last ? nearestTown(last.latitude, last.longitude) : null,
     hasShipperLink: r.shipperTokenHash !== null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString()
@@ -345,8 +363,10 @@ export async function getLoad(organizationId: string, id: string, now = new Date
 
 /** A load stop as an address-book entry. */
 function storedStops(stops: NonNullable<LoadInput["intermediateStops"]>) {
-  return stops.map(({ kind, name, address, latitude, longitude, radiusM, appointmentAt }) => ({
-    kind, name: name ?? null, address, latitude, longitude, radiusM, appointmentAt: appointmentAt?.toISOString() ?? null
+  return stops.map(({ kind, name, address, latitude, longitude, radiusM, appointmentAt, number, timeZone }) => ({
+    kind, name: name ?? null, address, latitude, longitude, radiusM, appointmentAt: appointmentAt?.toISOString() ?? null,
+    ...(number ? { number } : {}),
+    ...(timeZone ? { timeZone } : {})
   }));
 }
 
@@ -358,7 +378,8 @@ const stopColumns = (k: "pickup" | "delivery", s: z.infer<typeof StopSchema>) =>
   [`${k}Lat`]: s.latitude,
   [`${k}Lon`]: s.longitude,
   [`${k}RadiusM`]: s.radiusM,
-  [`${k}AppointmentAt`]: s.appointmentAt
+  [`${k}AppointmentAt`]: s.appointmentAt,
+  ...(s.timeZone !== undefined ? { [`${k}TimeZone`]: s.timeZone } : {})
 });
 
 const isUniqueViolation = (err: unknown) => (err as { code?: string })?.code === "23505" || (err as { cause?: { code?: string } })?.cause?.code === "23505";
@@ -456,6 +477,7 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
         customerName: input.customerName,
         intermediateStops: storedStops(input.intermediateStops ?? []),
         pickupNumber: input.pickupNumber,
+        deliveryNumber: input.deliveryNumber,
         driverName: input.driverName,
         driverPhone: input.driverPhone,
         trackingMode: input.trackingMode,
@@ -571,7 +593,7 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   const newDriver = mode === "phone" && ((switching && Boolean(patch.driverPhone ?? row.driverPhone)) || (patch.driverPhone !== undefined && patch.driverPhone !== null && patch.driverPhone !== row.driverPhone));
   if (newDriver) Object.assign(set, { acceptedAt: null, sharingStoppedAt: null, ...(row.status === "tracking" ? { status: "invited" } : {}) });
   if (patch.vehicleId !== undefined) set.vehicleId = patch.vehicleId;
-  for (const k of ["reference", "carrierName", "customerName", "pickupNumber", "driverName", "driverPhone", "notes"] as const) if (patch[k] !== undefined) set[k] = patch[k];
+  for (const k of ["reference", "carrierName", "customerName", "pickupNumber", "deliveryNumber", "driverName", "driverPhone", "notes"] as const) if (patch[k] !== undefined) set[k] = patch[k];
   if (patch.intermediateStops) {
     if (!["invited", "tracking"].includes(row.status)) throw new ValidationError("Change the stop order before the first pickup.");
     Object.assign(set, { intermediateStops: storedStops(patch.intermediateStops), routeDistanceM: null });
@@ -600,7 +622,7 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   // A truck load given to another truck or driver: tell the new one.
   const truckChanged = mode === "vehicle" && ((patch.vehicleId !== undefined && patch.vehicleId !== row.vehicleId) || (patch.driverPhone != null && patch.driverPhone !== row.driverPhone) || switching);
   // Same driver, new stops, times or numbers: tell their app (they already have the load).
-  const detailsChanged = Boolean(patch.intermediateStops || patch.pickup || patch.delivery || patch.pickupNumber !== undefined || patch.reference !== undefined || patch.notes !== undefined);
+  const detailsChanged = Boolean(patch.intermediateStops || patch.pickup || patch.delivery || patch.pickupNumber !== undefined || patch.deliveryNumber !== undefined || patch.reference !== undefined || patch.notes !== undefined);
   const phoneNow = patch.driverPhone !== undefined ? patch.driverPhone : row.driverPhone;
   if (detailsChanged && !newDriver && !truckChanged && phoneNow && mode === "phone" && row.acceptedAt)
     await notifyDriverPhone(phoneNow, `Load ${patch.reference ?? row.reference} changed`, "Open RIO GPS to see the new stops, times or numbers.", { type: "load", loadId: id });
