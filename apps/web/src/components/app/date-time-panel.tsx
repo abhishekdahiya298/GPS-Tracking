@@ -111,7 +111,7 @@ export function DateTimePanel({
   const isSlot = SLOTS.includes(time);
 
   return (
-    <div role="dialog" aria-label={title} className="grid w-[340px] max-w-[calc(100vw-2rem)] gap-2.5 rounded-2xl border border-border bg-background p-3 shadow-pop">
+    <div role="dialog" aria-label={title} className="grid w-[360px] max-w-[calc(100vw-2rem)] grid-cols-[minmax(0,1fr)] gap-2.5 overflow-hidden rounded-2xl border border-border bg-background p-3 shadow-pop">
       <div className="flex items-center gap-2">
         <CalendarDays className="size-4 text-primary" aria-hidden="true" />
         <b className="flex-1 text-sm text-[#0a2463] dark:text-foreground">{title}</b>
@@ -231,19 +231,18 @@ export function DateTimeButton({ id, value, today, h24, placeholder = "Add time"
  */
 function ZoneSelect({ pick }: { pick: NonNullable<Parameters<typeof DateTimePanel>[0]["zonePick"]> }) {
   const now = Date.now();
-  const name = (tz: string) => `${zoneFamily(tz)} (${zoneAbbr(tz, now)})`;
+  const tz = pick.chosen ?? pick.auto;
   const groups = (["Canada", "United States"] as const).map((region) => ({ region, zones: NORTH_AMERICA_ZONES.filter((z) => z.region === region) }));
   return (
-    <label className="flex items-center gap-2 rounded-xl bg-primary-soft/50 px-2 py-1.5 text-[12px]">
-      <Globe className="size-4 shrink-0 text-primary" aria-hidden="true" />
-      <span className="shrink-0 font-semibold">Time zone</span>
+    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 rounded-xl bg-primary-soft/50 px-2.5 py-2">
+      <Globe className="size-4 text-primary" aria-hidden="true" />
       <select
         aria-label="Time zone for this stop"
         value={pick.chosen ?? ""}
         onChange={(e) => pick.onChange(e.target.value || null)}
-        className="h-7 min-w-0 flex-1 cursor-pointer rounded-md border border-input bg-background px-1.5 text-[12px] font-semibold text-foreground"
+        className="h-8 w-full min-w-0 cursor-pointer truncate rounded-lg border border-input bg-background px-2 text-[12.5px] font-semibold text-foreground"
       >
-        <option value="">Automatic · {name(pick.auto)} from the address</option>
+        <option value="">Automatic · {zoneFamily(pick.auto)} ({zoneAbbr(pick.auto, now)})</option>
         {groups.map((g) => (
           <optgroup key={g.region} label={g.region}>
             {g.zones.map((z) => (
@@ -254,7 +253,10 @@ function ZoneSelect({ pick }: { pick: NonNullable<Parameters<typeof DateTimePane
           </optgroup>
         ))}
       </select>
-    </label>
+      <span className="col-start-2 text-[11px] leading-tight text-muted-foreground">
+        {pick.chosen ? `Times below are in ${zoneFamily(tz)} time, chosen for this stop.` : "Times below are the stop's local time, from its address."}
+      </span>
+    </div>
   );
 }
 
