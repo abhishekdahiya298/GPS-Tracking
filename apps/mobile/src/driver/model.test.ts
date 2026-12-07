@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, currentLoad, inviteToken, mergeQueue, permissionFrom, toPoints, type DriverLoad } from "./model";
+import { canFinish, driverStop, ago, currentLoad, inviteToken, mergeQueue, permissionFrom, toPoints, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -74,4 +74,14 @@ describe("document expiry", () => {
     expect(expiryLabel("2026-12-01", now).tone).toBe("bad");
     expect(expiryLabel(null, now).tone).toBe("neutral");
   });
+});
+
+it("navigates to the current pickup and only offers Finish on the final leg", () => {
+  const load = { status: "in_transit", stopIndex: 1, intermediateStops: [{ kind: "pickup", latitude: 43, longitude: -79 }], delivery: { lat: 44, lon: -80 } } as DriverLoad;
+  expect(driverStop(load)).toMatchObject({ kind: "pickup", lat: 43, lon: -79 });
+  expect(canFinish(load)).toBe(false);
+  expect(canFinish({ ...load, status: "at_delivery" })).toBe(false);
+  expect(canFinish({ ...load, stopIndex: 2 })).toBe(true);
+  expect(driverStop({ ...load, stopIndex: 2 })).toMatchObject({ kind: "delivery", lat: 44 });
+  expect(driverStop({ ...load, status: "delivered" })).toBeNull();
 });

@@ -12,7 +12,7 @@ const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 
  * A50 §6: the map beside the New load form. Pickup (P), delivery (D), a line between them and the
  * driver's last position; it refits each time a stop is picked. North America when empty.
  */
-export function StopsPreviewMap({ pickup, delivery, driver }: { pickup: Pt | null; delivery: Pt | null; driver: Pt | null }) {
+export function StopsPreviewMap({ pickup, delivery, driver, middle = [] }: { middle?: Pt[]; pickup: Pt | null; delivery: Pt | null; driver: Pt | null }) {
   const div = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -44,6 +44,7 @@ export function StopsPreviewMap({ pickup, delivery, driver }: { pickup: Pt | nul
     if (!m || !loaded) return;
     const markers: Marker[] = [];
     if (pickup) markers.push(new maplibregl.Marker({ element: pin("P", "#15803d"), anchor: "bottom" }).setLngLat([pickup.longitude, pickup.latitude]).addTo(m));
+    middle.forEach((p, i) => markers.push(new maplibregl.Marker({ element: pin(String(i + 2), "#1d4ed8"), anchor: "bottom" }).setLngLat([p.longitude, p.latitude]).addTo(m)));
     if (delivery) markers.push(new maplibregl.Marker({ element: pin("D", "#b91c1c"), anchor: "bottom" }).setLngLat([delivery.longitude, delivery.latitude]).addTo(m));
     if (driver) {
       const el = document.createElement("div");
@@ -52,9 +53,9 @@ export function StopsPreviewMap({ pickup, delivery, driver }: { pickup: Pt | nul
       markers.push(new maplibregl.Marker({ element: el }).setLngLat([driver.longitude, driver.latitude]).addTo(m));
     }
     (m.getSource("route") as GeoJSONSource).setData(
-      fc(pickup && delivery ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[pickup.longitude, pickup.latitude], [delivery.longitude, delivery.latitude]] } }] : [])
+      fc(pickup && delivery ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[pickup.longitude, pickup.latitude], ...middle.map(p => [p.longitude, p.latitude]), [delivery.longitude, delivery.latitude]] } }] : [])
     );
-    const pts = [pickup, delivery, driver].filter((p): p is Pt => Boolean(p));
+    const pts = [pickup, ...middle, delivery, driver].filter((p): p is Pt => Boolean(p));
     if (pts.length === 1) m.flyTo({ center: [pts[0]!.longitude, pts[0]!.latitude], zoom: 9, duration: 600 });
     else if (pts.length > 1) {
       const b = new maplibregl.LngLatBounds();
@@ -63,7 +64,7 @@ export function StopsPreviewMap({ pickup, delivery, driver }: { pickup: Pt | nul
     }
     return () => markers.forEach((mk) => mk.remove());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- redraw only when a spot actually moves
-  }, [loaded, pickup?.latitude, pickup?.longitude, delivery?.latitude, delivery?.longitude, driver?.latitude, driver?.longitude]);
+  }, [loaded, middle, pickup?.latitude, pickup?.longitude, delivery?.latitude, delivery?.longitude, driver?.latitude, driver?.longitude]);
 
   // maplibre makes its container position:relative, so the box that fills the panel is a wrapper.
   return (

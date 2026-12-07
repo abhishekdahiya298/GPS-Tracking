@@ -1,3 +1,4 @@
+import { stopTime } from "@rio-gps/core/stop-time";
 import { dateFormatter, type TimeFormat } from "@rio-gps/core/timezones";
 import { AlarmClock, ArrowRight, CalendarClock, CheckCircle2, CircleDot, Clock, Hourglass, Navigation, PackageCheck, PauseCircle, Siren, WifiOff, Truck } from "lucide-react";
 import Link from "next/link";
@@ -106,13 +107,13 @@ export function TodayStopsCard({ d, timeZone, timeFormat }: { d: LoadDashboard; 
         <CardContent className="text-sm text-muted-foreground">No appointments today.</CardContent>
       ) : (
         <ol className="m-0 list-none divide-y divide-border p-0">
-          {d.today.slice(0, 8).map(({ load: l, stop, at }) => {
-            const s = stop === "pickup" ? l.pickup : l.delivery;
+          {d.today.slice(0, 8).map(({ load: l, stop, at, middleIndex }) => {
+            const s = middleIndex == null ? l[stop] : l.intermediateStops[middleIndex]!;
             const past = Date.parse(at) < now;
             return (
-              <li key={`${l.id}-${stop}`}>
+              <li key={`${l.id}-${middleIndex ?? stop}`}>
                 <Link href={`/loads/${l.id}`} className="flex items-center gap-3 px-4 py-3 text-sm text-foreground no-underline hover:bg-primary-soft/40 sm:px-5">
-                  <span className={cn("w-[4.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums", past ? "text-muted-foreground" : "text-[#0a2463] dark:text-foreground")}>{f.time(new Date(at))}</span>
+                  <span className={cn("w-[7.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums", past ? "text-muted-foreground" : "text-[#0a2463] dark:text-foreground")}>{stopTime(s, at, f.timeFormat, true)}</span>
                   <span className={cn("size-2.5 shrink-0 rounded-full", stop === "pickup" ? "bg-[#0f5c2c]" : "bg-[#c81e2b]")} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">

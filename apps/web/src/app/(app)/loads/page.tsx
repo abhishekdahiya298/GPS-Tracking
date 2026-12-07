@@ -26,6 +26,7 @@ export default async function LoadsPage({ searchParams }: { searchParams: Promis
       broker={{ orgName: rc.orgName }}
       loads={loads}
       q={q}
+      canManageEmails={contextHasPermission(ctx, "organization.manage")}
       canWrite={canWrite}
       notice={allowance ? <LoadAllowanceNotice allowance={allowance} planLink={contextHasPermission(ctx, "billing.read")} /> : undefined}
     />

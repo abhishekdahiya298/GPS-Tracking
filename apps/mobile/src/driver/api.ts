@@ -1,3 +1,4 @@
+import { File } from "expo-file-system";
 import type { LoadDistance } from "@rio-gps/core/loads";
 /**
  * The driver app's own sign-in, kept apart from an owner's account: a different token, stored
@@ -25,6 +26,14 @@ const endedListeners = new Set<() => void>();
 export function onDriverSignedOut(listener: () => void): () => void {
   endedListeners.add(listener);
   return () => void endedListeners.delete(listener);
+}
+
+// Expo fetch reads multipart bytes from File. A plain URI descriptor fails
+// during form encoding, before the server can receive a request.
+function uploadFile(uri: string) {
+  const file = new File(uri);
+  if (!file.exists || !file.size) throw new Error("This file is no longer available. Choose it again.");
+  return file;
 }
 
 export const driverApi = createApiClient({
@@ -88,8 +97,10 @@ export interface LoadRequest {
   id: string;
   reference: string;
   from: { id: string; name: string; phone: string | null };
-  pickup: { name: string | null; address: string; appointmentAt: string | null };
-  delivery: { name: string | null; address: string; appointmentAt: string | null };
+  intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
+  stopIndex?: number;
+  pickup: { timeZone?: string; name: string | null; address: string; appointmentAt: string | null };
+  delivery: { timeZone?: string; name: string | null; address: string; appointmentAt: string | null };
   notes: string | null;
   askedAt: string;
   pickupNumber?: string | null;
@@ -147,6 +158,11 @@ export const driver = {
   leave: (id: string) => driverApi.post<{ signedOut: boolean; movedTo: { id: string; name: string } | null }>(`driver-app/companies/${id}/leave`),
   updateProfile: (patch: ProfilePatch) => driverApi.send<DriverMe>("driver-app/me", { method: "PATCH", body: patch }).then((r) => r.data),
   stats: (range: StatsRange) => driverApi.get<DriverStats>("driver-app/stats", { range }),
+  receiptUrl: async (loadId: string, docId: string) => {
+    const path = `driver-app/loads/${encodeURIComponent(loadId)}/paperwork/receipts/${encodeURIComponent(docId)}`;
+    const { ticket } = await driverApi.post<{ ticket: string }>(path);
+    return `${API_BASE_URL}/api/v1/${path}?ticket=${encodeURIComponent(ticket)}`;
+  },
   paperwork: (loadId: string) => driverApi.get<LoadPaperwork>(`driver-app/loads/${loadId}/paperwork`),
   uploadPaperwork: (loadId: string, f: PaperworkUpload) => {
     const form = new FormData();
@@ -157,8 +173,7 @@ export const driver = {
       form.append("lon", String(f.lon));
     }
     form.append("capturedAt", f.capturedAt);
-    // React Native's FormData takes a file as {uri, name, type}.
-    form.append("file", { uri: f.uri, name: f.name, type: f.type } as unknown as Blob);
+    form.append("file", uploadFile(f.uri));
     return driverApi.upload<LoadPaperwork>(`driver-app/loads/${loadId}/paperwork`, form);
   },
   /** My documents (licence, medical card…), kept with my company. */
@@ -167,7 +182,7 @@ export const driver = {
     const form = new FormData();
     form.append("kind", d.kind);
     if (d.expiresOn) form.append("expiresOn", d.expiresOn);
-    form.append("file", { uri: d.uri, name: d.name, type: d.type } as unknown as Blob);
+    form.append("file", uploadFile(d.uri));
     return driverApi.upload<{ document: DriverDocument }>("driver-app/documents", form).then((r) => r.document);
   },
   removeDocument: (id: string) => driverApi.delete<{ ok: true }>(`driver-app/documents/${id}`),
@@ -189,7 +204,7 @@ export const driver = {
 /** Load paperwork for the driver (D-paperwork): what to send, what's in, what's missing. */
 export interface PaperworkLine {
   key: string;
-  stop: "pickup" | "delivery";
+  stop: "pickup" | "delivery" | "fuel";
   label: string;
   kind: "doc" | "photo";
   mode: "optional" | "required";
@@ -199,6 +214,7 @@ export interface PaperworkLine {
   last: string | null;
 }
 export interface LoadPaperwork {
+  fuel?: { count: number; last: string | null; receipts?: { id: string; at: string; contentType: string }[] };
   items: PaperworkLine[];
   missing: number;
 }

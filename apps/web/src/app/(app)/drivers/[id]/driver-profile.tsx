@@ -1,4 +1,5 @@
 "use client";
+import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 /**
  * Driver profile (A42): who they are and what they're doing now, the load they're on (with a
  * map), 30-day numbers, load history, paperwork they sent and the vehicles they drove. Actions
@@ -227,7 +228,7 @@ export function DriverProfile({
                     </Link>
                   </h2>
                   <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">{LOAD_STATUS_META[now.status]?.label}</span>
-                  {now.eta && <span className={cn("ml-auto text-base font-bold", now.eta.late ? "text-danger" : "text-success")}>ETA {t.time(now.eta.at)}{now.eta.late && now.eta.lateByMinutes ? ` · ${now.eta.lateByMinutes} min late` : ""}</span>}
+                  {now.eta && <span className={cn("ml-auto text-base font-bold", now.eta.late ? "text-danger" : "text-success")}>ETA {stopTime(etaStop(now), now.eta.at, t.timeFormat, true)}{now.eta.late && now.eta.lateByMinutes ? ` · ${now.eta.lateByMinutes} min late` : ""}</span>}
                 </div>
                 <div className="grid gap-5 p-5 lg:grid-cols-2">
                   <div className="grid content-start gap-3">
@@ -478,7 +479,7 @@ function LoadHistory({ loads, total, range, setRange, onExport, onAll, onPaperwo
                   </td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-[13px] font-semibold">
                     {!ENDED.includes(l.status) && l.eta ? (
-                      <span className={l.eta.late ? "text-danger" : "text-success"}>ETA {t.time(l.eta.at)}</span>
+                      <span className={l.eta.late ? "text-danger" : "text-success"}>ETA {stopTime(etaStop(l), l.eta.at, t.timeFormat, true)}</span>
                     ) : delivered && l.delivery.appointmentAt ? (
                       l.eta?.late ? (
                         <span className="text-danger">Late</span>

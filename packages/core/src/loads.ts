@@ -136,8 +136,13 @@ export function estimateLoadEta(
   from: { latitude: number; longitude: number },
   fromAt: Date,
   pickup: LoadStop & { appointmentAt: Date | null },
-  delivery: LoadStop & { appointmentAt: Date | null }
+  delivery: LoadStop & { appointmentAt: Date | null },
+  intermediate?: IntermediateStop
 ): LoadEta | null {
+  if (status === "in_transit" && intermediate) {
+    const stop = { ...intermediate, appointmentAt: intermediate.appointmentAt ? new Date(intermediate.appointmentAt) : null };
+    return estimateLoadEta(intermediate.kind === "pickup" ? "tracking" : "in_transit", from, fromAt, stop, stop);
+  }
   const target = status === "tracking" ? "pickup" : status === "in_transit" ? "delivery" : null;
   if (!target) return null;
   const stop = target === "pickup" ? pickup : delivery;
@@ -165,7 +170,11 @@ export interface LoadDistance {
 }
 
 /** The load's length: the road route when a routing service gave one, else straight line × ROAD_FACTOR. */
-export function loadDistance(routeDistanceM: number | null | undefined, pickup: { latitude: number; longitude: number }, delivery: { latitude: number; longitude: number }): LoadDistance {
+export function loadDistance(routeDistanceM: number | null | undefined, pickup: { latitude: number; longitude: number }, delivery: { latitude: number; longitude: number }, middle: readonly { latitude: number; longitude: number }[] = []): LoadDistance {
+  if (middle.length) {
+    const route = [pickup, ...middle, delivery];
+    return { meters: route.slice(1).reduce((sum, stop, i) => sum + loadDistance(null, route[i]!, stop).meters, 0), estimated: true };
+  }
   if (routeDistanceM && routeDistanceM > 0) return { meters: routeDistanceM, estimated: false };
   return { meters: Math.round(haversineMeters(ll(pickup), ll(delivery)) * ROAD_FACTOR), estimated: true };
 }
@@ -176,4 +185,43 @@ export function formatLoadDistance(d: LoadDistance | null | undefined, system: "
   const v = Math.round(system === "imperial" ? d.meters / 1609.344 : d.meters / 1000);
   const s = `${Math.max(1, v).toLocaleString("en-US")} ${system === "imperial" ? "mi" : "km"}`;
   return d.estimated ? `about ${s}` : s;
+}
+
+export type StopKind = "pickup" | "delivery";
+export interface IntermediateStop extends LoadStop {
+  kind: StopKind;
+  name: string | null;
+  address: string;
+  appointmentAt: string | null;
+}
+
+export function orderedStops<T>(pickup: T, middle: readonly (T & { kind: StopKind })[] | undefined, delivery: T) {
+  return [{ ...pickup, kind: "pickup" as const }, ...(middle ?? []), { ...delivery, kind: "delivery" as const }];
+}
+
+/** Multi-stop routes must visit each stop in order. Keep the legacy two-stop
+ * shortcut for trackers that first report at the final destination. */
+export function advanceRoute(status: LoadStatus, index: number, pos: LoadPosition, stops: readonly (LoadStop & { kind: StopKind })[]) {
+  if (stops.length === 2) {
+    const step = nextLoadStatus(status, pos, stops[0]!, stops[1]!);
+    return { ...step, index: ["in_transit", "at_delivery", "delivered"].includes(step.status) ? 1 : 0 };
+  }
+  const events: LoadEventType[] = [];
+  if (!isLoadTracking(status) || (pos.accuracyM !== null && pos.accuracyM > STATUS_MAX_ACCURACY_M)) return { status, index, events };
+  if (status === "at_pickup" || status === "at_delivery") {
+    if (!leftStop(pos, stops[index]!)) return { status, index, events };
+    events.push(status === "at_pickup" ? "departed_pickup" : "departed_delivery");
+    if (index === stops.length - 1) {
+      events.push("delivered");
+      return { status: "delivered" as const, index, events };
+    }
+    index++;
+    status = "in_transit";
+  }
+  const target = stops[index]!;
+  if (inside(pos, target)) {
+    status = target.kind === "pickup" ? "at_pickup" : "at_delivery";
+    events.push(target.kind === "pickup" ? "arrived_pickup" : "arrived_delivery");
+  }
+  return { status, index, events };
 }

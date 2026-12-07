@@ -18,7 +18,7 @@ export interface LoadDashboard {
   /** Late, silent or paused loads, worst first (late by most, then silent, then paused). */
   attention: { load: LoadSummaryDto; reason: LoadAttentionReason }[];
   /** Pickups and deliveries with an appointment today (organization's day), soonest first. */
-  today: { load: LoadSummaryDto; stop: "pickup" | "delivery"; at: string }[];
+  today: { middleIndex?: number; load: LoadSummaryDto; stop: "pickup" | "delivery"; at: string }[];
   /** Deliveries per local day, oldest first, zero-filled. */
   delivered: { day: string; count: number }[];
   month: { delivered: number; withAppointment: number; onTime: number };
@@ -47,7 +47,7 @@ export async function getLoadDashboard(organizationId: string, timeZone: string,
         count(*) filter (where l.delivery_appointment_at is not null and arr.at <= l.delivery_appointment_at + make_interval(mins => ${ON_TIME_GRACE_MIN}))::int as on_time
       from loads l
       left join lateral (
-        select min(e.at) as at from load_events e where e.load_id = l.id and e.type = 'arrived_delivery'
+        select min(e.at) as at from load_events e where e.load_id = l.id and e.type = 'arrived_delivery' and (jsonb_array_length(l.intermediate_stops) = 0 or (e.detail->>'stopIndex')::int = jsonb_array_length(l.intermediate_stops) + 1)
       ) arr on true
       where l.organization_id = ${organizationId} and l.status = 'delivered'
         and l.ended_at >= (${monthStart}::date)::timestamp at time zone ${timeZone}`)
@@ -64,7 +64,11 @@ export async function getLoadDashboard(organizationId: string, timeZone: string,
 
   const stops: LoadDashboard["today"] = [];
   for (const l of active) {
-    const pickupPending = l.status === "invited" || l.status === "tracking" || l.status === "at_pickup";
+    l.intermediateStops.forEach((s, i) => {
+      if (i + 1 >= l.stopIndex && s.appointmentAt && localDay(Date.parse(s.appointmentAt), timeZone) === today)
+        stops.push({ load: l, middleIndex: i, stop: s.kind, at: s.appointmentAt });
+    });
+    const pickupPending = !l.stopIndex && (l.status === "invited" || l.status === "tracking" || l.status === "at_pickup");
     if (pickupPending && l.pickup.appointmentAt && localDay(Date.parse(l.pickup.appointmentAt), timeZone) === today) stops.push({ load: l, stop: "pickup", at: l.pickup.appointmentAt });
     if (l.delivery.appointmentAt && localDay(Date.parse(l.delivery.appointmentAt), timeZone) === today) stops.push({ load: l, stop: "delivery", at: l.delivery.appointmentAt });
   }
@@ -120,7 +124,7 @@ export async function getCarrierStats(organizationId: string, now = new Date(), 
         select 1 from load_documents d where d.load_id = l.id and d.organization_id = ${organizationId} and d.item_key = 'delivery_pod'))::int as pods
     from loads l
     left join lateral (
-      select min(e.at) as at from load_events e where e.load_id = l.id and e.type = 'arrived_delivery'
+      select min(e.at) as at from load_events e where e.load_id = l.id and e.type = 'arrived_delivery' and (jsonb_array_length(l.intermediate_stops) = 0 or (e.detail->>'stopIndex')::int = jsonb_array_length(l.intermediate_stops) + 1)
     ) arr on true
     where l.organization_id = ${organizationId} and l.created_at >= ${since}::timestamptz and l.status <> 'cancelled'
     group by 1

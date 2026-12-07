@@ -1,4 +1,4 @@
-import { estimateLoadEta, isLoadEnded, isLoadTracking, LOAD_STALE_MINUTES, nextLoadStatus, type LoadEventType, type LoadStatus } from "@rio-gps/core/loads";
+import { estimateLoadEta, isLoadEnded, isLoadTracking, LOAD_STALE_MINUTES, advanceRoute, orderedStops, type LoadEventType, type LoadStatus } from "@rio-gps/core/loads";
 import type { LoadAlertType } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -28,7 +28,7 @@ export interface LoadPoint {
 
 export interface AppliedPositions {
   status: LoadStatus;
-  events: { type: LoadEventType; at: Date; latitude: number; longitude: number }[];
+  events: { stopIndex?: number; type: LoadEventType; at: Date; latitude: number; longitude: number }[];
 }
 
 /**
@@ -42,12 +42,15 @@ export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[]
   const events: AppliedPositions["events"] = [];
   const pickup = { latitude: l.pickupLat, longitude: l.pickupLon, radiusM: l.pickupRadiusM };
   const delivery = { latitude: l.deliveryLat, longitude: l.deliveryLon, radiusM: l.deliveryRadiusM };
+  let index = l.stopIndex;
+  const stops = orderedStops(pickup, l.intermediateStops, delivery);
   let newest: LoadPoint | null = null;
   for (const p of points) {
     if (p.at.getTime() <= lastAt) continue;
     newest = p;
-    const step = nextLoadStatus(status, { latitude: p.latitude, longitude: p.longitude, accuracyM: p.accuracyM }, pickup, delivery);
-    for (const type of step.events) events.push({ type, at: p.at, latitude: p.latitude, longitude: p.longitude });
+    const step = advanceRoute(status, index, p, stops);
+    for (const type of step.events) events.push({ stopIndex: type.startsWith("departed") ? index : step.index, type, at: p.at, latitude: p.latitude, longitude: p.longitude });
+    index = step.index;
     status = step.status;
     if (isLoadEnded(status)) break;
   }
@@ -56,6 +59,8 @@ export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[]
       .update(schema.loads)
       .set({
         status,
+        stopIndex: index,
+        ...(index !== l.stopIndex ? { lateAlertTarget: null } : {}),
         lastLat: newest.latitude,
         lastLon: newest.longitude,
         lastAccuracyM: newest.accuracyM,
@@ -68,7 +73,7 @@ export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[]
       .where(eq(schema.loads.id, l.id));
   }
   if (events.length) {
-    await tx.insert(schema.loadEvents).values(events.map((e) => ({ organizationId: l.organizationId, loadId: l.id, type: e.type, at: e.at, latitude: e.latitude, longitude: e.longitude, detail: { automatic: true } })));
+    await tx.insert(schema.loadEvents).values(events.map((e) => ({ organizationId: l.organizationId, loadId: l.id, type: e.type, at: e.at, latitude: e.latitude, longitude: e.longitude, detail: { automatic: true, stopIndex: e.stopIndex } })));
     logger.info("load.status_changed", { loadId: l.id, from: l.status, to: status });
   }
   return { status, events };
@@ -115,7 +120,29 @@ export async function raiseLoadAlerts(l: Pick<LoadRow, "id" | "organizationId" |
         }))
       )
       .returning();
-    const fired: FiredEvent[] = rows.map((row) => ({ row, rule: { id: "", name: `Load ${l.reference}`, notifyEmail: EMAILED.includes(row.type as LoadAlertType) } }));
+    const fired: FiredEvent[] = rows.map(row => ({ row, rule: { id: "", name: `Load ${l.reference}`, notifyEmail: false } }));
+    try {
+      const issues = fired.filter(f => EMAILED.includes(f.row.type as LoadAlertType));
+      if (issues.length) {
+        const prefs = schema.paperworkSettings;
+        const [settings] = await getDb().select({ mode: prefs.loadAlertEmail }).from(prefs).where(eq(prefs.organizationId, l.organizationId));
+        for (const issue of issues) {
+          if (settings?.mode === "off") continue;
+          if (settings?.mode === "every") {
+            issue.rule.notifyEmail = true;
+            continue;
+          }
+          const loads = schema.loads;
+          const claimed = await getDb().update(loads)
+            .set({ emailedLoadIssues: sql`array_append(${loads.emailedLoadIssues}, ${issue.row.type}::text)` })
+            .where(and(eq(loads.organizationId, l.organizationId), eq(loads.id, l.id),
+              sql`not (${issue.row.type}::text = any(${loads.emailedLoadIssues}))`)).returning({ id: loads.id });
+          issue.rule.notifyEmail = claimed.length > 0;
+        }
+      }
+    } catch (err) {
+      logger.error("load.email_settings_failed", { loadId: l.id }, err);
+    }
     await deliver(l.organizationId, fired);
     // Delivered: the load packet goes out if the company sends it on delivery.
     if (alerts.some((a) => a.type === "load_delivered")) void import("./paperwork").then((m) => m.maybeSendPacket(l.organizationId, l.id, "delivered"));
@@ -205,7 +232,8 @@ export async function runLoadChecks(now = new Date()): Promise<number> {
           { latitude: r.lastLat, longitude: r.lastLon },
           r.lastPositionAt,
           { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt },
-          { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt }
+          { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt },
+          r.intermediateStops[r.stopIndex - 1]
         );
         if (eta?.late && r.lateAlertTarget !== eta.target) {
           await tx.update(l).set({ lateAlertTarget: eta.target }).where(eq(l.id, r.id));

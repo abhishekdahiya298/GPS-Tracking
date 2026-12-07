@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateLoadEta, etaPositionFresh, isLoadPositionStale, nextLoadStatus, type LoadStop } from "./loads.js";
+import { advanceRoute, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, isLoadPositionStale, nextLoadStatus, type LoadStop } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -104,5 +104,19 @@ describe("load distance", () => {
     expect(formatLoadDistance({ meters: 663_000, estimated: false }, "imperial")).toBe("412 mi");
     expect(formatLoadDistance({ meters: 663_000, estimated: true }, "metric")).toBe("about 663 km");
     expect(formatLoadDistance(null, "metric")).toBeNull();
+  });
+});
+
+it("keeps repeat deliveries separate and estimates every leg", () => {
+  const extra = { ...pickup, ...north(pickup, 100000), kind: "delivery" as const };
+  const route = orderedStops(pickup, [extra], delivery);
+  expect(advanceRoute("tracking", 0, north(delivery, 0), route).events).toEqual([]);
+  expect(advanceRoute("at_delivery", 1, north(extra, 1000, 501), route).index).toBe(1);
+  expect(advanceRoute("at_delivery", 1, north(extra, 550), route).events).toEqual([]);
+  expect(advanceRoute("at_delivery", 1, north(delivery, 0), route)).toEqual({
+    index: 2, status: "at_delivery", events: ["departed_delivery", "arrived_delivery"]
+  });
+  expect(loadDistance(123, pickup, delivery, [extra])).toEqual({
+    estimated: true, meters: loadDistance(null, pickup, extra).meters + loadDistance(null, extra, delivery).meters
   });
 });

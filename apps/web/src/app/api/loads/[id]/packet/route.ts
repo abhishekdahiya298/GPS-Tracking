@@ -23,14 +23,14 @@ export async function GET(request: Request, { params }: Params) {
   }
 }
 
-/** POST {to?: string[]}: email the packet now (to the company's list, plus any extra emails). */
+/** POST {to?: string[]}: email the packet now (to the specified list, or company defaults if omitted). */
 export async function POST(request: Request, { params }: Params) {
   try {
     assertSameOrigin(request);
     const ctx = await requireTenantContext(request);
     requirePermission(ctx, "loads.write");
     const { id } = await params;
-    const body = parseOrThrow(z.object({ to: z.array(z.string().trim().email()).max(5).default([]) }), (await readJson(request).catch(() => ({}))) ?? {});
+    const body = parseOrThrow(z.object({ to: z.array(z.string().trim().email()).min(1).max(11).optional() }), await readJson(request));
     const r = await sendLoadPacket(ctx.organizationId, id, ctx.userId, "manual", body.to);
     return NextResponse.json({ ...r, paperwork: await loadPaperwork(ctx.organizationId, id) });
   } catch (err) {

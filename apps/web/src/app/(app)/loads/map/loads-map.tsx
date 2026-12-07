@@ -1,4 +1,5 @@
 "use client";
+import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import "maplibre-gl/dist/maplibre-gl.css";
 /**
  * Loads map: every active load on one map, coloured by what it is doing (moving, stopped,
@@ -159,7 +160,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
       if (!matches(r, filter)) return false;
       if (!s) return true;
       const l = r.load;
-      return [l.reference, l.driverName, l.driverPhone, l.carrierName, l.vehicle?.name, l.pickup.address, l.delivery.address, l.pickup.name, l.delivery.name].some((v) => v?.toLowerCase().includes(s));
+      return [l.reference, l.driverName, l.driverPhone, l.carrierName, l.vehicle?.name, l.pickup.address, l.delivery.address, ...l.intermediateStops.flatMap(s => [s.name, s.address]), l.pickup.name, l.delivery.name].some((v) => v?.toLowerCase().includes(s));
     });
   }, [rows, filter, q]);
   const sel = rows.find((r) => r.load.id === selected) ?? null;
@@ -271,9 +272,10 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
         const pu: [number, number] = [l.pickup.longitude, l.pickup.latitude];
         const de: [number, number] = [l.delivery.longitude, l.delivery.latitude];
         const at: [number, number] | null = l.lastPosition ? [l.lastPosition.longitude, l.lastPosition.latitude] : null;
-        const picked = ["in_transit", "at_delivery"].includes(l.status);
-        if (at && picked) features.push({ type: "Feature", properties: { part: "driven", color }, geometry: { type: "LineString", coordinates: [pu, at] } });
-        features.push({ type: "Feature", properties: { part: "togo", color }, geometry: { type: "LineString", coordinates: at && picked ? [at, de] : at ? [at, pu, de] : [pu, de] } });
+        const middle = l.intermediateStops.map(s => [s.longitude, s.latitude]);
+        const picked = l.stopIndex > 0 || ["in_transit", "at_delivery"].includes(l.status);
+        if (at && picked) features.push({ type: "Feature", properties: { part: "driven", color }, geometry: { type: "LineString", coordinates: [pu, ...middle.slice(0, Math.max(0, l.stopIndex - 1)), at] } });
+        features.push({ type: "Feature", properties: { part: "togo", color }, geometry: { type: "LineString", coordinates: at && picked ? [at, ...middle.slice(Math.max(0, l.stopIndex - 1)), de] : [...(at ? [at] : []), pu, ...middle, de] } });
         features.push({ type: "Feature", properties: { color: "#15803d" }, geometry: { type: "Point", coordinates: pu } });
         features.push({ type: "Feature", properties: { color: "#b91c1c" }, geometry: { type: "Point", coordinates: de } });
       }
@@ -320,12 +322,13 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
       ]
     });
     stopMarkers.current = [
+      ...s.intermediateStops.map((stop, i) => new maplibregl.Marker({ element: pin(String(i + 2), stop.kind === "pickup" ? "#0e7c66" : "#d81e2c"), anchor: "bottom" }).setLngLat([stop.longitude, stop.latitude]).addTo(m)),
       new maplibregl.Marker({ element: pin("P", "#0e7c66"), anchor: "bottom" }).setLngLat([s.pickup.longitude, s.pickup.latitude]).addTo(m),
       new maplibregl.Marker({ element: pin("D", "#d81e2c"), anchor: "bottom" }).setLngLat([s.delivery.longitude, s.delivery.latitude]).addTo(m)
     ];
     const trail = detail?.id === s.id ? detail.trail.map(([lon, lat]) => [lon, lat]) : [];
     (m.getSource("sel-trail") as GeoJSONSource).setData(trail.length >= 2 ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: trail } }] } : empty);
-    const next = s.status === "invited" || s.status === "tracking" ? s.pickup : s.delivery;
+    const next = s.intermediateStops[s.stopIndex - 1] ?? (s.status === "invited" || s.status === "tracking" ? s.pickup : s.delivery);
     (m.getSource("sel-next") as GeoJSONSource).setData(
       s.lastPosition && s.status !== "at_delivery"
         ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[s.lastPosition.longitude, s.lastPosition.latitude], [next.longitude, next.latitude]] } }] }
@@ -351,6 +354,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
     if (!fly || !m || !r) return;
     const b = new maplibregl.LngLatBounds();
     if (r.load.lastPosition) b.extend([r.load.lastPosition.longitude, r.load.lastPosition.latitude]);
+    r.load.intermediateStops.forEach(stop => b.extend([stop.longitude, stop.latitude]));
     b.extend([r.load.pickup.longitude, r.load.pickup.latitude]).extend([r.load.delivery.longitude, r.load.delivery.latitude]);
     m.fitBounds(b, { padding: fitPadding(80, legendOpen), maxZoom: 12, duration: 600 });
   }
@@ -635,7 +639,7 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
           {statusText}
         </span>
         <span className={cn("ml-auto shrink-0 text-[12.5px] font-bold tabular-nums", late ? "text-danger" : r.look === "waiting" ? "text-foreground" : "text-success")}>
-          {l.eta ? `ETA ${t.time(l.eta.at)}` : (r.look === "waiting" || l.status === "invited" || l.status === "at_pickup") && l.pickup.appointmentAt ? `Pickup ${t.time(l.pickup.appointmentAt)}` : l.delivery.appointmentAt ? <span className="font-semibold text-muted-foreground">Appt {t.time(l.delivery.appointmentAt)}</span> : null}
+          {l.eta ? `ETA ${stopTime(etaStop(l), l.eta.at, t.timeFormat, true)}` : (r.look === "waiting" || l.status === "invited" || l.status === "at_pickup") && l.pickup.appointmentAt ? `Pickup ${stopTime(l.pickup, l.pickup.appointmentAt, t.timeFormat, true)}` : l.delivery.appointmentAt ? <span className="font-semibold text-muted-foreground">Appt {stopTime(l.delivery, l.delivery.appointmentAt, t.timeFormat, true)}</span> : null}
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-[12.5px]">

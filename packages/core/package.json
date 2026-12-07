@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@photostructure/tz-lookup": "11.8.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
@@ -27,6 +28,7 @@
     "./geo": "./src/geo.ts",
     "./timezones": "./src/timezones.ts",
     "./renewals": "./src/renewals.ts",
+    "./stop-time": "./src/stop-time.ts",
     "./loads": "./src/loads.ts",
     "./app-version": "./src/app-version.ts",
     "./freshness": "./src/freshness.ts",

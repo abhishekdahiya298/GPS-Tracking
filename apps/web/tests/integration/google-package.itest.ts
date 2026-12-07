@@ -1,6 +1,6 @@
 import "./setup-env";
 import { closeDb, getDb, schema } from "@rio-gps/db";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
@@ -141,7 +141,7 @@ describe("Google package", () => {
     expect(l1!.pickupLat).toBe(43.7005);
 
     // After a visit, the truck's own stop spot replaces Google's and the reference is dropped.
-    const [place] = await db.select().from(schema.savedPlaces).where(eq(schema.savedPlaces.organizationId, orgA));
+    const [place] = await db.select().from(schema.savedPlaces).where(and(eq(schema.savedPlaces.organizationId, orgA), eq(schema.savedPlaces.id, refs.find(r => r.entity === "place")!.entityId)));
     await db.insert(schema.savedPlaceVisits).values({ organizationId: orgA, placeId: place!.id, loadId, stop: "pickup", latitude: 43.71, longitude: -79.41, points: 5, at: new Date() });
     await db.update(schema.savedPlaces).set({ source: "visit" }).where(eq(schema.savedPlaces.id, place!.id));
     const r2 = await scrubGooglePositions(new Date(later.getTime() + 31 * 86_400_000));

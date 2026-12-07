@@ -1,3 +1,4 @@
+import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import type { LoadDistance } from "@rio-gps/core/loads";
 /**
  * Loads for owners and brokers (web /api/loads): the shapes the server sends, and the plain words
@@ -31,6 +32,8 @@ export interface LoadSummary {
   driverPhone: string | null;
   trackingMode: "phone" | "vehicle";
   vehicle: { id: string; name: string } | null;
+  intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
+  stopIndex?: number;
   pickup: LoadStop;
   delivery: LoadStop;
   lastPosition: { latitude: number; longitude: number; accuracyM: number | null; speedKph: number | null; at: string } | null;
@@ -44,6 +47,7 @@ export interface LoadSummary {
 }
 
 export interface LoadEvent {
+  stopIndex?: number;
   type: string;
   at: string;
   actorName: string | null;
@@ -117,12 +121,12 @@ export function time(iso: string, tz?: string, now = new Date()): string {
 }
 
 /** "ETA 3:40 PM", or the appointment when there is no ETA yet. */
-export function etaText(l: Pick<LoadSummary, "eta" | "status" | "pickup" | "delivery" | "updatedAt"> & { endedAt?: string | null }, tz?: string): string {
-  if (l.status === "delivered") return `Delivered ${time(l.endedAt ?? l.updatedAt, tz)}`;
+export function etaText(l: Pick<LoadSummary, "eta" | "status" | "intermediateStops" | "stopIndex" | "pickup" | "delivery" | "updatedAt"> & { endedAt?: string | null }, _tz?: string): string {
+  if (l.status === "delivered") return `Delivered ${stopTime(l.delivery, l.endedAt ?? l.updatedAt)}`;
   if (isEnded(l.status)) return "";
-  if (l.eta) return `ETA ${time(l.eta.at, tz)}`;
-  const next = l.status === "invited" || l.status === "tracking" || l.status === "at_pickup" ? l.pickup : l.delivery;
-  if (next.appointmentAt) return `${next === l.pickup ? "Pickup" : "Appt"} ${time(next.appointmentAt, tz)}`;
+  if (l.eta) return `ETA ${stopTime(etaStop(l), l.eta.at)}`;
+  const next = l.intermediateStops?.[(l.stopIndex ?? 0) - 1] ?? (l.status === "invited" || l.status === "tracking" || l.status === "at_pickup" ? l.pickup : l.delivery);
+  if (next.appointmentAt) return `${next === l.pickup ? "Pickup" : "Appt"} ${stopTime(next, next.appointmentAt)}`;
   return "";
 }
 
@@ -155,7 +159,7 @@ export const LOAD_FILTERS: { key: LoadFilter; label: string }[] = [
 export function filterLoads(loads: LoadSummary[], f: LoadFilter, q = ""): LoadSummary[] {
   const s = q.trim().toLowerCase();
   const hit = (l: LoadSummary) =>
-    !s || [l.reference, l.customerName, l.carrierName, l.driverName, l.vehicle?.name, l.pickup.address, l.pickup.name, l.delivery.address, l.delivery.name].some((v) => v?.toLowerCase().includes(s));
+    !s || [l.reference, l.customerName, l.carrierName, l.driverName, l.vehicle?.name, l.pickup.address, l.pickup.name, ...(l.intermediateStops ?? []).flatMap(stop => [stop.name, stop.address]), l.delivery.address, l.delivery.name].some((v) => v?.toLowerCase().includes(s));
   return loads.filter((l) => {
     if (!hit(l)) return false;
     if (f === "done") return isEnded(l.status);

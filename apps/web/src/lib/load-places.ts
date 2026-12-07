@@ -102,6 +102,7 @@ export async function learnPlaceVisits(now = new Date(), days = 3): Promise<numb
       from loads l
       cross join (values ('pickup'), ('delivery')) s(stop)
       join load_events a on a.load_id = l.id
+        and (jsonb_array_length(l.intermediate_stops) = 0 or (a.detail->>'stopIndex')::int = case s.stop when 'pickup' then 0 else jsonb_array_length(l.intermediate_stops) + 1 end)
         and a.type = case s.stop when 'pickup' then 'arrived_pickup' else 'arrived_delivery' end
       join load_events d on d.load_id = l.id and d.at >= a.at
         and ((s.stop = 'pickup' and d.type = 'departed_pickup') or (s.stop = 'delivery' and d.type in ('departed_delivery', 'delivered')))

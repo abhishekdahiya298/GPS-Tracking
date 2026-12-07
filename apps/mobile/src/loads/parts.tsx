@@ -72,6 +72,7 @@ export const LoadCard = memo(function LoadCard({ load, broker, onPress, now }: {
       <View style={styles.row}>
         <View style={[styles.dot, { backgroundColor: ink(colors.success) }]} />
         <Text style={styles.town} numberOfLines={1}>{stopTown(load.pickup)}</Text>
+        {load.intermediateStops?.length ? <Text style={type.caption}>{load.intermediateStops.length + 2} stops</Text> : null}
         <Ionicons name="arrow-forward" size={13} color={colors.mutedForeground} />
         <View style={[styles.dot, { backgroundColor: ink(colors.primary) }]} />
         <Text style={[styles.town, styles.flex]} numberOfLines={1}>{stopTown(load.delivery)}</Text>

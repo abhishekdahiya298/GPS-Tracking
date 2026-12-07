@@ -291,3 +291,36 @@ describe("loads: decline and manual outcomes", () => {
   });
 });
 
+
+it("tracks mixed stops in order and only ends after the last delivery", async () => {
+  const first = { ...PICKUP, ...north(PICKUP, 10000), kind: "delivery", address: "Intermediate warehouse" };
+  const second = { ...PICKUP, ...north(PICKUP, 20000), kind: "pickup", address: "Second warehouse" };
+  const other = driverPhone();
+  const { json, res } = await create("dispatch", newLoad({ reference: "MULTI", driverPhone: "(416) 555-0193", intermediateStops: [first] }));
+  expect(res.status).toBe(201);
+  const { id } = json;
+  const change = (who: string) => loadPATCH(req("PATCH", "/api/loads/" + id, who, { intermediateStops: [first, second] }), p(id));
+  expect((await change("bob")).status).toBe(404);
+  expect((await change("viewer")).status).toBe(403);
+  expect((await change("dispatch")).status).toBe(200);
+  await other.signIn(json.driverLink);
+  expect((await other.requests()).loads.find(x => x.id === id)).toMatchObject({ intermediateStops: [{ kind: "delivery" }, { kind: "pickup" }] });
+  expect((await other.answer(id, "accept")).status).toBe(200);
+  T0 = Date.now();
+  const ping = async (s: typeof PICKUP | typeof DELIVERY, sec: number) => (await other.positions(id, [{ ...north(s, 0), at: iso(sec) }])).status;
+  expect(await ping(DELIVERY, 1)).toBe("tracking");
+  expect(await ping(PICKUP, 2)).toBe("at_pickup");
+  expect(await ping(first, 3)).toBe("at_delivery");
+  expect((await other.answer(id, "delivered")).ok).toBe(false);
+  const link = await (await shipperPOST(req("POST", "/api/loads/" + id + "/shipper-link", "dispatch"), p(id))).json();
+  const view = await (await trackPOST(pub("/api/track/view", { token: tokenOf(link.shipperLink) }))).json();
+  expect(view).toMatchObject({ stopIndex: 1, intermediateStops: [{ address: first.address }, { address: second.address }] });
+  expect(view).not.toHaveProperty("driverPhone");
+  expect((await change("dispatch")).ok).toBe(false);
+  expect(await ping({ ...first, ...north(first, 3000) }, 4)).toBe("in_transit");
+  const detail = await loadGET(req("GET", "/api/loads/" + id, "dispatch"), p(id));
+  expect(await detail.json()).toMatchObject({ stopIndex: 2, eta: { target: "pickup" } });
+  expect(await ping(second, 5)).toBe("at_pickup");
+  expect(await ping(DELIVERY, 6)).toBe("at_delivery");
+  expect(await ping({ ...DELIVERY, ...north(DELIVERY, 2000) }, 7)).toBe("delivered");
+});

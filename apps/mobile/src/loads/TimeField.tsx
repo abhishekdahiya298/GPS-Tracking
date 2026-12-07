@@ -1,3 +1,4 @@
+import { stopZone, stopSlots, stopTime } from "@rio-gps/core/stop-time";
 /**
  * An optional time for a stop (pickup time, appointment): a field that opens a sheet with a day
  * (today and the next 6) and a time every 30 minutes. No native picker needed.
@@ -9,29 +10,22 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "../components/ui";
 import { colors, radius, size, space, themed, type } from "../theme";
 
-const fmt = (d: Date) => d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+import { addDays, toWallTime, zoneAbbr } from "@rio-gps/core/timezones";
 
-export function TimeField({ label, value, onChange }: { label: string; value: Date | null; onChange: (d: Date | null) => void }) {
+export function TimeField({ label, value, onChange, place }: { label: string; value: Date | null; onChange: (d: Date | null) => void; place: { latitude: number; longitude: number } | null }) {
   const [open, setOpen] = useState(false);
   const insets = useSafeAreaInsets();
-  const days = useMemo(() => {
-    const out: Date[] = [];
-    const t = new Date();
-    t.setHours(0, 0, 0, 0);
-    for (let i = 0; i < 7; i++) out.push(new Date(t.getTime() + i * 86_400_000));
-    return out;
-  }, []);
+  const zone = stopZone(place, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const today = toWallTime(Date.now(), zone).slice(0, 10);
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(today, i)), [today]);
   const [day, setDay] = useState(0);
-  // Today starts at the next half hour: no times that have already passed.
-  const times = useMemo(() => {
-    const all = Array.from({ length: 48 }, (_, i) => new Date(days[day]!.getTime() + i * 30 * 60_000));
-    return day === 0 ? all.filter((t) => t.getTime() > Date.now()) : all;
-  }, [days, day, open]);
-
+  const times = useMemo(() => stopSlots(days[day]!, zone).filter(t => day !== 0 || t.getTime() > Date.now()), [days, day, zone, open]);
+  const fmt = (d: Date) => stopTime({ timeZone: zone }, d);
+  const title = label + " · " + zoneAbbr(zone, value ?? Date.now());
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <Pressable onPress={() => setOpen(true)} style={styles.box} accessibilityRole="button" accessibilityLabel={`${label}: ${value ? fmt(value) : "not set"}`}>
+      <Text style={styles.label}>{title}</Text>
+      <Pressable onPress={() => { setDay(value ? Math.max(0, days.indexOf(toWallTime(value, zone).slice(0, 10))) : 0); setOpen(true); }} style={styles.box} accessibilityRole="button" accessibilityLabel={`${label}: ${value ? fmt(value) : "not set"}`}>
         <Ionicons name="time-outline" size={18} color={colors.mutedForeground} />
         <Text style={[styles.value, !value && styles.placeholder]} numberOfLines={1}>{value ? fmt(value) : "Optional"}</Text>
         {value ? (
@@ -43,11 +37,11 @@ export function TimeField({ label, value, onChange }: { label: string; value: Da
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.scrim} onPress={() => setOpen(false)} accessibilityLabel="Close" />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]}>
-          <Text style={type.title}>{label}</Text>
+          <Text style={type.title}>{title}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days}>
             {days.map((d, i) => (
               <Pressable key={i} onPress={() => setDay(i)} style={[styles.day, i === day && styles.dayOn]} accessibilityRole="button" accessibilityState={{ selected: i === day }}>
-                <Text style={[styles.dayText, i === day && styles.dayTextOn]}>{i === 0 ? "Today" : i === 1 ? "Tomorrow" : d.toLocaleDateString([], { weekday: "short", day: "numeric" })}</Text>
+                <Text style={[styles.dayText, i === day && styles.dayTextOn]}>{i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(d + "T12:00:00Z").toLocaleDateString([], { timeZone: "UTC", weekday: "short", day: "numeric" })}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -62,7 +56,7 @@ export function TimeField({ label, value, onChange }: { label: string; value: Da
                 style={[styles.time, value?.getTime() === t.getTime() && styles.dayOn]}
                 accessibilityRole="button"
               >
-                <Text style={[styles.dayText, value?.getTime() === t.getTime() && styles.dayTextOn]}>{t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text>
+                <Text style={[styles.dayText, value?.getTime() === t.getTime() && styles.dayTextOn]}>{stopTime({ timeZone: zone }, t, "12h", true)}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -88,5 +82,5 @@ const styles = themed(() => ({
   dayTextOn: { color: colors.primaryForeground },
   times: { maxHeight: 300 },
   timeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  time: { width: "23%", height: 40, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }
+  time: { width: "48%", minHeight: 44, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }
 }));

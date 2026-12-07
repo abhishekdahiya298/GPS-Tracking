@@ -1,4 +1,5 @@
 "use client";
+import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { AlertTriangle, ArrowRight, Clock, FileText, Map as MapIcon, MapPin, PackagePlus, PauseCircle, Package } from "lucide-react";
 import { haversineMeters } from "@rio-gps/core/geo";
 import { useUnits } from "@/components/app/units-context";
@@ -49,7 +50,7 @@ export function EtaCell({ load }: { load: LoadSummaryDto }) {
   return (
     <div className="flex flex-col">
       <span className="tabular-nums">
-        {t.dateTime(load.eta.at)} <span className="text-xs text-muted-foreground">to {load.eta.target}</span>
+        {stopTime(etaStop(load), load.eta.at, t.timeFormat)} <span className="text-xs text-muted-foreground">to {load.eta.target}</span>
       </span>
       {load.eta.lateByMinutes !== null && (
         <span className={load.eta.late ? "text-xs font-medium text-danger" : "text-xs text-success"}>
@@ -96,7 +97,7 @@ export function RouteCell({ load }: { load: LoadSummaryDto }) {
   const total = haversineMeters([load.pickup.longitude, load.pickup.latitude], [load.delivery.longitude, load.delivery.latitude]);
   const ended = load.status === "delivered";
   const left = ended ? 0 : load.eta && load.eta.target === "delivery" ? load.eta.distanceM : total;
-  const pct = ended ? 100 : total > 0 && load.eta?.target === "delivery" ? Math.min(100, Math.max(2, (1 - left / total) * 100)) : 2;
+  const pct = ended ? 100 : load.intermediateStops.length ? 100 * load.stopIndex / (load.intermediateStops.length + 2) : total > 0 && load.eta?.target === "delivery" ? Math.min(100, Math.max(2, (1 - left / total) * 100)) : 2;
   const color = load.eta?.late ? "#b91c1c" : ended ? "#1d4ed8" : load.eta?.target === "delivery" ? "#15803d" : "#c2410c";
   return (
     <div className="grid min-w-0 gap-1">
@@ -111,9 +112,9 @@ export function RouteCell({ load }: { load: LoadSummaryDto }) {
         <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
       </span>
       <span className="flex justify-between gap-2 text-[11px]">
-        <b style={{ color }}>{ended ? "Delivered" : `${u.fmtDist(left / 1000, 0)} left`}</b>
+        <b style={{ color }}>{ended ? "Delivered" : load.intermediateStops.length ? `Stop ${load.stopIndex + 1} of ${load.intermediateStops.length + 2}` : `${u.fmtDist(left / 1000, 0)} left`}</b>
         <span className="truncate text-muted-foreground">
-          {load.eta ? `ETA ${t.time(load.eta.at)}${load.eta.lateByMinutes !== null ? (load.eta.late ? ` · ${fmtMinutes(load.eta.lateByMinutes)} late` : " · on time") : ""}` : "—"}
+          {load.eta ? `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}${load.eta.lateByMinutes !== null ? (load.eta.late ? ` · ${fmtMinutes(load.eta.lateByMinutes)} late` : " · on time") : ""}` : "—"}
         </span>
       </span>
       {load.paperwork && load.paperwork.requiredCount + load.paperwork.docs > 0 && <DocsChip p={load.paperwork} />}

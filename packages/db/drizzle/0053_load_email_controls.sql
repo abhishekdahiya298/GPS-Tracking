@@ -1,0 +1,2 @@
+ALTER TABLE "loads" ADD COLUMN "emailed_load_issues" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "paperwork_settings" ADD COLUMN "load_alert_email" text DEFAULT 'once' NOT NULL;

@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DriveMap } from "@/driver/DriveMap";
 import { navigateTo, useDriverData } from "@/driver/DriverData";
-import { currentLoad, loadStage, placeName } from "@/driver/model";
+import { driverStop, currentLoad, loadStage, placeName } from "@/driver/model";
 import { colors, elevation, space, themed } from "@/theme";
 
 /** Map (D10): me on the map and the next stop, with Navigate. */
@@ -12,11 +12,11 @@ export default function Drive() {
   const data = useDriverData();
   const load = currentLoad((data.loads ?? []).filter((l) => l.status !== "delivered"));
   const st = load ? loadStage(load.status) : null;
-  const s = load && st?.next ? load[st.next] : null;
+  const s = load ? driverStop(load) : null;
   const sharing = data.permission !== "off" && data.locationEnabled;
   return (
     <View style={styles.screen}>
-      <DriveMap stop={s && st?.next ? { lat: s.lat, lon: s.lon, kind: st.next, title: placeName(s) } : null} />
+      <DriveMap stop={s && st?.next ? { lat: s.lat, lon: s.lon, kind: s.kind, title: placeName(s) } : null} />
       <View style={[styles.chip, { top: insets.top + space.sm }, !sharing && { backgroundColor: "#fdecec" }]}>
         <View style={[styles.dot, { backgroundColor: sharing ? "#16a34a" : "#c42b2b" }]} />
         <Text style={[styles.chipText, !sharing && { color: "#9c1818" }]}>{sharing ? "Sharing location" : "Location is off"}</Text>
@@ -24,12 +24,12 @@ export default function Drive() {
       {s && st?.next && load ? (
         <View style={styles.card}>
           <View style={styles.row}>
-            <View style={[styles.icon, { backgroundColor: st.next === "pickup" ? "#c8e8d2" : "#f6cdcd" }]}>
-              <Ionicons name="location" size={20} color={st.next === "pickup" ? "#136c35" : "#ad1f1f"} />
+            <View style={[styles.icon, { backgroundColor: s.kind === "pickup" ? "#c8e8d2" : "#f6cdcd" }]}>
+              <Ionicons name="location" size={20} color={s.kind === "pickup" ? "#136c35" : "#ad1f1f"} />
             </View>
             <View style={styles.flex}>
               <Text style={styles.label}>
-                NEXT STOP · {st.next === "pickup" ? "PICKUP" : "DELIVERY"} · {load.reference}
+                NEXT STOP · {s.kind === "pickup" ? "PICKUP" : "DELIVERY"} · {load.reference}
               </Text>
               <Text style={styles.name}>{placeName(s)}</Text>
               <Text style={styles.addr} numberOfLines={1}>

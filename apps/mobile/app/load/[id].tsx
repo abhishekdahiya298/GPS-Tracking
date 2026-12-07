@@ -1,3 +1,4 @@
+import { stopTime, stopZone } from "@rio-gps/core/stop-time";
 import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -217,8 +218,13 @@ export default function LoadScreen() {
 
         <SectionLabel text="Stops" />
         <Card style={styles.card}>
-          <StopLine letter="A" color={ink(colors.success)} title={`${stopName(l.pickup)} · pickup`} address={l.pickup.address} when={stopTimes(l.events, "pickup", timeZone) ?? (l.pickup.appointmentAt ? `Pickup ${time(l.pickup.appointmentAt, timeZone)}` : null)} chip={stopChip("pickup")} />
-          <StopLine letter="B" color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery`} address={l.delivery.address} when={stopTimes(l.events, "delivery", timeZone) ?? (l.delivery.appointmentAt ? `Appt ${time(l.delivery.appointmentAt, timeZone)}` : null)} chip={stopChip("delivery")} last />
+          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${stopName(l.pickup)} · pickup`} address={l.pickup.address} when={stopTimes(l.events.filter(e => !e.stopIndex), "pickup", stopZone(l.pickup)) ?? (l.pickup.appointmentAt ? `Pickup ${stopTime(l.pickup, l.pickup.appointmentAt)}` : null)} chip={stopChip("pickup")} />
+          {l.intermediateStops?.map((s, i) => (
+            <StopLine key={i} letter={String(i + 2)} color={ink(s.kind === "pickup" ? colors.success : colors.primary)}
+              title={`${s.name || s.address.split(",")[0]} · ${s.kind}`} address={s.address}
+              when={stopTimes(l.events.filter(e => e.stopIndex === i + 1), s.kind, stopZone(s)) ?? (s.appointmentAt ? stopTime(s, s.appointmentAt) : null)} chip={null} />
+          ))}
+          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery`} address={l.delivery.address} when={stopTimes(l.events.filter(e => e.stopIndex == null || e.stopIndex === (l.intermediateStops?.length ?? 0) + 1), "delivery", stopZone(l.delivery)) ?? (l.delivery.appointmentAt ? `Appt ${stopTime(l.delivery, l.delivery.appointmentAt)}` : null)} chip={stopChip("delivery")} last />
         </Card>
 
         {l.notes ? (
@@ -230,6 +236,18 @@ export default function LoadScreen() {
           </>
         ) : null}
 
+        {paper.data?.fuelReceipts?.length ? (
+          <>
+            <SectionLabel text="Fuel receipts · Carrier only" />
+            <Card style={styles.card}>
+              {paper.data.fuelReceipts.map((d, i) => <View key={d.id} style={styles.row}>
+                <Ionicons name="receipt-outline" size={20} color={ink(colors.success)} />
+                <Text style={[styles.body, styles.flex]}>Receipt {i + 1} · {time(d.at, timeZone)}</Text>
+              </View>)}
+              <Text style={type.caption}>Open receipts on the web. They stay out of the shipment packet.</Text>
+            </Card>
+          </>
+        ) : null}
         <SectionLabel text="Paperwork" />
         <Card style={styles.card}>
           {paper.data ? (

@@ -1,11 +1,12 @@
 "use client";
+import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 /**
  * Every load action as a popup on the same screen (A03B, A09L): quick view, change driver,
  * paperwork, share tracking link, cancel. Used by Drivers → Loads, the live map and the loads
  * pages, so a load looks and behaves the same everywhere. Esc or × closes and the list stays put.
  */
 import { haversineMeters } from "@rio-gps/core/geo";
-import { ROAD_FACTOR } from "@rio-gps/core/loads";
+import { loadDistance, orderedStops, ROAD_FACTOR } from "@rio-gps/core/loads";
 import { AlertTriangle, Copy, Cpu, FileText, Lock, Mail, MessageSquareText, Search, Share2, Smartphone, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -25,6 +26,15 @@ import { PaperworkPanel } from "./[id]/paperwork-panel";
 
 /** Pickup → delivery progress: road distance when known (else straight line), what is left from the ETA. */
 export function progress(load: LoadSummaryDto) {
+  if (load.intermediateStops.length) {
+    const total = load.distance.meters;
+    const stops = orderedStops(load.pickup, load.intermediateStops, load.delivery);
+    const current = stops[load.stopIndex]!;
+    const rest = load.stopIndex === stops.length - 1 ? 0 : loadDistance(null, current, load.delivery, load.intermediateStops.slice(load.stopIndex)).meters;
+    const left = load.status === "delivered" ? 0 : Math.min(total, rest + (load.eta?.distanceM ?? 0));
+    const done = total - left;
+    return { total, left, done, pct: total ? 100 * done / total : 0, road: false };
+  }
   const straight = haversineMeters([load.pickup.longitude, load.pickup.latitude], [load.delivery.longitude, load.delivery.latitude]);
   // Road distance when we have it; the ETA's distance left is scaled the same way.
   const total = load.routeDistanceM ?? straight * ROAD_FACTOR;
@@ -41,9 +51,15 @@ export function progress(load: LoadSummaryDto) {
 export function StopsTimeline({ load }: { load: LoadSummaryDto }) {
   const t = useTime();
   const pickedUp = load.status === "in_transit" || load.status === "at_delivery" || load.status === "delivered";
-  const stops = [
-    { k: "Pickup", s: load.pickup, color: "#15803d", note: pickedUp ? "Picked up" : load.status === "at_pickup" ? "At pickup now" : load.eta?.target === "pickup" ? `ETA ${t.time(load.eta.at)}` : "" },
-    { k: "Delivery", s: load.delivery, color: "#b91c1c", note: load.status === "at_delivery" ? "At delivery now" : load.eta?.target === "delivery" ? (load.eta.late ? `Late · ETA ${t.time(load.eta.at)}` : `On time · ETA ${t.time(load.eta.at)}`) : "" }
+  const stops = load.intermediateStops.length ? orderedStops(load.pickup, load.intermediateStops, load.delivery).map((s, i) => ({
+    s, k: `${i + 1} · ${s.kind === "pickup" ? "Pickup" : "Delivery"}`,
+    color: s.kind === "pickup" ? "#15803d" : "#b91c1c",
+    note: i < load.stopIndex || load.status === "delivered" ? "Done" : i !== load.stopIndex ? "" :
+      load.eta ? `${load.eta.late ? "Late · " : ""}ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}` :
+      ["at_pickup", "at_delivery"].includes(load.status) ? "At stop" : "Next"
+  })) : [
+    { k: "Pickup", s: load.pickup, color: "#15803d", note: pickedUp ? "Picked up" : load.status === "at_pickup" ? "At pickup now" : load.eta?.target === "pickup" ? `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}` : "" },
+    { k: "Delivery", s: load.delivery, color: "#b91c1c", note: load.status === "at_delivery" ? "At delivery now" : load.eta?.target === "delivery" ? (load.eta.late ? `Late · ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}` : `On time · ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}`) : "" }
   ];
   const tone = (note: string) => (note.startsWith("Late") ? "bg-danger-soft text-danger" : note.startsWith("Picked") || note.startsWith("On time") ? "bg-success-soft text-success" : "bg-primary-soft text-primary");
   return (
@@ -51,7 +67,7 @@ export function StopsTimeline({ load }: { load: LoadSummaryDto }) {
       {stops.map((x, i) => (
         <li key={x.k} className="relative grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-2">
           <span aria-hidden="true" className="mt-1 size-3.5 rounded-full border-[3px] bg-background" style={{ borderColor: x.color }} />
-          {i === 0 && <span aria-hidden="true" className="absolute left-[6.5px] top-5 h-[calc(100%-4px)] border-l border-dashed border-muted-foreground/50" />}
+          {i < stops.length - 1 && <span aria-hidden="true" className="absolute left-[6.5px] top-5 h-[calc(100%-4px)] border-l border-dashed border-muted-foreground/50" />}
           <span className="min-w-0 leading-snug">
             <span className="block text-[10.5px] font-bold uppercase tracking-wide" style={{ color: x.color }}>
               {x.k}
@@ -65,7 +81,7 @@ export function StopsTimeline({ load }: { load: LoadSummaryDto }) {
           </span>
           <span className="grid justify-items-end gap-0.5 pt-3.5">
             {x.note && !x.note.startsWith("ETA") && <span className={cn("whitespace-nowrap rounded-full px-1.5 py-px text-[10.5px] font-semibold", tone(x.note))}>{x.note.replace(/ · ETA.*/, "")}</span>}
-            {x.s.appointmentAt ? <span className="whitespace-nowrap text-[11px] font-semibold text-muted-foreground">Appt {t.time(x.s.appointmentAt)}</span> : x.note.includes("ETA") ? <span className="whitespace-nowrap text-[11px] font-semibold text-muted-foreground">{x.note.slice(x.note.indexOf("ETA"))}</span> : null}
+            {x.s.appointmentAt ? <span className="whitespace-nowrap text-[11px] font-semibold text-muted-foreground">Appt {stopTime(x.s, x.s.appointmentAt, t.timeFormat)}</span> : x.note.includes("ETA") ? <span className="whitespace-nowrap text-[11px] font-semibold text-muted-foreground">{x.note.slice(x.note.indexOf("ETA"))}</span> : null}
           </span>
         </li>
       ))}
@@ -123,7 +139,7 @@ export function LoadQuickView({ load, driverName, onClose, onChangeDriver, onSha
                 </b>{" "}
                 · {u.fmtDist(p.left / 1000, 0)} left
               </span>
-              {load.eta && <b className={load.eta.late ? "text-danger" : "text-success"}>ETA {t.time(load.eta.at)}</b>}
+              {load.eta && <b className={load.eta.late ? "text-danger" : "text-success"}>ETA {stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}</b>}
             </div>
             <span className="relative h-2 rounded-full bg-background">
               <span className="block h-full rounded-full bg-[#1d4ed8] transition-[width] duration-500" style={{ width: `${p.pct}%` }} />
@@ -418,7 +434,7 @@ export function CancelLoadDialog({ load, onClose, onDone }: { load: LoadSummaryD
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title={`Cancel load ${load.reference}?`}
-        description={`${shortPlace(load.pickup.name, load.pickup.address)} → ${shortPlace(load.delivery.name, load.delivery.address)}${load.pickup.appointmentAt ? ` · ${t.date(load.pickup.appointmentAt)} ${t.time(load.pickup.appointmentAt)}` : ""}`}
+        description={`${shortPlace(load.pickup.name, load.pickup.address)} → ${shortPlace(load.delivery.name, load.delivery.address)}${load.pickup.appointmentAt ? ` · ${stopTime(load.pickup, load.pickup.appointmentAt, t.timeFormat)}` : ""}`}
         className="sm:max-w-[480px]"
       >
         <div className="grid gap-2">

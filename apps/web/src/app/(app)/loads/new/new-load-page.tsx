@@ -8,6 +8,7 @@ import { useUnits } from "@/components/app/units-context";
 import type { Place } from "@/components/app/place-field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
+import { loadDistance } from "@rio-gps/core/loads";
 import { haversineMeters } from "@rio-gps/core/geo";
 import { NewLoadDialog, type NewLoadDriver } from "../new-load-dialog";
 
@@ -23,10 +24,10 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
   const router = useRouter();
   const u = useUnits();
   const [driverId, setDriverId] = useState<string>(initialDriverId && drivers.some((d) => d.id === initialDriverId) ? initialDriverId : drivers.length ? "" : OTHER);
-  const [stops, setStops] = useState<{ pickup: Place | null; delivery: Place | null }>({ pickup: null, delivery: null });
+  const [stops, setStops] = useState<{ pickup: Place | null; delivery: Place | null; middle: Place[] }>({ pickup: null, middle: [], delivery: null });
   const driver = drivers.find((d) => d.id === driverId) ?? null;
   const other = driverId === OTHER;
-  const trip = stops.pickup && stops.delivery ? haversineMeters([stops.pickup.longitude, stops.pickup.latitude], [stops.delivery.longitude, stops.delivery.latitude]) : null;
+  const trip = stops.pickup && stops.delivery ? loadDistance(null, stops.pickup, stops.delivery, stops.middle).meters : null;
   const toPickup = stops.pickup && driver?.position ? haversineMeters([driver.position.longitude, driver.position.latitude], [stops.pickup.longitude, stops.pickup.latitude]) : null;
 
   const picker = <DriverPicker drivers={drivers} value={driverId} onChange={setDriverId} />;
@@ -51,7 +52,7 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
             }
             driver={driver ?? undefined}
             broker={other ? { orgName } : undefined}
-            onStops={(pickup, delivery) => setStops({ pickup, delivery })}
+            onStops={(pickup, delivery, middle) => setStops({ pickup, delivery, middle })}
             onClose={() => router.push("/loads")}
             onCreated={(l) => router.push(`/loads/${l.id}`)}
           />
@@ -62,11 +63,11 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
           </section>
         )}
         <aside aria-label="Map of the stops" className="relative min-h-[320px] overflow-hidden rounded-2xl border border-border bg-muted">
-          <StopsPreviewMap pickup={stops.pickup} delivery={stops.delivery} driver={driver?.position ?? null} />
+          <StopsPreviewMap middle={stops.middle} pickup={stops.pickup} delivery={stops.delivery} driver={driver?.position ?? null} />
           <p className="absolute left-3 top-3 m-0 w-fit max-w-[calc(100%-4.5rem)] rounded-xl bg-background/95 px-3 py-2 text-[12.5px] shadow-pop">
             {trip !== null ? (
               <>
-                <b>About {u.fmtDist((trip * 1.2) / 1000, 0)}</b> pickup to delivery
+                <b>About {u.fmtDist(trip / 1000, 0)}</b> pickup to delivery
                 {toPickup !== null && driver ? ` · ${driver.name.split(" ")[0]} is ${u.fmtDist(toPickup / 1000, 0)} from the pickup` : ""}
               </>
             ) : (

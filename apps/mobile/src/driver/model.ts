@@ -65,10 +65,13 @@ export function greeting(d = new Date()): string {
 }
 
 export interface DriverLoad {
+  canAddFuelReceipt?: boolean;
   id: string;
   reference: string;
   status: string;
   notes: string | null;
+  intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
+  stopIndex?: number;
   pickup: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null };
   delivery: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null };
   deliveredAt: string | null;
@@ -94,9 +97,9 @@ export function loadMiles(l: { distance?: LoadDistance; units?: "imperial" | "me
 }
 
 /** Miles (or km) still to go from the phone's last fix to the delivery: straight line × road factor, "about". */
-export function milesLeft(l: { delivery: { lat: number; lon: number }; units?: "imperial" | "metric" }, at: { latitude: number; longitude: number } | null): string | null {
+export function milesLeft(l: Pick<DriverLoad, "intermediateStops" | "stopIndex"> & { delivery: { lat: number; lon: number }; units?: "imperial" | "metric" }, at: { latitude: number; longitude: number } | null): string | null {
   if (!at) return null;
-  const d = loadDistance(null, at, { latitude: l.delivery.lat, longitude: l.delivery.lon });
+  const d = loadDistance(null, at, { latitude: l.delivery.lat, longitude: l.delivery.lon }, l.intermediateStops?.slice(Math.max(0, (l.stopIndex ?? 0) - 1)));
   return formatLoadDistance(d, l.units ?? "imperial");
 }
 
@@ -203,4 +206,17 @@ export function expiryLabel(expiresOn: string | null, now = new Date()): { label
   if (days <= 30) return { label: `Expires in ${days} day${days === 1 ? "" : "s"}`, tone: "warn" };
   const d = new Date(`${expiresOn}T12:00:00Z`);
   return { label: `Valid · until ${d.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}`, tone: "good" };
+}
+
+/** Translate the dispatch route to the driver's lat/lon navigation format. */
+export function driverStop(load: DriverLoad) {
+  const stage = loadStage(load.status);
+  const mid = load.intermediateStops?.[(load.stopIndex ?? 0) - 1];
+  if (stage.next && mid) return { ...mid, lat: mid.latitude, lon: mid.longitude };
+  return stage.next ? { ...load[stage.next], kind: stage.next } : null;
+}
+
+export function canFinish(load: DriverLoad) {
+  const count = load.intermediateStops?.length ?? 0;
+  return (!count || (load.stopIndex ?? 0) > count) && (load.status === "in_transit" || load.status === "at_delivery");
 }

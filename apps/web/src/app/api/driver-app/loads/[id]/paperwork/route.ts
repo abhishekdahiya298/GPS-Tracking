@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { assertSameOrigin } from "@/lib/csrf";
+import { FUEL_RECEIPT } from "@/lib/fuel-receipts";
 import { authenticateDriver, driverLoads } from "@/lib/driver-app";
 import { errorResponse, NotFoundError, ValidationError } from "@/lib/errors";
 import { addLoadDocument, loadPaperwork } from "@/lib/paperwork";
@@ -16,16 +18,29 @@ async function myLoad(request: Request, id: string) {
   if (!z.string().uuid().safeParse(id).success) throw new NotFoundError("That load isn't yours");
   const load = (await driverLoads(auth)).find((l) => l.id === id);
   if (!load) throw new NotFoundError("That load isn't yours");
-  return { auth, organizationId: load.from.id };
+  return { auth, organizationId: load.from.id, canAddFuelReceipt: load.canAddFuelReceipt };
+}
+
+function driverView(pw: Awaited<ReturnType<typeof loadPaperwork>>, allowed: boolean) {
+  const docs = allowed ? pw.fuelReceipts : undefined;
+  return {
+    items: pw.items.map(i => ({ key: i.key, stop: i.stop, label: i.label, kind: i.kind, mode: i.mode, due: i.due, missing: i.missing, count: i.docs.length, last: i.docs.at(-1)?.at ?? null })),
+    missing: pw.missing,
+    fuel: docs ? {
+      count: docs.length,
+      last: docs.at(-1)?.at ?? null,
+      receipts: docs.map(({ id, at, contentType }) => ({ id, at, contentType })).reverse()
+    } : undefined
+  };
 }
 
 /** GET (driver app): what to send for this load, what's already in, what's missing. */
 export async function GET(request: Request, { params }: Params) {
   try {
-    const { organizationId } = await myLoad(request, (await params).id);
-    const pw = await loadPaperwork(organizationId, (await params).id);
+    const { auth, organizationId, canAddFuelReceipt } = await myLoad(request, (await params).id);
+    const pw = await loadPaperwork(organizationId, (await params).id, auth.driverId);
     // The driver sees the list and their counts, not who on the team uploaded what.
-    return NextResponse.json({ items: pw.items.map((i) => ({ key: i.key, stop: i.stop, label: i.label, kind: i.kind, mode: i.mode, due: i.due, missing: i.missing, count: i.docs.length, last: i.docs.at(-1)?.at ?? null })), missing: pw.missing }, { headers: NO_STORE });
+    return NextResponse.json(driverView(pw, canAddFuelReceipt), { headers: NO_STORE });
   } catch (err) {
     return errorResponse(err, { route: "driver_app.paperwork" });
   }
@@ -35,9 +50,11 @@ export async function GET(request: Request, { params }: Params) {
 export async function POST(request: Request, { params }: Params) {
   try {
     const { id } = await params;
-    const { auth, organizationId } = await myLoad(request, id);
+    assertSameOrigin(request);
+    const { auth, organizationId, canAddFuelReceipt } = await myLoad(request, id);
     await assertRateLimit("paperwork_upload", auth.driverId, 120, 3600, "Too many uploads. Try again in a while.");
     const up = await readUpload(request);
+    if (up.itemKey === FUEL_RECEIPT && !canAddFuelReceipt) throw new NotFoundError("Fuel receipts are unavailable for this load");
     if (!up.itemKey) throw new ValidationError("Choose what this file is");
     const num = (v: string | undefined, lo: number, hi: number) => {
       const n = v === undefined || v === "" ? NaN : Number(v);
@@ -57,8 +74,8 @@ export async function POST(request: Request, { params }: Params) {
       capturedAt: at && !Number.isNaN(at.getTime()) && at.getTime() < Date.now() + 120_000 ? at : null,
       driverId: auth.driverId
     });
-    const pw = await loadPaperwork(organizationId, id);
-    return NextResponse.json({ items: pw.items.map((i) => ({ key: i.key, stop: i.stop, label: i.label, kind: i.kind, mode: i.mode, due: i.due, missing: i.missing, count: i.docs.length, last: i.docs.at(-1)?.at ?? null })), missing: pw.missing }, { status: 201, headers: NO_STORE });
+    const pw = await loadPaperwork(organizationId, id, auth.driverId);
+    return NextResponse.json(driverView(pw, canAddFuelReceipt), { status: 201, headers: NO_STORE });
   } catch (err) {
     return errorResponse(err, { route: "driver_app.paperwork_upload" });
   }

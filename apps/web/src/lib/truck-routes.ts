@@ -66,6 +66,7 @@ function toDto(row: typeof schema.loadTruckRoutes.$inferSelect, from: LoadTruckR
 /** The saved truck route for a load, if one was planned in the last 30 days. */
 export async function getTruckRoute(organizationId: string, loadId: string): Promise<LoadTruckRouteDto | null> {
   const l = await loadFor(organizationId, loadId);
+  if (l.intermediateStops.length) return null;
   const [row] = await getDb().select().from(schema.loadTruckRoutes).where(eq(schema.loadTruckRoutes.loadId, l.id)).limit(1);
   if (!row || row.createdAt.getTime() < Date.now() - KEEP_DAYS * 86_400_000) return null;
   const { from } = await truckForLoad(organizationId, l.vehicleId);
@@ -105,6 +106,7 @@ export async function fetchHereTruckRoute(from: { latitude: number; longitude: n
  */
 export async function planTruckRoute(ctx: TenantContext, loadId: string, opts: { fresh?: boolean } = {}, meta: Meta = { ipAddress: null, userAgent: null }, fetchImpl: typeof fetch = fetch): Promise<LoadTruckRouteDto> {
   const l = await loadFor(ctx.organizationId, loadId);
+  if (l.intermediateStops.length) throw new TruckRouteError("Truck routing is available for two-stop loads only.");
   const access = await orgMapAccess(ctx.organizationId);
   if (!access.truckRouting) throw new AddonLockedError(access.truckRoutingReason === "no_key" ? "Truck routes aren't set up on this server yet." : "Truck routes aren't switched on for your company. Ask RIO to add them.");
   const { profile, from } = await truckForLoad(ctx.organizationId, l.vehicleId);

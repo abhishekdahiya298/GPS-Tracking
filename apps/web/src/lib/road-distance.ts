@@ -34,7 +34,7 @@ export async function truckRoadMeters(from: { latitude: number; longitude: numbe
 export async function updateLoadRoadDistance(organizationId: string, loadId: string): Promise<void> {
   const db = getDb();
   const [l] = await db.select().from(schema.loads).where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
-  if (!l) return;
+  if (!l || l.intermediateStops.length) return;
   const m = await truckRoadMeters({ latitude: l.pickupLat, longitude: l.pickupLon }, { latitude: l.deliveryLat, longitude: l.deliveryLon }, { organizationId, userId: l.createdBy });
   await db.update(schema.loads).set({ routeDistanceM: m }).where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
 }

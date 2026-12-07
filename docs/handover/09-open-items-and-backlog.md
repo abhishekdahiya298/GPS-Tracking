@@ -2,6 +2,23 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Web load email controls · 2026-12-07
+
+- Migration 0053 adds a company tracking email preference and an atomic per-load issue list. The default sends each issue once per load. Administrators can select Off or Every occurrence independently of shipment packet timing. Push and in-app events continue.
+- Manual packet emails use exactly the visible addresses. Saved defaults stay unchanged. Carrier fuel counts open the private receipts section and receipts stay out of PDFs. Verify provider delivery with an authorized test mailbox before release.
+
+## Driver fuel receipts and local appointment times · 2026-12-07
+
+- Drivers can select up to five receipt files per batch and view their own receipts on an assigned carrier load. The system viewer uses a 90-second receipt-specific link and rechecks session, assignment and carrier access. Verify PDF handling on physical Android and iOS devices.
+- Expo SDK 57 uploads now use File for paperwork and driver documents. Verified on the iOS simulator that a queued fuel receipt reached the local server once and cleared from the queue.
+- Test the scanner, camera and offline retry on physical phones. The carrier can open uploaded receipts from the load’s web paperwork panel. Existing app versions need an update to display the new action.
+- Offline coordinate lookup is approximate near time zone boundaries. Check stops close to a boundary before dispatch.
+
+## Multi-stop loads · local review, 2026-12-06
+
+- Web and mobile dispatch can add, remove and reorder intermediate stops before arrival at the first pickup. Migration 0052 adds an ordered list and current index. Test a mixed route with a driver on a physical phone before release.
+- Distances are estimated per leg. The optional truck-safe route planner still supports two stops. Paperwork stays grouped by pickup and delivery for the load.
+
 ## Do first
 
 | # | Item | Who | Notes |

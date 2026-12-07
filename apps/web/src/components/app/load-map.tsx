@@ -33,7 +33,7 @@ function truckDot(): HTMLElement {
  * Pickup (P) and delivery (D) with their arrival circles, the trail driven so far and the
  * current position. Fits everything in view once; later updates move the marker only.
  */
-export function LoadMap({ pickup, delivery, trail = [], position, className, label = "Load map", route = null }: { pickup: Stop; delivery: Stop; trail?: [number, number, number][]; position: { latitude: number; longitude: number } | null; className?: string; label?: string; /** Planned truck-safe route, [lon, lat] pairs. */ route?: [number, number][] | null }) {
+export function LoadMap({ pickup, delivery, middle = [], trail = [], position, className, label = "Load map", route = null }: { middle?: import("@rio-gps/core/loads").IntermediateStop[]; pickup: Stop; delivery: Stop; trail?: [number, number, number][]; position: { latitude: number; longitude: number } | null; className?: string; label?: string; /** Planned truck-safe route, [lon, lat] pairs. */ route?: [number, number][] | null }) {
   const div = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const truck = useRef<Marker | null>(null);
@@ -80,12 +80,13 @@ export function LoadMap({ pickup, delivery, trail = [], position, className, lab
       ])
     );
     const markers = [
+      ...middle.map((s, i) => new maplibregl.Marker({ element: pin(String(i + 2), s.kind === "pickup" ? "#0e7c66" : "#d81e2c"), anchor: "bottom" }).setLngLat([s.longitude, s.latitude]).addTo(m)),
       new maplibregl.Marker({ element: pin("P", "#0e7c66"), anchor: "bottom" }).setLngLat([pickup.longitude, pickup.latitude]).addTo(m),
       new maplibregl.Marker({ element: pin("D", "#d81e2c"), anchor: "bottom" }).setLngLat([delivery.longitude, delivery.latitude]).addTo(m)
     ];
     return () => markers.forEach((mk) => mk.remove());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- redraw only when a stop actually changes
-  }, [loaded, pickup.latitude, pickup.longitude, pickup.radiusM, delivery.latitude, delivery.longitude, delivery.radiusM]);
+  }, [loaded, middle, pickup.latitude, pickup.longitude, pickup.radiusM, delivery.latitude, delivery.longitude, delivery.radiusM]);
 
   // Planned truck route.
   useEffect(() => {
@@ -123,11 +124,12 @@ export function LoadMap({ pickup, delivery, trail = [], position, className, lab
     fitted.current = true;
     const b = new maplibregl.LngLatBounds();
     const pts: [number, number][] = [[pickup.longitude, pickup.latitude], [delivery.longitude, delivery.latitude]];
+    middle.forEach(s => pts.push([s.longitude, s.latitude]));
     if (position) pts.push([position.longitude, position.latitude]);
     // A last position far from the route (a phone abroad) doesn't zoom the map out to the world.
     mainCluster(pts).forEach((p) => b.extend(p));
     m.fitBounds(b, { padding: 60, maxZoom: 13, duration: 0 });
-  }, [loaded, pickup, delivery, position]);
+  }, [loaded, pickup, delivery, middle, position]);
 
   return <div ref={div} className={cn("h-full min-h-[280px] w-full overflow-hidden rounded-xl", className)} />;
 }

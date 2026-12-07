@@ -1,11 +1,12 @@
 "use client";
+import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 /**
  * Drivers → Loads (A09L): every load of your own drivers on one list. One row per load: who
  * drives it and how we follow it, pickup → delivery with times, where it is (progress), ETA and
  * paperwork. Every action opens as a popup on this screen (quick view, change driver, paperwork,
  * share link, edit, cancel) and closing it leaves the list exactly where it was.
  */
-import { Copy, Download, Eye, FileText, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
+import { Copy, Download, Eye, FileText, Fuel, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
@@ -78,7 +79,7 @@ function toCsv(rows: LoadSummaryDto[]): string {
   ].join("\n");
 }
 
-export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { loads: LoadSummaryDto[]; q: string; canWrite: boolean; tabs?: ReactNode; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string } }) {
+export function DriverLoadsView({ loads, q, canWrite, canManageEmails, tabs, notice, broker }: { loads: LoadSummaryDto[]; q: string; canWrite: boolean; canManageEmails?: boolean; tabs?: ReactNode; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string } }) {
   const router = useRouter();
   const t = useTime();
   const u = useUnits();
@@ -149,6 +150,11 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
         description={`${windowed.length} load${windowed.length === 1 ? "" : "s"} ${when === "week" ? "this week" : when === "today" ? "today" : "in all"} · ${onRoad} on the road${needDriver ? ` · ${needDriver} need${needDriver === 1 ? "s" : ""} a driver` : ""}`}
         actions={
           <>
+            {canManageEmails && (
+              <Button asChild variant="secondary">
+                <Link href="/settings/organization#load-emails"><Mail /> Email settings</Link>
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => exportCsv(rows)}>
               <Download /> Export
             </Button>
@@ -353,7 +359,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
                           <span key={i} className="flex min-w-0 items-center gap-1.5 text-[12.5px]">
                             <i className="size-2 shrink-0 rounded-full" style={{ background: c }} aria-hidden="true" />
                             <span className="min-w-0 flex-1 truncate">{shortPlace(s.name, s.address)}</span>
-                            {s.appointmentAt && <span className="shrink-0 text-[11.5px] text-muted-foreground">{t.date(s.appointmentAt) === t.date(new Date().toISOString()) ? `Today ${t.time(s.appointmentAt)}` : `${t.date(s.appointmentAt)} ${t.time(s.appointmentAt)}`}</span>}
+                            {s.appointmentAt && <span className="shrink-0 text-[11.5px] text-muted-foreground">{stopTime(s, s.appointmentAt, t.timeFormat)}</span>}
                           </span>
                         ))}
                         </div>
@@ -377,7 +383,7 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
                           late && l.eta.lateByMinutes ? (
                             <span className="text-danger">{l.eta.lateByMinutes >= 60 ? `${Math.floor(l.eta.lateByMinutes / 60)} h ${l.eta.lateByMinutes % 60} min late` : `${l.eta.lateByMinutes} min late`}</span>
                           ) : (
-                            <span className="text-success">{t.time(l.eta.at)}</span>
+                            <span className="text-success">{stopTime(etaStop(l), l.eta.at, t.timeFormat, true)}</span>
                           )
                         ) : (
                           <span className="font-normal text-muted-foreground">—</span>
@@ -398,6 +404,13 @@ export function DriverLoadsView({ loads, q, canWrite, tabs, notice, broker }: { 
                           </button>
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                        {pw?.fuelCount !== undefined && (
+                          <button type="button" className="mt-1 flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border-0 bg-primary-soft px-2 py-1 text-xs font-semibold text-primary hover:underline"
+                            aria-label={`Fuel receipts for ${l.reference}, ${pw.fuelCount}`}
+                            onClick={e => { e.stopPropagation(); setPopup({ kind: "paperwork", load: l }); }}>
+                            <Fuel className="size-3.5" aria-hidden="true" /> Fuel ({pw.fuelCount})
+                          </button>
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>

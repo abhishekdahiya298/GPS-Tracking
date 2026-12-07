@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
 import { setEmailTransportForTests, type EmailMessage } from "@/lib/email";
-import { runPaperworkReminders } from "@/lib/paperwork";
+import { raiseLoadAlerts } from "@/lib/load-tracking";
+import { paperworkCounts, runPaperworkReminders } from "@/lib/paperwork";
 import { POST as createPOST } from "@/app/api/loads/route";
 import { POST as statusPOST } from "@/app/api/loads/[id]/status/route";
 import { GET as pwGET, PUT as pwPUT } from "@/app/api/loads/[id]/paperwork/route";
@@ -14,6 +15,7 @@ import { DELETE as docDELETE, GET as docGET } from "@/app/api/loads/[id]/documen
 import { GET as packetGET, POST as packetPOST } from "@/app/api/loads/[id]/packet/route";
 import { GET as settingsGET, PUT as settingsPUT } from "@/app/api/organization/paperwork/route";
 import { GET as driverPwGET, POST as driverPwPOST } from "@/app/api/driver-app/loads/[id]/paperwork/route";
+import { GET as viewReceipt, POST as openReceipt } from "@/app/api/driver-app/loads/[id]/paperwork/receipts/[docId]/route";
 import { driverPhone } from "./driver-app-client";
 import { GET as lookupGET } from "@/app/api/drivers/lookup/route";
 import { listPlatformDrivers } from "@/lib/platform-drivers";
@@ -143,6 +145,34 @@ describe("load paperwork", () => {
     expect(l!.at).not.toBeNull();
   });
 
+  it("sends a manual packet only to the entered addresses, once each", async () => {
+    outbox.length = 0;
+    const send = (to: string[]) => packetPOST(req("POST", "", "dispatch", { to }), p(loadId));
+    expect((await send([])).status).toBe(400);
+    expect((await send(["invalid"])).status).toBe(400);
+    expect((await send(["Client@example.test", "client@example.test"])).status).toBe(200);
+    expect(outbox.map(m => m.to)).toEqual(["client@example.test"]);
+  });
+
+  it("limits repeated tracking emails per load without suppressing the alerts", async () => {
+    const [load] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, loadId));
+    const { settings } = await (await settingsGET(req("GET", "", "admin"))).json();
+    const mode = (loadAlertEmail: string) => settingsPUT(req("PUT", "", "admin", { ...settings, loadAlertEmail }));
+    const fire = () => raiseLoadAlerts(load!, [{ type: "load_no_signal", at: new Date() }]);
+    outbox.length = 0;
+    await Promise.all([fire(), fire()]);
+    const count = outbox.length;
+    expect(count).toBe(2);
+    await mode("off");
+    await raiseLoadAlerts(load!, [{ type: "load_late", at: new Date() }]);
+    expect(outbox).toHaveLength(count);
+    await mode("every");
+    await fire();
+    await fire();
+    expect(outbox).toHaveLength(count * 3);
+    await mode("once");
+  });
+
   it("a removed file disappears; reminders go out for missing required paperwork", async () => {
     const pw = (await (await pwGET(req("GET", "", "dispatch"), p(loadId))).json()) as { items: { key: string; docs: { id: string }[] }[] };
     const doc = pw.items.find((i) => i.key === "pickup_bol")!.docs[0]!;
@@ -213,4 +243,54 @@ describe("console: all drivers and plan options", () => {
   it("plans default to Loads in the menu", async () => {
     for (const p of await listPlans()) expect(typeof p.loadsInMenu).toBe("boolean");
   });
+});
+
+it("keeps fuel receipts private to an assigned carrier load and outside the shipment PDF", async () => {
+  const db = getDb();
+  const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.slug, "pw-a"));
+  const organizationId = org!.id;
+  const [plan] = await db.select().from(schema.plans).where(eq(schema.plans.name, "RIO Fleet"));
+  const [broker] = await db.select().from(schema.plans).where(eq(schema.plans.name, "RIO Broker Free"));
+  await db.insert(schema.subscriptions).values({ organizationId, planId: plan!.id, planName: plan!.name, modules: ["gps", "loads"] });
+  const [l] = await db.select().from(schema.loads).where(and(eq(schema.loads.organizationId, organizationId), eq(schema.loads.reference, "PW-2")));
+  const id = l!.id;
+  const auth = { authorization: `Bearer ${phone.token}` };
+  const receipt = () => driverPwPOST(upload("/x", auth, { itemKey: "fuel_receipt", method: "scan" }, PNG, "diesel.png"), p(id));
+  // Accepting outside work does not create employment with the load owner.
+  expect((await receipt()).status).toBe(404);
+  await db.insert(schema.drivers).values({ organizationId, name: "Sam", phone: "+14165550132", appLink: "active" });
+  const { PDFDocument } = await import("pdf-lib");
+  const pages = async () => (await PDFDocument.load(await (await packetGET(req("GET", "", "dispatch"), p(id))).arrayBuffer())).getPageCount();
+  const before = await pages();
+  const posted = await receipt();
+  expect(posted.status).toBe(201);
+  expect(await posted.json()).toMatchObject({ fuel: { count: 1 } });
+  const second = await (await receipt()).json();
+  expect(second.fuel.count).toBe(2);
+  const list = await (await driverPwGET(new Request(BASE, { headers: auth }), p(id))).json();
+  expect(list.fuel.receipts).toHaveLength(2);
+  const [first, other] = list.fuel.receipts;
+  expect(first.id).not.toBe(other.id);
+  const params = (docId: string) => ({ params: Promise.resolve({ id, docId }) });
+  const open = (docId: string) => openReceipt(new Request(BASE, { method: "POST", headers: auth }), params(docId));
+  const { ticket } = await (await open(first.id)).json();
+  const view = (docId: string) => viewReceipt(new Request(BASE + "?ticket=" + ticket), params(docId));
+  expect((await view(other.id)).status).toBe(404);
+  expect(Buffer.from(await (await view(first.id)).arrayBuffer())).toEqual(PNG);
+  const details = await (await pwGET(req("GET", "", "dispatch"), p(id))).json();
+  expect(details.fuelReceipts).toHaveLength(2);
+  const counts = async () => (await paperworkCounts(organizationId, [l!])).get(id);
+  expect((await counts())?.fuelCount).toBe(2);
+  expect(details.other).toEqual([]);
+  expect(await pages()).toBe(before);
+  const file = (who: string) => docGET(req("GET", "", who), { params: Promise.resolve({ id, docId: details.fuelReceipts[0].id }) });
+  expect((await file("dispatch")).status).toBe(200);
+  expect((await file("other")).status).toBe(404);
+  await db.update(schema.subscriptions).set({ planId: broker!.id, planName: broker!.name }).where(eq(schema.subscriptions.organizationId, organizationId));
+  expect((await receipt()).status).toBe(404);
+  expect(await counts()).not.toHaveProperty("fuelCount");
+  expect((await file("dispatch")).status).toBe(404);
+  expect((await open(first.id)).status).toBe(404);
+  expect((await view(first.id)).status).toBe(404);
+  expect(await (await pwGET(req("GET", "", "dispatch"), p(id))).json()).not.toHaveProperty("fuelReceipts");
 });

@@ -9,6 +9,7 @@ import { Button, ErrorNote, Field } from "@/components/ui";
 import { loadsApi, type DriverLookup } from "@/loads/api";
 import { driverState, type DriverItem } from "@/loads/model";
 import { ToneChip } from "@/loads/parts";
+import { useExtraStops } from "@/loads/ExtraStops";
 import { PlaceField, type PickedPlace } from "@/loads/PlaceField";
 import { useRole } from "@/loads/RoleProvider";
 import { TimeField } from "@/loads/TimeField";
@@ -47,6 +48,7 @@ export default function NewLoadScreen() {
   const [customer, setCustomer] = useState("");
   const [pickupNumber, setPickupNumber] = useState("");
   const [carrier, setCarrier] = useState("");
+  const extra = useExtraStops();
   const [pickup, setPickup] = useState<PickedPlace | null>(null);
   const [delivery, setDelivery] = useState<PickedPlace | null>(null);
   const [pickupAt, setPickupAt] = useState<Date | null>(null);
@@ -90,6 +92,7 @@ export default function NewLoadScreen() {
   async function create() {
     setError(null);
     if (!reference.trim()) return setError("Enter a load number.");
+    if (extra.incomplete) return setError("Choose an address for every stop.");
     if (!pickup || !delivery) return setError("Choose the pickup and the delivery.");
     if (broker && !e164) return setError("Enter the driver's mobile number.");
     if (!broker && !driver) return setError("Choose a driver.");
@@ -104,6 +107,7 @@ export default function NewLoadScreen() {
         driverName: broker ? (lookup?.name ?? null) : driver!.name,
         driverPhone: broker ? e164 : driver!.phone,
         notes: notes.trim() || null,
+        intermediateStops: extra.payload(),
         pickup: { ...pickup, appointmentAt: pickupAt?.toISOString() ?? null },
         delivery: { ...delivery, appointmentAt: apptAt?.toISOString() ?? null },
         trackingMode: broker ? "phone" : mode,
@@ -199,11 +203,10 @@ export default function NewLoadScreen() {
         </View>
         <Field label="Customer (optional)" value={customer} onChangeText={setCustomer} placeholder="Who the load is for" icon="business-outline" />
         <PlaceField label="Pickup" value={pickup} onChange={setPickup} />
-        <PlaceField label="Delivery" value={delivery} onChange={setDelivery} near={pickup} />
-        <View style={styles.pair}>
-          <TimeField label="Pickup time" value={pickupAt} onChange={setPickupAt} />
-          <TimeField label="Appointment" value={apptAt} onChange={setApptAt} />
-        </View>
+        <TimeField label="Pickup time" place={pickup} value={pickupAt} onChange={setPickupAt} />
+        {extra.editor}
+        <PlaceField label="Final delivery" value={delivery} onChange={setDelivery} near={pickup} />
+        <TimeField label="Delivery appointment" place={delivery} value={apptAt} onChange={setApptAt} />
 
         {!broker && driver ? (
           <>

@@ -6,6 +6,7 @@ import { Loading } from "@/components/kit";
 import { Button, ErrorNote, Field } from "@/components/ui";
 import { loadsApi } from "@/loads/api";
 import { isEnded, type LoadStop } from "@/loads/model";
+import { useExtraStops } from "@/loads/ExtraStops";
 import { PlaceField, type PickedPlace } from "@/loads/PlaceField";
 import { TimeField } from "@/loads/TimeField";
 import { colors, space, themed, type } from "@/theme";
@@ -28,6 +29,7 @@ export default function EditLoadScreen() {
   const [pickupNumber, setPickupNumber] = useState("");
   const [customer, setCustomer] = useState("");
   const [notes, setNotes] = useState("");
+  const extra = useExtraStops(!!orig && !["invited", "tracking"].includes(orig.status));
   const [pickup, setPickup] = useState<PickedPlace | null>(null);
   const [delivery, setDelivery] = useState<PickedPlace | null>(null);
   const [pickupAt, setPickupAt] = useState<Date | null>(null);
@@ -40,6 +42,7 @@ export default function EditLoadScreen() {
       .get(id)
       .then((l) => {
         setOrig(l);
+        extra.init(l.intermediateStops ?? []);
         setReference(l.reference);
         setPickupNumber(l.pickupNumber ?? "");
         setCustomer(l.customerName ?? "");
@@ -53,12 +56,13 @@ export default function EditLoadScreen() {
       .finally(() => setReady(true));
   }, [id]);
 
-  const pickedUp = !!orig && !["invited", "tracking", "at_pickup"].includes(orig.status);
+  const pickedUp = !!orig && !["invited", "tracking"].includes(orig.status);
 
   async function save() {
     if (!orig) return;
     setError(null);
     if (!reference.trim()) return setError("Enter a load number.");
+    if (extra.incomplete) return setError("Choose an address for every stop.");
     if (!pickup || !delivery) return setError("Choose the pickup and the delivery.");
     const patch: Parameters<typeof loadsApi.update>[1] = {};
     if (reference.trim() !== orig.reference) patch.reference = reference.trim();
@@ -67,6 +71,7 @@ export default function EditLoadScreen() {
     if ((notes.trim() || null) !== orig.notes) patch.notes = notes.trim() || null;
     if (!pickedUp && (!same(pickup, orig.pickup) || iso(pickupAt) !== orig.pickup.appointmentAt)) patch.pickup = { ...pickup, appointmentAt: iso(pickupAt) };
     if (!same(delivery, orig.delivery) || iso(apptAt) !== orig.delivery.appointmentAt) patch.delivery = { ...delivery, appointmentAt: iso(apptAt) };
+    if (extra.dirty) patch.intermediateStops = extra.payload();
     if (!Object.keys(patch).length) return router.back();
     setSaving(true);
     try {
@@ -120,11 +125,12 @@ export default function EditLoadScreen() {
         ) : (
           <>
             <PlaceField label="Pickup" value={pickup} onChange={setPickup} />
-            <TimeField label="Pickup time" value={pickupAt} onChange={setPickupAt} />
+            <TimeField label="Pickup time" place={pickup} value={pickupAt} onChange={setPickupAt} />
           </>
         )}
-        <PlaceField label="Delivery" value={delivery} onChange={setDelivery} near={pickup} />
-        <TimeField label="Deliver by" value={apptAt} onChange={setApptAt} />
+        {extra.editor}
+        <PlaceField label="Final delivery" value={delivery} onChange={setDelivery} near={pickup} />
+        <TimeField label="Deliver by" place={delivery} value={apptAt} onChange={setApptAt} />
         <Field label="Note for the driver (optional)" value={notes} onChangeText={setNotes} placeholder="Dock 4, call 15 min before" multiline />
         <Text style={type.caption}>The driver gets a notification when stops, times or numbers change.</Text>
         {error ? <ErrorNote text={error} /> : null}

@@ -30,7 +30,7 @@ import { assertRateLimit } from "./rate-limit";
 import { appAccessForPhone, notifyDriverPhone } from "./driver-loads";
 import { inviteTextsEnabled, sendSms, type SmsResult } from "./sms";
 import { rememberStops } from "./load-places";
-import { noteGoogleStops } from "./google-place-refs";
+import { noteGoogleStops, noteIntermediatePlaces } from "./google-place-refs";
 
 /**
  * Broker loads (the signed-in side). A load is tracked through the driver's phone, and only
@@ -102,6 +102,7 @@ const LoadFields = z.object({
   driverName: optionalText(80),
   driverPhone: PhoneSchema.nullish().transform((v) => v ?? null),
   notes: optionalText(1_000),
+  intermediateStops: z.array(StopSchema.extend({ kind: z.enum(["pickup", "delivery"]) })).max(48).optional(),
   pickup: StopSchema,
   delivery: StopSchema
 });
@@ -170,6 +171,8 @@ export interface LoadSummaryDto {
   driverPhone: string | null;
   trackingMode: "phone" | "vehicle";
   vehicle: { id: string; name: string } | null;
+  intermediateStops: import("@rio-gps/core/loads").IntermediateStop[];
+  stopIndex: number;
   pickup: LoadStopDto;
   delivery: LoadStopDto;
   lastPosition: { latitude: number; longitude: number; accuracyM: number | null; speedKph: number | null; at: string } | null;
@@ -180,12 +183,13 @@ export interface LoadSummaryDto {
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
   hasShipperLink: boolean;
   /** Paperwork done/required and what's missing (lists and cards; filled by withPaperwork). */
-  paperwork?: { requiredDone: number; requiredCount: number; missing: number; docs: number };
+  paperwork?: { requiredDone: number; requiredCount: number; missing: number; docs: number; fuelCount?: number };
   createdAt: string;
   updatedAt: string;
 }
 
 export interface LoadEventDto {
+  stopIndex?: number;
   type: LoadEventType;
   at: string;
   actorName: string | null;
@@ -223,7 +227,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
       : null;
   const pickup = { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt };
   const delivery = { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt };
-  const eta = last && r.lastPositionAt && !r.sharingStoppedAt && etaPositionFresh(r.lastPositionAt, now) ? estimateLoadEta(r.status, last, r.lastPositionAt, pickup, delivery) : null;
+  const eta = last && r.lastPositionAt && !r.sharingStoppedAt && etaPositionFresh(r.lastPositionAt, now) ? estimateLoadEta(r.status, last, r.lastPositionAt, pickup, delivery, r.intermediateStops[r.stopIndex - 1]) : null;
   return {
     id: r.id,
     reference: r.reference,
@@ -231,13 +235,15 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     carrierName: r.carrierName,
     customerName: r.customerName,
     pickupNumber: r.pickupNumber ?? null,
-    distance: loadDistance(r.routeDistanceM, pickup, delivery),
+    distance: loadDistance(r.routeDistanceM, pickup, delivery, r.intermediateStops),
     cancelReason: r.cancelReason,
-    routeDistanceM: r.routeDistanceM ?? null,
+    routeDistanceM: r.intermediateStops.length ? null : r.routeDistanceM ?? null,
     driverName: r.driverName,
     driverPhone: r.driverPhone,
     trackingMode: r.trackingMode,
     vehicle: r.vehicleId ? { id: r.vehicleId, name: vehicleName ?? "Vehicle" } : null,
+    intermediateStops: r.intermediateStops,
+    stopIndex: r.stopIndex,
     pickup: stopDto(r, "pickup"),
     delivery: stopDto(r, "delivery"),
     lastPosition: last,
@@ -265,7 +271,7 @@ export async function listLoads(organizationId: string, opts: { filter?: (typeof
       and(
         eq(l.organizationId, organizationId),
         opts.filter === "ended" ? inArray(l.status, ENDED) : opts.filter === "all" ? undefined : notInArray(l.status, ENDED),
-        like ? or(ilike(l.reference, like), ilike(l.driverName, like), ilike(l.carrierName, like), ilike(l.customerName, like), ilike(l.pickupAddress, like), ilike(l.deliveryAddress, like), ilike(l.driverPhone, like), ilike(schema.vehicles.name, like)) : undefined
+        like ? or(ilike(l.reference, like), ilike(l.driverName, like), ilike(l.carrierName, like), ilike(l.customerName, like), sql`exists (select 1 from jsonb_array_elements(${l.intermediateStops}) x where x->>'address' ilike ${like} or x->>'name' ilike ${like})`, ilike(l.pickupAddress, like), ilike(l.deliveryAddress, like), ilike(l.driverPhone, like), ilike(schema.vehicles.name, like)) : undefined
       )
     )
     .orderBy(desc(l.createdAt))
@@ -302,7 +308,7 @@ export async function getLoad(organizationId: string, id: string, now = new Date
   const trailTo = r.endedAt;
   const [events, pings, creator, vehicle] = await Promise.all([
     db
-      .select({ type: e.type, at: e.at, latitude: e.latitude, longitude: e.longitude, actorName: schema.users.name })
+      .select({ detail: e.detail, type: e.type, at: e.at, latitude: e.latitude, longitude: e.longitude, actorName: schema.users.name })
       .from(e)
       .leftJoin(schema.users, eq(schema.users.id, e.actorUserId))
       .where(and(eq(e.loadId, r.id), eq(e.organizationId, organizationId)))
@@ -331,13 +337,19 @@ export async function getLoad(organizationId: string, id: string, now = new Date
     acceptedAt: r.acceptedAt?.toISOString() ?? null,
     endedAt: r.endedAt?.toISOString() ?? null,
     createdByName: creator[0]?.name || null,
-    events: events.map((ev) => ({ type: ev.type as LoadEventType, at: ev.at.toISOString(), actorName: ev.actorName || null, latitude: ev.latitude, longitude: ev.longitude })),
+    events: events.map((ev) => ({ stopIndex: (ev.detail as { stopIndex?: number } | null)?.stopIndex, type: ev.type as LoadEventType, at: ev.at.toISOString(), actorName: ev.actorName || null, latitude: ev.latitude, longitude: ev.longitude })),
     trail: pings.reverse().map((pt) => [pt.lon, pt.lat, pt.t.getTime()]),
     smsAvailable: inviteTextsEnabled()
   };
 }
 
 /** A load stop as an address-book entry. */
+function storedStops(stops: NonNullable<LoadInput["intermediateStops"]>) {
+  return stops.map(({ kind, name, address, latitude, longitude, radiusM, appointmentAt }) => ({
+    kind, name: name ?? null, address, latitude, longitude, radiusM, appointmentAt: appointmentAt?.toISOString() ?? null
+  }));
+}
+
 const placeOf = (st: z.infer<typeof StopSchema>) => ({ name: st.name ?? null, address: st.address, latitude: st.latitude, longitude: st.longitude, radiusM: st.radiusM, googlePlaceId: st.googlePlaceId });
 
 const stopColumns = (k: "pickup" | "delivery", s: z.infer<typeof StopSchema>) => ({
@@ -442,6 +454,7 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
         reference: input.reference,
         carrierName: input.carrierName,
         customerName: input.customerName,
+        intermediateStops: storedStops(input.intermediateStops ?? []),
         pickupNumber: input.pickupNumber,
         driverName: input.driverName,
         driverPhone: input.driverPhone,
@@ -466,7 +479,8 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
   }
   await addEvent(ctx.organizationId, id, "created", ctx.userId, now, willText ? { driverTextConsent: true } : null);
   // Both stops go into the company's address book (offered first next time).
-  await rememberStops(ctx.organizationId, [input.pickup, input.delivery].map(placeOf), now);
+  await rememberStops(ctx.organizationId, [input.pickup, ...(input.intermediateStops ?? []), input.delivery].map(placeOf), now);
+  if (input.intermediateStops?.length) await noteIntermediatePlaces(ctx.organizationId, id, [], input.intermediateStops);
   await noteGoogleStops(ctx.organizationId, id, { pickup: input.pickup.googlePlaceId, delivery: input.delivery.googlePlaceId });
   // Road distance for progress and "N mi" (best effort, in the background; needs a routing key).
   void import("./road-distance").then((m) => m.updateLoadRoadDistance(ctx.organizationId, id)).catch(() => undefined);
@@ -531,7 +545,7 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   const row = await loadRow(ctx.organizationId, id);
   if (isLoadEnded(row.status)) throw new ValidationError("This load has ended and can no longer be changed");
   // After pickup the trip is under way: the pickup stays as it happened (a new shipment is a new load).
-  if (patch.pickup && (row.status === "in_transit" || row.status === "at_delivery")) throw new ValidationError("The pickup can't be changed after the load was picked up. Create a new load for a new shipment.");
+  if (patch.pickup && (row.stopIndex > 0 || row.status === "in_transit" || row.status === "at_delivery")) throw new ValidationError("The pickup can't be changed after the load was picked up. Create a new load for a new shipment.");
   const mode = patch.trackingMode ?? row.trackingMode;
   const switching = mode !== row.trackingMode;
   if (switching) {
@@ -558,20 +572,27 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   if (newDriver) Object.assign(set, { acceptedAt: null, sharingStoppedAt: null, ...(row.status === "tracking" ? { status: "invited" } : {}) });
   if (patch.vehicleId !== undefined) set.vehicleId = patch.vehicleId;
   for (const k of ["reference", "carrierName", "customerName", "pickupNumber", "driverName", "driverPhone", "notes"] as const) if (patch[k] !== undefined) set[k] = patch[k];
+  if (patch.intermediateStops) {
+    if (!["invited", "tracking"].includes(row.status)) throw new ValidationError("Change the stop order before the first pickup.");
+    Object.assign(set, { intermediateStops: storedStops(patch.intermediateStops), routeDistanceM: null });
+  }
   if (patch.pickup) Object.assign(set, stopColumns("pickup", patch.pickup));
   if (patch.delivery) Object.assign(set, stopColumns("delivery", patch.delivery));
   try {
-    await getDb()
+    const changed = await getDb()
       .update(schema.loads)
       .set(set)
-      .where(and(eq(schema.loads.id, id), eq(schema.loads.organizationId, ctx.organizationId)));
+      .where(and(eq(schema.loads.id, id), eq(schema.loads.organizationId, ctx.organizationId), eq(schema.loads.status, row.status), eq(schema.loads.stopIndex, row.stopIndex)))
+      .returning({ id: schema.loads.id });
+    if (!changed.length) throw new ConflictError("The load moved to another stop. Refresh and try again.");
   } catch (err) {
     if (isUniqueViolation(err)) throw new ConflictError(`Load ${patch.reference} already exists`);
     throw err;
   }
+  if (patch.intermediateStops && (row.intermediateStops.length || patch.intermediateStops.length)) await noteIntermediatePlaces(ctx.organizationId, id, row.intermediateStops, patch.intermediateStops);
   if (patch.pickup || patch.delivery) await noteGoogleStops(ctx.organizationId, id, { pickup: patch.pickup ? patch.pickup.googlePlaceId : undefined, delivery: patch.delivery ? patch.delivery.googlePlaceId : undefined });
-  if (patch.pickup || patch.delivery) await rememberStops(ctx.organizationId, [patch.pickup, patch.delivery].filter((x): x is z.infer<typeof StopSchema> => Boolean(x)).map(placeOf), now);
-  if (patch.pickup || patch.delivery) void import("./road-distance").then((m) => m.updateLoadRoadDistance(ctx.organizationId, id)).catch(() => undefined);
+  if (patch.pickup || patch.delivery || patch.intermediateStops) await rememberStops(ctx.organizationId, [patch.pickup, ...(patch.intermediateStops ?? []), patch.delivery].filter((x): x is z.infer<typeof StopSchema> => Boolean(x)).map(placeOf), now);
+  if (patch.pickup || patch.delivery || patch.intermediateStops) void import("./road-distance").then((m) => m.updateLoadRoadDistance(ctx.organizationId, id)).catch(() => undefined);
   if (switching && mode === "vehicle" && !row.acceptedAt) await recordBillableLoad(getDb(), { organizationId: ctx.organizationId, id, reference: patch.reference ?? row.reference }, now);
   await addEvent(ctx.organizationId, id, "updated", ctx.userId, now, { fields: Object.keys(patch) });
   await writeAudit({ action: "load.updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { fields: Object.keys(patch) }, ...meta });
@@ -579,7 +600,7 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   // A truck load given to another truck or driver: tell the new one.
   const truckChanged = mode === "vehicle" && ((patch.vehicleId !== undefined && patch.vehicleId !== row.vehicleId) || (patch.driverPhone != null && patch.driverPhone !== row.driverPhone) || switching);
   // Same driver, new stops, times or numbers: tell their app (they already have the load).
-  const detailsChanged = Boolean(patch.pickup || patch.delivery || patch.pickupNumber !== undefined || patch.reference !== undefined || patch.notes !== undefined);
+  const detailsChanged = Boolean(patch.intermediateStops || patch.pickup || patch.delivery || patch.pickupNumber !== undefined || patch.reference !== undefined || patch.notes !== undefined);
   const phoneNow = patch.driverPhone !== undefined ? patch.driverPhone : row.driverPhone;
   if (detailsChanged && !newDriver && !truckChanged && phoneNow && mode === "phone" && row.acceptedAt)
     await notifyDriverPhone(phoneNow, `Load ${patch.reference ?? row.reference} changed`, "Open RIO GPS to see the new stops, times or numbers.", { type: "load", loadId: id });

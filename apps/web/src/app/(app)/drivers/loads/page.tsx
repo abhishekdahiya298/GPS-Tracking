@@ -32,6 +32,7 @@ export default async function DriversLoadsPage({ searchParams }: { searchParams:
       tabs={<DriversTabs active="loads" drivers={driversTabStats(drivers.counts)} loads={loadsTab} />}
       loads={loads}
       q={q}
+      canManageEmails={contextHasPermission(ctx, "organization.manage")}
       canWrite={canWrite}
       notice={allowance ? <LoadAllowanceNotice allowance={allowance} planLink={contextHasPermission(ctx, "billing.read")} /> : undefined}
     />

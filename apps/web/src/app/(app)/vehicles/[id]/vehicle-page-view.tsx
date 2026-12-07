@@ -1,4 +1,5 @@
 "use client";
+import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { AlertTriangle, Bell, ChevronLeft, Eye, FileText, Clock, Cpu, Fuel, Gauge, History, IdCard, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Phone, Route, Share2, Tag, Timer, Truck, Wrench } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -271,7 +272,7 @@ export function VehiclePageView({
                   <span className="truncate">{shortPlace(driverLoad.delivery.name, driverLoad.delivery.address)}</span>
                 </span>
                 <span className="flex items-center justify-between text-xs">
-                  {driverLoad.eta ? <b className={driverLoad.eta.late ? "text-danger" : "text-success"}>ETA {time.time(driverLoad.eta.at)}</b> : <span />}
+                  {driverLoad.eta ? <b className={driverLoad.eta.late ? "text-danger" : "text-success"}>ETA {stopTime(etaStop(driverLoad), driverLoad.eta.at, time.timeFormat, true)}</b> : <span />}
                   <span className="font-semibold text-primary">All loads →</span>
                 </span>
               </Link>

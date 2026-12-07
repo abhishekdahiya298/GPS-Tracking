@@ -62,14 +62,18 @@ export async function photos(): Promise<Captured[]> {
   return out;
 }
 
-export async function files(): Promise<Captured[]> {
-  const r = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/*"], copyToCacheDirectory: true, multiple: false });
+export async function files(multiple = false): Promise<Captured[]> {
+  const r = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/*"], copyToCacheDirectory: true, multiple });
   if (r.canceled || !r.assets?.length) return [];
-  const a = r.assets[0]!;
-  if ((a.size ?? 0) > 15 * 1024 * 1024) throw new Error("That file is over 15 MB. Take a photo or scan instead.");
-  const pdf = (a.mimeType ?? "").includes("pdf") || a.name.toLowerCase().endsWith(".pdf");
-  if (pdf) return [{ uri: a.uri, name: a.name, type: "application/pdf", method: "upload" }];
-  return [{ uri: await shrink(a.uri), name: a.name.replace(/\.\w+$/, "") + ".jpg", type: "image/jpeg", method: "upload" }];
+  if (r.assets.length > 5) throw new Error("Choose up to 5 files at a time.");
+  const out: Captured[] = [];
+  for (const a of r.assets) {
+    if ((a.size ?? 0) > 15 * 1024 * 1024) throw new Error("Each file must be 15 MB or smaller.");
+    const pdf = (a.mimeType ?? "").includes("pdf") || a.name.toLowerCase().endsWith(".pdf");
+    if (pdf) out.push({ uri: a.uri, name: a.name, type: "application/pdf", method: "upload" });
+    else out.push({ uri: await shrink(a.uri), name: a.name.replace(/\.\w+$/, "") + ".jpg", type: "image/jpeg", method: "upload" });
+  }
+  return out;
 }
 
 async function where(): Promise<{ lat: number | null; lon: number | null }> {
@@ -98,8 +102,8 @@ async function writeQueue(q: Queued[]) {
 }
 
 /** How many items are waiting for a signal (for a "waiting to send" note). */
-export async function pendingCount(loadId?: string): Promise<number> {
-  return (await readQueue()).filter((q) => !loadId || q.loadId === loadId).length;
+export async function pendingCount(loadId?: string, fuel?: boolean): Promise<number> {
+  return (await readQueue()).filter((q) => (!loadId || q.loadId === loadId) && (fuel === undefined || (q.upload.itemKey === "fuel_receipt") === fuel)).length;
 }
 
 /**
@@ -112,6 +116,7 @@ export async function sendPaperwork(loadId: string, itemKey: string, c: Captured
     return await driver.uploadPaperwork(loadId, upload);
   } catch (e) {
     if (e instanceof ApiError && (e.kind === "network" || e.kind === "timeout" || e.kind === "server")) {
+      await flushing;
       await writeQueue([...(await readQueue()), { loadId, upload, tries: 0 }]);
       return "queued";
     }
@@ -120,7 +125,14 @@ export async function sendPaperwork(loadId: string, itemKey: string, c: Captured
 }
 
 /** Sends whatever was captured without a signal. Safe to call often (screen open, app back). */
-export async function flushPaperwork(): Promise<number> {
+// A screen focus and the app becoming active can trigger the same retry.
+let flushing: Promise<number> | undefined;
+export function flushPaperwork(): Promise<number> {
+  flushing ??= retryPending().finally(() => { flushing = undefined; });
+  return flushing;
+}
+
+async function retryPending(): Promise<number> {
   const q = await readQueue();
   if (!q.length) return 0;
   const left: Queued[] = [];

@@ -1,3 +1,4 @@
+import { stopTime } from "@rio-gps/core/stop-time";
 import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui";
 import { driver as driverCalls, type LoadPaperwork } from "@/driver/api";
 import { navigateTo, useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { loadMiles, loadStage, milesLeft, placeName } from "@/driver/model";
+import { driverStop, canFinish, loadMiles, loadStage, milesLeft, placeName } from "@/driver/model";
 import { StopLine, ToneChip } from "@/loads/parts";
 import { colors, ink, radius, space, themed, type } from "@/theme";
 
@@ -18,11 +19,7 @@ const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreCl
 const LoadMap = inExpoGo ? null : lazy(() => import("@/loads/LoadMap"));
 
 /** "8:02 PM" today, else "Wed 2 Dec, 8:02 PM". */
-const timeOf = (iso: string) => {
-  const d = new Date(iso);
-  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}, ${t}`;
-};
+
 
 /** Total miles, miles left from the phone, and the pickup number (U3). */
 function FactsPanel({ total, left, pickupNumber }: { total: string | null; left: string | null; pickupNumber: string | null }) {
@@ -79,10 +76,10 @@ export default function DriverLoad() {
   }
 
   const st = loadStage(l.status);
-  const next = st.next === "pickup" ? l.pickup : st.next === "delivery" ? l.delivery : null;
+  const next = driverStop(l);
   const phone = l.from?.phone ?? (state.status === "signedIn" ? state.me.company.phone : null);
   const companyName = l.from?.name ?? (state.status === "signedIn" ? state.me.company.name : "your company");
-  const canDeliver = l.status === "in_transit" || l.status === "at_delivery";
+  const canDeliver = canFinish(l);
   const chipFor = (stop: "pickup" | "delivery") => {
     const items = pw?.items.filter((i) => i.stop === stop && i.mode === "required") ?? [];
     if (!items.length) return null;
@@ -101,7 +98,7 @@ export default function DriverLoad() {
         <View style={styles.map}>
           {LoadMap ? (
             <Suspense fallback={<Loading text="Loading map…" />}>
-              <LoadMap load={{ pickup: { latitude: l.pickup.lat, longitude: l.pickup.lon }, delivery: { latitude: l.delivery.lat, longitude: l.delivery.lon }, lastPosition: null }} />
+              <LoadMap load={{ intermediateStops: l.intermediateStops, pickup: { latitude: l.pickup.lat, longitude: l.pickup.lon }, delivery: { latitude: l.delivery.lat, longitude: l.delivery.lon }, lastPosition: null }} />
             </Suspense>
           ) : null}
         </View>
@@ -111,13 +108,13 @@ export default function DriverLoad() {
         {next ? (
           <View style={styles.card}>
             <View style={styles.row}>
-              <Text style={[type.title, styles.flex]} numberOfLines={1}>{`Next: ${placeName(next)}`}</Text>
+              <Text style={[type.title, styles.flex]} numberOfLines={1}>{`${next.kind === "pickup" ? "Pickup" : "Delivery"} · ${placeName(next)}`}</Text>
               <ToneChip label={st.label} tone={st.tone === "success" ? "good" : st.tone === "warning" ? "warn" : st.tone === "brand" ? "brand" : "neutral"} />
             </View>
             {next.appointmentAt ? (
               <View style={styles.row}>
                 <Ionicons name="time-outline" size={16} color={colors.mutedForeground} />
-                <Text style={type.small}>{`Appointment ${timeOf(next.appointmentAt)}`}</Text>
+                <Text style={type.small}>{`Appointment ${stopTime(next, next.appointmentAt)}`}</Text>
               </View>
             ) : null}
             <View style={styles.row}>
@@ -146,8 +143,13 @@ export default function DriverLoad() {
 
         <Text style={type.label}>Stops</Text>
         <View style={styles.card}>
-          <StopLine letter="A" color={ink(colors.success)} title={`${placeName(l.pickup)} · pickup`} address={l.pickup.address} when={l.pickup.appointmentAt ? `Pickup ${timeOf(l.pickup.appointmentAt)}` : null} chip={chipFor("pickup")} />
-          <StopLine letter="B" color={ink(colors.primary)} title={`${placeName(l.delivery)} · delivery`} address={l.delivery.address} when={l.status === "delivered" && l.deliveredAt ? `Delivered ${timeOf(l.deliveredAt)}` : l.delivery.appointmentAt ? `Appt ${timeOf(l.delivery.appointmentAt)}` : null} chip={chipFor("delivery")} last />
+          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${placeName(l.pickup)} · pickup`} address={l.pickup.address} when={l.pickup.appointmentAt ? `Pickup ${stopTime(l.pickup, l.pickup.appointmentAt)}` : null} chip={chipFor("pickup")} />
+          {l.intermediateStops?.map((s, i) => (
+            <StopLine key={i} letter={String(i + 2)} color={ink(s.kind === "pickup" ? colors.success : colors.primary)}
+              title={`${s.name || s.address.split(",")[0]} · ${s.kind}`} address={s.address}
+              when={s.appointmentAt ? stopTime(s, s.appointmentAt) : null} chip={null} />
+          ))}
+          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${placeName(l.delivery)} · delivery`} address={l.delivery.address} when={l.status === "delivered" && l.deliveredAt ? `Delivered ${stopTime(l.delivery, l.deliveredAt)}` : l.delivery.appointmentAt ? `Appt ${stopTime(l.delivery, l.delivery.appointmentAt)}` : null} chip={chipFor("delivery")} last />
         </View>
         <View style={styles.row}>
           <Ionicons name="location-outline" size={15} color={colors.mutedForeground} />
@@ -155,11 +157,12 @@ export default function DriverLoad() {
         </View>
 
         {l.status !== "invited" ? <Button variant="outline" title="Paperwork" icon="document-text-outline" onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference } })} /> : null}
+        {l.canAddFuelReceipt && l.kind === "own" ? <Button variant="outline" title="Fuel receipt" icon="receipt-outline" onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference, mode: "fuel" } })} /> : null}
         {canDeliver ? <Button title="Finish delivery" icon="checkmark-done" onPress={() => router.push({ pathname: "/driver/deliver", params: { id: l.id } })} /> : null}
         {l.status === "delivered" ? (
           <View style={[styles.card, styles.row]}>
             <Ionicons name="checkmark-circle" size={22} color={colors.success} />
-            <Text style={[styles.body, styles.flex]}>{`Delivered${l.deliveredAt ? ` at ${timeOf(l.deliveredAt)}` : ""}. Thanks!`}</Text>
+            <Text style={[styles.body, styles.flex]}>{`Delivered${l.deliveredAt ? ` at ${stopTime(l.delivery, l.deliveredAt)}` : ""}. Thanks!`}</Text>
           </View>
         ) : null}
       </ScrollView>

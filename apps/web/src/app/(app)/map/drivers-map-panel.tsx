@@ -1,4 +1,5 @@
 "use client";
+import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { ChevronLeft, ChevronRight, Clock, Cpu, FileText, Gauge, History, Link2, MapPin, MapPinOff, Package, Phone, Plus, Route, Send, ShieldCheck, Smartphone, Truck, UserPlus, Users, X } from "lucide-react";
 import Link from "next/link";
 import type { Map as MlMap, Marker } from "maplibre-gl";
@@ -413,7 +414,7 @@ function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }
         <b className="truncate">{load.reference}</b>
         <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[10.5px] font-bold text-primary">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
         <span className={cn("ml-auto shrink-0 text-[11.5px] font-bold", late ? "text-danger" : "text-success")}>
-          {load.eta ? (late && load.eta.lateByMinutes ? `${fmtLate(load.eta.lateByMinutes)} late` : `ETA ${t.time(load.eta.at)}`) : ""}
+          {load.eta ? (late && load.eta.lateByMinutes ? `${fmtLate(load.eta.lateByMinutes)} late` : `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}`) : ""}
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-xs">
@@ -669,7 +670,7 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
                   {load.reference}
                 </button>
                 <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
-                {load.eta && <span className={cn("ml-auto text-xs font-bold", load.eta.late ? "text-danger" : "text-success")}>ETA {t.time(load.eta.at)}</span>}
+                {load.eta && <span className={cn("ml-auto text-xs font-bold", load.eta.late ? "text-danger" : "text-success")}>ETA {stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}</span>}
               </div>
               <StopsTimeline load={load} />
               <ProgressLine load={load} />

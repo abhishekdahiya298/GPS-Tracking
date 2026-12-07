@@ -1,12 +1,13 @@
+import { stopTime } from "@rio-gps/core/stop-time";
 import { router } from "expo-router";
 /** Pieces the driver screens share: header, cards, load card, stop row. */
 import { Ionicons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { Image, Linking, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, elevation, isDark, radius, space, themed } from "@/theme";
+import { colors, ink, elevation, isDark, radius, space, themed } from "@/theme";
 import { navigateTo } from "./DriverData";
-import { loadMiles, loadStage, placeName, type DriverLoad } from "./model";
+import { driverStop, loadMiles, loadStage, placeName, type DriverLoad } from "./model";
 
 /* eslint-disable-next-line @typescript-eslint/no-require-imports -- React Native loads images with require() */
 const LOGO = require("../../assets/logo.png");
@@ -61,8 +62,6 @@ export function Pill({ text, color, soft }: { text: string; color: string; soft:
 const TONE = { brand: ["#1d4ed8", "#dbe4f8"], warning: ["#a3470a", "#fcd9b2"], success: ["#136c35", "#c8e8d2"], neutral: ["#4b5563", "#d6dbe3"] } as const;
 /** The light status wash behind a whole card (U1), with its border. */
 const WASH = { brand: ["#eaf1ff", "#bcd0fb"], warning: ["#fff3e6", "#fbcd9b"], success: ["#e9f7ee", "#b4e0c2"], neutral: ["#f1f3f7", "#c6cdd8"] } as const;
-const timeOf = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null);
-const dayOf = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) : null);
 
 /** A load as a card with a status edge (D9): reference, stage, route, next stop, Navigate. */
 /** Miles and the pickup number, on every load card and screen. */
@@ -93,7 +92,7 @@ export function LoadCard({ load, expanded, onPress, dispatchPhone }: { load: Dri
   const st = loadStage(load.status);
   const [fg, bg] = TONE[st.tone];
   const [wash, line] = isDark ? [colors.background, bg] : WASH[st.tone];
-  const next = st.next === "pickup" ? load.pickup : st.next === "delivery" ? load.delivery : null;
+  const next = driverStop(load);
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={[styles.load, { borderColor: line, backgroundColor: wash }]}>
       <View style={[styles.edge, { backgroundColor: fg }]} />
@@ -117,16 +116,16 @@ export function LoadCard({ load, expanded, onPress, dispatchPhone }: { load: Dri
       <LoadFacts load={load} />
       {next ? (
         <View style={styles.next}>
-          <Ionicons name="location" size={16} color={st.next === "pickup" ? "#136c35" : "#d81e2c"} />
+          <Ionicons name="location" size={16} color={next.kind === "pickup" ? "#136c35" : "#d81e2c"} />
           <View style={styles.flex}>
-            <Text style={styles.nextLabel}>{st.next === "pickup" ? "PICKUP" : "DELIVERY"}</Text>
+            <Text style={styles.nextLabel}>{next.kind === "pickup" ? "PICKUP" : "DELIVERY"}</Text>
             <Text style={styles.nextName}>{placeName(next)}</Text>
             <Text style={styles.nextAddr} numberOfLines={2}>
               {next.address}
             </Text>
             {next.appointmentAt ? (
               <Text style={styles.nextAppt}>
-                Appointment {dayOf(next.appointmentAt)} · {timeOf(next.appointmentAt)}
+                Appointment {stopTime(next, next.appointmentAt)}
               </Text>
             ) : null}
           </View>
@@ -135,9 +134,19 @@ export function LoadCard({ load, expanded, onPress, dispatchPhone }: { load: Dri
       {expanded ? (
         <View style={styles.stops}>
           <Stop kind="pickup" s={load.pickup} />
+          {load.intermediateStops?.map((s, i) => <Stop key={i} kind={s.kind} s={{ ...s, lat: s.latitude, lon: s.longitude }} />)}
           <Stop kind="delivery" s={load.delivery} />
           {load.notes ? <Text style={styles.notes}>{load.notes}</Text> : null}
         </View>
+      ) : null}
+      {load.canAddFuelReceipt && load.kind === "own" ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Fuel receipt for ${load.reference}`}
+          onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: load.id, ref: load.reference, mode: "fuel" } })}
+          style={styles.fuelAction}>
+          <Ionicons name="receipt-outline" size={18} color={ink(colors.success)} />
+          <Text style={[styles.actionText, { color: ink(colors.success) }]}>Fuel receipt</Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Carrier only</Text>
+        </Pressable>
       ) : null}
       {next || expanded || load.status !== "invited" ? (
         <View style={styles.actions}>
@@ -175,7 +184,7 @@ function Stop({ kind, s }: { kind: "pickup" | "delivery"; s: DriverLoad["pickup"
       <View style={styles.flex}>
         <Text style={styles.nextName}>{placeName(s)}</Text>
         <Text style={styles.nextAddr}>{s.address}</Text>
-        {s.appointmentAt ? <Text style={styles.nextAppt}>{`${dayOf(s.appointmentAt)} · ${timeOf(s.appointmentAt)}`}</Text> : null}
+        {s.appointmentAt ? <Text style={styles.nextAppt}>{`${stopTime(s, s.appointmentAt)}`}</Text> : null}
       </View>
       <Ionicons name="navigate-outline" size={18} color={colors.primary} />
     </Pressable>
@@ -225,6 +234,7 @@ const styles = themed(() => ({
   stopDot: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   stopDotText: { color: "#ffffff", fontWeight: "800", fontSize: 12 },
   notes: { fontSize: 13, color: colors.foreground, padding: 10, borderRadius: radius.lg, backgroundColor: colors.warningSoft },
+  fuelAction: { flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 8, minHeight: 44, padding: 8, borderRadius: 12, backgroundColor: colors.successSoft },
   actions: { flexDirection: "row", gap: space.sm },
   action: { flex: 1, height: 44, borderRadius: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   actionMain: { backgroundColor: colors.primary, borderColor: colors.primary },

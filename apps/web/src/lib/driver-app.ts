@@ -4,6 +4,7 @@ import { getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { carrierIds } from "./fuel-receipts";
 import { writeAudit } from "./audit";
 import { getServerEnv } from "./env";
 import { ForbiddenError, NotFoundError, TooManyRequestsError, UnauthenticatedError as UnauthorizedError, ValidationError } from "./errors";
@@ -746,10 +747,13 @@ export async function peekDriverInvite(token: string): Promise<{ state: "ok" | "
 // ---------- the driver's loads (driver app Today / Loads) ----------
 
 export interface DriverLoadDto {
+  canAddFuelReceipt: boolean;
   id: string;
   reference: string;
   status: string;
   notes: string | null;
+  intermediateStops: import("@rio-gps/core/loads").IntermediateStop[];
+  stopIndex: number;
   pickup: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null };
   delivery: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null };
   deliveredAt: string | null;
@@ -784,12 +788,13 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
   if (phone) await startOwnLoads(phone, own);
   const linked = await sharingTargets(auth.driverId);
   const trucks = linked.filter((t) => t.vehicleId).map((t) => sql`(l.organization_id = ${t.organizationId} and l.vehicle_id = ${t.vehicleId})`);
+  const carriers = await carrierIds(own);
   const ownIn = own.length ? sql`l.organization_id in (${sql.join(own.map((o) => sql`${o}`), sql`, `)})` : sql`false`;
-  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric" }>(sql`
+  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric" }>(sql`
     select l.id, l.reference, l.status, l.notes, l.pickup_name, l.pickup_address, l.pickup_lat, l.pickup_lon, l.pickup_appointment_at,
            l.delivery_name, l.delivery_address, l.delivery_lat, l.delivery_lon, l.delivery_appointment_at, l.ended_at as delivered_at,
            o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.tracking_mode, l.sharing_stopped_at, ${ownIn} as is_own,
-           l.pickup_number, l.route_distance_m, o.unit_system
+           l.intermediate_stops, l.stop_index, l.pickup_number, l.route_distance_m, o.unit_system
     from loads l join organizations o on o.id = l.organization_id and o.status = 'active'
     where (
         ${trucks.length ? sql.join(trucks, sql` or `) : sql`false`}
@@ -805,6 +810,9 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
     reference: r.reference,
     status: r.status,
     notes: r.notes,
+    canAddFuelReceipt: r.is_own && carriers.has(r.org_id) && r.status !== "invited",
+    intermediateStops: r.intermediate_stops,
+    stopIndex: r.stop_index,
     pickup: { name: r.pickup_name, address: r.pickup_address, lat: Number(r.pickup_lat), lon: Number(r.pickup_lon), appointmentAt: iso(r.pickup_appointment_at) },
     delivery: { name: r.delivery_name, address: r.delivery_address, lat: Number(r.delivery_lat), lon: Number(r.delivery_lon), appointmentAt: iso(r.delivery_appointment_at) },
     deliveredAt: iso(r.delivered_at),
@@ -813,7 +821,7 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
     byPhone: r.tracking_mode === "phone",
     paused: Boolean(r.sharing_stopped_at),
     pickupNumber: r.pickup_number,
-    distance: loadDistance(r.route_distance_m === null ? null : Number(r.route_distance_m), { latitude: Number(r.pickup_lat), longitude: Number(r.pickup_lon) }, { latitude: Number(r.delivery_lat), longitude: Number(r.delivery_lon) }),
+    distance: loadDistance(r.route_distance_m === null ? null : Number(r.route_distance_m), { latitude: Number(r.pickup_lat), longitude: Number(r.pickup_lon) }, { latitude: Number(r.delivery_lat), longitude: Number(r.delivery_lon) }, r.intermediate_stops),
     units: r.unit_system === "metric" ? "metric" : "imperial"
   }));
 }

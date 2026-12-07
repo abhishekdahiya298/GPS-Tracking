@@ -20,6 +20,7 @@ export const paperworkSettings = pgTable("paperwork_settings", {
   /** Also send the packet to the person who created the load. */
   toCreator: boolean("to_creator").notNull().default(true),
   /** delivered | complete | manual */
+  loadAlertEmail: text("load_alert_email").notNull().default("once"),
   sendWhen: text("send_when").notNull().default("delivered"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
 });

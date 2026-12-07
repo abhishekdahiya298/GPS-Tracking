@@ -365,6 +365,20 @@
       "when": 1796363061322,
       "tag": "0051_load_pickup_number",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796570727649,
+      "tag": "0052_multi_stop_loads",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796663343962,
+      "tag": "0053_load_email_controls",
+      "breakpoints": true
     }
   ]
 }

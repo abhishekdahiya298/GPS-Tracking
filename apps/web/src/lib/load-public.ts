@@ -119,6 +119,8 @@ async function recordPhoneLoadPositions(match: SQL, input: PingInput, now: Date)
 export interface ShipperView extends OrgDisplay {
   reference: string;
   status: LoadStatus;
+  intermediateStops: import("@rio-gps/core/loads").IntermediateStop[];
+  stopIndex: number;
   pickup: { name: string | null; address: string; latitude: number; longitude: number; appointmentAt: string | null };
   delivery: { name: string | null; address: string; latitude: number; longitude: number; appointmentAt: string | null };
   /** null before the first position, after the load ended, or while the driver paused sharing. */
@@ -143,7 +145,8 @@ export async function viewAsShipper(token: string): Promise<ShipperView | null> 
         { latitude: l.lastLat!, longitude: l.lastLon! },
         l.lastPositionAt!,
         { latitude: l.pickupLat, longitude: l.pickupLon, radiusM: l.pickupRadiusM, appointmentAt: l.pickupAppointmentAt },
-        { latitude: l.deliveryLat, longitude: l.deliveryLon, radiusM: l.deliveryRadiusM, appointmentAt: l.deliveryAppointmentAt }
+        { latitude: l.deliveryLat, longitude: l.deliveryLon, radiusM: l.deliveryRadiusM, appointmentAt: l.deliveryAppointmentAt },
+        l.intermediateStops[l.stopIndex - 1]
       )
     : null;
   return {
@@ -153,6 +156,8 @@ export async function viewAsShipper(token: string): Promise<ShipperView | null> 
     timeFormat: r.org.timeFormat,
     reference: l.reference,
     status: l.status,
+    intermediateStops: l.intermediateStops,
+    stopIndex: l.stopIndex,
     pickup: { name: l.pickupName, address: l.pickupAddress, latitude: l.pickupLat, longitude: l.pickupLon, appointmentAt: l.pickupAppointmentAt?.toISOString() ?? null },
     delivery: { name: l.deliveryName, address: l.deliveryAddress, latitude: l.deliveryLat, longitude: l.deliveryLon, appointmentAt: l.deliveryAppointmentAt?.toISOString() ?? null },
     position: live ? { latitude: l.lastLat!, longitude: l.lastLon!, at: l.lastPositionAt!.toISOString() } : null,

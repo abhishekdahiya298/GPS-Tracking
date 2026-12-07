@@ -1,3 +1,4 @@
+import { stopZone } from "@rio-gps/core/stop-time";
 import { isLoadEnded, isLoadTracking, loadDistance, type LoadDistance } from "@rio-gps/core/loads";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
@@ -124,8 +125,10 @@ export interface LoadRequestDto {
   id: string;
   reference: string;
   from: { id: string; name: string; phone: string | null };
-  pickup: { name: string | null; address: string; appointmentAt: string | null };
-  delivery: { name: string | null; address: string; appointmentAt: string | null };
+  intermediateStops: import("@rio-gps/core/loads").IntermediateStop[];
+  stopIndex: number;
+  pickup: { timeZone: string; name: string | null; address: string; appointmentAt: string | null };
+  delivery: { timeZone: string; name: string | null; address: string; appointmentAt: string | null };
   notes: string | null;
   askedAt: string;
   pickupNumber: string | null;
@@ -140,10 +143,10 @@ export async function driverLoadRequests(auth: DriverAuth): Promise<LoadRequestD
   const d = await me(auth);
   if (!d.phone) return [];
   const own = await ownOrgIds(d.phone, d.id);
-  const rows = await getDb().execute<{ id: string; reference: string; org_id: string; org_name: string; org_phone: string | null; pickup_name: string | null; pickup_address: string; pickup_appointment_at: Date | null; delivery_name: string | null; delivery_address: string; delivery_appointment_at: Date | null; notes: string | null; asked: Date; pickup_number: string | null; route_distance_m: number | null; pickup_lat: number; pickup_lon: number; delivery_lat: number; delivery_lon: number; unit_system: string }>(sql`
+  const rows = await getDb().execute<{ id: string; reference: string; org_id: string; org_name: string; org_phone: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_appointment_at: Date | null; delivery_name: string | null; delivery_address: string; delivery_appointment_at: Date | null; notes: string | null; asked: Date; pickup_number: string | null; route_distance_m: number | null; pickup_lat: number; pickup_lon: number; delivery_lat: number; delivery_lon: number; unit_system: string }>(sql`
     select l.id, l.reference, o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.pickup_name, l.pickup_address, l.pickup_appointment_at,
            l.delivery_name, l.delivery_address, l.delivery_appointment_at, l.notes, coalesce(l.invite_sent_at, l.created_at) as asked,
-           l.pickup_number, l.route_distance_m, l.pickup_lat, l.pickup_lon, l.delivery_lat, l.delivery_lon, o.unit_system
+           l.intermediate_stops, l.stop_index, l.pickup_number, l.route_distance_m, l.pickup_lat, l.pickup_lon, l.delivery_lat, l.delivery_lon, o.unit_system
     from loads l join organizations o on o.id = l.organization_id and o.status = 'active'
     where l.tracking_mode = 'phone' and l.driver_phone = ${d.phone} and l.accepted_at is null and l.status not in ('delivered', 'cancelled', 'declined')
       ${own.length ? sql`and l.organization_id not in (${sql.join(own.map((o) => sql`${o}`), sql`, `)})` : sql``}
@@ -153,12 +156,14 @@ export async function driverLoadRequests(auth: DriverAuth): Promise<LoadRequestD
     id: r.id,
     reference: r.reference,
     from: { id: r.org_id, name: r.org_name, phone: r.org_phone },
-    pickup: { name: r.pickup_name, address: r.pickup_address, appointmentAt: iso(r.pickup_appointment_at) },
-    delivery: { name: r.delivery_name, address: r.delivery_address, appointmentAt: iso(r.delivery_appointment_at) },
+    intermediateStops: r.intermediate_stops,
+    stopIndex: r.stop_index,
+    pickup: { timeZone: stopZone({ lat: Number(r.pickup_lat), lon: Number(r.pickup_lon) }), name: r.pickup_name, address: r.pickup_address, appointmentAt: iso(r.pickup_appointment_at) },
+    delivery: { timeZone: stopZone({ lat: Number(r.delivery_lat), lon: Number(r.delivery_lon) }), name: r.delivery_name, address: r.delivery_address, appointmentAt: iso(r.delivery_appointment_at) },
     notes: r.notes,
     askedAt: iso(r.asked)!,
     pickupNumber: r.pickup_number,
-    distance: loadDistance(r.route_distance_m === null ? null : Number(r.route_distance_m), { latitude: Number(r.pickup_lat), longitude: Number(r.pickup_lon) }, { latitude: Number(r.delivery_lat), longitude: Number(r.delivery_lon) }),
+    distance: loadDistance(r.route_distance_m === null ? null : Number(r.route_distance_m), { latitude: Number(r.pickup_lat), longitude: Number(r.pickup_lon) }, { latitude: Number(r.delivery_lat), longitude: Number(r.delivery_lon) }, r.intermediate_stops),
     units: r.unit_system === "metric" ? "metric" : "imperial"
   }));
 }
@@ -182,6 +187,7 @@ export async function deliverLoad(auth: DriverAuth, loadId: string, receivedBy: 
   const mine = (await driverLoads(auth)).find((l) => l.id === loadId);
   if (!mine) throw new NotFoundError("That load isn't yours");
   if (mine.status === "delivered") return;
+  if (mine.intermediateStops.length && mine.stopIndex <= mine.intermediateStops.length) throw new ValidationError("Complete the other stops before finishing the load.");
   if (mine.status !== "in_transit" && mine.status !== "at_delivery") throw new ValidationError("You can mark it delivered once you have picked it up.");
   const db = getDb();
   const [updated] = await db

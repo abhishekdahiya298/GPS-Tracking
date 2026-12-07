@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
@@ -17,11 +18,24 @@ import { colors, radius, space, themed } from "@/theme";
  * show as missing and the company is told; with no signal, captures wait and send later.
  */
 export default function PaperworkScreen() {
-  const { id, ref } = useLocalSearchParams<{ id: string; ref?: string }>();
+  const { id, ref, mode } = useLocalSearchParams<{ id: string; ref?: string; mode?: string }>();
+  const fuel = mode === "fuel";
   const insets = useSafeAreaInsets();
   const [pw, setPw] = useState<LoadPaperwork | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
+  async function viewReceipt(docId: string) {
+    if (opening) return;
+    setOpening(docId);
+    try {
+      await WebBrowser.openBrowserAsync(await driver.receiptUrl(id, docId));
+    } catch {
+      Alert.alert("Couldn’t open receipt", "Refresh the list and try again.");
+    } finally {
+      setOpening(null);
+    }
+  }
   const [waiting, setWaiting] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [justSent, setJustSent] = useState<string | null>(null);
@@ -29,13 +43,13 @@ export default function PaperworkScreen() {
   const load = useCallback(async () => {
     try {
       await flushPaperwork();
+      setWaiting(await pendingCount(id, fuel));
       setPw(await driver.paperwork(id));
-      setWaiting(await pendingCount(id));
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't load the paperwork.");
     }
-  }, [id]);
+  }, [id, fuel]);
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -45,7 +59,7 @@ export default function PaperworkScreen() {
   async function capture(item: PaperworkLine, how: "scan" | "camera" | "photos" | "files") {
     setBusy(item.key);
     try {
-      const got: Captured[] = how === "scan" ? await scan() : how === "camera" ? await camera() : how === "photos" ? await photos() : await files();
+      const got: Captured[] = how === "scan" ? await scan() : how === "camera" ? await camera() : how === "photos" ? await photos() : await files(fuel);
       if (!got.length) return;
       let queued = false;
       for (const c of got) {
@@ -53,12 +67,14 @@ export default function PaperworkScreen() {
         if (r === "queued") queued = true;
         else setPw(r);
       }
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setJustSent(item.key);
+      if (!queued) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (!queued) setJustSent(item.key);
       setTimeout(() => setJustSent((k) => (k === item.key ? null : k)), 2500);
       if (queued) {
-        setWaiting(await pendingCount(id));
-        Alert.alert("Saved on your phone", "No signal right now. It sends by itself when you're back online.");
+        setWaiting(await pendingCount(id, fuel));
+        Alert.alert("Upload pending", "The upload didn’t finish. We’ll retry when you reopen the app. You can also retry here.", [
+          { text: "Later", style: "cancel" }, { text: "Retry now", onPress: () => void load() }
+        ]);
       }
     } catch (e) {
       Alert.alert("Couldn't add it", e instanceof Error ? e.message : "Try again.");
@@ -68,7 +84,7 @@ export default function PaperworkScreen() {
   }
 
   function more(item: PaperworkLine) {
-    const options = [item.kind === "doc" ? "Take a photo instead" : "Scan as a document", "Choose from photos", "Choose a file (PDF)", "Cancel"];
+    const options = [item.kind === "doc" ? "Take a photo instead" : "Scan as a document", "Choose from photos", fuel ? "Choose files or PDFs" : "Choose a file (PDF)", "Cancel"];
     const pick = (i: number) => {
       if (i === 0) void capture(item, item.kind === "doc" ? "camera" : "scan");
       if (i === 1) void capture(item, "photos");
@@ -78,7 +94,8 @@ export default function PaperworkScreen() {
     else Alert.alert(item.label, undefined, [...options.slice(0, 3).map((text, i) => ({ text, onPress: () => pick(i) })), { text: "Cancel", style: "cancel" as const }]);
   }
 
-  const stops = (["pickup", "delivery"] as const).map((s) => ({ s, items: pw?.items.filter((i) => i.stop === s) ?? [] })).filter((x) => x.items.length);
+  const receipt: PaperworkLine | null = pw?.fuel ? { key: "fuel_receipt", label: "Fuel receipt", kind: "doc", mode: "optional", due: false, missing: false, stop: "fuel", ...pw.fuel } : null;
+  const stops = fuel ? (receipt ? [{ s: "fuel", items: [receipt] }] : []) : (["pickup", "delivery"] as const).map((s) => ({ s, items: pw?.items.filter((i) => i.stop === s) ?? [] })).filter((x) => x.items.length);
 
   return (
     <ScrollView
@@ -86,8 +103,15 @@ export default function PaperworkScreen() {
       contentContainerStyle={[ds.body, { paddingTop: space.lg, paddingBottom: insets.bottom + space.xl }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => (setRefreshing(true), await load(), setRefreshing(false))} />}
     >
-      <Stack.Screen options={{ title: ref ? `Paperwork · ${ref}` : "Paperwork" }} />
-      {pw && pw.missing > 0 ? (
+      <Stack.Screen options={{ title: [fuel ? "Fuel receipts" : "Paperwork", ref].filter(Boolean).join(" · ") }} />
+      {fuel ? (
+        <View style={[styles.banner, { backgroundColor: colors.successSoft }]}>
+          <Ionicons name="receipt-outline" size={22} color={colors.success} />
+          <Text style={[styles.bannerText, { color: colors.foreground }]}>
+            {pw && !receipt ? "Fuel receipts are unavailable for this load." : "Only your carrier receives these receipts. They stay out of the shipment packet."}
+          </Text>
+        </View>
+      ) : pw && pw.missing > 0 ? (
         <PopIn>
           <View style={[styles.banner, { backgroundColor: colors.dangerSoft }]}>
             <Ionicons name="alert-circle" size={20} color={colors.danger} />
@@ -105,15 +129,18 @@ export default function PaperworkScreen() {
       {waiting > 0 ? (
         <View style={[styles.banner, { backgroundColor: colors.muted }]}>
           <Ionicons name="cloud-upload-outline" size={20} color={colors.mutedForeground} />
-          <Text style={[styles.bannerText, { color: colors.mutedForeground }]}>{waiting} waiting for a signal. It sends by itself.</Text>
+          <Text style={[styles.bannerText, { color: colors.mutedForeground }]}>{waiting} pending {waiting === 1 ? "upload" : "uploads"}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void load()} hitSlop={10}>
+            <Text style={{ color: colors.primary, fontWeight: "700" }}>Retry now</Text>
+          </Pressable>
         </View>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {!pw && !error ? <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} /> : null}
-      {pw && pw.items.length === 0 ? <Text style={ds.sub}>No paperwork is needed for this load.</Text> : null}
+      {!fuel && pw && pw.items.length === 0 ? <Text style={ds.sub}>No paperwork is needed for this load.</Text> : null}
       {stops.map(({ s, items }) => (
         <View key={s} style={{ gap: space.sm }}>
-          <Text style={ds.section}>{s === "pickup" ? "AT PICKUP" : "AT DELIVERY"}</Text>
+          <Text style={ds.section}>{fuel ? "ADD RECEIPTS" : s === "pickup" ? "AT PICKUP" : "AT DELIVERY"}</Text>
           {items.map((i, n) => {
             const done = i.count > 0;
             const tone = done ? colors.success : i.missing ? colors.danger : colors.mutedForeground;
@@ -151,7 +178,33 @@ export default function PaperworkScreen() {
           })}
         </View>
       ))}
-      <Text style={styles.fine}>Time and place are saved with each item. Only the company that sent this load sees it.</Text>
+      {fuel && receipt ? (
+        <View style={{ gap: space.sm }}>
+          <Text style={ds.sub}>Use ••• to select up to 5 photos or files at once. You can add more anytime.</Text>
+          {pw?.fuel?.receipts?.length ? (
+            <>
+              <Text style={[ds.section, { marginTop: space.md }]}>YOUR RECEIPTS ({receipt.count})</Text>
+              {pw.fuel.receipts.map((doc, index) => (
+                <Pressable key={doc.id} style={styles.item} accessibilityRole="button"
+                  accessibilityLabel={`View receipt ${receipt.count - index}`} disabled={!!opening}
+                  onPress={() => void viewReceipt(doc.id)}>
+                  <View style={[styles.icon, { backgroundColor: colors.primarySoft }]}>
+                    <Ionicons name={doc.contentType === "application/pdf" ? "document-text-outline" : "image-outline"} size={21} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={styles.label}>Receipt {receipt.count - index} · {doc.contentType === "application/pdf" ? "PDF" : "Photo"}</Text>
+                    <Text style={[styles.state, { color: colors.mutedForeground }]}>
+                      {new Date(doc.at).toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}
+                    </Text>
+                  </View>
+                  {opening === doc.id ? <ActivityIndicator color={colors.primary} /> :
+                    <Text style={{ color: colors.primary, fontWeight: "700" }}>View</Text>}
+                </Pressable>
+              ))}
+            </>
+          ) : null}
+        </View>
+      ) : !fuel ? <Text style={styles.fine}>Time and place are saved with each item.</Text> : null}
     </ScrollView>
   );
 }

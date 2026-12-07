@@ -1,4 +1,5 @@
 "use client";
+import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { CancelLoadDialog } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
 import { formatLoadDistance, isLoadEnded } from "@rio-gps/core/loads";
@@ -31,7 +32,7 @@ type DetailTab = "overview" | "paperwork" | "timeline";
 function StopCard({ title, color, stop, arrivedAt, departedAt }: { title: string; color: string; stop: LoadStopDto; arrivedAt?: string; departedAt?: string }) {
   const t = useTime();
   const name = shortPlace(stop.name, stop.address);
-  const when = [stop.appointmentAt ? `Appt ${t.dateTime(stop.appointmentAt)}` : "No appointment", arrivedAt ? `Arrived ${t.time(arrivedAt)}` : null, departedAt ? `Left ${t.time(departedAt)}` : null].filter(Boolean).join(" · ");
+  const when = [stop.appointmentAt ? `Appt ${stopTime(stop, stop.appointmentAt, t.timeFormat)}` : "No appointment", arrivedAt ? `Arrived ${stopTime(stop, arrivedAt, t.timeFormat, true)}` : null, departedAt ? `Left ${stopTime(stop, departedAt, t.timeFormat, true)}` : null].filter(Boolean).join(" · ");
   return (
     <div className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-2 leading-snug">
       <span aria-hidden="true" className="mt-1 size-3 rounded-full border-[3px] bg-background" style={{ borderColor: color }} />
@@ -84,7 +85,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
     return () => clearInterval(timer);
   }, [ended, refresh]);
 
-  const firstAt = (type: string) => load.events.find((e) => e.type === type)?.at;
+  const firstAt = (type: string, index: number) => load.events.find((e) => e.type === type && (e.stopIndex == null || e.stopIndex === index))?.at;
 
   async function outcome(action: "delivered" | "cancel") {
     try {
@@ -198,7 +199,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
       {/* One screen (no page scroll on a laptop): the map on the left, everything else in tabs on the right. */}
       <div className="grid gap-4 lg:h-[calc(100dvh-176px)] lg:min-h-[500px] lg:grid-cols-[minmax(0,1fr)_380px]">
         <Card className="h-[360px] overflow-hidden p-0 lg:h-full">
-          <LoadMap pickup={load.pickup} delivery={load.delivery} trail={load.trail} position={ended ? null : load.lastPosition} label={`Map of load ${load.reference}`} className="rounded-none" route={routeLine} />
+          <LoadMap middle={load.intermediateStops} pickup={load.pickup} delivery={load.delivery} trail={load.trail} position={ended ? null : load.lastPosition} label={`Map of load ${load.reference}`} className="rounded-none" route={routeLine} />
         </Card>
 
         <Card className="flex min-h-0 flex-col overflow-hidden p-0">
@@ -241,8 +242,8 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                   {(
                     [
                       ["Remaining", load.eta ? fmtDistanceM(load.eta.distanceM, u.system === "imperial") : ended ? (load.status === "delivered" ? "Delivered" : load.status === "cancelled" ? "Cancelled" : "Ended") : load.lastPosition ? "No fresh ping" : "—", Route],
-                      [load.eta?.target === "pickup" ? "ETA to pickup" : "ETA", load.eta ? t.time(load.eta.at) : "—", Clock],
-                      ["Deliver by", load.delivery.appointmentAt ? t.dateTime(load.delivery.appointmentAt) : "No appointment", CalendarClock],
+                      [load.eta?.target === "pickup" ? "ETA to pickup" : "ETA", load.eta ? stopTime(etaStop(load), load.eta.at, t.timeFormat, true) : "—", Clock],
+                      ["Deliver by", load.delivery.appointmentAt ? stopTime(load.delivery, load.delivery.appointmentAt, t.timeFormat) : "No appointment", CalendarClock],
                       ["Last location", load.lastPosition ? <RelativeTime key="rt" iso={load.lastPosition.at} /> : "None yet", MapPin],
                       ["Distance", formatLoadDistance(load.distance, u.system) ?? "—", Route],
                       ["Pickup #", load.pickupNumber ?? "—", Hash]
@@ -260,10 +261,15 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                   ))}
                 </dl>
                 <div className="grid gap-2.5 rounded-xl border border-border p-2.5">
-                  <StopCard title="Pickup" color="#0e7c66" stop={load.pickup} arrivedAt={firstAt("arrived_pickup")} departedAt={firstAt("departed_pickup")} />
-                  <StopCard title="Delivery" color="#d81e2c" stop={load.delivery} arrivedAt={firstAt("arrived_delivery")} departedAt={firstAt("departed_delivery")} />
+                  <StopCard title="Pickup" color="#0e7c66" stop={load.pickup} arrivedAt={firstAt("arrived_pickup", 0)} departedAt={firstAt("departed_pickup", 0)} />
+                  {load.intermediateStops.map((s, i) => (
+                    <StopCard key={i} title={`${i + 2} · ${s.kind === "pickup" ? "Pickup" : "Delivery"}${load.stopIndex === i + 1 && !ended ? " · Current" : ""}`}
+                      color={s.kind === "pickup" ? "#0e7c66" : "#d81e2c"} stop={s}
+                      arrivedAt={firstAt("arrived_" + s.kind, i + 1)} departedAt={firstAt("departed_" + s.kind, i + 1)} />
+                  ))}
+                  <StopCard title="Final delivery" color="#d81e2c" stop={load.delivery} arrivedAt={firstAt("arrived_delivery", load.intermediateStops.length + 1)} departedAt={firstAt("departed_delivery", load.intermediateStops.length + 1)} />
                 </div>
-                {truckRouting && <TruckRoutePanel loadId={load.id} canWrite={canWrite} ended={ended} onRoute={setRouteLine} />}
+                {truckRouting && !load.intermediateStops.length && <TruckRoutePanel loadId={load.id} canWrite={canWrite} ended={ended} onRoute={setRouteLine} />}
                 <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-muted/50 px-2.5 py-2 text-[12.5px]">
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-[11px] font-bold text-white" aria-hidden="true">
                     {(load.driverName ?? "D")

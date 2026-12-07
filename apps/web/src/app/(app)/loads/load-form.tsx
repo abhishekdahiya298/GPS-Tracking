@@ -1,6 +1,8 @@
 "use client";
+import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
+import { useStops } from "./intermediate-stops";
 import { LOAD_RADIUS_DEFAULT_M } from "@rio-gps/core/loads";
-import { toWallTime, wallTimeToUtc } from "@rio-gps/core/timezones";
+import { toWallTime } from "@rio-gps/core/timezones";
 import { Check, Copy, MapPin, MessageCircle, MessageSquareText, Search, Share2 } from "lucide-react";
 import { StopPinMap as StopMap } from "@/components/app/stop-pin-map";
 import Link from "next/link";
@@ -30,7 +32,7 @@ interface StopState {
   latitude: number | null;
   longitude: number | null;
   radiusM: number;
-  /** datetime-local value in the organization's zone, or "". */
+  /** datetime-local value in the stop’s zone, or "". */
   appointment: string;
 }
 
@@ -151,7 +153,7 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
             ))}
           </Select>
         </Field>
-        <Field id={`${id}-appt`} label={`Appointment (${t.abbr()})`} description="Used for on-time / late.">
+        <Field id={`${id}-appt`} label={`Appointment (${stopAbbr(stop, stop.appointment, t.timeZone)})`} description="Used for on-time / late.">
           <Input id={`${id}-appt`} type="datetime-local" value={stop.appointment} onChange={(e) => onChange({ ...stop, appointment: e.target.value })} />
         </Field>
       </div>
@@ -248,7 +250,8 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
   const preVehicle = !initial && prefill?.vehicleId && vehicles.some((v) => v.id === prefill.vehicleId) ? prefill.vehicleId : "";
   const router = useRouter();
   const t = useTime();
-  const fromDto = (s: LoadDetailDto["pickup"]): StopState => ({ name: s.name ?? "", address: s.address, latitude: s.latitude, longitude: s.longitude, radiusM: s.radiusM, appointment: s.appointmentAt ? toWallTime(s.appointmentAt, t.timeZone) : "" });
+  const fromDto = (s: LoadDetailDto["pickup"]): StopState => ({ name: s.name ?? "", address: s.address, latitude: s.latitude, longitude: s.longitude, radiusM: s.radiusM, appointment: s.appointmentAt ? toWallTime(s.appointmentAt, stopZone(s, t.timeZone)) : "" });
+  const extra = useStops(initial?.intermediateStops, initial?.status);
   const [pickup, setPickup] = useState<StopState>(initial ? fromDto(initial.pickup) : emptyStop());
   const [delivery, setDelivery] = useState<StopState>(initial ? fromDto(initial.delivery) : emptyStop());
   const [sendInvite, setSendInvite] = useState(smsAvailable);
@@ -262,17 +265,20 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
   const [stopErrors, setStopErrors] = useState<{ pickup: string | null; delivery: string | null }>({ pickup: null, delivery: null });
   const [created, setCreated] = useState<{ id: string; reference: string; driverLink: string | null; sms: SmsResult | null; share: DriverShare | null; hasApp?: boolean } | null>(null);
 
-  const stopBody = (s: StopState) => ({
+  const stopBody = (s: StopState, original?: string | null) => ({
     name: s.name.trim() || null,
     address: s.address,
     latitude: s.latitude,
     longitude: s.longitude,
     radiusM: s.radiusM,
-    appointmentAt: s.appointment ? wallTimeToUtc(s.appointment, t.timeZone).toISOString() : null
+    appointmentAt: s.appointment ? appointmentUtc(s.appointment, stopZone(s, t.timeZone), original).toISOString() : null
   });
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (extra.invalidTime || missingHour(pickup, pickup.appointment, t.timeZone) || missingHour(delivery, delivery.appointment, t.timeZone))
+      return setError("A clock change skips that local time. Choose another appointment time.");
+    if (extra.incomplete) return setError("Choose an address for every stop.");
     const f = new FormData(e.currentTarget);
     const errs = {
       pickup: pickup.latitude === null ? "Find the pickup address or click its spot on the map." : null,
@@ -297,8 +303,9 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
       driverPhone: String(f.get("driverPhone") ?? "").trim() || null,
       ...(mode === "vehicle" ? { vehicleId: vehicleId || null } : {}),
       notes: String(f.get("notes") ?? "").trim() || null,
-      pickup: stopBody(pickup),
-      delivery: stopBody(delivery)
+      ...extra.payload(),
+      ...(!extra.locked && { pickup: stopBody(pickup, initial?.pickup.appointmentAt) }),
+      delivery: stopBody(delivery, initial?.delivery.appointmentAt)
     };
     setBusy(true);
     setError(null);
@@ -428,12 +435,13 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
           {!initial && <PaperworkPicker onChange={setPaperwork} />}
         </CardContent>
       </Card>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4">
         <Card>
           <CardContent>
-            <StopFields id="pickup" title="Pickup" color="#0e7c66" stop={pickup} onChange={setPickup} error={stopErrors.pickup} />
+            {extra.locked ? <p>First pickup · {pickup.address}</p> : <StopFields id="pickup" title="Pickup" color="#0e7c66" stop={pickup} onChange={setPickup} error={stopErrors.pickup} />}
           </CardContent>
         </Card>
+        <div className="min-w-0">{extra.editor}</div>
         <Card>
           <CardContent>
             <StopFields id="delivery" title="Delivery" color="#d81e2c" stop={delivery} onChange={setDelivery} error={stopErrors.delivery} />

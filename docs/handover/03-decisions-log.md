@@ -6,6 +6,9 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 
 | Date | Decision | Why / notes |
 |---|---|---|
+| 2026-12-07 | Appointment entry and display use the stop’s coordinates and the time zone at the appointment date. Store UTC. | A dispatcher and a driver can work in different zones. Dashboard day grouping still follows company preferences. |
+| 2026-12-07 | Fuel receipts are private load expenses for a carrier’s own linked drivers. | Reuse document storage and the offline upload queue. Exclude fuel from shipment counts, events, PDFs and emails. Broker, outside and unclassified plans cannot use this feature. |
+| 2026-12-06 | Multi-stop loads keep the first pickup and final delivery fields. Additional pickups and deliveries are ordered between them. | Local implementation for review. GPS must visit each intermediate stop before automatic completion. The dispatcher retains manual completion. |
 | 2026-11-30 | Only two plans for sale: **RIO Fleet $50/mo** (carriers) and **RIO Broker $100/mo**, each with a Free plan. Prices hidden ("Ask for price"). | Owner. Simpler offer. Older plans turned off; all companies moved (migration 0041). |
 | 2026-11-30 | New companies get the paid plan of their type free for **30 days**, then Free. Nothing is deleted or blocked after the trial. Free history 90 days, paid 365. | Owner. Engagement first, upsell later. |
 | 2026-11-30 | Carriers don't get the Live loads map. Cameras shows locked in the menu (dash cams not built). Locked items keep their place in the menu. | Owner. |

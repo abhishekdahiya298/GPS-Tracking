@@ -1,3 +1,4 @@
+import { stopTime } from "@rio-gps/core/stop-time";
 import { Ionicons } from "@expo/vector-icons";
 import * as Battery from "expo-battery";
 import { LinearGradient } from "expo-linear-gradient";
@@ -205,7 +206,6 @@ function RequestCard({ r, onAnswer }: { r: DriverRequest; onAnswer: (id: string,
   );
 }
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null);
 
 /** A load sent to the driver's number by a company they don't work for: Accept to share for this load only. */
 function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: string, action: LoadAnswer) => Promise<void> }) {
@@ -242,14 +242,23 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
           <View style={[styles.dot, { backgroundColor: "#136c35" }]} />
           <View style={styles.flex}>
             <Text style={styles.routeName} numberOfLines={1}>{r.pickup.name ?? r.pickup.address}</Text>
-            {r.pickup.appointmentAt ? <Text style={styles.routeSub}>Pickup {when(r.pickup.appointmentAt)}</Text> : r.pickup.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.pickup.address}</Text> : null}
+            {r.pickup.appointmentAt ? <Text style={styles.routeSub}>Pickup {stopTime(r.pickup, r.pickup.appointmentAt)}</Text> : r.pickup.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.pickup.address}</Text> : null}
           </View>
         </View>
+        {r.intermediateStops?.map((s, i) => (
+          <View key={i} style={styles.routeRow}>
+            <View style={[styles.dot, { backgroundColor: s.kind === "pickup" ? "#136c35" : "#d81e2c" }]} />
+            <View style={styles.flex}>
+              <Text style={styles.routeName}>{s.name ?? s.address}</Text>
+              <Text style={styles.routeSub}>{i + 2} · {s.kind}{s.appointmentAt ? " · " + stopTime(s, s.appointmentAt) : ""}</Text>
+            </View>
+          </View>
+        ))}
         <View style={styles.routeRow}>
           <View style={[styles.dot, { backgroundColor: "#d81e2c" }]} />
           <View style={styles.flex}>
             <Text style={styles.routeName} numberOfLines={1}>{r.delivery.name ?? r.delivery.address}</Text>
-            {r.delivery.appointmentAt ? <Text style={styles.routeSub}>Delivery {when(r.delivery.appointmentAt)}</Text> : r.delivery.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.delivery.address}</Text> : null}
+            {r.delivery.appointmentAt ? <Text style={styles.routeSub}>Delivery {stopTime(r.delivery, r.delivery.appointmentAt)}</Text> : r.delivery.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.delivery.address}</Text> : null}
           </View>
         </View>
       </View>

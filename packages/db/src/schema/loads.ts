@@ -48,6 +48,16 @@ export const loads = pgTable(
     vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
     notes: text("notes"),
 
+    intermediateStops: jsonb("intermediate_stops").$type<Array<{
+      kind: "pickup" | "delivery";
+      name: string | null;
+      address: string;
+      latitude: number;
+      longitude: number;
+      radiusM: number;
+      appointmentAt: string | null;
+    }>>().notNull().default([]),
+    stopIndex: integer("stop_index").notNull().default(0),
     pickupName: text("pickup_name"),
     pickupAddress: text("pickup_address").notNull(),
     pickupLat: doublePrecision("pickup_lat").notNull(),
@@ -82,6 +92,7 @@ export const loads = pgTable(
     /** This load's paperwork list when it differs from the company's (A41); null = company settings. */
     paperwork: jsonb("paperwork"),
     /** When the load packet (PDF) was last emailed. */
+    emailedLoadIssues: text("emailed_load_issues").array().notNull().default(sql`'{}'::text[]`),
     packetSentAt: timestamp("packet_sent_at", { withTimezone: true }),
     /** Last paperwork reminder sent to the driver. */
     paperworkRemindedAt: timestamp("paperwork_reminded_at", { withTimezone: true }),

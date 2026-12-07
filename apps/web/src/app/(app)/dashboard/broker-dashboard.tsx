@@ -1,3 +1,4 @@
+import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { dateFormatter, type TimeFormat } from "@rio-gps/core/timezones";
 import {
   AlarmClock,
@@ -278,9 +279,9 @@ export function BrokerDashboard({
 function stopPill(l: LoadSummaryDto, stop: "pickup" | "delivery", f: ReturnType<typeof dateFormatter>): { text: string; cls: string } | null {
   const ok = "bg-success-soft text-success";
   if (l.status === "invited") return { text: "Driver not accepted", cls: "bg-danger-soft text-danger" };
-  if (stop === "pickup" && (l.status === "in_transit" || l.status === "at_delivery")) return { text: "Done", cls: ok };
+  if (!l.intermediateStops.length && stop === "pickup" && (l.status === "in_transit" || l.status === "at_delivery")) return { text: "Done", cls: ok };
   if ((stop === "pickup" && l.status === "at_pickup") || (stop === "delivery" && l.status === "at_delivery")) return { text: "At stop", cls: ok };
-  if (l.eta && l.eta.target === stop) return { text: `ETA ${f.time(new Date(l.eta.at))}`, cls: l.eta.late ? "bg-danger-soft text-danger" : "bg-info-soft text-info" };
+  if (l.eta && l.eta.target === stop) return { text: `ETA ${stopTime(etaStop(l), l.eta.at, f.timeFormat, true)}`, cls: l.eta.late ? "bg-danger-soft text-danger" : "bg-info-soft text-info" };
   return null;
 }
 
@@ -296,13 +297,14 @@ function TodayCard({ d, f, nowMs }: { d: LoadDashboard; f: ReturnType<typeof dat
         <CardContent className="text-sm text-muted-foreground">No pickup or delivery appointments today.</CardContent>
       ) : (
         <ol className="m-0 list-none divide-y divide-border p-0">
-          {d.today.slice(0, 8).map(({ load: l, stop, at }) => {
-            const s = stop === "pickup" ? l.pickup : l.delivery;
-            const pill = stopPill(l, stop, f);
+          {d.today.slice(0, 8).map(({ load: l, stop, at, middleIndex }) => {
+            const s = middleIndex == null ? l[stop] : l.intermediateStops[middleIndex]!;
+            const index = middleIndex == null ? (stop === "pickup" ? 0 : l.intermediateStops.length + 1) : middleIndex + 1;
+            const pill = !l.intermediateStops.length || l.stopIndex === index ? stopPill(l, stop, f) : null;
             return (
-              <li key={`${l.id}-${stop}`}>
+              <li key={`${l.id}-${middleIndex ?? stop}`}>
                 <Link href={`/loads/${l.id}`} className="flex items-center gap-3 px-4 py-2.5 text-sm text-foreground no-underline hover:bg-primary-soft/40 sm:px-5">
-                  <span className={cn("w-[4.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums", Date.parse(at) < nowMs ? "text-muted-foreground" : "text-[#0a2463] dark:text-foreground")}>{f.time(new Date(at))}</span>
+                  <span className={cn("w-[7.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums", Date.parse(at) < nowMs ? "text-muted-foreground" : "text-[#0a2463] dark:text-foreground")}>{stopTime(s, at, f.timeFormat, true)}</span>
                   <span className={cn("size-3.5 shrink-0 rounded-full border-[3px]", stop === "pickup" ? "border-[#15803d]" : "border-[#c81e2b]")} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">

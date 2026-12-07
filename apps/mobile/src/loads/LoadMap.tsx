@@ -35,6 +35,8 @@ function boundsOf(points: [number, number][]): Bounds {
 const TONE_HEX = { good: "#0f5c2c", brand: "#1d4ed8", warn: "#b45309", bad: "#c42b2b", neutral: "#414b59" } as const;
 
 export interface OneLoad {
+  intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
+  stopIndex?: number;
   pickup: { latitude: number; longitude: number };
   delivery: { latitude: number; longitude: number };
   lastPosition: { latitude: number; longitude: number } | null;
@@ -48,22 +50,24 @@ export default function LoadMap({ load, markerColor }: { load: OneLoad; markerCo
   const a: [number, number] = [load.pickup.longitude, load.pickup.latitude];
   const b: [number, number] = [load.delivery.longitude, load.delivery.latitude];
   const at: [number, number] | null = load.lastPosition ? [load.lastPosition.longitude, load.lastPosition.latitude] : null;
-  const bounds = useMemo(() => boundsOf([a, b, ...(at ? [at] : [])]), [a[0], a[1], b[0], b[1], at?.[0], at?.[1]]);
+  const middle = useMemo(() => (load.intermediateStops ?? []).map(s => [s.longitude, s.latitude] as [number, number]), [load.intermediateStops]);
+  const bounds = useMemo(() => boundsOf([a, ...middle, b, ...(at ? [at] : [])]), [middle, a[0], a[1], b[0], b[1], at?.[0], at?.[1]]);
 
   const trail = useMemo<GeoJSON.Feature<GeoJSON.LineString>>(() => {
     const pts = (load.trail ?? []).map(([lng, lat]) => [lng, lat]);
     return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts.length >= 2 ? pts : [a, a] } };
   }, [load.trail]);
-  const plan = useMemo<GeoJSON.Feature<GeoJSON.LineString>>(() => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [at ?? a, b] } }), [a[0], b[0], at?.[0]]);
+  const plan = useMemo<GeoJSON.Feature<GeoJSON.LineString>>(() => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [at ?? a, ...middle.slice(Math.max(0, (load.stopIndex ?? 0) - 1)), b] } }), [middle, load.stopIndex, a[0], a[1], b[0], b[1], at?.[0], at?.[1]]);
   const ends = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
     () => ({
       type: "FeatureCollection",
       features: [
-        { type: "Feature", properties: { color: "#0f5c2c", label: "A" }, geometry: { type: "Point", coordinates: a } },
-        { type: "Feature", properties: { color: "#1d4ed8", label: "B" }, geometry: { type: "Point", coordinates: b } }
+        { type: "Feature", properties: { color: "#0f5c2c", label: middle.length ? "1" : "A" }, geometry: { type: "Point", coordinates: a } },
+        ...middle.map((coordinates, i): GeoJSON.Feature<GeoJSON.Point> => ({ type: "Feature", properties: { color: load.intermediateStops?.[i]?.kind === "pickup" ? "#0f5c2c" : "#1d4ed8", label: String(i + 2) }, geometry: { type: "Point", coordinates } })),
+        { type: "Feature", properties: { color: "#1d4ed8", label: middle.length ? String(middle.length + 2) : "B" }, geometry: { type: "Point", coordinates: b } }
       ]
     }),
-    [a[0], a[1], b[0], b[1]]
+    [middle, a[0], a[1], b[0], b[1]]
   );
   const here = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => ({ type: "FeatureCollection", features: at ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: at } }] : [] }), [at?.[0], at?.[1]]);
 

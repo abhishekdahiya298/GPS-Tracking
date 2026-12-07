@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
@@ -28,7 +28,7 @@ export function PaperworkCard({ initial }: { initial: PaperworkSettings }) {
   const [v, setV] = useState(initial);
   const [email, setEmail] = useState("");
   const [saving, setSaving] = useState(false);
-  const dirty = JSON.stringify(v) !== JSON.stringify(initial);
+  const dirty = !!email.trim() || JSON.stringify(v) !== JSON.stringify(initial);
 
   const setItem = (key: string, patch: Partial<PaperworkItem>) => setV({ ...v, items: v.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) });
   function addItem(stop: PaperworkItem["stop"]) {
@@ -42,9 +42,14 @@ export function PaperworkCard({ initial }: { initial: PaperworkSettings }) {
     setEmail("");
   }
   async function save() {
+    const address = email.trim().toLowerCase();
+    if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return toast.error("Enter a valid email address");
+    const next = address ? { ...v, recipients: [...new Set([...v.recipients, address])] } : v;
     setSaving(true);
     try {
-      await api("/api/organization/paperwork", { method: "PUT", json: v });
+      await api("/api/organization/paperwork", { method: "PUT", json: next });
+      setV(next);
+      setEmail("");
       toast.success("Load paperwork saved");
       router.refresh();
     } catch (err) {
@@ -68,7 +73,7 @@ export function PaperworkCard({ initial }: { initial: PaperworkSettings }) {
           </span>
           <div>
             <CardTitle>Load paperwork</CardTitle>
-            <CardDescription>What your drivers send at pickup and delivery, and who gets the load packet (one PDF with everything).</CardDescription>
+            <CardDescription>What your drivers send at pickup and delivery, and who gets the load packet (one PDF with shipment documents).</CardDescription>
           </div>
         </div>
       </CardHeader>
@@ -149,8 +154,17 @@ export function PaperworkCard({ initial }: { initial: PaperworkSettings }) {
               <Upload className="size-4 text-primary" aria-hidden="true" /> They can always switch to the camera or upload a file. Time and place are recorded; it works offline.
             </p>
           </section>
-          <section className="grid gap-3 rounded-xl border border-border p-3">
-            <b className="flex items-center gap-2 text-sm">
+          <section id="load-emails" className="grid scroll-mt-24 gap-3 rounded-xl border border-border p-3">
+            <label className="grid gap-2 text-sm font-semibold">
+              Tracking alert emails
+              <Select value={v.loadAlertEmail ?? "once"} onChange={e => setV({ ...v, loadAlertEmail: e.target.value as PaperworkSettings["loadAlertEmail"] })}>
+                <option value="off">Off</option>
+                <option value="once">Once per issue per load</option>
+                <option value="every">Every occurrence</option>
+              </Select>
+            </label>
+            <p className="m-0 text-xs text-muted-foreground">Covers delays, lost signal, paused sharing and location turned off. In-app and push alerts stay on.</p>
+            <b className="flex items-center gap-2 border-t border-border pt-3 text-sm">
               <Mail className="size-4 text-primary" aria-hidden="true" /> Load packet email
             </b>
             <div role="radiogroup" aria-label="Send automatically" className="flex flex-wrap gap-1.5">
@@ -190,7 +204,7 @@ export function PaperworkCard({ initial }: { initial: PaperworkSettings }) {
       </CardContent>
       <CardFooter className="justify-end gap-2">
         {dirty && (
-          <Button variant="secondary" onClick={() => setV(initial)}>
+          <Button variant="secondary" onClick={() => { setV(initial); setEmail(""); }}>
             Cancel
           </Button>
         )}

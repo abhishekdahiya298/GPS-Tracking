@@ -19,6 +19,9 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
   const [pw, setPw] = useState<LoadPaperworkDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [addresses, setAddresses] = useState<string | null>(null);
+  const recipientText = addresses ?? pw?.packet.recipients.join(", ") ?? "";
+  const recipients = [...new Set(recipientText.split(/[,;\s]+/).filter(Boolean).map(e => e.toLowerCase()))];
   const fileRef = useRef<HTMLInputElement>(null);
   const [target, setTarget] = useState<string>("");
   const t = useTime();
@@ -62,9 +65,12 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
     }
   }
   async function sendPacket() {
+    if (!recipients.length || recipients.length > 11 || recipients.some(e => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) {
+      return toast.error("Enter 1 to 11 valid email addresses, separated by commas.");
+    }
     setBusy("send");
     try {
-      const r = await api<{ sentTo: string[]; paperwork: LoadPaperworkDto }>(`/api/loads/${loadId}/packet`, { method: "POST", json: {} });
+      const r = await api<{ sentTo: string[]; paperwork: LoadPaperworkDto }>(`/api/loads/${loadId}/packet`, { method: "POST", json: { to: recipients } });
       setPw(r.paperwork);
       toast.success(`Packet sent to ${r.sentTo.join(", ")}`);
     } catch (e) {
@@ -99,7 +105,7 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
               </Button>
               <Button asChild size="sm" variant="secondary">
                 <a href={`/api/loads/${loadId}/packet?download=1`}>
-                  <Download aria-hidden="true" /> Download all
+                  <Download aria-hidden="true" /> Download packet
                 </a>
               </Button>
             </span>
@@ -119,6 +125,20 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
           />
           {error && <p className="m-0 text-sm text-danger">{error}</p>}
           {!pw && !error && <Skeleton className="h-40" />}
+          {pw?.fuelReceipts && (
+            <section className="grid gap-2 rounded-xl border border-border bg-muted/40 p-3">
+              <strong className="text-sm">Fuel receipts ({pw.fuelReceipts.length}) · Carrier only</strong>
+              <span className="text-xs text-muted-foreground">Separate from the shipment packet.</span>
+              {!pw.fuelReceipts.length && <span className="text-sm">No fuel receipts yet.</span>}
+              {pw.fuelReceipts.map((d, i) => (
+                <div key={d.id} className="flex flex-wrap items-center gap-3 text-sm">
+                  <a className="flex-1 text-primary underline" href={docUrl(d)} target="_blank" rel="noreferrer">Receipt {i + 1} · {t.dateTime(d.at)}</a>
+                  <a href={docUrl(d, true)} aria-label={`Download receipt ${i + 1}`}><Download className="size-4" /></a>
+                  {canWrite && <button type="button" aria-label={`Remove receipt ${i + 1}`} onClick={() => void remove(d)}><Trash2 className="size-4 text-danger" /></button>}
+                </div>
+              ))}
+            </section>
+          )}
           {pw && pw.items.length === 0 && <p className="m-0 text-sm text-muted-foreground">No paperwork is asked for this load. Change the list in Settings → Load paperwork.</p>}
           {stops.map(({ s, items }) => (
             <section key={s} className="grid gap-2">
@@ -195,12 +215,12 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
         </CardHeader>
         <CardContent className="grid gap-3 text-sm">
           <div className="flex items-center gap-3 rounded-xl bg-muted/50 p-2.5">
-            <span className="grid size-10 place-items-center rounded-lg bg-danger-soft text-danger">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-danger-soft text-danger">
               <FileText className="size-5" aria-hidden="true" />
             </span>
             <span className="grid min-w-0 flex-1">
-              <b className="truncate">{reference.replace(/[^\w.-]+/g, "-")}-packet.pdf</b>
-              <span className="text-xs text-muted-foreground">Details, timeline and every document</span>
+              <b className="break-all">{reference.replace(/[^\w.-]+/g, "-")}-packet.pdf</b>
+              <span className="text-xs text-muted-foreground">Shipment details, timeline and paperwork</span>
             </span>
             <Button asChild size="sm" variant="secondary">
               <a href={`/api/loads/${loadId}/packet`} target="_blank" rel="noreferrer">
@@ -209,17 +229,22 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
             </Button>
           </div>
           {pw && (
-            <p className="m-0 text-muted-foreground">
-              {pw.packet.sendWhen === "manual" ? "Sent only when you click Send." : pw.packet.sendWhen === "complete" ? "Sends when all required paperwork is in" : "Sends when the load is delivered"}
-              {pw.packet.recipients.length ? (
-                <>
-                  {" "}
-                  to <b className="text-foreground">{pw.packet.recipients.join(", ")}</b>.
-                </>
-              ) : (
-                "."
+            <div className="grid gap-1 text-xs leading-5 text-muted-foreground">
+              <b className="text-foreground">{pw.packet.sendWhen === "manual" ? "Manual sending only" : pw.packet.sendWhen === "complete" ? "Automatic email when paperwork is complete" : "Automatic email on delivery"}</b>
+              {pw.packet.sendWhen !== "manual" && !pw.packet.sentAt && (
+                <span className="break-all">{pw.packet.recipients.length ? `To ${pw.packet.recipients.join(", ")}` : "No automatic recipients configured."}</span>
               )}
-            </p>
+              {pw.fuelReceipts && <span>Fuel receipts are never included.</span>}
+            </div>
+          )}
+          {pw && canWrite && (
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Send this packet to
+              <textarea rows={2} className="w-full resize-y rounded-lg border border-border bg-background p-2 text-sm font-normal text-foreground"
+                placeholder="billing@example.com, customer@example.com" value={recipientText}
+                onChange={e => setAddresses(e.target.value)} />
+              <span className="text-xs font-normal text-muted-foreground">Only the addresses above will receive this email. Separate addresses with commas.</span>
+            </label>
           )}
           {pw?.packet.sentAt ? (
             <p className="m-0 flex items-center gap-1.5 text-success">
@@ -230,12 +255,12 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
           )}
           {canWrite && (
             <div className="flex flex-wrap gap-2">
-              <Button onClick={sendPacket} loading={busy === "send"}>
+              <Button disabled={!pw || !recipients.length} onClick={sendPacket} loading={busy === "send"}>
                 <Send aria-hidden="true" /> {pw?.packet.sentAt ? "Send again" : "Send now"}
               </Button>
               {pw && pw.missing > 0 && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Bell className="size-3.5" aria-hidden="true" /> Driver reminded automatically
+                  <Bell className="size-3.5" aria-hidden="true" /> Driver reminders are sent in the app
                 </span>
               )}
             </div>
