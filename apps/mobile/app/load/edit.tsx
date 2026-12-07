@@ -27,6 +27,7 @@ export default function EditLoadScreen() {
   const [orig, setOrig] = useState<Awaited<ReturnType<typeof loadsApi.get>> | null>(null);
   const [reference, setReference] = useState("");
   const [pickupNumber, setPickupNumber] = useState("");
+  const [deliveryNumber, setDeliveryNumber] = useState("");
   const [customer, setCustomer] = useState("");
   const [notes, setNotes] = useState("");
   const extra = useExtraStops(!!orig && !["invited", "tracking"].includes(orig.status));
@@ -45,6 +46,7 @@ export default function EditLoadScreen() {
         extra.init(l.intermediateStops ?? []);
         setReference(l.reference);
         setPickupNumber(l.pickupNumber ?? "");
+        setDeliveryNumber(l.deliveryNumber ?? "");
         setCustomer(l.customerName ?? "");
         setNotes(l.notes ?? "");
         setPickup(placeOf(l.pickup));
@@ -67,6 +69,7 @@ export default function EditLoadScreen() {
     const patch: Parameters<typeof loadsApi.update>[1] = {};
     if (reference.trim() !== orig.reference) patch.reference = reference.trim();
     if ((pickupNumber.trim() || null) !== (orig.pickupNumber ?? null)) patch.pickupNumber = pickupNumber.trim() || null;
+    if ((deliveryNumber.trim() || null) !== (orig.deliveryNumber ?? null)) patch.deliveryNumber = deliveryNumber.trim() || null;
     if ((customer.trim() || null) !== orig.customerName) patch.customerName = customer.trim() || null;
     if ((notes.trim() || null) !== orig.notes) patch.notes = notes.trim() || null;
     if (!pickedUp && (!same(pickup, orig.pickup) || iso(pickupAt) !== orig.pickup.appointmentAt)) patch.pickup = { ...pickup, appointmentAt: iso(pickupAt) };
@@ -127,15 +130,17 @@ export default function EditLoadScreen() {
         {extra.deliveriesEditor}
         <PlaceField label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} (final)` : "Final delivery"} value={delivery} onChange={setDelivery} near={pickup} />
         <TimeField label="Deliver by" place={delivery} value={apptAt} onChange={setApptAt} />
+        <Field label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} number (optional)` : "Delivery number (optional)"} value={deliveryNumber} onChangeText={setDeliveryNumber} placeholder="Delivery #, appt #" autoCapitalize="characters" />
         {extra.deliveriesEditor !== null ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
             {!extra.full && (
               <AddStopButton
                 kind="delivery"
                 onPress={() => {
-                  extra.addDelivery({ place: delivery, at: apptAt });
+                  extra.addDelivery({ place: delivery, at: apptAt, number: deliveryNumber });
                   setDelivery(null);
                   setApptAt(null);
+                  setDeliveryNumber("");
                 }}
               />
             )}
@@ -148,6 +153,7 @@ export default function EditLoadScreen() {
                   if (!prev) return;
                   setDelivery(prev.place);
                   setApptAt(prev.at);
+                  setDeliveryNumber(prev.number ?? "");
                 }}
               >
                 Remove last delivery

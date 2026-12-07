@@ -4,7 +4,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 
 ## Load stops, pickup numbers, where it is now · 2026-12-08 (local review)
 
-- Every pickup has its own pickup number (first pickup: `loads.pickup_number`; extra pickups: `intermediate_stops[].pickupNumber`, jsonb, no migration). Shown on the load page, quick view and driver app; never on the shipper's link.
+- Every pickup and delivery has its own optional number: first pickup `loads.pickup_number`, final delivery `loads.delivery_number` (migration 0054, additive), extra stops `intermediate_stops[].number` (jsonb). Shown on the load page and in both apps; never on the shipper's link.
 - Load forms (web dialog, full form, app new/edit): pickups first with "Add pickup" under them, deliveries after with "Add delivery" under the final delivery (the current final moves up). One line per stop; the New/Edit load dialog fits 1366×768 with four stops.
 - Loads list "Where it is" and the shipper's link: the town at the last position (our own town list, no outside lookup) and the distance to the next stop.
 

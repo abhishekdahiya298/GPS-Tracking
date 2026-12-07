@@ -85,6 +85,7 @@ export interface DriverLoad {
   paused?: boolean;
   /** The number to give at the shipper (older servers leave it out). */
   pickupNumber?: string | null;
+  deliveryNumber?: string | null;
   /** Pickup → delivery (older servers leave it out). */
   distance?: LoadDistance;
   /** The sending company's units. */

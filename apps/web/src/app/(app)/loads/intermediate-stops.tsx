@@ -9,11 +9,11 @@ import { useTime } from "@/components/app/time-context";
 
 type Draft = { id: number; kind: StopKind; place: Place | null; at: string; radiusM: number; number: string; was?: string | null };
 /** The final delivery as the form holds it, so "Add delivery" can move it up into the list. */
-export type FinalStop = { place: Place | null; at: string };
+export type FinalStop = { place: Place | null; at: string; number?: string };
 
 export const STOP_COLOR = { pickup: "#15803d", delivery: "#b91c1c" } as const;
 const iconButton = "grid size-7 cursor-pointer place-items-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-default disabled:opacity-35";
-/** One line per stop: label · place · pickup # · time · actions (deliveries: the place takes the # column). */
+/** One line per stop: label · place · pickup # / delivery # · time · actions. */
 export const STOP_GRID = "grid items-center gap-2 sm:grid-cols-[92px_minmax(0,1fr)_112px_168px_92px]";
 export const NUMBER_INPUT = "h-10 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground";
 
@@ -46,7 +46,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
   const id = useRef(initial.length);
   const locked = !!status && !["invited", "tracking"].includes(status);
   const [rows, setRows] = useState<Draft[]>(() => initial.map((s, i) => ({
-    id: i, kind: s.kind, place: { ...s, name: s.name ?? "" }, radiusM: s.radiusM, number: s.pickupNumber ?? "", was: s.appointmentAt,
+    id: i, kind: s.kind, place: { ...s, name: s.name ?? "" }, radiusM: s.radiusM, number: s.number ?? "", was: s.appointmentAt,
     at: s.appointmentAt ? toWallTime(s.appointmentAt, stopZone(s, t.timeZone)) : ""
   })));
   // Always pickups before deliveries, each group in the order the dispatcher set.
@@ -67,7 +67,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
       if (!other) return all;
       return all.map((x) => (x.id === r.id ? other : x.id === other.id ? r : x));
     });
-  const blank = (kind: StopKind, from?: FinalStop): Draft => ({ id: id.current++, kind, place: from?.place ?? null, at: from?.at ?? "", radiusM: LOAD_RADIUS_DEFAULT_M, number: "" });
+  const blank = (kind: StopKind, from?: FinalStop): Draft => ({ id: id.current++, kind, place: from?.place ?? null, at: from?.at ?? "", radiusM: LOAD_RADIUS_DEFAULT_M, number: from?.number ?? "" });
   const addPickup = () => setRows((all) => [...all, blank("pickup")]);
   /** The current final delivery moves up into the list; the form then clears its final delivery for the new last stop. */
   const addDelivery = (final: FinalStop) => setRows((all) => [...all, blank("delivery", final)]);
@@ -76,7 +76,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
     const last = deliveries.at(-1);
     if (!last) return null;
     remove(last.id);
-    return { place: last.place, at: last.at };
+    return { place: last.place, at: last.at, number: last.number };
   };
 
   const row = (r: Draft, n: number, of: number) => {
@@ -85,10 +85,10 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
     return (
       <div key={r.id} className={STOP_GRID}>
         <StopLabel kind={r.kind} title={label} zone={r.place ? stopAbbr(r.place, r.at, t.timeZone, r.was) : null} />
-        <div className={r.kind === "delivery" ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+        <div className="min-w-0">
           <PlaceField id={`stop-${r.id}`} label={`${label} address`} value={r.place} onChange={(place) => update(r.id, { place })} />
         </div>
-        {r.kind === "pickup" && <input aria-label={`${label} number`} className={NUMBER_INPUT} placeholder="Pickup #" maxLength={40} value={r.number} onChange={(e) => update(r.id, { number: e.target.value })} />}
+        <input aria-label={`${label} number (optional)`} className={NUMBER_INPUT} placeholder={r.kind === "pickup" ? "Pickup #" : "Delivery #"} maxLength={40} value={r.number} onChange={(e) => update(r.id, { number: e.target.value })} />
         {timeField ? (
           timeField({ id: r.id, label, place: r.place, at: r.at, zone: stopAbbr(r.place, r.at, t.timeZone, r.was), clear: () => update(r.id, { at: "" }) })
         ) : (
@@ -155,7 +155,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
               kind: r.kind,
               name: r.place?.name || null,
               radiusM: r.radiusM,
-              pickupNumber: r.kind === "pickup" ? r.number.trim() || null : null,
+              number: r.number.trim() || null,
               appointmentAt: r.at ? appointmentUtc(r.at, stopZone(r.place, t.timeZone), r.was ?? undefined).toISOString() : null
             }))
           }

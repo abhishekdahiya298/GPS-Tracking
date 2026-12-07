@@ -292,18 +292,22 @@ describe("loads: decline and manual outcomes", () => {
 });
 
 
-it("keeps a pickup number on each extra pickup, never on deliveries or the shipper's link", async () => {
-  const p2 = { ...PICKUP, ...north(PICKUP, 15000), kind: "pickup", address: "Second shipper", pickupNumber: " PO-2 " };
-  const d1 = { ...PICKUP, ...north(PICKUP, 30000), kind: "delivery", address: "First receiver", pickupNumber: "ignored" };
-  const { json, res } = await create("dispatch", newLoad({ reference: "PNUM", pickupNumber: "PO-1", intermediateStops: [p2, d1] }));
+it("keeps an optional number on every pickup and delivery, never on the shipper's link", async () => {
+  const p2 = { ...PICKUP, ...north(PICKUP, 15000), kind: "pickup", address: "Second shipper", number: " PO-2 " };
+  const d1 = { ...PICKUP, ...north(PICKUP, 30000), kind: "delivery", address: "First receiver", number: "APPT-1" };
+  const d2 = { ...PICKUP, ...north(PICKUP, 40000), kind: "delivery", address: "Second receiver" };
+  const { json, res } = await create("dispatch", newLoad({ reference: "PNUM", pickupNumber: "PO-1", deliveryNumber: "APPT-9", intermediateStops: [p2, d1, d2] }));
   expect(res.status).toBe(201);
   const detail = await (await loadGET(req("GET", "/api/loads/" + json.id, "dispatch"), p(json.id))).json();
-  expect(detail.pickupNumber).toBe("PO-1");
-  expect(detail.intermediateStops[0]).toMatchObject({ kind: "pickup", pickupNumber: "PO-2" });
-  expect(detail.intermediateStops[1].pickupNumber).toBeUndefined();
+  expect(detail).toMatchObject({ pickupNumber: "PO-1", deliveryNumber: "APPT-9" });
+  expect(detail.intermediateStops.map((s: { number?: string }) => s.number)).toEqual(["PO-2", "APPT-1", undefined]);
+  // Clearing the final delivery number.
+  expect((await loadPATCH(req("PATCH", "/api/loads/" + json.id, "dispatch", { deliveryNumber: null }), p(json.id))).status).toBe(200);
+  expect((await (await loadGET(req("GET", "/api/loads/" + json.id, "dispatch"), p(json.id))).json()).deliveryNumber).toBeNull();
   const link = await (await shipperPOST(req("POST", "/api/loads/" + json.id + "/shipper-link", "dispatch"), p(json.id))).json();
   const view = await (await trackPOST(pub("/api/track/view", { token: tokenOf(link.shipperLink) }))).json();
-  expect(view.intermediateStops[0]).not.toHaveProperty("pickupNumber");
+  expect(view.intermediateStops.some((s: object) => "number" in s)).toBe(false);
+  expect(view).not.toHaveProperty("deliveryNumber");
 });
 
 it("tracks mixed stops in order and only ends after the last delivery", async () => {

@@ -36,6 +36,8 @@ export const loads = pgTable(
     customerName: text("customer_name"),
     /** The number the driver gives at the shipper (pickup #, PO, BOL). */
     pickupNumber: text("pickup_number"),
+    /** The number the driver gives at the final delivery (optional). */
+    deliveryNumber: text("delivery_number"),
     /** Why it was cancelled (asked in the Cancel load popup). */
     cancelReason: text("cancel_reason"),
     /** Road distance pickup -> delivery for a truck, when a routing service is set up. */
@@ -56,8 +58,8 @@ export const loads = pgTable(
       longitude: number;
       radiusM: number;
       appointmentAt: string | null;
-      /** Pickups only: the number the driver gives at this shipper. */
-      pickupNumber?: string | null;
+      /** Pickup # or delivery # for this stop (PO, BOL, appointment #). */
+      number?: string | null;
     }>>().notNull().default([]),
     stopIndex: integer("stop_index").notNull().default(0),
     pickupName: text("pickup_name"),

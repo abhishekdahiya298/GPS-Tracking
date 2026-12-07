@@ -160,7 +160,7 @@ export async function viewAsShipper(token: string): Promise<ShipperView | null> 
     reference: l.reference,
     status: l.status,
     // The shipper's link shows places and times only (pickup numbers stay with the carrier and driver).
-    intermediateStops: l.intermediateStops.map(({ pickupNumber: _n, ...stop }) => stop),
+    intermediateStops: l.intermediateStops.map(({ number: _n, ...stop }) => stop),
     stopIndex: l.stopIndex,
     pickup: { name: l.pickupName, address: l.pickupAddress, latitude: l.pickupLat, longitude: l.pickupLon, appointmentAt: l.pickupAppointmentAt?.toISOString() ?? null },
     delivery: { name: l.deliveryName, address: l.deliveryAddress, latitude: l.deliveryLat, longitude: l.deliveryLon, appointmentAt: l.deliveryAppointmentAt?.toISOString() ?? null },

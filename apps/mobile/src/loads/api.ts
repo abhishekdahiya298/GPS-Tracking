@@ -22,6 +22,7 @@ export interface NewLoadInput {
   reference: string;
   customerName: string | null;
   pickupNumber?: string | null;
+  deliveryNumber?: string | null;
   carrierName: string | null;
   driverName: string | null;
   driverPhone: string | null;
@@ -101,7 +102,7 @@ export const loadsApi = {
   list: (filter: "active" | "ended" | "all" = "all") => api.get<{ loads: LoadSummary[] }>("loads", { filter }).then((r) => r.loads),
   get: (id: string) => api.get<LoadDetail>(`loads/${id}`),
   /** Edit load (U8): only the fields sent change. The server tells the driver's app. */
-  update: (id: string, patch: { reference?: string; pickupNumber?: string | null; customerName?: string | null; notes?: string | null; intermediateStops?: NewLoadInput["intermediateStops"]; pickup?: StopInput; delivery?: StopInput }) =>
+  update: (id: string, patch: { reference?: string; pickupNumber?: string | null; deliveryNumber?: string | null; customerName?: string | null; notes?: string | null; intermediateStops?: NewLoadInput["intermediateStops"]; pickup?: StopInput; delivery?: StopInput }) =>
     api.send<unknown>(`loads/${id}`, { method: "PATCH", body: patch }).then((r) => r.data),
   create: (input: NewLoadInput) => api.post<{ id: string; driverLink: string | null; hasApp?: boolean; share?: { phone: string | null; message: string } | null }>("loads", input),
   shipperLink: (id: string) => api.post<{ shipperLink: string }>(`loads/${id}/shipper-link`),

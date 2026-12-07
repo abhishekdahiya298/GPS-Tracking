@@ -24,6 +24,7 @@ export interface LoadSummary {
   customerName: string | null;
   /** The number the driver gives at the shipper (older servers leave it out). */
   pickupNumber?: string | null;
+  deliveryNumber?: string | null;
   /** Pickup → delivery (older servers leave it out). */
   distance?: LoadDistance;
   cancelReason: string | null;

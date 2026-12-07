@@ -47,6 +47,7 @@ export default function NewLoadScreen() {
   const [reference, setReference] = useState("");
   const [customer, setCustomer] = useState("");
   const [pickupNumber, setPickupNumber] = useState("");
+  const [deliveryNumber, setDeliveryNumber] = useState("");
   const [carrier, setCarrier] = useState("");
   const extra = useExtraStops();
   const [pickup, setPickup] = useState<PickedPlace | null>(null);
@@ -103,6 +104,7 @@ export default function NewLoadScreen() {
         reference: reference.trim(),
         customerName: customer.trim() || null,
         pickupNumber: pickupNumber.trim() || null,
+        deliveryNumber: deliveryNumber.trim() || null,
         carrierName: broker ? carrier.trim() || null : null,
         driverName: broker ? (lookup?.name ?? null) : driver!.name,
         driverPhone: broker ? e164 : driver!.phone,
@@ -202,15 +204,17 @@ export default function NewLoadScreen() {
         {extra.deliveriesEditor}
         <PlaceField label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} (final)` : "Final delivery"} value={delivery} onChange={setDelivery} near={pickup} />
         <TimeField label="Delivery appointment" place={delivery} value={apptAt} onChange={setApptAt} />
+        <Field label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} number (optional)` : "Delivery number (optional)"} value={deliveryNumber} onChangeText={setDeliveryNumber} placeholder="Delivery #, appt #" autoCapitalize="characters" />
         {extra.deliveriesEditor !== null ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
             {!extra.full && (
               <AddStopButton
                 kind="delivery"
                 onPress={() => {
-                  extra.addDelivery({ place: delivery, at: apptAt });
+                  extra.addDelivery({ place: delivery, at: apptAt, number: deliveryNumber });
                   setDelivery(null);
                   setApptAt(null);
+                  setDeliveryNumber("");
                 }}
               />
             )}
@@ -223,6 +227,7 @@ export default function NewLoadScreen() {
                   if (!prev) return;
                   setDelivery(prev.place);
                   setApptAt(prev.at);
+                  setDeliveryNumber(prev.number ?? "");
                 }}
               >
                 Remove last delivery

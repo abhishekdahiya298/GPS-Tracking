@@ -83,6 +83,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const [carrier, setCarrier] = useState("");
   const [customer, setCustomer] = useState(edit?.customerName ?? "");
   const [pickupNumber, setPickupNumber] = useState(edit?.pickupNumber ?? "");
+  const [deliveryNumber, setDeliveryNumber] = useState(edit?.deliveryNumber ?? "");
   const [bPhone, setBPhone] = useState("");
   const [bName, setBName] = useState("");
   const stopsCb = useRef(onStops);
@@ -117,7 +118,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     setError(null);
     if (edit) {
       try {
-        await api(`/api/loads/${edit.id}`, { method: "PATCH", json: { customerName: customer.trim() || null, pickupNumber: pickupNumber.trim() || null, reference: reference.trim(), ...extra.payload(), ...(!extra.locked && { pickup: { ...stop(pickup, pickupAt), radiusM: edit.pickup.radiusM } }), delivery: { ...stop(delivery, deliveryAt), radiusM: edit.delivery.radiusM } } });
+        await api(`/api/loads/${edit.id}`, { method: "PATCH", json: { customerName: customer.trim() || null, pickupNumber: pickupNumber.trim() || null, deliveryNumber: deliveryNumber.trim() || null, reference: reference.trim(), ...extra.payload(), ...(!extra.locked && { pickup: { ...stop(pickup, pickupAt), radiusM: edit.pickup.radiusM } }), delivery: { ...stop(delivery, deliveryAt), radiusM: edit.delivery.radiusM } } });
         toast.success(`${reference.trim()} saved`);
         onCreated?.({ id: edit.id, reference: reference.trim() });
         onClose();
@@ -137,6 +138,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
           trackingMode: broker ? "phone" : follow,
           customerName: customer.trim() || null,
           pickupNumber: pickupNumber.trim() || null,
+          deliveryNumber: deliveryNumber.trim() || null,
           ...(follow === "vehicle" ? { vehicleId: driver.vehicle!.id } : {}),
           notes: notes.trim() || null,
           ...extra.payload(),
@@ -180,17 +182,13 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     return (
       <div className={STOP_GRID}>
         <StopLabel kind={key} title={title} zone={place ? stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt) : null} />
-        <div className={isPickup ? "min-w-0" : "min-w-0 sm:col-span-2"}>
+        <div className="min-w-0">
           <PlaceField id={`nl-${key}`} label={title} value={place} onChange={isPickup ? setPickup : setDelivery} invalid={tried && !place} near={isPickup ? (driver.position ?? delivery) : (pickup ?? driver.position)} />
         </div>
-        {isPickup && (
-          <>
-            <label htmlFor="nl-pickupno" className="sr-only">
-              Pickup number
-            </label>
-            <input id="nl-pickupno" className={NUMBER_INPUT} value={pickupNumber} onChange={(e) => setPickupNumber(e.target.value)} maxLength={40} placeholder="Pickup #" />
-          </>
-        )}
+        <label htmlFor={`nl-${key}-no`} className="sr-only">
+          {isPickup ? "Pickup number" : "Delivery number"} (optional)
+        </label>
+        <input id={`nl-${key}-no`} className={NUMBER_INPUT} value={isPickup ? pickupNumber : deliveryNumber} onChange={(e) => (isPickup ? setPickupNumber : setDeliveryNumber)(e.target.value)} maxLength={40} placeholder={isPickup ? "Pickup #" : "Delivery #"} />
         <div className="sm:col-span-2">
           <label htmlFor={`nl-${key}-at`} className="sr-only">
             {isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
@@ -266,9 +264,10 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                     <AddDeliveryButton
                       disabled={extra.full}
                       onClick={() => {
-                        extra.addDelivery({ place: delivery, at: deliveryAt });
+                        extra.addDelivery({ place: delivery, at: deliveryAt, number: deliveryNumber });
                         setDelivery(null);
                         setDeliveryAt("");
+                        setDeliveryNumber("");
                       }}
                     />
                     {extra.deliveryCount > 1 && (
@@ -280,6 +279,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                           if (!prev) return;
                           setDelivery(prev.place);
                           setDeliveryAt(prev.at);
+                          setDeliveryNumber(prev.number ?? "");
                         }}
                       >
                         Remove last delivery

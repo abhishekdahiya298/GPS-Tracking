@@ -8,7 +8,7 @@ import { TimeField } from "./TimeField";
 
 type Draft = { id: number; kind: StopKind; place: PickedPlace | null; at: Date | null; radiusM: number; number: string };
 /** The final delivery as the form holds it, so "Add delivery" can move it up into the list. */
-export type FinalStop = { place: PickedPlace | null; at: Date | null };
+export type FinalStop = { place: PickedPlace | null; at: Date | null; number?: string };
 
 function Action({ title, onPress, tone = colors.primary }: { title: string; onPress: () => void; tone?: string }) {
   return (
@@ -45,7 +45,7 @@ export function useExtraStops(locked = false) {
   const pickups = ordered.filter((r) => r.kind === "pickup");
   const deliveries = ordered.filter((r) => r.kind === "delivery");
   function init(stops: IntermediateStop[]) {
-    setRows(stops.map((s) => ({ id: id.current++, kind: s.kind, place: s, at: s.appointmentAt ? new Date(s.appointmentAt) : null, radiusM: s.radiusM, number: s.pickupNumber ?? "" })));
+    setRows(stops.map((s) => ({ id: id.current++, kind: s.kind, place: s, at: s.appointmentAt ? new Date(s.appointmentAt) : null, radiusM: s.radiusM, number: s.number ?? "" })));
     setDirty(false);
   }
   function change(next: (all: Draft[]) => Draft[]) {
@@ -63,14 +63,14 @@ export function useExtraStops(locked = false) {
       if (!other) return all;
       return all.map((x) => (x.id === r.id ? other : x.id === other.id ? r : x));
     });
-  const blank = (kind: StopKind, from?: FinalStop): Draft => ({ id: id.current++, kind, place: from?.place ?? null, at: from?.at ?? null, radiusM: LOAD_RADIUS_DEFAULT_M, number: "" });
+  const blank = (kind: StopKind, from?: FinalStop): Draft => ({ id: id.current++, kind, place: from?.place ?? null, at: from?.at ?? null, radiusM: LOAD_RADIUS_DEFAULT_M, number: from?.number ?? "" });
   const full = rows.length >= 48;
 
   const row = (r: Draft, n: number, first: boolean, last: boolean) => (
     <View key={r.id} style={{ borderLeftWidth: 3, borderColor: r.kind === "pickup" ? colors.success : colors.danger, paddingLeft: space.sm, gap: space.sm }}>
       <PlaceField label={`${r.kind === "pickup" ? "Pickup" : "Delivery"} ${n}`} value={r.place} onChange={(place) => update(r.id, { place })} />
       <TimeField place={r.place} label="Appointment" value={r.at} onChange={(at) => update(r.id, { at })} />
-      {r.kind === "pickup" ? <Field label={`Pickup ${n} number (optional)`} value={r.number} onChangeText={(number) => update(r.id, { number })} placeholder="PO, pickup #" autoCapitalize="characters" /> : null}
+      <Field label={`${r.kind === "pickup" ? "Pickup" : "Delivery"} ${n} number (optional)`} value={r.number} onChangeText={(number) => update(r.id, { number })} placeholder={r.kind === "pickup" ? "PO, pickup #" : "Delivery #, appt #"} autoCapitalize="characters" />
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
         {!first && <Action title="Earlier" onPress={() => move(r.id, -1)} />}
         {!last && <Action title="Later" onPress={() => move(r.id, 1)} />}
@@ -109,9 +109,9 @@ export function useExtraStops(locked = false) {
       const last = deliveries.at(-1);
       if (!last) return null;
       remove(last.id);
-      return { place: last.place, at: last.at };
+      return { place: last.place, at: last.at, number: last.number };
     },
     incomplete: rows.some((r) => !r.place),
-    payload: () => ordered.map((r) => ({ ...r.place!, kind: r.kind, radiusM: r.radiusM, appointmentAt: r.at?.toISOString() ?? null, pickupNumber: r.kind === "pickup" ? r.number.trim() || null : null }))
+    payload: () => ordered.map((r) => ({ ...r.place!, kind: r.kind, radiusM: r.radiusM, appointmentAt: r.at?.toISOString() ?? null, number: r.number.trim() || null }))
   };
 }

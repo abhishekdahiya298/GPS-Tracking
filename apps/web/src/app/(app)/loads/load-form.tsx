@@ -299,6 +299,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
       carrierName: String(f.get("carrierName") ?? "").trim() || null,
       customerName: String(f.get("customerName") ?? "").trim() || null,
       pickupNumber: String(f.get("pickupNumber") ?? "").trim() || null,
+      deliveryNumber: String(f.get("deliveryNumber") ?? "").trim() || null,
       driverName: String(f.get("driverName") ?? "").trim() || null,
       driverPhone: String(f.get("driverPhone") ?? "").trim() || null,
       ...(mode === "vehicle" ? { vehicleId: vehicleId || null } : {}),
@@ -405,8 +406,11 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
           <Field id="reference" label="Load number" required>
             <Input id="reference" name="reference" required maxLength={40} defaultValue={initial?.reference} placeholder="L-10432" autoFocus={!initial} />
           </Field>
-          <Field id="pickupNumber" label="Pickup number" description="For the first pickup (PO, BOL). Extra pickups have their own.">
+          <Field id="pickupNumber" label="Pickup number" description="For the first pickup (optional). Extra pickups have their own.">
             <Input id="pickupNumber" name="pickupNumber" maxLength={40} defaultValue={initial?.pickupNumber ?? ""} placeholder="PO 88213" />
+          </Field>
+          <Field id="deliveryNumber" label="Delivery number" description="For the final delivery (optional). Extra deliveries have their own.">
+            <Input id="deliveryNumber" name="deliveryNumber" maxLength={40} defaultValue={initial?.deliveryNumber ?? ""} placeholder="Appt 4471" />
           </Field>
           <Field id="customerName" label="Customer">
             <Input id="customerName" name="customerName" maxLength={120} defaultValue={initial?.customerName ?? ""} placeholder="Metro Foods" />
@@ -460,7 +464,9 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
                 <AddDeliveryButton
                   disabled={extra.full}
                   onClick={() => {
-                    extra.addDelivery({ place: delivery.latitude !== null && delivery.longitude !== null ? { name: delivery.name, address: delivery.address, latitude: delivery.latitude, longitude: delivery.longitude } : null, at: delivery.appointment });
+                    const numEl = document.getElementById("deliveryNumber") as HTMLInputElement | null;
+                    extra.addDelivery({ place: delivery.latitude !== null && delivery.longitude !== null ? { name: delivery.name, address: delivery.address, latitude: delivery.latitude, longitude: delivery.longitude } : null, at: delivery.appointment, number: numEl?.value ?? "" });
+                    if (numEl) numEl.value = "";
                     setDelivery({ ...emptyStop(), radiusM: delivery.radiusM });
                   }}
                 />
@@ -471,7 +477,10 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
                     size="sm"
                     onClick={() => {
                       const prev = extra.popDelivery();
-                      if (prev) setDelivery({ ...emptyStop(), ...(prev.place ?? {}), name: prev.place?.name ?? "", appointment: prev.at });
+                      if (!prev) return;
+                      setDelivery({ ...emptyStop(), ...(prev.place ?? {}), name: prev.place?.name ?? "", appointment: prev.at });
+                      const numEl = document.getElementById("deliveryNumber") as HTMLInputElement | null;
+                      if (numEl) numEl.value = prev.number ?? "";
                     }}
                   >
                     Remove last delivery
