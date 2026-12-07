@@ -188,12 +188,12 @@ export function DriversMapPanel({
   );
 
 
-  const TABS: { k: DFilter; label: string; color: string }[] = [
+  const TABS: { k: DFilter; label: string; full?: string; color: string }[] = [
     { k: "all", label: "All", color: "#0a2463" },
     { k: "driving", label: "Driving", color: "#15803d" },
     { k: "stopped", label: "Stopped", color: "#b91c1c" },
     { k: "no_signal", label: "No signal", color: "#64748b" },
-    { k: "location_off", label: "Location off", color: "#b91c1c" },
+    { k: "location_off", label: "Loc. off", full: "Location off", color: "#b91c1c" },
     { k: "no_app", label: "Pending", color: "#c2410c" }
   ];
 
@@ -254,6 +254,8 @@ export function DriversMapPanel({
                 type="button"
                 role="radio"
                 aria-checked={on}
+                aria-label={`${counts[t.k]} ${t.full ?? t.label}`}
+                title={t.full ?? t.label}
                 onClick={() => setFilter(t.k)}
                 className={cn("grid cursor-pointer justify-items-center gap-px rounded-lg border-0 px-0.5 py-1 transition-[filter]", on ? "text-white shadow-sm" : "text-foreground hover:brightness-95")}
                 style={on ? { background: `linear-gradient(135deg, ${t.color}, color-mix(in srgb, ${t.color} 70%, #000))` } : { background: `color-mix(in srgb, ${t.color} 10%, var(--color-background))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${t.color} 30%, transparent)` }}
