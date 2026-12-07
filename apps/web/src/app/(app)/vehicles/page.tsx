@@ -4,6 +4,7 @@ import { offlineThresholdSeconds } from "@/lib/env";
 import { listVehiclesPage, parseListQuery, VehicleListQuery } from "@/lib/fleet-list";
 import { requireTenantPage } from "@/lib/request-context";
 import { listGroups } from "@/lib/vehicle-groups";
+import { vehiclePaperworkOrganizations } from "@/lib/vehicle-documents";
 import { VehiclesView } from "./vehicles-view";
 
 export const dynamic = "force-dynamic";
@@ -28,5 +29,5 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
     unassign: contextHasPermission(ctx, "devices.unassign"),
     map: contextHasPermission(ctx, "locations.read")
   };
-  return <VehiclesView data={data} query={q} can={can} groups={groups} openNew={sp.new === "1" && can.create} />;
+  return <VehiclesView vehiclePaperwork={(await vehiclePaperworkOrganizations([ctx.organizationId])).has(ctx.organizationId)} data={data} query={q} can={can} groups={groups} openNew={sp.new === "1" && can.create} />;
 }

@@ -2,6 +2,11 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Vehicle paperwork · 2026-12-08
+
+- Carrier staff can upload files from the Vehicle paperwork tab on Vehicle details or the paperwork popup in the vehicle list and editor. Truck documents groups assignments by company across the driver’s accepted links. A GPS-enabled Complete plan can use the same paperwork flow. Reassignment ends access to future downloads.
+- Verify PDF and photo viewing on physical iOS and Android devices before release.
+
 ## Drivers separated from vehicles · 2026-12-07
 
 - Live map → Vehicles lists and draws only vehicle trackers; Drivers shows only drivers' own phones (no truck positions substituted). Driver cards: status colour, smaller, no source chip.

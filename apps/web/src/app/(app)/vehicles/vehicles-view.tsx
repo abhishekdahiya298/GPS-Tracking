@@ -1,6 +1,7 @@
 "use client";
+import { VehicleDocumentsDialog } from "./[id]/vehicle-documents-panel";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleStop, Clock, Cpu, Download, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck, UserPlus } from "lucide-react";
+import { CircleStop, Clock, Cpu, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -58,7 +59,7 @@ const SILENT = new Set<string>(["offline", "never_seen", "inactive", "parked"]);
 
 type Can = { create: boolean; update: boolean; remove: boolean; assign: boolean; unassign: boolean; map: boolean };
 
-export function VehiclesView({ data, query, can, groups, openNew = false }: { data: Page<VehicleRow, VehicleState>; query: VehicleListQuery; can: Can; groups: GroupDto[]; openNew?: boolean }) {
+export function VehiclesView({ data, query, can, groups, vehiclePaperwork = false, openNew = false }: { data: Page<VehicleRow, VehicleState>; query: VehicleListQuery; can: Can; groups: GroupDto[]; vehiclePaperwork?: boolean; openNew?: boolean }) {
   const u = useUnits();
   const t = useTime();
   const router = useRouter();
@@ -79,6 +80,7 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
     a.click();
     URL.revokeObjectURL(a.href);
   }
+  const [paperworkVehicle, setPaperworkVehicle] = useState<{ id: string; name: string } | null>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [sharing, setSharing] = useState<VehicleRow | null>(null);
   const filtered = query.search !== "" || query.state !== "all" || !!query.group;
@@ -266,16 +268,22 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
       {
         id: "actions",
         header: () => <span className="sr-only">Manage</span>,
-        meta: { className: "whitespace-nowrap text-right", width: "52px" } satisfies ColumnMeta,
+        meta: { className: "whitespace-nowrap text-right", width: vehiclePaperwork ? "88px" : "52px" } satisfies ColumnMeta,
         cell: ({ row: { original: v } }) => (
-          <span onClick={(e) => e.stopPropagation()}>
+          <span className="inline-flex items-center gap-1" onClick={e => e.stopPropagation()}>
+            {vehiclePaperwork && (
+              <Button type="button" size="icon-sm" variant="secondary" onClick={() => setPaperworkVehicle(v)}
+                aria-label={`Vehicle paperwork for ${v.name}`} title="Vehicle paperwork">
+                <FileText aria-hidden="true" />
+              </Button>
+            )}
             <RowMenu v={v} />
           </span>
         )
       }
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [u, can, density, router]
+    [u, can, density, router, vehiclePaperwork]
   );
 
   return (
@@ -408,7 +416,9 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
         />
       </Card>
 
-      {formOpen && <VehicleFormDialog open={formOpen} onOpenChange={setFormOpen} vehicle={editing} onSaved={refresh} />}
+      {formOpen && <VehicleFormDialog open={formOpen} onOpenChange={setFormOpen} vehicle={editing} onSaved={refresh}
+        onPaperwork={vehiclePaperwork && editing ? () => setPaperworkVehicle(editing) : undefined} />}
+      {paperworkVehicle && <VehicleDocumentsDialog vehicle={paperworkVehicle} canWrite={can.update} onClose={() => setPaperworkVehicle(null)} />}
       {driverFor && <AssignDriverDialog vehicle={{ id: driverFor.id, name: driverFor.name }} onClose={() => setDriverFor(null)} onDone={refresh} />}
       {assignFor && (
         <AssignDialog open onOpenChange={(o) => !o && setAssignFor(null)} mode="device" fixedId={assignFor.id} title={`Assign a device to ${assignFor.name}`} onDone={refresh} />

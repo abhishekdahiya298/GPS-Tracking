@@ -128,6 +128,7 @@ function Screens() {
         <Stack.Screen name="(driver)" />
         <Stack.Screen name="driver/request" options={{ presentation: "modal" }} />
         <Stack.Screen name="driver/record" options={{ ...pushed, title: "Companies" }} />
+        <Stack.Screen name="driver/truck-documents" options={{ ...pushed, title: "Truck documents" }} />
         <Stack.Screen name="driver/paperwork" options={{ ...pushed, title: "Paperwork" }} />
         <Stack.Screen name="driver/load" options={{ ...pushed, title: "Load" }} />
         <Stack.Screen name="driver/deliver" options={{ ...pushed, title: "Delivery" }} />

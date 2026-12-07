@@ -24,6 +24,11 @@ import { POST as phoneStartPOST } from "@/app/api/driver-app/phone/start/route";
 import { POST as phoneVerifyPOST } from "@/app/api/driver-app/phone/verify/route";
 import { POST as accountDeletePOST } from "@/app/api/driver-app/account/delete/route";
 
+import { POST as uploadVehicleDocument } from "@/app/api/vehicles/[id]/documents/route";
+import { GET as listTruckAssignments } from "@/app/api/driver-app/vehicle-documents/route";
+import { GET as listTruckDocuments } from "@/app/api/driver-app/vehicles/[id]/documents/route";
+import { GET as viewTruckDocument, POST as ticketTruckDocument } from "@/app/api/driver-app/vehicles/[id]/documents/[docId]/route";
+
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
 const meta = { ipAddress: null, userAgent: null };
@@ -97,6 +102,49 @@ describe("driver app", () => {
       values (${orgId}, 'L-7001', 'tracking', 'vehicle', ${vehicleId}, '1 Peel St', 43.7, -79.7, '2 Rue Cohen', 45.5, -73.6, 'x1'), (${orgId}, 'L-7002', 'tracking', 'phone', null, 'A', 43, -79, 'B', 44, -78, 'x2')`);
     const loads = (await (await loadsGET(app("GET", "/api/driver-app/loads"))).json()) as { loads: { reference: string }[] };
     expect(loads.loads.map((l) => l.reference)).toEqual(["L-7001"]);
+  });
+
+  it("shares carrier vehicle paperwork only with the assigned driver", async () => {
+    const db = getDb();
+    const [sub] = await db.select().from(schema.subscriptions).where(and(eq(schema.subscriptions.organizationId, orgId), isNull(schema.subscriptions.endedAt)));
+    const carrier = (await listPlans()).find(plan => plan.name === "RIO Fleet")!;
+    const [driver] = await db.select().from(schema.drivers).where(eq(schema.drivers.id, driverId));
+    await db.update(schema.subscriptions).set({ planId: carrier.id, planName: carrier.name }).where(eq(schema.subscriptions.id, sub!.id));
+    await db.update(schema.drivers).set({ appLink: "active" }).where(eq(schema.drivers.id, driverId));
+    try {
+      const form = new FormData();
+      form.set("title", "Truck registration");
+      form.set("category", "Registration");
+      form.set("expiresOn", "2027-12-01");
+      form.set("file", new Blob(["%PDF-1.4 test"], { type: "application/pdf" }), "registration.pdf");
+      const upload = await uploadVehicleDocument(new Request(BASE, { method: "POST", headers: { origin: BASE, cookie }, body: form }), params(vehicleId));
+      expect(upload.status).toBe(201);
+      const get = () => listTruckDocuments(app("GET", "/vehicle-documents"), params(vehicleId));
+      const result = await get();
+      expect(result.status).toBe(200);
+      const [{ id: docId }] = (await result.json()).documents;
+      const [secondOrg] = await db.insert(schema.organizations).values({ name: "Other Carrier", slug: "other-paperwork-carrier" }).returning();
+      await db.insert(schema.subscriptions).values({ organizationId: secondOrg!.id, planId: carrier.id, planName: carrier.name, modules: ["gps"] });
+      const [secondTruck] = await db.insert(schema.vehicles).values({ organizationId: secondOrg!.id, name: "Truck 7", type: "truck" }).returning();
+      const [secondLink] = await db.insert(schema.drivers).values({ name: driver!.name, phone: driver!.phone, organizationId: secondOrg!.id, vehicleId: secondTruck!.id, appLink: "pending" }).returning();
+      const assignments = async () => (await (await listTruckAssignments(app("GET", "/vehicle-documents"))).json()).assignments;
+      expect(await assignments()).toMatchObject([{ id: vehicleId, company: "Phone Freight", documents: [{ id: docId }] }]);
+      await db.update(schema.drivers).set({ appLink: "active" }).where(eq(schema.drivers.id, secondLink!.id));
+      expect(await assignments()).toEqual(expect.arrayContaining([expect.objectContaining({ id: secondTruck!.id, company: "Other Carrier" })]));
+      await db.delete(schema.organizations).where(eq(schema.organizations.id, secondOrg!.id));
+      const file = { params: Promise.resolve({ id: vehicleId, docId }) };
+      const grant = await ticketTruckDocument(app("POST", "/vehicle-documents"), file);
+      expect(grant.status).toBe(200);
+      const { ticket } = await grant.json();
+      const view = () => viewTruckDocument(new Request(`${BASE}/vehicle-documents?ticket=${ticket}`), file);
+      expect(await (await view()).text()).toBe("%PDF-1.4 test");
+      await db.update(schema.drivers).set({ vehicleId: null }).where(eq(schema.drivers.id, driverId));
+      expect((await get()).status).toBe(404);
+      expect((await view()).status).toBe(404);
+    } finally {
+      await db.update(schema.drivers).set({ vehicleId, appLink: driver!.appLink }).where(eq(schema.drivers.id, driverId));
+      await db.update(schema.subscriptions).set({ planId: sub!.planId, planName: sub!.planName }).where(eq(schema.subscriptions.id, sub!.id));
+    }
   });
 
   it("phone points go through the tracker pipeline; the phone stands for a truck without a tracker", async () => {

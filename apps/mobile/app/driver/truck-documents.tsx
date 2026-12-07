@@ -1,0 +1,83 @@
+import { Stack, useFocusEffect } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import { useCallback, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { API_BASE_URL } from "@/config";
+import { driverApi } from "@/driver/api";
+import { driverStyles as ds } from "@/driver/parts";
+import { colors, radius, space } from "@/theme";
+
+type VehiclePaperwork = {
+  id: string;
+  name: string;
+  company: string;
+  documents: { id: string; category: string; title: string; expiresOn: string | null }[];
+};
+
+export default function TruckDocumentsScreen() {
+  const [assignments, setAssignments] = useState<VehiclePaperwork[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async (isCurrent: () => boolean = () => true) => {
+    setLoading(true);
+    setError("");
+    try {
+      const { assignments } = await driverApi.get<{ assignments: VehiclePaperwork[] }>("driver-app/vehicle-documents");
+      if (isCurrent()) setAssignments(assignments.sort((a, b) => Number(b.documents.length > 0) - Number(a.documents.length > 0) || a.company.localeCompare(b.company)));
+    } catch {
+      if (isCurrent()) {
+        setAssignments(null);
+        setError("Couldn’t load documents. Check your connection and truck assignment, then try again.");
+      }
+    } finally {
+      if (isCurrent()) setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    let current = true;
+    setAssignments(null);
+    void refresh(() => current);
+    return () => { current = false; };
+  }, [refresh]));
+
+  async function open(vehicleId: string, docId: string) {
+    setOpening(docId);
+    try {
+      const filePath = `driver-app/vehicles/${encodeURIComponent(vehicleId)}/documents/${encodeURIComponent(docId)}`;
+      const { ticket } = await driverApi.post<{ ticket: string }>(filePath);
+      await WebBrowser.openBrowserAsync(`${API_BASE_URL}/api/v1/${filePath}?ticket=${encodeURIComponent(ticket)}`);
+    } catch {
+      Alert.alert("Couldn’t open document", "Refresh the list and try again.");
+    } finally {
+      setOpening(null);
+    }
+  }
+
+  return (
+    <ScrollView style={ds.screen} contentContainerStyle={[ds.body, { paddingTop: space.lg }]}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void refresh()} />}>
+      <Stack.Screen options={{ title: "Truck documents" }} />
+      {error ? <Text accessibilityRole="alert" style={ds.sub}>{error}</Text> : null}
+      {!loading && assignments?.length === 0 ? <Text style={ds.sub}>You don’t have a truck assignment with vehicle paperwork yet.</Text> : null}
+      {assignments?.map(vehicle => (
+        <View key={vehicle.id} style={{ gap: space.sm }}>
+          <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: "700" }}>{vehicle.name} · {vehicle.company}</Text>
+          {vehicle.documents.length === 0 && <Text style={ds.sub}>No documents uploaded for this truck.</Text>}
+          {vehicle.documents.map(doc => (
+            <Pressable key={doc.id} accessibilityRole="button" accessibilityLabel={`View ${doc.title}`} disabled={!!opening} onPress={() => void open(vehicle.id, doc.id)}
+              style={{ flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background }}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 16 }}>{doc.title}</Text>
+                <Text style={ds.sub}>{doc.category}{doc.expiresOn ? ` · Expires ${doc.expiresOn}` : ""}</Text>
+              </View>
+              {opening === doc.id ? <ActivityIndicator color={colors.primary} /> : <Text style={{ color: colors.primary, fontWeight: "700" }}>View</Text>}
+            </Pressable>
+          ))}
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
