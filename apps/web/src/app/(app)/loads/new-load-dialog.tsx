@@ -1,6 +1,6 @@
 "use client";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
-import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, StopLabel, useStops } from "./intermediate-stops";
+import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, StopLabel, useStops, zoned } from "./intermediate-stops";
 /**
  * Quick new load (A09): one 760 px popup, no scrolling on a 1366×768 laptop. Load # and
  * customer, then one row per stop (type-ahead place + calendar time), then how we follow it,
@@ -54,14 +54,16 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const placeOf = (s: LoadSummaryDto["pickup"]): Place => ({ name: s.name ?? "", address: s.address, latitude: s.latitude, longitude: s.longitude });
   const [reference, setReference] = useState(edit?.reference ?? "");
   const [picking, setPicking] = useState<"pickup" | "delivery" | number | null>(null);
-  const todayAt = (place: Place | null) => toWallTime(Date.now(), stopZone(place, t.timeZone)).slice(0, 10);
+  const todayAt = (place: Parameters<typeof stopZone>[0]) => toWallTime(Date.now(), stopZone(place, t.timeZone)).slice(0, 10);
   const h24 = t.timeFormat === "24h";
   // Extra stops use the same time picker as the first pickup and the final delivery.
   const extra = useStops(edit?.intermediateStops, edit?.status, (st) => (
-    <DateTimeButton id={`stop-${st.id}-at`} value={st.at} today={todayAt(st.place)} h24={h24} placeholder="Appointment" onOpen={() => setPicking(st.id)} onClear={st.clear} />
+    <DateTimeButton id={`stop-${st.id}-at`} value={st.at} today={todayAt(zoned(st.place, st.tz))} h24={h24} placeholder="Appointment" onOpen={() => setPicking(st.id)} onClear={st.clear} />
   ));
   const [pickup, setPickup] = useState<Place | null>(edit ? placeOf(edit.pickup) : null);
   const [delivery, setDelivery] = useState<Place | null>(edit ? placeOf(edit.delivery) : null);
+  const [pickupTz, setPickupTz] = useState<string | null>(edit?.pickup.timeZone ?? null);
+  const [deliveryTz, setDeliveryTz] = useState<string | null>(edit?.delivery.timeZone ?? null);
   const [pickupAt, setPickupAt] = useState(edit?.pickup.appointmentAt ? toWallTime(edit.pickup.appointmentAt, stopZone(edit.pickup, t.timeZone)) : "");
   const [deliveryAt, setDeliveryAt] = useState(edit?.delivery.appointmentAt ? toWallTime(edit.delivery.appointmentAt, stopZone(edit.delivery, t.timeZone)) : "");
   const canTracker = Boolean(driver.vehicle && driver.hasTracker);
@@ -90,7 +92,9 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   stopsCb.current = onStops;
   useEffect(() => stopsCb.current?.(pickup, delivery, extra.rows.flatMap(r => r.place ? [r.place] : [])), [pickup, delivery, extra.rows]);
   const pickedStop = typeof picking === "number" ? extra.rows.find((r) => r.id === picking) : undefined;
-  const placeForTime = pickedStop ? pickedStop.place : picking === "pickup" ? pickup : delivery;
+  const rawForTime = pickedStop ? pickedStop.place : picking === "pickup" ? pickup : delivery;
+  const tzForTime = pickedStop ? pickedStop.tz : picking === "pickup" ? pickupTz : deliveryTz;
+  const placeForTime = zoned(rawForTime, tzForTime);
   const atForTime = pickedStop ? pickedStop.at : picking === "pickup" ? pickupAt : deliveryAt;
   const today = todayAt(placeForTime);
   const zone = stopAbbr(placeForTime, atForTime, t.timeZone);
@@ -101,7 +105,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (extra.invalidTime || missingHour(pickup, pickupAt, t.timeZone) || missingHour(delivery, deliveryAt, t.timeZone))
+    if (extra.invalidTime || missingHour(zoned(pickup, pickupTz), pickupAt, t.timeZone) || missingHour(zoned(delivery, deliveryTz), deliveryAt, t.timeZone))
       return setError("A clock change skips that local time. Choose another appointment time.");
     if (extra.incomplete) return setError("Choose an address for every stop.");
     setTried(true);
@@ -113,7 +117,10 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
       setError(!reference.trim() ? "Enter the load number." : !pickup || !delivery ? "Find the pickup and the delivery." : `Add ${first}'s mobile number first, or follow the truck's tracker.`);
       return;
     }
-    const stop = (p: Place, at: string) => ({ name: p.name || null, address: p.address, latitude: p.latitude, longitude: p.longitude, googlePlaceId: p.googlePlaceId ?? null, radiusM: LOAD_RADIUS_DEFAULT_M, appointmentAt: at ? appointmentUtc(at, stopZone(p, t.timeZone), p === pickup ? edit?.pickup.appointmentAt : edit?.delivery.appointmentAt).toISOString() : null });
+    const stop = (p: Place, at: string) => {
+      const tz = p === pickup ? pickupTz : deliveryTz;
+      return { name: p.name || null, address: p.address, latitude: p.latitude, longitude: p.longitude, googlePlaceId: p.googlePlaceId ?? null, radiusM: LOAD_RADIUS_DEFAULT_M, timeZone: tz, appointmentAt: at ? appointmentUtc(at, stopZone(zoned(p, tz), t.timeZone), p === pickup ? edit?.pickup.appointmentAt : edit?.delivery.appointmentAt).toISOString() : null };
+    };
     setBusy(true);
     setError(null);
     if (edit) {
@@ -177,13 +184,14 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     const isPickup = key === "pickup";
     const n = isPickup ? (extra.pickupCount > 1 ? " 1" : "") : extra.deliveryCount > 1 ? ` ${extra.deliveryCount}` : "";
     const title = `${isPickup ? "Pickup" : "Delivery"}${n}`;
-    const place = isPickup ? pickup : delivery;
+    const raw = isPickup ? pickup : delivery;
+    const place = zoned(raw, isPickup ? pickupTz : deliveryTz);
     const at = isPickup ? pickupAt : deliveryAt;
     return (
       <div className={STOP_GRID}>
         <StopLabel kind={key} title={title} zone={place ? stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt) : null} />
         <div className="min-w-0">
-          <PlaceField id={`nl-${key}`} label={title} value={place} onChange={isPickup ? setPickup : setDelivery} invalid={tried && !place} near={isPickup ? (driver.position ?? delivery) : (pickup ?? driver.position)} />
+          <PlaceField id={`nl-${key}`} label={title} value={raw} onChange={isPickup ? setPickup : setDelivery} invalid={tried && !place} near={isPickup ? (driver.position ?? delivery) : (pickup ?? driver.position)} />
         </div>
         <label htmlFor={`nl-${key}-no`} className="sr-only">
           {isPickup ? "Pickup number" : "Delivery number"} (optional)
@@ -264,10 +272,11 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                     <AddDeliveryButton
                       disabled={extra.full}
                       onClick={() => {
-                        extra.addDelivery({ place: delivery, at: deliveryAt, number: deliveryNumber });
+                        extra.addDelivery({ place: delivery, at: deliveryAt, number: deliveryNumber, tz: deliveryTz });
                         setDelivery(null);
                         setDeliveryAt("");
                         setDeliveryNumber("");
+                        setDeliveryTz(null);
                       }}
                     />
                     {extra.deliveryCount > 1 && (
@@ -280,6 +289,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                           setDelivery(prev.place);
                           setDeliveryAt(prev.at);
                           setDeliveryNumber(prev.number ?? "");
+                          setDeliveryTz(prev.tz ?? null);
                         }}
                       >
                         Remove last delivery
@@ -417,6 +427,12 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 value={atForTime}
                 today={today}
                 zone={zone}
+                zonePick={{
+                  auto: stopZone(rawForTime, t.timeZone),
+                  chosen: tzForTime,
+                  viewer: t.timeZone,
+                  onChange: (tz) => (pickedStop ? extra.setZone(pickedStop.id, tz) : picking === "pickup" ? setPickupTz(tz) : setDeliveryTz(tz))
+                }}
                 h24={h24}
                 minDay={edit ? undefined : today}
                 defaultTime={(pickedStop ? pickedStop.kind : picking) === "pickup" ? "08:00" : "14:00"}

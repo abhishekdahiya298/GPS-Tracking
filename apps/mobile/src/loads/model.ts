@@ -14,6 +14,8 @@ export interface LoadStop {
   longitude: number;
   radiusM: number;
   appointmentAt: string | null;
+  /** Chosen on the web; null = from the address. */
+  timeZone?: string | null;
 }
 
 export interface LoadSummary {

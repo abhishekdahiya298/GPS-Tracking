@@ -754,8 +754,8 @@ export interface DriverLoadDto {
   notes: string | null;
   intermediateStops: import("@rio-gps/core/loads").IntermediateStop[];
   stopIndex: number;
-  pickup: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null };
-  delivery: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null };
+  pickup: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null; timeZone: string | null };
+  delivery: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null; timeZone: string | null };
   deliveredAt: string | null;
   /** The company the load came from ("From" on the card). */
   from: { id: string; name: string; phone: string | null };
@@ -791,8 +791,8 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
   const trucks = linked.filter((t) => t.vehicleId).map((t) => sql`(l.organization_id = ${t.organizationId} and l.vehicle_id = ${t.vehicleId})`);
   const carriers = await carrierIds(own);
   const ownIn = own.length ? sql`l.organization_id in (${sql.join(own.map((o) => sql`${o}`), sql`, `)})` : sql`false`;
-  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric" }>(sql`
-    select l.id, l.reference, l.status, l.notes, l.pickup_name, l.pickup_address, l.pickup_lat, l.pickup_lon, l.pickup_appointment_at,
+  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; pickup_time_zone: string | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivery_time_zone: string | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric" }>(sql`
+    select l.id, l.reference, l.status, l.notes, l.pickup_name, l.pickup_address, l.pickup_lat, l.pickup_lon, l.pickup_appointment_at, l.pickup_time_zone, l.delivery_time_zone,
            l.delivery_name, l.delivery_address, l.delivery_lat, l.delivery_lon, l.delivery_appointment_at, l.ended_at as delivered_at,
            o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.tracking_mode, l.sharing_stopped_at, ${ownIn} as is_own,
            l.intermediate_stops, l.stop_index, l.pickup_number, l.delivery_number, l.route_distance_m, o.unit_system
@@ -814,8 +814,8 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
     canAddFuelReceipt: r.is_own && carriers.has(r.org_id) && r.status !== "invited",
     intermediateStops: r.intermediate_stops,
     stopIndex: r.stop_index,
-    pickup: { name: r.pickup_name, address: r.pickup_address, lat: Number(r.pickup_lat), lon: Number(r.pickup_lon), appointmentAt: iso(r.pickup_appointment_at) },
-    delivery: { name: r.delivery_name, address: r.delivery_address, lat: Number(r.delivery_lat), lon: Number(r.delivery_lon), appointmentAt: iso(r.delivery_appointment_at) },
+    pickup: { name: r.pickup_name, address: r.pickup_address, lat: Number(r.pickup_lat), lon: Number(r.pickup_lon), appointmentAt: iso(r.pickup_appointment_at), timeZone: r.pickup_time_zone },
+    delivery: { name: r.delivery_name, address: r.delivery_address, lat: Number(r.delivery_lat), lon: Number(r.delivery_lon), appointmentAt: iso(r.delivery_appointment_at), timeZone: r.delivery_time_zone },
     deliveredAt: iso(r.delivered_at),
     from: { id: r.org_id, name: r.org_name, phone: r.org_phone },
     kind: r.is_own ? "own" : "outside",

@@ -6,6 +6,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 
 - Every pickup and delivery has its own optional number: first pickup `loads.pickup_number`, final delivery `loads.delivery_number` (migration 0054, additive), extra stops `intermediate_stops[].number` (jsonb). Shown on the load page and in both apps; never on the shipper's link.
 - Load forms (web dialog, full form, app new/edit): pickups first with "Add pickup" under them, deliveries after with "Add delivery" under the final delivery (the current final moves up). One line per stop; the New/Edit load dialog fits 1366×768 with four stops.
+- Stop time zones: appointments are typed in the stop's local time. The time picker shows the zone (Automatic from the address, or a chosen US / Canada zone, saved as `loads.pickup_time_zone` / `delivery_time_zone`, migration 0055, and `intermediate_stops[].timeZone`) and "your time" when it differs. Zone letters fixed for Detroit, Indiana, Kentucky, Boise… (`equivalentZone`).
 - Loads list "Where it is" and the shipper's link: the town at the last position (our own town list, no outside lookup) and the distance to the next stop.
 
 ## Drivers separated from vehicles · 2026-12-07

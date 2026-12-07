@@ -2,7 +2,7 @@
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { AddDeliveryButton, useStops } from "./intermediate-stops";
 import { LOAD_RADIUS_DEFAULT_M } from "@rio-gps/core/loads";
-import { toWallTime } from "@rio-gps/core/timezones";
+import { NORTH_AMERICA_ZONES, toWallTime, zoneFamily } from "@rio-gps/core/timezones";
 import { Check, Copy, MapPin, MessageCircle, MessageSquareText, Search, Share2 } from "lucide-react";
 import { StopPinMap as StopMap } from "@/components/app/stop-pin-map";
 import Link from "next/link";
@@ -34,6 +34,8 @@ interface StopState {
   radiusM: number;
   /** datetime-local value in the stop’s zone, or "". */
   appointment: string;
+  /** Chosen time zone; unset = from the address. */
+  timeZone?: string;
 }
 
 const emptyStop = (): StopState => ({ name: "", address: "", latitude: null, longitude: null, radiusM: LOAD_RADIUS_DEFAULT_M, appointment: "" });
@@ -156,6 +158,20 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
         <Field id={`${id}-appt`} label={`Appointment (${stopAbbr(stop, stop.appointment, t.timeZone)})`} description="Used for on-time / late.">
           <Input id={`${id}-appt`} type="datetime-local" value={stop.appointment} onChange={(e) => onChange({ ...stop, appointment: e.target.value })} />
         </Field>
+        <Field id={`${id}-tz`} label="Time zone" description="The appointment is in this stop's local time.">
+          <Select id={`${id}-tz`} value={stop.timeZone ?? ""} onChange={(e) => onChange({ ...stop, timeZone: e.target.value || undefined })}>
+            <option value="">Automatic · {zoneFamily(stopZone({ latitude: stop.latitude, longitude: stop.longitude }, t.timeZone))} ({stopAbbr({ latitude: stop.latitude, longitude: stop.longitude }, stop.appointment, t.timeZone)}) from the address</option>
+            {(["Canada", "United States"] as const).map((region) => (
+              <optgroup key={region} label={region}>
+                {NORTH_AMERICA_ZONES.filter((z) => z.region === region).map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </Select>
+        </Field>
       </div>
     </fieldset>
   );
@@ -250,7 +266,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
   const preVehicle = !initial && prefill?.vehicleId && vehicles.some((v) => v.id === prefill.vehicleId) ? prefill.vehicleId : "";
   const router = useRouter();
   const t = useTime();
-  const fromDto = (s: LoadDetailDto["pickup"]): StopState => ({ name: s.name ?? "", address: s.address, latitude: s.latitude, longitude: s.longitude, radiusM: s.radiusM, appointment: s.appointmentAt ? toWallTime(s.appointmentAt, stopZone(s, t.timeZone)) : "" });
+  const fromDto = (s: LoadDetailDto["pickup"]): StopState => ({ name: s.name ?? "", address: s.address, latitude: s.latitude, longitude: s.longitude, radiusM: s.radiusM, ...(s.timeZone ? { timeZone: s.timeZone } : {}), appointment: s.appointmentAt ? toWallTime(s.appointmentAt, stopZone(s, t.timeZone)) : "" });
   const extra = useStops(initial?.intermediateStops, initial?.status);
   const [pickup, setPickup] = useState<StopState>(initial ? fromDto(initial.pickup) : emptyStop());
   const [delivery, setDelivery] = useState<StopState>(initial ? fromDto(initial.delivery) : emptyStop());
@@ -271,6 +287,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
     latitude: s.latitude,
     longitude: s.longitude,
     radiusM: s.radiusM,
+    timeZone: s.timeZone ?? null,
     appointmentAt: s.appointment ? appointmentUtc(s.appointment, stopZone(s, t.timeZone), original).toISOString() : null
   });
 
@@ -465,7 +482,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
                   disabled={extra.full}
                   onClick={() => {
                     const numEl = document.getElementById("deliveryNumber") as HTMLInputElement | null;
-                    extra.addDelivery({ place: delivery.latitude !== null && delivery.longitude !== null ? { name: delivery.name, address: delivery.address, latitude: delivery.latitude, longitude: delivery.longitude } : null, at: delivery.appointment, number: numEl?.value ?? "" });
+                    extra.addDelivery({ place: delivery.latitude !== null && delivery.longitude !== null ? { name: delivery.name, address: delivery.address, latitude: delivery.latitude, longitude: delivery.longitude } : null, at: delivery.appointment, number: numEl?.value ?? "", tz: delivery.timeZone ?? null });
                     if (numEl) numEl.value = "";
                     setDelivery({ ...emptyStop(), radiusM: delivery.radiusM });
                   }}
@@ -478,7 +495,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
                     onClick={() => {
                       const prev = extra.popDelivery();
                       if (!prev) return;
-                      setDelivery({ ...emptyStop(), ...(prev.place ?? {}), name: prev.place?.name ?? "", appointment: prev.at });
+                      setDelivery({ ...emptyStop(), ...(prev.place ?? {}), name: prev.place?.name ?? "", appointment: prev.at, ...(prev.tz ? { timeZone: prev.tz } : {}) });
                       const numEl = document.getElementById("deliveryNumber") as HTMLInputElement | null;
                       if (numEl) numEl.value = prev.number ?? "";
                     }}

@@ -310,6 +310,24 @@ it("keeps an optional number on every pickup and delivery, never on the shipper'
   expect(view).not.toHaveProperty("deliveryNumber");
 });
 
+it("keeps a time zone chosen for a stop, everywhere, and refuses unknown ones", async () => {
+  const bad = await create("dispatch", newLoad({ reference: "TZBAD", pickup: { ...PICKUP, timeZone: "Mars/Olympus" } }));
+  expect(bad.res.status).toBe(400);
+  const { json, res } = await create("dispatch", newLoad({ reference: "TZ1", pickup: { ...PICKUP, timeZone: "America/Chicago" } }));
+  expect(res.status).toBe(201);
+  const get = async () => (await (await loadGET(req("GET", "/api/loads/" + json.id, "dispatch"), p(json.id))).json()) as { pickup: { timeZone: string | null }; delivery: { timeZone: string | null } };
+  expect((await get()).pickup.timeZone).toBe("America/Chicago");
+  expect((await get()).delivery.timeZone).toBeNull();
+  // Changing the stop without a zone keeps it; null goes back to "from the address".
+  expect((await loadPATCH(req("PATCH", "/api/loads/" + json.id, "dispatch", { pickup: { ...PICKUP, name: "Renamed" } }), p(json.id))).status).toBe(200);
+  expect((await get()).pickup.timeZone).toBe("America/Chicago");
+  const link = await (await shipperPOST(req("POST", "/api/loads/" + json.id + "/shipper-link", "dispatch"), p(json.id))).json();
+  const view = await (await trackPOST(pub("/api/track/view", { token: tokenOf(link.shipperLink) }))).json();
+  expect(view.pickup.timeZone).toBe("America/Chicago");
+  expect((await loadPATCH(req("PATCH", "/api/loads/" + json.id, "dispatch", { pickup: { ...PICKUP, timeZone: null } }), p(json.id))).status).toBe(200);
+  expect((await get()).pickup.timeZone).toBeNull();
+});
+
 it("tracks mixed stops in order and only ends after the last delivery", async () => {
   const first = { ...PICKUP, ...north(PICKUP, 10000), kind: "delivery", address: "Intermediate warehouse" };
   const second = { ...PICKUP, ...north(PICKUP, 20000), kind: "pickup", address: "Second warehouse" };

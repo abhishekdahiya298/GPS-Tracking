@@ -1,6 +1,6 @@
 "use client";
-import { addDays } from "@rio-gps/core/timezones";
-import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { addDays, dateFormatter, NORTH_AMERICA_ZONES, wallTimeToUtc, zoneAbbr, zoneFamily, zoneOffset } from "@rio-gps/core/timezones";
+import { CalendarDays, ChevronLeft, ChevronRight, Globe, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -53,8 +53,11 @@ export function DateTimePanel({
   minDay,
   defaultTime = "08:00",
   onApply,
-  onCancel
+  onCancel,
+  zonePick
 }: {
+  /** The stop's time zone: automatic from the address, or one the dispatcher picks (US / Canada). */
+  zonePick?: { auto: string; chosen: string | null; viewer: string; onChange: (tz: string | null) => void };
   title: string;
   value: string;
   /** Today's "YYYY-MM-DD" in the viewer's zone. */
@@ -116,6 +119,7 @@ export function DateTimePanel({
           <X className="size-4" aria-hidden="true" />
         </button>
       </div>
+      {zonePick && <ZoneSelect pick={zonePick} />}
       <div className="grid grid-cols-4 gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Quick day">
         {quick.map((q) => (
           <button key={q.day} type="button" aria-pressed={day === q.day} onClick={() => choose(q.day)} className={cn("h-7 cursor-pointer rounded-lg border-0 text-[12.5px] font-semibold", day === q.day ? "bg-background text-primary shadow-sm" : "bg-transparent text-muted-foreground hover:text-foreground")}>
@@ -183,7 +187,7 @@ export function DateTimePanel({
       <div className="flex items-center gap-2 border-t border-border pt-2.5">
         <span className="min-w-0 flex-1 text-[12px] leading-tight">
           <b className="block truncate">{fmtWhen(`${day}T${time}`, today, h24)}</b>
-          <span className="text-muted-foreground">{zone} time</span>
+          <span className="text-muted-foreground">{zone} time{zonePick && <YourTime wall={`${day}T${time}`} zone={zonePick.chosen ?? zonePick.auto} viewer={zonePick.viewer} h24={h24} />}</span>
         </span>
         {value && (
           <Button type="button" size="sm" variant="ghost" onClick={() => onApply("")}>
@@ -218,5 +222,50 @@ export function DateTimeButton({ id, value, today, h24, placeholder = "Add time"
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * Time zone for a stop: "Automatic (from the address)" or one of the US / Canada zones. Times are
+ * typed in the stop's own local time, so the driver, carrier and shipper read the same clock.
+ */
+function ZoneSelect({ pick }: { pick: NonNullable<Parameters<typeof DateTimePanel>[0]["zonePick"]> }) {
+  const now = Date.now();
+  const name = (tz: string) => `${zoneFamily(tz)} (${zoneAbbr(tz, now)})`;
+  const groups = (["Canada", "United States"] as const).map((region) => ({ region, zones: NORTH_AMERICA_ZONES.filter((z) => z.region === region) }));
+  return (
+    <label className="flex items-center gap-2 rounded-xl bg-primary-soft/50 px-2 py-1.5 text-[12px]">
+      <Globe className="size-4 shrink-0 text-primary" aria-hidden="true" />
+      <span className="shrink-0 font-semibold">Time zone</span>
+      <select
+        aria-label="Time zone for this stop"
+        value={pick.chosen ?? ""}
+        onChange={(e) => pick.onChange(e.target.value || null)}
+        className="h-7 min-w-0 flex-1 cursor-pointer rounded-md border border-input bg-background px-1.5 text-[12px] font-semibold text-foreground"
+      >
+        <option value="">Automatic · {name(pick.auto)} from the address</option>
+        {groups.map((g) => (
+          <optgroup key={g.region} label={g.region}>
+            {g.zones.map((z) => (
+              <option key={z.id} value={z.id}>
+                {z.label} ({zoneAbbr(z.id, now)})
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** " · 10:30 AM EDT your time" when the viewer's clock differs from the stop's. */
+function YourTime({ wall, zone, viewer, h24 }: { wall: string; zone: string; viewer: string; h24: boolean }) {
+  const at = wallTimeToUtc(wall, zone);
+  if (!Number.isFinite(at.getTime()) || zoneOffset(zone, at) === zoneOffset(viewer, at)) return null;
+  return (
+    <>
+      {" · "}
+      <b className="font-semibold text-foreground">{dateFormatter(viewer, h24 ? "24h" : "12h").time(at)} {zoneAbbr(viewer, at)}</b> your time
+    </>
   );
 }

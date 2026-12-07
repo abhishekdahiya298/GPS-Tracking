@@ -16,6 +16,8 @@ export interface StopInput {
   latitude: number;
   longitude: number;
   appointmentAt: string | null;
+  /** null = from the address; omitted = keep the one chosen on the web. */
+  timeZone?: string | null;
 }
 
 export interface NewLoadInput {

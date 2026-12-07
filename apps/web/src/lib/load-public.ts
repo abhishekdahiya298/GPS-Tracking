@@ -122,8 +122,8 @@ export interface ShipperView extends OrgDisplay {
   status: LoadStatus;
   intermediateStops: import("@rio-gps/core/loads").IntermediateStop[];
   stopIndex: number;
-  pickup: { name: string | null; address: string; latitude: number; longitude: number; appointmentAt: string | null };
-  delivery: { name: string | null; address: string; latitude: number; longitude: number; appointmentAt: string | null };
+  pickup: { name: string | null; address: string; latitude: number; longitude: number; appointmentAt: string | null; timeZone?: string | null };
+  delivery: { name: string | null; address: string; latitude: number; longitude: number; appointmentAt: string | null; timeZone?: string | null };
   /** null before the first position, after the load ended, or while the driver paused sharing. */
   position: { latitude: number; longitude: number; at: string } | null;
   eta: { target: "pickup" | "delivery"; at: string; late: boolean; /** Road estimate to that stop. */ distanceM: number } | null;
@@ -162,8 +162,8 @@ export async function viewAsShipper(token: string): Promise<ShipperView | null> 
     // The shipper's link shows places and times only (pickup numbers stay with the carrier and driver).
     intermediateStops: l.intermediateStops.map(({ number: _n, ...stop }) => stop),
     stopIndex: l.stopIndex,
-    pickup: { name: l.pickupName, address: l.pickupAddress, latitude: l.pickupLat, longitude: l.pickupLon, appointmentAt: l.pickupAppointmentAt?.toISOString() ?? null },
-    delivery: { name: l.deliveryName, address: l.deliveryAddress, latitude: l.deliveryLat, longitude: l.deliveryLon, appointmentAt: l.deliveryAppointmentAt?.toISOString() ?? null },
+    pickup: { name: l.pickupName, address: l.pickupAddress, latitude: l.pickupLat, longitude: l.pickupLon, appointmentAt: l.pickupAppointmentAt?.toISOString() ?? null, timeZone: l.pickupTimeZone ?? null },
+    delivery: { name: l.deliveryName, address: l.deliveryAddress, latitude: l.deliveryLat, longitude: l.deliveryLon, appointmentAt: l.deliveryAppointmentAt?.toISOString() ?? null, timeZone: l.deliveryTimeZone ?? null },
     position: live ? { latitude: l.lastLat!, longitude: l.lastLon!, at: l.lastPositionAt!.toISOString() } : null,
     eta: eta ? { target: eta.target, at: eta.eta.toISOString(), late: eta.late, distanceM: eta.distanceM } : null,
     near: live ? nearestTown(l.lastLat!, l.lastLon!) : null,

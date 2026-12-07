@@ -60,6 +60,8 @@ export const loads = pgTable(
       appointmentAt: string | null;
       /** Pickup # or delivery # for this stop (PO, BOL, appointment #). */
       number?: string | null;
+      /** Time zone chosen for this stop; absent = from the address. */
+      timeZone?: string | null;
     }>>().notNull().default([]),
     stopIndex: integer("stop_index").notNull().default(0),
     pickupName: text("pickup_name"),
@@ -68,6 +70,8 @@ export const loads = pgTable(
     pickupLon: doublePrecision("pickup_lon").notNull(),
     pickupRadiusM: integer("pickup_radius_m").notNull().default(500),
     pickupAppointmentAt: timestamp("pickup_appointment_at", { withTimezone: true }),
+    /** Time zone the dispatcher chose for this stop; null = from the stop's address. */
+    pickupTimeZone: text("pickup_time_zone"),
 
     deliveryName: text("delivery_name"),
     deliveryAddress: text("delivery_address").notNull(),
@@ -75,6 +79,8 @@ export const loads = pgTable(
     deliveryLon: doublePrecision("delivery_lon").notNull(),
     deliveryRadiusM: integer("delivery_radius_m").notNull().default(500),
     deliveryAppointmentAt: timestamp("delivery_appointment_at", { withTimezone: true }),
+    /** Time zone the dispatcher chose for this stop; null = from the stop's address. */
+    deliveryTimeZone: text("delivery_time_zone"),
 
     driverTokenHash: text("driver_token_hash").notNull(),
     shipperTokenHash: text("shipper_token_hash"),

@@ -11,7 +11,7 @@ import { PlaceField, type PickedPlace } from "@/loads/PlaceField";
 import { TimeField } from "@/loads/TimeField";
 import { colors, space, themed, type } from "@/theme";
 
-const placeOf = (s: LoadStop): PickedPlace => ({ name: s.name, address: s.address, latitude: s.latitude, longitude: s.longitude });
+const placeOf = (s: LoadStop): PickedPlace => ({ name: s.name, address: s.address, latitude: s.latitude, longitude: s.longitude, timeZone: s.timeZone ?? null });
 const same = (a: PickedPlace | null, b: LoadStop) => !!a && a.latitude === b.latitude && a.longitude === b.longitude && a.address === b.address;
 const when = (s: string | null) => (s ? new Date(s) : null);
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -72,8 +72,8 @@ export default function EditLoadScreen() {
     if ((deliveryNumber.trim() || null) !== (orig.deliveryNumber ?? null)) patch.deliveryNumber = deliveryNumber.trim() || null;
     if ((customer.trim() || null) !== orig.customerName) patch.customerName = customer.trim() || null;
     if ((notes.trim() || null) !== orig.notes) patch.notes = notes.trim() || null;
-    if (!pickedUp && (!same(pickup, orig.pickup) || iso(pickupAt) !== orig.pickup.appointmentAt)) patch.pickup = { ...pickup, appointmentAt: iso(pickupAt) };
-    if (!same(delivery, orig.delivery) || iso(apptAt) !== orig.delivery.appointmentAt) patch.delivery = { ...delivery, appointmentAt: iso(apptAt) };
+    if (!pickedUp && (!same(pickup, orig.pickup) || iso(pickupAt) !== orig.pickup.appointmentAt)) patch.pickup = { ...pickup, timeZone: pickup.timeZone ?? null, appointmentAt: iso(pickupAt) };
+    if (!same(delivery, orig.delivery) || iso(apptAt) !== orig.delivery.appointmentAt) patch.delivery = { ...delivery, timeZone: delivery.timeZone ?? null, appointmentAt: iso(apptAt) };
     if (extra.dirty) patch.intermediateStops = extra.payload();
     if (!Object.keys(patch).length) return router.back();
     setSaving(true);

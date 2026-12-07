@@ -2,7 +2,7 @@ import { nearestTown, type NearTown } from "./towns";
 import { assertCanAdd } from "./entitlements";
 import { createHash, randomBytes } from "node:crypto";
 import { normalizePhone } from "./phone";
-import { contextHasModule, type TenantContext } from "@rio-gps/core";
+import { canonicalTimeZone, contextHasModule, isValidTimeZone, type TenantContext } from "@rio-gps/core";
 import {
   LOAD_RADIUS_DEFAULT_M,
   LOAD_RADIUS_MAX_M,
@@ -90,7 +90,14 @@ const StopSchema = z.object({
     .string()
     .datetime({ offset: true })
     .nullish()
-    .transform((v) => (v ? new Date(v) : null))
+    .transform((v) => (v ? new Date(v) : null)),
+  /** Time zone chosen for the stop; omitted = keep, null = from the address. */
+  timeZone: z
+    .string()
+    .max(64)
+    .nullish()
+    .refine((v) => v == null || isValidTimeZone(v), "Choose a time zone from the list.")
+    .transform((v) => (v == null ? v : canonicalTimeZone(v)))
 });
 
 const LoadFields = z.object({
@@ -155,6 +162,8 @@ export interface LoadStopDto {
   longitude: number;
   radiusM: number;
   appointmentAt: string | null;
+  /** Chosen for this stop; null = from the address (stopZone). */
+  timeZone?: string | null;
 }
 
 export interface LoadSummaryDto {
@@ -223,7 +232,8 @@ const stopDto = (r: LoadRow, k: "pickup" | "delivery"): LoadStopDto => ({
   latitude: r[`${k}Lat`],
   longitude: r[`${k}Lon`],
   radiusM: r[`${k}RadiusM`],
-  appointmentAt: r[`${k}AppointmentAt`]?.toISOString() ?? null
+  appointmentAt: r[`${k}AppointmentAt`]?.toISOString() ?? null,
+  timeZone: r[`${k}TimeZone`] ?? null
 });
 
 export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string | null = null): LoadSummaryDto {
@@ -353,9 +363,10 @@ export async function getLoad(organizationId: string, id: string, now = new Date
 
 /** A load stop as an address-book entry. */
 function storedStops(stops: NonNullable<LoadInput["intermediateStops"]>) {
-  return stops.map(({ kind, name, address, latitude, longitude, radiusM, appointmentAt, number }) => ({
+  return stops.map(({ kind, name, address, latitude, longitude, radiusM, appointmentAt, number, timeZone }) => ({
     kind, name: name ?? null, address, latitude, longitude, radiusM, appointmentAt: appointmentAt?.toISOString() ?? null,
-    ...(number ? { number } : {})
+    ...(number ? { number } : {}),
+    ...(timeZone ? { timeZone } : {})
   }));
 }
 
@@ -367,7 +378,8 @@ const stopColumns = (k: "pickup" | "delivery", s: z.infer<typeof StopSchema>) =>
   [`${k}Lat`]: s.latitude,
   [`${k}Lon`]: s.longitude,
   [`${k}RadiusM`]: s.radiusM,
-  [`${k}AppointmentAt`]: s.appointmentAt
+  [`${k}AppointmentAt`]: s.appointmentAt,
+  ...(s.timeZone !== undefined ? { [`${k}TimeZone`]: s.timeZone } : {})
 });
 
 const isUniqueViolation = (err: unknown) => (err as { code?: string })?.code === "23505" || (err as { cause?: { code?: string } })?.cause?.code === "23505";
