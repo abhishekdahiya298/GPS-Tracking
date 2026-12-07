@@ -1,6 +1,6 @@
 "use client";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowRight, Car, ChevronDown, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, Car, ChevronDown, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AssignLoadDialog } from "./assign-load-dialog";
 import { NewLoadDialog } from "../loads/new-load-dialog";
@@ -97,6 +97,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
   const router = useRouter();
   const { set, refresh, pending } = useListParams();
   const [form, setForm] = useState<{ driver: DriverRow | null } | null>(null);
+  const [archiving, setArchiving] = useState<DriverRow | null>(null);
   const [deleting, setDeleting] = useState<DriverRow | null>(null);
   const [freeing, setFreeing] = useState<DriverRow | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -163,7 +164,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
   const [density, setDensity] = useDensity("drivers");
   const time = useTime();
   const c = data.counts;
-  const filtered = query.search !== "" || query.state !== "all";
+  const filtered = query.search !== "" || query.state !== "active";
 
   const columns = useMemo<ColumnDef<DriverRow, unknown>[]>(
     () => [
@@ -191,12 +192,12 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           <div className={cn("flex min-w-0 items-center gap-3", d.status === "inactive" && "opacity-60")}>
             <span className="relative shrink-0">
               <DriverAvatar name={d.name} className="size-8 text-xs" />
-              <span title={d.status === "active" ? "Active" : "Inactive"} className={cn("absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-background", d.status === "active" ? "bg-success" : "bg-muted-foreground/60")} />
+              <span title={d.status === "active" ? "Active" : "Archived"} className={cn("absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-background", d.status === "active" ? "bg-success" : "bg-muted-foreground/60")} />
             </span>
             <div className="min-w-0">
               <p className="m-0 flex items-center gap-1.5 truncate font-semibold text-foreground">
                 {d.name}
-                {d.status === "inactive" && <span className="inline-flex h-[18px] items-center rounded-full bg-muted px-1.5 text-[10.5px] font-bold text-muted-foreground">Inactive</span>}
+                {d.status === "inactive" && <span className="inline-flex h-[18px] items-center rounded-full bg-muted px-1.5 text-[10.5px] font-bold text-muted-foreground">Archived</span>}
                 {d.status === "active" && LINK_CHIP[d.link.state] && (
                   <span title={LINK_CHIP[d.link.state]!.title} className={cn("inline-flex h-[18px] shrink-0 items-center rounded-full px-1.5 text-[10.5px] font-bold", LINK_CHIP[d.link.state]!.cls)}>
                     {LINK_CHIP[d.link.state]!.label}
@@ -358,7 +359,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
         header: () => <span className="sr-only">Manage</span>,
         meta: { className: "whitespace-nowrap text-right", width: "52px" } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => {
-          const mapId = d.vehicle?.deviceId ?? (d.app.phoneDeviceId && d.app.state !== "no_app" ? d.app.phoneDeviceId : null);
+          const mapId = d.status === "active" && d.app.state !== "no_app" && d.app.state !== "signed_out" ? d.app.phoneDeviceId : null;
           const linkOpen = d.link.state === "active";
           const first = d.name.split(" ")[0];
           const quick: { label: string; icon: typeof Phone; href?: string; onSelect?: () => void }[] = [
@@ -436,11 +437,19 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                       <Send aria-hidden="true" /> Send app link
                     </DropdownMenuItem>
                   )}
-                  {can.remove && (
+                  {can.update && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={() => setArchiving(d)}>
+                        {d.status === "active" ? <><Archive aria-hidden="true" /> Archive driver</> : <><ArchiveRestore aria-hidden="true" /> Restore driver</>}
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {can.remove && d.status === "inactive" && (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem destructive onSelect={() => setDeleting(d)}>
-                        <Trash2 aria-hidden="true" /> Remove from company
+                        <Trash2 aria-hidden="true" /> Delete permanently
                       </DropdownMenuItem>
                     </>
                   )}
@@ -486,7 +495,9 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
         value={query.state}
         onChange={(state) => set({ state: state === "active" ? null : state })}
         options={[
-          { value: "active", label: "All", count: c.active ?? 0, tone: "navy" },
+          { value: "active", label: "Active", count: c.active ?? 0, tone: "navy" },
+          { value: "all", label: "All records", count: c.all ?? 0, tone: "navy" },
+          { value: "inactive", label: "Archived", count: c.inactive ?? 0, tone: "gray" },
           { value: "driving", label: "Driving", count: c.driving ?? 0, tone: "green" },
           ...(can.loads ? [{ value: "no_load" as const, label: "No load", count: c.no_load ?? 0, tone: "amber" as const }] : []),
           { value: "location_off", label: "Location off", count: c.location_off ?? 0, tone: "red" },
@@ -494,7 +505,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           { value: "unassigned", label: "No vehicle", count: c.unassigned ?? 0, tone: "amber" },
           { value: "pending", label: "Pending", count: c.pending ?? 0, tone: "gray" },
           { value: "no_app", label: "No app yet", count: c.no_app ?? 0, tone: "gray" },
-          { value: "inactive", label: "Inactive", count: c.inactive ?? 0, tone: "gray" }
+
         ]}
       />
       {picked.length > 0 && (
@@ -534,9 +545,9 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           <BulkButton onClick={() => exportCsv(picked)}>
             <Download className="size-4" aria-hidden="true" /> Export
           </BulkButton>
-          {can.remove && (
+          {can.update && picked.every(d => d.status === "active") && (
             <BulkButton onClick={() => setBulkRemove(true)} danger>
-              <Trash2 className="size-4" aria-hidden="true" /> Remove
+              <Archive className="size-4" aria-hidden="true" /> Archive
             </BulkButton>
           )}
           <button type="button" onClick={() => setChecked(new Set())} className="h-8 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-sm font-semibold text-white/80 hover:text-white">
@@ -636,13 +647,13 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       <ConfirmDialog
         open={bulkRemove}
         onOpenChange={setBulkRemove}
-        title={`Remove ${picked.length} driver${picked.length === 1 ? "" : "s"} from your company?`}
-        description="They stop sharing their location with you. Their past trips stay with their vehicles. To keep their record, set them to Inactive instead."
-        confirmLabel="Remove"
+        title={`Archive ${picked.length} driver${picked.length === 1 ? "" : "s"}?`}
+        description="Location sharing stops and vehicle assignments end. Records and documents stay available under Archived. Reassign any open loads separately."
+        confirmLabel="Archive"
         destructive
         onConfirm={async () => {
           setBulkRemove(false);
-          await runBulk("Removed", picked, (d) => api(`/api/drivers/${d.id}`, { method: "DELETE" }));
+          await runBulk("Archived", picked, (d) => api(`/api/drivers/${d.id}`, { method: "PATCH", json: { status: "inactive" } }));
         }}
       />
       {licence && (
@@ -676,11 +687,32 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
         }}
       />
       <ConfirmDialog
+        open={!!archiving}
+        onOpenChange={open => !open && setArchiving(null)}
+        title={`${archiving?.status === "active" ? "Archive" : "Restore"} ${archiving?.name ?? "driver"}?`}
+        description={archiving?.status === "active"
+          ? "Location sharing stops and the vehicle assignment ends. The record and documents stay in Archived. Reassign any open loads separately."
+          : "The driver will return to Active. Assign a vehicle again if needed. Location sharing depends on the driver’s app and permissions."}
+        confirmLabel={archiving?.status === "active" ? "Archive driver" : "Restore driver"}
+        onConfirm={async () => {
+          if (!archiving) return;
+          const archive = archiving.status === "active";
+          try {
+            await api(`/api/drivers/${archiving.id}`, { method: "PATCH", json: { status: archive ? "inactive" : "active" } });
+            setArchiving(null);
+            toast.success(archive ? "Driver archived" : "Driver restored");
+            refresh();
+          } catch (err) {
+            toast.error(errorMessage(err));
+          }
+        }}
+      />
+      <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title={`Remove ${deleting?.name ?? "driver"} from your company?`}
-        description="They stop sharing their location with you and the record is removed. To keep their history, edit them and set them to Inactive instead."
-        confirmLabel="Remove driver"
+        title={`Permanently delete ${deleting?.name ?? "driver"}?`}
+        description="This removes the archived driver record from your company and cannot be undone. Cancel to keep the record."
+        confirmLabel="Delete permanently"
         destructive
         onConfirm={async () => {
           try {
@@ -726,7 +758,7 @@ function FilterChips<T extends string>({ label, value, onChange, options }: { la
   return (
     <div role="radiogroup" aria-label={label} className="mb-3 flex flex-wrap gap-1.5">
       {options
-        .filter((o, i) => i === 0 || o.count > 0 || o.value === value)
+        .filter((o, i) => i < 3 || o.count > 0 || o.value === value)
         .map((o) => {
           const on = o.value === value;
           const color = CHIP_TONE[o.tone];

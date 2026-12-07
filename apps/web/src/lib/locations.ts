@@ -54,6 +54,7 @@ export function connectivityStatus(lastSeenAt: Date | null, now: Date, threshold
 }
 
 export interface CurrentDeviceLocation {
+  kind: string;
   deviceId: string;
   model: string | null;
   name: string | null;
@@ -75,6 +76,7 @@ export async function listCurrentLocations(
   const db = getDb();
   const rows = await db
     .select({
+      kind: schema.gpsDevices.kind,
       deviceId: schema.gpsDevices.id,
       model: schema.gpsDevices.model,
       name: schema.gpsDevices.name,
@@ -113,6 +115,7 @@ export async function listCurrentLocations(
     .orderBy(asc(schema.gpsDevices.createdAt));
 
   return rows.map((r) => ({
+    kind: r.kind,
     deviceId: r.deviceId,
     model: r.model,
     name: r.name,

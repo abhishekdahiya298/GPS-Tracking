@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { bearing, catchUp, compass, csvSafe, GLIDE_MIN_MS, glideMs, hasStaleFix, iconName, iconNames, indexAtTime, isPowerCut, lerpLngLat, lineLngLat, mapState, quickRange, shouldAnimate, stateBucket, timeline, trackStats } from "./fleet-model";
+import { isVehicleTracker, bearing, catchUp, compass, csvSafe, GLIDE_MIN_MS, glideMs, hasStaleFix, iconName, iconNames, indexAtTime, isPowerCut, lerpLngLat, lineLngLat, mapState, quickRange, shouldAnimate, stateBucket, timeline, trackStats } from "./fleet-model";
 
 const now = Date.parse("2026-09-25T12:00:00Z");
 const loc = (speedKph: number | null, ignition: boolean | null = null) => ({ latitude: 0, longitude: 0, speedKph, headingDeg: 0, altitudeM: null, ignition, motion: null, recordedAt: "2026-09-25T11:59:00Z", receivedAt: "2026-09-25T11:59:00Z" });
 
 describe("fleet-model", () => {
+  it("keeps phone locations and unassigned devices out of the vehicle layer", () => {
+    const vehicle = { id: "truck" };
+    expect(isVehicleTracker({ kind: "phone", vehicle })).toBe(false);
+    expect(isVehicleTracker({ kind: "phone", vehicle: null })).toBe(false);
+    expect(isVehicleTracker({ kind: "tracker", vehicle: null })).toBe(false);
+    expect(isVehicleTracker({ kind: "tracker", vehicle })).toBe(true);
+  });
   it("mapState: a silent trailer is parked (unhooked), shown under Stopped", () => {
     const trailer = { type: "trailer" };
     expect(mapState({ lastSeenAt: "2026-09-25T08:00:00Z", location: loc(0), vehicle: trailer }, now, 600)).toBe("parked");
