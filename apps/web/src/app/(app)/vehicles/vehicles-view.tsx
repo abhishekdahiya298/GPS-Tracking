@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { DataTable, type ColumnMeta } from "@/components/app/data-table";
 import { DensityToggle, IgnitionDot, PlateTag, useDensity, VinTag, yearMakeModel } from "@/components/app/vehicle-tags";
 import { StatusChip } from "@/components/app/status-chip";
-import { ACTION_COLOR, FilterTiles, RowActions } from "@/components/app/list-kit";
+import { FilterTiles } from "@/components/app/list-kit";
 import { placeText, useAddressState } from "@/lib/use-address";
 import { DriverAvatar } from "../drivers/drivers-view";
 import { PageHeader } from "@/components/app/page-header";
@@ -89,39 +89,57 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
     setFormOpen(true);
   };
 
-  const RowMenu = ({ v }: { v: VehicleRow }) => (
+  // One Manage button per row (same as Drivers): quick tiles on top, then the full list.
+  const RowMenu = ({ v }: { v: VehicleRow }) => {
+    const quick: { label: string; icon: typeof MapIcon; href?: string; onSelect?: () => void }[] = [
+      ...(can.map && v.device && v.location ? [{ label: "Map", icon: MapIcon, href: `/map?focus=${v.device.id}` }] : []),
+      ...(can.map && v.device ? [{ label: "Trips", icon: History, href: `/trips?device=${v.device.id}` }] : []),
+      ...(can.update ? [{ label: "Edit", icon: Pencil, onSelect: () => openEdit(v) }] : []),
+      ...(can.assign && !v.device ? [{ label: "Device", icon: Link2, onSelect: () => setAssignFor(v) }] : [])
+    ];
+    return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton label={`Actions for ${v.name}`} size="icon-sm">
+        <Button size="icon-sm" variant="secondary" aria-label={`Manage ${v.name}`} title="Manage">
           <MoreHorizontal aria-hidden="true" />
-        </IconButton>
+        </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
+      <DropdownMenuContent align="end" className="w-[228px] p-1.5">
+        {quick.length > 0 && (
+          <>
+            <div className="grid gap-1 pb-1.5" style={{ gridTemplateColumns: `repeat(${quick.length}, minmax(0, 1fr))` }}>
+              {quick.map((q) => (
+                <DropdownMenuItem key={q.label} asChild={Boolean(q.href)} onSelect={q.onSelect} className="flex-col justify-center gap-0.5 rounded-lg bg-muted/60 px-0 py-1.5 text-[10.5px] font-semibold text-primary">
+                  {q.href ? (
+                    <Link href={q.href}>
+                      <q.icon className="size-4" aria-hidden="true" />
+                      {q.label}
+                    </Link>
+                  ) : (
+                    <>
+                      <q.icon className="size-4" aria-hidden="true" />
+                      {q.label}
+                    </>
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </div>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem asChild>
           <Link href={`/vehicles/${v.id}`}>
             <Truck aria-hidden="true" /> Vehicle details
           </Link>
         </DropdownMenuItem>
-        {can.map && v.device && v.location && (
-          <DropdownMenuItem asChild>
-            <Link href={`/map?focus=${v.device.id}`}>
-              <MapIcon aria-hidden="true" /> Show on map
-            </Link>
-          </DropdownMenuItem>
-        )}
         {can.update && can.map && (
           <DropdownMenuItem onSelect={() => setSharing(v)}>
             <Share2 aria-hidden="true" /> Share live location
           </DropdownMenuItem>
         )}
-        {can.update && (
-          <DropdownMenuItem onSelect={() => openEdit(v)}>
-            <Pencil aria-hidden="true" /> Edit
-          </DropdownMenuItem>
-        )}
-        {can.assign && (
+        {can.assign && v.device && (
           <DropdownMenuItem onSelect={() => setAssignFor(v)}>
-            <Link2 aria-hidden="true" /> {v.device ? "Change device" : "Assign device"}
+            <Link2 aria-hidden="true" /> Change device
           </DropdownMenuItem>
         )}
         {can.unassign && v.device && (
@@ -139,7 +157,8 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
         )}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
+    );
+  };
 
   const columns = useMemo<ColumnDef<VehicleRow, unknown>[]>(
     () => [
@@ -246,20 +265,12 @@ export function VehiclesView({ data, query, can, groups, openNew = false }: { da
       },
       {
         id: "actions",
-        header: () => <span className="sr-only">Actions</span>,
-        meta: { className: "whitespace-nowrap text-right", width: "12%" } satisfies ColumnMeta,
-        // The common actions one click away (each in its own colour); the rest stay in the ⋯ menu.
+        header: () => <span className="sr-only">Manage</span>,
+        meta: { className: "whitespace-nowrap text-right", width: "52px" } satisfies ColumnMeta,
         cell: ({ row: { original: v } }) => (
-          <RowActions
-            actions={[
-              { icon: MapIcon, label: `Show ${v.name} on the map`, color: ACTION_COLOR.map, href: v.device ? `/map?focus=${v.device.id}` : undefined, hidden: !can.map || !v.device || !v.location },
-              { icon: History, label: `${v.name}: trip history`, color: ACTION_COLOR.history, href: v.device ? `/trips?device=${v.device.id}` : undefined, hidden: !can.map || !v.device },
-              { icon: Pencil, label: `Edit ${v.name}`, color: ACTION_COLOR.edit, onClick: () => openEdit(v), hidden: !can.update },
-              { icon: Link2, label: `Assign a device to ${v.name}`, color: ACTION_COLOR.link, onClick: () => setAssignFor(v), hidden: !can.assign || !!v.device }
-            ]}
-          >
+          <span onClick={(e) => e.stopPropagation()}>
             <RowMenu v={v} />
-          </RowActions>
+          </span>
         )
       }
     ],

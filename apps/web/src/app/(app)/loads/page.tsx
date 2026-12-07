@@ -3,7 +3,7 @@ import { contextHasPermission } from "@rio-gps/core";
 import { redirect } from "next/navigation";
 import { LoadAllowanceNotice } from "@/components/app/load-allowance-notice";
 import { listLoads } from "@/lib/loads";
-import { loadAllowanceNotice } from "@/lib/plans";
+import { loadAllowanceNotice, organizationPlanAccess } from "@/lib/plans";
 import { requireTenantPage } from "@/lib/request-context";
 import { DriverLoadsView } from "../drivers/loads/driver-loads-view";
 
@@ -18,6 +18,10 @@ export default async function LoadsPage({ searchParams }: { searchParams: Promis
   if (!contextHasPermission(ctx, "loads.read")) redirect("/dashboard");
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 80) : "";
+  // Carriers have no Loads menu: their loads live under Drivers & loads (Drivers | Loads, A09L).
+  if (contextHasPermission(ctx, "vehicles.read") && (await organizationPlanAccess(ctx.organizationId))?.loadsInMenu === false) {
+    redirect(q ? `/drivers/loads?q=${encodeURIComponent(q)}` : "/drivers/loads");
+  }
   const canWrite = contextHasPermission(ctx, "loads.write");
   const [loads, allowance] = await Promise.all([listLoads(ctx.organizationId, { filter: "all", q }), canWrite ? loadAllowanceNotice(ctx.organizationId) : Promise.resolve(null)]);
   // Same list as Drivers -> Loads (A09L), for any carrier's drivers: chips, week, progress, ETA, docs, popups.

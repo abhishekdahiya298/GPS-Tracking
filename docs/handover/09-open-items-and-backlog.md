@@ -5,6 +5,8 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 ## Drivers separated from vehicles · 2026-12-07
 
 - Live map → Vehicles lists and draws only vehicle trackers; Drivers shows only drivers' own phones (no truck positions substituted). Driver cards: status colour, smaller, no source chip.
+- Carriers: `/loads` opens Drivers & loads → Loads (`/drivers/loads`, search kept); brokers keep `/loads`.
+- Vehicles list: one Manage button per row (Map, Trips, Edit tiles + menu), same as Drivers.
 - Drivers table: Active (default), All records, Archived. Archive/Restore replaces Remove; Delete permanently only for archived drivers.
 
 ## Web load email controls · 2026-12-07
