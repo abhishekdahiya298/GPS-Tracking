@@ -4,11 +4,16 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 
 ## Load stops, pickup numbers, where it is now · 2026-12-08 (local review)
 
-- Every pickup and delivery has its own optional number: first pickup `loads.pickup_number`, final delivery `loads.delivery_number` (migration 0054, additive), extra stops `intermediate_stops[].number` (jsonb). Shown on the load page and in both apps; never on the shipper's link.
+- Every pickup and delivery has its own optional number: first pickup `loads.pickup_number`, final delivery `loads.delivery_number` (migration 0055, additive), extra stops `intermediate_stops[].number` (jsonb). Shown on the load page and in both apps; never on the shipper's link.
 - Load forms (web dialog, full form, app new/edit): pickups first with "Add pickup" under them, deliveries after with "Add delivery" under the final delivery (the current final moves up). One line per stop; the New/Edit load dialog fits 1366×768 with four stops.
 - Driver status on the live map (shared rule `packages/core/driver-status`): Driving (fresh fix ≥ 5 km/h), Stopped · 2 h (phone checks in, no movement), No signal · 3 h (phone stopped checking in), Location off, Signed out, Waiting for app. A parked phone is no longer "No signal". Driver cards show the 3D truck picture.
 - Stop time zones: appointments are typed in the stop's local time. The time picker shows the zone (Automatic from the address, or a chosen US / Canada zone, saved as `loads.pickup_time_zone` / `delivery_time_zone`, migration 0055, and `intermediate_stops[].timeZone`) and "your time" when it differs. Zone letters fixed for Detroit, Indiana, Kentucky, Boise… (`equivalentZone`).
 - Loads list "Where it is" and the shipper's link: the town at the last position (our own town list, no outside lookup) and the distance to the next stop.
+
+## Vehicle paperwork · 2026-12-08
+
+- Carrier staff can upload files from the Vehicle paperwork tab on Vehicle details or the paperwork popup in the vehicle list and editor. Truck documents groups assignments by company across the driver’s accepted links. A GPS-enabled Complete plan can use the same paperwork flow. Reassignment ends access to future downloads.
+- Verify PDF and photo viewing on physical iOS and Android devices before release.
 
 ## Drivers separated from vehicles · 2026-12-07
 

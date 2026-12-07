@@ -1,4 +1,5 @@
 "use client";
+import { VehicleDocumentsDialog, VehicleDocumentsPanel } from "./vehicle-documents-panel";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { AlertTriangle, Bell, ChevronLeft, Eye, FileText, Clock, Cpu, Fuel, Gauge, History, IdCard, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Phone, Route, Share2, Tag, Timer, Truck, Wrench } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -94,6 +95,8 @@ export function VehiclePageView({
   driverLoad = null,
   todayTrips = [],
   tracker = null,
+  carrierPaperwork = false,
+  paperworkTab = false,
   truckRouting = false
 }: {
   detail: VehicleDetail;
@@ -108,10 +111,13 @@ export function VehiclePageView({
   tracker?: { imei: string | null; status: string } | null;
   /** Truck-safe routes are on for this company: show the truck size panel. */
   truckRouting?: boolean;
+  carrierPaperwork?: boolean;
+  paperworkTab?: boolean;
 }) {
   const u = useUnits();
   const time = useTime();
   const router = useRouter();
+  const [paperworkOpen, setPaperworkOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [sharing, setSharing] = useState(false);
   const v = detail.vehicle;
@@ -122,6 +128,7 @@ export function VehiclePageView({
   const address = addr.address;
   const color = STATUS_THEME[detail.state].color;
   const tripsHref = () => (detail.device ? `/trips?device=${detail.device.id}` : "/trips");
+  const showDocuments = carrierPaperwork && paperworkTab;
   const maxDay = Math.max(1, ...(week?.days.map((d) => d.distanceM) ?? [1]));
 
   return (
@@ -180,7 +187,8 @@ export function VehiclePageView({
       <nav aria-label="Vehicle sections" className="flex flex-wrap gap-2">
         {(
           [
-            ["Overview", "#", Eye, true],
+            ["Overview", `/vehicles/${v.id}`, Eye, true],
+            ["Vehicle paperwork", `/vehicles/${v.id}?tab=documents`, FileText, carrierPaperwork],
             ["Trips", tripsHref(), History, can.map && !!detail.device],
             ["Alerts", "/alerts", Bell, true],
             ["Maintenance", "/maintenance", Wrench, maintenance !== null],
@@ -188,12 +196,18 @@ export function VehiclePageView({
           ] as const
         )
           .filter((x) => x[3])
-          .map(([label, href, Icon], i) => (
-            <Link key={label} href={href} aria-current={i === 0 ? "page" : undefined} className={cn("inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold no-underline shadow-sm", i === 0 ? "border-[#0a2463] bg-[#0a2463] text-white" : "border-border bg-background text-[#0a2463] hover:bg-primary-soft/50 dark:text-foreground")}>
+          .map(([label, href, Icon]) => {
+            const current = label === (showDocuments ? "Vehicle paperwork" : "Overview");
+            return (
+            <Link key={label} href={href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold no-underline shadow-sm", current ? "border-[#0a2463] bg-[#0a2463] text-white" : "border-border bg-background text-[#0a2463] hover:bg-primary-soft/50 dark:text-foreground")}>
               <Icon className="size-4" aria-hidden="true" /> {label}
             </Link>
-          ))}
+            );
+          })}
       </nav>
+      {showDocuments ? (
+        <VehicleDocumentsPanel key={v.id} vehicleId={v.id} canWrite={can.update} />
+      ) : <>
 
       {/* Last 7 days */}
       {week && (
@@ -378,6 +392,7 @@ export function VehiclePageView({
       </div>
 
       {/* Driver history */}
+
       <Panel title="Driver history" icon={IdCard} color="#0f766e" action={<Link href="/drivers" className="text-xs font-semibold text-primary no-underline hover:underline">Change driver</Link>}>
         {drivers.length === 0 ? (
           <p className="m-0 p-4 text-sm text-muted-foreground">No drivers recorded for this vehicle yet.</p>
@@ -465,7 +480,11 @@ export function VehiclePageView({
         </Panel>
       )}
 
-      {editing && <VehicleFormDialog open onOpenChange={setEditing} vehicle={{ id: v.id, name: v.name, licensePlate: v.licensePlate, type: v.type, vehicleStatus: v.status }} onSaved={() => router.refresh()} />}
+      </>}
+
+      {editing && <VehicleFormDialog open onOpenChange={setEditing} vehicle={{ id: v.id, name: v.name, licensePlate: v.licensePlate, type: v.type, vehicleStatus: v.status }} onSaved={() => router.refresh()}
+        onPaperwork={carrierPaperwork ? () => setPaperworkOpen(true) : undefined} />}
+      {paperworkOpen && <VehicleDocumentsDialog vehicle={v} canWrite={can.update} onClose={() => setPaperworkOpen(false)} />}
       {sharing && <ShareDialog vehicle={{ id: v.id, name: v.name, hasDevice: detail.device !== null }} onClose={() => setSharing(false)} />}
     </div>
   );

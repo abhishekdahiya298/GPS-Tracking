@@ -6,10 +6,10 @@ import { NotFoundError } from "./errors";
 import { FUEL_RECEIPT } from "./fuel-receipts";
 import { getReadyRedisPublisher } from "./redis";
 
-export async function receiptSession(ticket: string | undefined, id: string, docId: string): Promise<DriverAuth> {
+export async function receiptSession(ticket: string | undefined, id: string, docId: string, scope = "fuel-view"): Promise<DriverAuth> {
   if (!ticket) throw new NotFoundError("Receipt unavailable");
   const redis = await getReadyRedisPublisher();
-  const grant = JSON.parse(await redis.get(`fuel-view:${ticket}`) ?? "null");
+  const grant = JSON.parse(await redis.get(`${scope}:${ticket}`) ?? "null");
   if (grant?.id !== id || grant.docId !== docId) throw new NotFoundError("Receipt unavailable");
   const s = schema.driverAppSessions;
   const d = schema.drivers;

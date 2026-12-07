@@ -6,6 +6,7 @@ import { assignmentHistory } from "@/lib/drivers";
 import { offlineThresholdSeconds } from "@/lib/env";
 import { getVehicleDetail, vehicleWeek } from "@/lib/fleet-list";
 import { listItems } from "@/lib/maintenance";
+import { vehiclePaperworkOrganizations } from "@/lib/vehicle-documents";
 import { getOrgSettings } from "@/lib/organization";
 import { requireTenantPage } from "@/lib/request-context";
 import { VehiclePageView } from "./vehicle-page-view";
@@ -23,7 +24,7 @@ export async function generateMetadata() {
 }
 
 /** One vehicle, everything about it: live status, driver, last 7 days, maintenance, history and details. */
-export default async function VehiclePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function VehiclePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { id } = await params;
   const { ctx } = await requireTenantPage(`/vehicles/${id}`);
   if (!contextHasPermission(ctx, "vehicles.read")) redirect("/dashboard");
@@ -63,6 +64,8 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
       alerts={alerts}
       maintenance={maintenance}
       can={can}
+      paperworkTab={(await searchParams).tab === "documents"}
+      carrierPaperwork={(await vehiclePaperworkOrganizations([ctx.organizationId])).has(ctx.organizationId)}
       driverLoad={driverLoad}
       todayTrips={today}
       tracker={imeiRow ? { imei: imeiRow.kind === "tracker" ? imeiRow.imei : null, status: imeiRow.status } : null}

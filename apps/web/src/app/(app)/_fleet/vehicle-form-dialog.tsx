@@ -34,7 +34,7 @@ const blank = (v: string | number | null | undefined) => (v === null || v === un
  * (VIN with look-up, year/make/model, odometer…) on the right. Same zod schema as the
  * API; the server stays authoritative.
  */
-export function VehicleFormDialog({ open, onOpenChange, vehicle, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; vehicle?: EditableVehicle | null; onSaved: () => void }) {
+export function VehicleFormDialog({ open, onOpenChange, vehicle, onSaved, onPaperwork }: { open: boolean; onOpenChange: (o: boolean) => void; vehicle?: EditableVehicle | null; onSaved: () => void; onPaperwork?: () => void }) {
   const editing = Boolean(vehicle);
   const u = useUnits();
   const [loaded, setLoaded] = useState<VehicleDetail["vehicle"] | null>(null);
@@ -287,6 +287,7 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, onSaved }: { op
             </section>
           </div>
           <DialogFooter>
+            {editing && onPaperwork && <Button type="button" variant="secondary" className="sm:mr-auto" onClick={onPaperwork}>Vehicle paperwork</Button>}
             <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
               Cancel
             </Button>

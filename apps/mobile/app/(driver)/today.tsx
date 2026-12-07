@@ -128,7 +128,7 @@ export default function Today() {
 
         <AssignedVehicle
           vehicle={me.vehicle}
-          dispatchPhone={me.company.phone}
+          openDocuments={() => router.push("/driver/truck-documents")}
           sharing={off || notAlways ? null : {
             audience: sharingWith,
             lastSentAt: data.lastSentAt,
@@ -283,9 +283,9 @@ type VehicleSharing = {
   openSettings: () => void;
 };
 
-function AssignedVehicle({ vehicle, dispatchPhone, sharing }: {
+function AssignedVehicle({ vehicle, openDocuments, sharing }: {
   vehicle: DriverMe["vehicle"];
-  dispatchPhone: string | null;
+  openDocuments: () => void;
   sharing: VehicleSharing | null;
 }) {
   const plate = vehicle?.licensePlate
@@ -326,32 +326,20 @@ function AssignedVehicle({ vehicle, dispatchPhone, sharing }: {
           {vehicle?.unitNumber ? <VehicleDetail label="Unit" value={vehicle.unitNumber} /> : null}
         </View>
       ) : null}
-      {vehicle ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint="Shows how to request this vehicle’s documents"
-          onPress={() => Alert.alert(
-            `Documents for ${vehicle.name}`,
-            dispatchPhone
-              ? "Ask dispatch for this vehicle’s registration, insurance, or inspection documents."
-              : "Ask your dispatcher for this vehicle’s registration, insurance, or inspection documents. There’s no dispatch phone number on file.",
-            dispatchPhone ? [
-              { text: "Cancel", style: "cancel" },
-              { text: "Call dispatch", onPress: () => void Linking.openURL(`tel:${dispatchPhone}`).catch(() => Alert.alert("Couldn't open the phone app")) }
-            ] : [{ text: "OK" }]
-          )}
-          style={[styles.vehicleAction, styles.vehicleDocuments]}
-        >
-          <View style={styles.documentsIcon}>
-            <Ionicons name="document-text-outline" size={18} color={colors.primary} />
-          </View>
-          <View style={styles.flex}>
-            <Text style={styles.vehicleValue}>Truck documents</Text>
-            <Text style={styles.vehicleDescription}>{dispatchPhone ? "Request from dispatch" : "Ask your dispatcher"}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
-        </Pressable>
-      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        onPress={openDocuments}
+        style={[styles.vehicleAction, styles.vehicleDocuments]}
+      >
+        <View style={styles.documentsIcon}>
+          <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+        </View>
+        <View style={styles.flex}>
+          <Text style={styles.vehicleValue}>Truck documents</Text>
+          <Text style={styles.vehicleDescription}>View registration, insurance and more</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
+      </Pressable>
     </View>
   );
 }
