@@ -109,7 +109,7 @@ export function DriverFormDialog({ open, onOpenChange, driver, vehicles, onSaved
               <Field id="d-status" label="Status">
                 <Select id="d-status" {...field("status")}>
                   <option value="active">Active</option>
-                  <option value="inactive">Inactive (left the company)</option>
+                  <option value="inactive">Archived (inactive)</option>
                 </Select>
               </Field>
             )}

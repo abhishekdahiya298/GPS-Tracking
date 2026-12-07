@@ -1,7 +1,7 @@
 "use client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { readMapIcons, useMapIcons } from "@/lib/map-icons";
-import { isFleetIcon } from "@/app/(app)/map/fleet-model";
+import { isFleetIcon, isVehicleTracker } from "@/app/(app)/map/fleet-model";
 import { DEFAULT_ORG_MAP_PREFS, type OrgMapPrefs } from "@/lib/org-map-prefs";
 import { placeText, useAddressState } from "@/lib/use-address";
 import { mainCluster } from "@/lib/map-fit";
@@ -100,7 +100,7 @@ function ago(iso: string | null, now: number) {
 const SUB: Record<MapState, string> = { moving: "", idle: "Idling", stopped: "Parked", parked: "Unhooked", offline: "No signal" };
 
 function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, fmtSpeed?: (kph: number) => string): FleetPoint | null {
-  if (!d.location) return null;
+  if (!isVehicleTracker(d) || !d.location) return null;
   const state = mapState(d, now, offlineSeconds);
   return {
     sub: hasStaleFix(d, now, offlineSeconds) ? "No GPS" : state !== "moving" && isPowerCut(d) ? "Power cut" : state === "moving" ? (fmtSpeed && d.location.speedKph !== null ? fmtSpeed(d.location.speedKph) : "") : SUB[state],
@@ -292,6 +292,9 @@ export function LiveMap({
   const [showNearby, setShowNearby] = useState(mapPrefs.nearby);
   const showZonesRef = useRef(mapPrefs.zones);
   showZonesRef.current = showZones;
+  const driverIds = useRef(new Set<string>());
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const [follow, setFollow] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [mapStyle, setMapStyle] = useState<MapStyleId>(defaultStyle);
@@ -350,7 +353,10 @@ export function LiveMap({
       if (!m) return;
       const b = new maplibregl.LngLatBounds();
       const pts: [number, number][] = [];
-      for (const d of devices.current.values()) if (d.location) pts.push([d.location.longitude, d.location.latitude]);
+      for (const d of devices.current.values()) {
+        if (!d.location || (modeRef.current === "drivers" ? !driverIds.current.has(d.deviceId) : !isVehicleTracker(d))) continue;
+        pts.push([d.location.longitude, d.location.latitude]);
+      }
       mainCluster(pts).forEach((p) => b.extend(p));
       if (b.isEmpty()) return;
       if (!animate && fitted.current) return;
@@ -363,6 +369,11 @@ export function LiveMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [map]
   );
+
+  const updateDriverIds = useCallback((ids: string[]) => {
+    driverIds.current = new Set(ids);
+    if (modeRef.current === "drivers") fitFleet(false);
+  }, [fitFleet]);
 
   // Map init (once).
   useEffect(() => {
@@ -403,6 +414,7 @@ export function LiveMap({
       }
     });
     layer.current = fl;
+    if (modeRef.current === "drivers") fl.filter(null, new Set());
     fl.setIconPrefs(readMapIcons());
 
     const addFences = (list: GeofenceDto[]) => {
@@ -564,7 +576,8 @@ export function LiveMap({
   const [focusParam, setFocusParam] = useState<string | null>(null);
   useEffect(() => {
     if (!focusParam || !loaded || !map) return;
-    if (devices.current.has(focusParam)) focus(focusParam);
+    const device = devices.current.get(focusParam);
+    if (mode === "vehicles" && device && isVehicleTracker(device)) focus(focusParam);
     setFocusParam(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusParam, loaded, map, version]);
@@ -577,7 +590,7 @@ export function LiveMap({
 
   // List (recomputed at most once per stream tick, not per GPS event).
   const all = useMemo(() => {
-    const rows = [...devices.current.values()].map((d) => ({ d, state: mapState(d, now, offlineSeconds), stale: hasStaleFix(d, now, offlineSeconds), name: deviceLabel(d) }));
+    const rows = [...devices.current.values()].filter(isVehicleTracker).map((d) => ({ d, state: mapState(d, now, offlineSeconds), stale: hasStaleFix(d, now, offlineSeconds), name: deviceLabel(d) }));
     const byName = (a: (typeof rows)[number], b: (typeof rows)[number]) => a.name.localeCompare(b.name, undefined, { numeric: true });
     const order = (r: (typeof rows)[number]) => (r.d.vehicle ? (vehicleInfo[r.d.vehicle.id]?.sortOrder ?? null) : null);
     const byStatus = (a: (typeof rows)[number], b: (typeof rows)[number]) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || byName(a, b);
@@ -620,8 +633,15 @@ export function LiveMap({
 
   // Keep the map filter in step with the list.
   useEffect(() => {
+    if (mode === "drivers") {
+      layer.current?.filter(null, new Set());
+      return;
+    }
     layer.current?.filter(filter === "all" ? null : filter === "stopped" ? ["stopped", "parked"] : [filter], q || groupSet ? new Set(rows.map((r) => r.d.deviceId)) : null);
-  }, [filter, q, groupSet, rows]);
+  }, [filter, q, groupSet, rows, mode, map]);
+  useEffect(() => {
+    if (mode === "vehicles") fitFleet(false);
+  }, [mode, fitFleet]);
 
   useEffect(() => {
     layer.current?.setLabels(showLabels);
@@ -783,7 +803,7 @@ export function LiveMap({
       <div className="flex items-center gap-2 px-3 pb-2 pt-3">
         <h1 className="m-0 text-base font-extrabold tracking-tight text-primary">Live map</h1>
         <span className="text-xs text-muted-foreground">
-          {rows.length === counts.all ? `${counts.all}` : `${rows.length} of ${counts.all}`} vehicle{counts.all === 1 ? "" : "s"}
+          {mode === "drivers" ? "Driver phones" : <>{rows.length === counts.all ? `${counts.all}` : `${rows.length} of ${counts.all}`} vehicle{counts.all === 1 ? "" : "s"}</> }
         </span>
         <span role="status" className={cn("ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold", conn === "live" ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
           {conn === "live" ? <span aria-hidden="true" className="live-ping inline-block size-1.5 rounded-full bg-current" /> : <Radio className="size-3" aria-hidden="true" />} {connLabel}
@@ -795,7 +815,7 @@ export function LiveMap({
           {(
             [
               ["vehicles", "Vehicles", "On trackers", Truck],
-              ["drivers", "Drivers", "Always on", Users]
+              ["drivers", "Drivers", "On phones", Users]
             ] as const
           ).map(([k, label, hint, Icon]) => {
             const on = mode === k;
@@ -805,7 +825,15 @@ export function LiveMap({
                 type="button"
                 role="tab"
                 aria-selected={on}
-                onClick={() => setMode(k)}
+                onClick={() => {
+                  if (mode === k) return;
+                  setSelected(null);
+                  setFollow(false);
+                  hover.current?.remove();
+                  driverIds.current.clear();
+                  fitted.current = false;
+                  setMode(k);
+                }}
                 className={cn("flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border-0 px-2 py-1.5 text-left", on ? "bg-[linear-gradient(135deg,#1849c6,#0a2463)] text-white shadow-card" : "bg-transparent text-foreground hover:bg-background/60")}
               >
                 <span className={cn("grid size-7 shrink-0 place-items-center rounded-md", on ? "bg-white/15" : "bg-background text-primary")}>
@@ -836,7 +864,7 @@ export function LiveMap({
           />
         </div>
       ) : mode === "drivers" && canDrivers ? (
-        <DriversMapPanel map={map} devices={devices} version={version} onFocus={flyToDevice} vehicleInfo={vehicleInfo} canAddDriver={canAddDriver} canLoads={canLoads} />
+        <DriversMapPanel onVisiblePhones={updateDriverIds} map={map} devices={devices} version={version} onFocus={flyToDevice} vehicleInfo={vehicleInfo} canAddDriver={canAddDriver} canLoads={canLoads} />
       ) : (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-2 border-b border-border bg-gradient-to-b from-background to-canvas px-3 pb-2.5">
@@ -968,7 +996,7 @@ export function LiveMap({
   );
 
   // Previous / next vehicle in the list order (Life360-style): edge chips, the card's arrows and ← / →.
-  const located = rows.filter((r) => r.d.location);
+  const located = mode === "drivers" ? [] : rows.filter((r) => r.d.location);
   const selIdx = located.findIndex((r) => r.d.deviceId === selected);
   const neighbour = (by: -1 | 1) => (selIdx < 0 || located.length < 2 ? undefined : located[(selIdx + by + located.length) % located.length]);
   const stepTo = (by: -1 | 1) => {
@@ -1333,13 +1361,13 @@ export function LiveMap({
               variant="secondary"
               className="hidden border-0 shadow-pop md:inline-flex"
               aria-expanded={panelOpen}
-              aria-label={panelOpen ? "Hide vehicle panel" : "Show vehicle panel"}
-              title={panelOpen ? "Hide vehicle panel" : "Show vehicle panel"}
+              aria-label={panelOpen ? "Hide list" : "Show list"}
+              title={panelOpen ? "Hide list" : "Show list"}
               onClick={() => setPanelOpen((v) => !v)}
             >
               {panelOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
             </Button>
-            <Button size="md" variant="secondary" className="border-0 shadow-pop" onClick={() => fitFleet(true)} disabled={counts.all === 0}>
+            <Button size="md" variant="secondary" className="border-0 shadow-pop" onClick={() => fitFleet(true)} disabled={mode === "vehicles" && counts.all === 0}>
               <Maximize2 /> Fit all
             </Button>
             <Menu.Root>

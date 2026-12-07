@@ -1,6 +1,6 @@
 "use client";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
-import { ChevronLeft, ChevronRight, Clock, Cpu, FileText, Gauge, History, Link2, MapPin, MapPinOff, Package, Phone, Plus, Route, Send, ShieldCheck, Smartphone, Truck, UserPlus, Users, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, FileText, Gauge, History, Link2, MapPin, MapPinOff, Package, Phone, Plus, Route, Send, ShieldCheck, Smartphone, Truck, UserPlus, Users, X } from "lucide-react";
 import Link from "next/link";
 import type { Map as MlMap, Marker } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { MapDriverDto } from "@/lib/driver-app";
 import type { CurrentDeviceLocation } from "@/lib/locations";
 import { cn } from "@/lib/cn";
-import { APP_STATE, AppStateChip, Battery } from "../drivers/driver-app-bits";
+import { AppStateChip, Battery } from "../drivers/driver-app-bits";
 import { AskLocationDialog, canAskAgainAt } from "../drivers/ask-location-dialog";
 import { DriverAvatar } from "../drivers/drivers-view";
 import { AssignLoadDialog } from "../drivers/assign-load-dialog";
@@ -29,6 +29,7 @@ type DFilter = "all" | "driving" | "stopped" | "location_off" | "no_app";
 interface Row {
   d: MapDriverDto;
   loc: CurrentDeviceLocation["location"];
+  fresh: boolean;
   driving: boolean;
   speed: number;
 }
@@ -36,13 +37,14 @@ const MOVING_KPH = 5;
 
 /**
  * Live map → Drivers (A03): every active driver, always on (no duty switch), with or without a
- * load. Location comes from the truck's tracker when it has one, otherwise from the phone.
+ * load. Only the driver's own phone supplies the pin.
  */
 export function DriversMapPanel({
   map,
   devices,
   version,
   onFocus,
+  onVisiblePhones,
   vehicleInfo = {},
   canAddDriver = false,
   canLoads = false
@@ -50,6 +52,7 @@ export function DriversMapPanel({
   map: MlMap | null;
   devices: MutableRefObject<Map<string, CurrentDeviceLocation>>;
   version: number;
+  onVisiblePhones: (ids: string[]) => void;
   onFocus: (deviceId: string) => void;
   vehicleInfo?: Record<string, VehicleInfo>;
   canAddDriver?: boolean;
@@ -85,31 +88,38 @@ export function DriversMapPanel({
 
   const rows = useMemo(() => {
     void version;
-    return (drivers ?? []).map((d) => {
+    return (drivers ?? []).map((driver) => {
+      // Keep the truck capability for dispatch, but never substitute its position.
+      const deviceId = driver.app.state === "no_app" || driver.app.state === "signed_out" ? null : driver.app.phoneDeviceId;
+      const d = { ...driver, deviceId };
       const dev = d.deviceId ? devices.current.get(d.deviceId) : undefined;
-      const loc = dev?.location ?? null;
+      const loc = dev?.kind === "phone" ? dev.location : null;
       const speed = loc?.speedKph ?? 0;
       const fresh = loc ? Date.now() - Date.parse(loc.recordedAt) < 10 * 60_000 : false;
-      const driving = fresh && speed >= MOVING_KPH;
-      return { d, loc, driving, speed } as Row;
+      const driving = d.app.state === "sharing" && fresh && speed >= MOVING_KPH;
+      return { d, loc, driving, speed, fresh };
     });
   }, [drivers, devices, version]);
 
   const counts = {
     all: rows.length,
     driving: rows.filter((r) => r.driving).length,
-    stopped: rows.filter((r) => !r.driving && r.loc).length,
+    stopped: rows.filter((r) => driverState(r) === "stop").length,
     location_off: rows.filter((r) => r.d.app.state === "location_off").length,
     no_app: rows.filter((r) => r.d.app.state === "no_app" || r.d.app.state === "signed_out").length
   };
   const sharing = rows.filter((r) => r.d.app.state === "sharing").length;
   const q = search.trim().toLowerCase();
-  const shown = rows
-    .filter((r) => (filter === "all" ? true : filter === "driving" ? r.driving : filter === "stopped" ? !r.driving && !!r.loc : filter === "location_off" ? r.d.app.state === "location_off" : r.d.app.state === "no_app" || r.d.app.state === "signed_out"))
-    .filter((r) => !q || r.d.name.toLowerCase().includes(q) || (r.d.phone ?? "").includes(q) || (r.d.vehicle?.name ?? "").toLowerCase().includes(q))
-    .sort((a, b) => Number(b.driving) - Number(a.driving) || Number(!!b.loc) - Number(!!a.loc) || a.d.name.localeCompare(b.d.name));
+  const shown = useMemo(() => rows
+    .filter((r) => (filter === "all" ? true : filter === "driving" ? r.driving : filter === "stopped" ? driverState(r) === "stop" : filter === "location_off" ? r.d.app.state === "location_off" : r.d.app.state === "no_app" || r.d.app.state === "signed_out"))
+    .filter((r) => !q || r.d.name.toLowerCase().includes(q) || (r.d.phone ?? "").includes(q) || r.d.load?.reference.toLowerCase().includes(q) || (r.d.vehicle?.name ?? "").toLowerCase().includes(q))
+    .sort((a, b) => Number(b.driving) - Number(a.driving) || Number(!!b.loc) - Number(!!a.loc) || a.d.name.localeCompare(b.d.name)), [rows, filter, q]);
 
-  // Driver avatars on the map, over the vehicle icons.
+  useEffect(() => {
+    onVisiblePhones(shown.flatMap(r => r.loc && r.d.deviceId ? [r.d.deviceId] : []));
+  }, [shown, onVisiblePhones]);
+
+  // A driver marker always represents a phone fix.
   const markers = useRef(new Map<string, Marker>());
   useEffect(() => {
     if (!map) return;
@@ -117,24 +127,25 @@ export function DriversMapPanel({
     void import("maplibre-gl").then(({ default: ml }) => {
       if (cancelled) return;
       const keep = new Set<string>();
-      for (const r of rows) {
+      for (const r of shown) {
         if (!r.loc) continue;
         keep.add(r.d.id);
-        const color = r.driving ? "#15803d" : APP_STATE[r.d.app.state].color;
+        const color = STATE_LOOK[driverState(r)].color;
         let m = markers.current.get(r.d.id);
         if (!m) {
           const el = document.createElement("button");
           el.type = "button";
           el.className = "driver-pin";
           el.setAttribute("aria-label", `${r.d.name} on the map`);
-          el.addEventListener("click", () => {
-            setSelected(r.d.id);
-            if (r.d.deviceId) onFocus(r.d.deviceId);
-          });
+
           m = new ml.Marker({ element: el, anchor: "bottom" }).setLngLat([r.loc.longitude, r.loc.latitude]).addTo(map);
           markers.current.set(r.d.id, m);
         }
         const el = m.getElement();
+        el.onclick = () => {
+          setSelected(r.d.id);
+          if (r.d.deviceId) onFocus(r.d.deviceId);
+        };
         el.innerHTML = "";
         const ring = document.createElement("span");
         ring.className = "driver-pin-ring";
@@ -150,7 +161,7 @@ export function DriversMapPanel({
         tag.style.borderTopColor = color;
         tag.textContent = `${r.d.name.split(" ")[0]}${r.d.vehicle ? ` · ${r.d.vehicle.name}` : ""}`;
         const sub = document.createElement("small");
-        sub.textContent = r.driving ? u.fmtSpeed(r.speed) : r.d.source === "phone" ? "Phone" : "Stopped";
+        sub.textContent = r.driving ? u.fmtSpeed(r.speed) : STATE_LOOK[driverState(r)].label;
         tag.appendChild(sub);
         el.append(ring, tag);
         el.dataset.selected = String(selected === r.d.id);
@@ -165,7 +176,7 @@ export function DriversMapPanel({
     return () => {
       cancelled = true;
     };
-  }, [map, rows, selected, onFocus, u]);
+  }, [map, shown, selected, onFocus, u]);
   useEffect(
     () => () => {
       for (const m of markers.current.values()) m.remove();
@@ -178,7 +189,7 @@ export function DriversMapPanel({
   const TABS: { k: DFilter; label: string; color: string }[] = [
     { k: "all", label: "All", color: "#0a2463" },
     { k: "driving", label: "Driving", color: "#15803d" },
-    { k: "stopped", label: "Stopped", color: "#6d28d9" },
+    { k: "stopped", label: "Stopped", color: "#b91c1c" },
     { k: "location_off", label: "Location off", color: "#b91c1c" },
     { k: "no_app", label: "Pending", color: "#c2410c" }
   ];
@@ -190,8 +201,18 @@ export function DriversMapPanel({
     },
     [onFocus]
   );
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!map || focused.current || !drivers) return;
+    const id = new URLSearchParams(window.location.search).get("focus");
+    const match = id && rows.find(r => r.d.deviceId === id);
+    if (match && match.loc) {
+      focused.current = true;
+      pick(match);
+    }
+  }, [drivers, map, rows, pick]);
   const selIndex = shown.findIndex((r) => r.d.id === selected);
-  const sel = selIndex >= 0 ? shown[selIndex]! : rows.find((r) => r.d.id === selected) ?? null;
+  const sel = selIndex >= 0 ? shown[selIndex]! : null;
   const step = (dir: 1 | -1) => {
     if (!shown.length) return;
     const next = shown[(Math.max(0, selIndex) + dir + shown.length) % shown.length]!;
@@ -282,7 +303,7 @@ export function DriversMapPanel({
         )}
         <p className="m-2 mt-3 flex items-start gap-1.5 text-[11.5px] text-muted-foreground">
           <ShieldCheck className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-          Drivers share location all the time while signed in to the driver app. When the truck has a tracker, we use it; the phone fills in otherwise.
+          Pins show the last location from each driver’s phone. Open Vehicles to see truck trackers.
         </p>
       </div>
       {sel &&
@@ -352,39 +373,25 @@ export function DriversMapPanel({
 
 type StateKey = "driving" | "stop" | "location_off" | "pending" | "quiet";
 function driverState(r: Row): StateKey {
-  if (r.d.app.state === "no_app" || r.d.app.state === "signed_out") return r.loc && r.d.source === "tracker" ? (r.driving ? "driving" : "stop") : "pending";
-  if (r.d.app.state === "location_off" && r.d.source !== "tracker") return "location_off";
+  if (r.d.app.state === "no_app" || r.d.app.state === "signed_out") return "pending";
+  if (r.d.app.state === "location_off") return "location_off";
   if (r.driving) return "driving";
-  if (r.loc) return "stop";
+  if (r.loc && r.fresh && r.d.app.state === "sharing") return "stop";
   return "quiet";
 }
 const STATE_LOOK: Record<StateKey, { label: string; color: string }> = {
   driving: { label: "Driving", color: "#15803d" },
-  stop: { label: "At a stop", color: "#6d28d9" },
+  stop: { label: "Stopped", color: "#b91c1c" },
   location_off: { label: "Location off", color: "#b91c1c" },
   pending: { label: "Pending", color: "#c2410c" },
-  quiet: { label: "No position", color: "#64748b" }
+  quiet: { label: "No signal", color: "#64748b" }
 };
 
-function SourceChip({ source }: { source: MapDriverDto["source"] }) {
-  if (!source) return null;
-  const tracker = source === "tracker";
-  return (
-    <span
-      title={tracker ? "Location from the truck's tracker" : "Location from the driver's phone"}
-      className={cn("inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[10.5px] font-semibold", tracker ? "bg-success-soft text-success" : "bg-primary-soft text-primary")}
-    >
-      {tracker ? <Cpu className="size-3" aria-hidden="true" /> : <Smartphone className="size-3" aria-hidden="true" />}
-      {tracker ? "Tracker" : "Phone"}
-    </span>
-  );
-}
-
-function StatePill({ k }: { k: StateKey }) {
+function StatePill({ k, speed }: { k: StateKey; speed?: string }) {
   const s = STATE_LOOK[k];
   return (
     <span className="inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold" style={{ color: s.color, background: `color-mix(in srgb, ${s.color} 12%, transparent)` }}>
-      {s.label}
+      {s.label}{speed ? ` · ${speed}` : ""}
     </span>
   );
 }
@@ -406,10 +413,10 @@ function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }
         e.stopPropagation();
         onOpen();
       }}
-      className="grid w-full cursor-pointer gap-1.5 rounded-lg border-0 bg-background px-2.5 py-2 text-left text-foreground shadow-[inset_0_0_0_1px_var(--color-border)] transition-shadow hover:shadow-[inset_0_0_0_1.5px_var(--color-primary)]"
+      className="grid w-full cursor-pointer gap-1 rounded-lg border-0 bg-background/80 px-2 py-1.5 text-left text-foreground shadow-[inset_0_0_0_1px_var(--color-border)] transition-shadow hover:shadow-[inset_0_0_0_1.5px_var(--color-primary)]"
       aria-label={`Load ${load.reference}: quick view`}
     >
-      <span className="flex min-w-0 items-center gap-1.5 text-xs">
+      <span className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
         <Package className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
         <b className="truncate">{load.reference}</b>
         <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[10.5px] font-bold text-primary">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
@@ -456,7 +463,7 @@ function VehicleRow({ d, info, compact }: { d: MapDriverDto; info?: VehicleInfo;
           <Link2 className="size-3" aria-hidden="true" /> {d.vehicle ? "Attached" : "No truck"}
         </span>
         <span className="block truncate text-[13px] font-semibold">{d.vehicle ? d.vehicle.name : "Phone only"}</span>
-        <span className="block truncate text-[11.5px] text-muted-foreground">{d.vehicle ? model || (d.source === "tracker" ? "Location from its tracker" : "No tracker · location from phone") : "Not in your fleet · location from phone"}</span>
+        <span className="block truncate text-[11.5px] text-muted-foreground">{d.vehicle ? model || "Assigned vehicle" : "Not in your fleet · location from phone"}</span>
       </span>
       {!d.vehicle && (
         <Link href="/drivers" onClick={(e) => e.stopPropagation()} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs font-semibold text-primary no-underline hover:border-primary/60">
@@ -491,42 +498,36 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
           onPick();
         }
       }}
-      className={cn("relative grid cursor-pointer grid-cols-[minmax(0,1fr)] gap-2 overflow-hidden rounded-xl py-2.5 pl-3.5 pr-2.5 transition-shadow", k === "pending" && "border border-dashed")}
+      className={cn("relative grid cursor-pointer grid-cols-[minmax(0,1fr)] gap-1 overflow-hidden rounded-xl py-1.5 pl-3 pr-2 transition-shadow", k === "pending" && "border border-dashed")}
       style={{
-        background: `linear-gradient(110deg, var(--color-background) 45%, color-mix(in srgb, ${color} 9%, var(--color-background)))`,
+        background: `linear-gradient(110deg, color-mix(in srgb, ${color} 9%, var(--color-background)), color-mix(in srgb, ${color} 19%, var(--color-background)))`,
         boxShadow: selected ? `inset 0 0 0 2px #1d4ed8, 0 6px 16px -8px rgb(29 78 216 / .45)` : `inset 0 0 0 1px color-mix(in srgb, ${color} 28%, transparent)`,
         borderColor: k === "pending" ? color : undefined
       }}
     >
       <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r" style={{ background: color }} />
-      <div className="grid grid-cols-[40px_minmax(0,1fr)] gap-2.5">
+      <div className="grid grid-cols-[30px_minmax(0,1fr)] items-start gap-2">
         <span className="relative">
-          <DriverAvatar name={d.name} className="size-10 text-sm" />
+          <DriverAvatar name={d.name} className="size-[30px] text-[11px]" />
           <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-background" style={{ background: color }} />
         </span>
         <span className="grid min-w-0 gap-0.5">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <b className="truncate text-[13.5px]">{d.name}</b>
-            <span className="ml-auto flex shrink-0 items-center gap-1">
-              <SourceChip source={d.source} />
-              <StatePill k={k} />
-            </span>
+          <span className="flex flex-wrap items-start gap-1">
+            <b className="min-w-[90px] flex-1 break-words text-[13px] leading-4">{d.name}</b>
+            <StatePill k={k} speed={driving ? u.fmtSpeed(speed) : undefined} />
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="truncate">{driving ? `${u.fmtSpeed(speed)} · driving` : k === "stop" && loc ? `Stopped · ${u.fmtSpeed(0)}` : k === "pending" ? "Invited, app not set up yet" : k === "location_off" ? "Location is off on the phone" : "No position yet"}</span>
-            <span className="ml-auto flex shrink-0 items-center gap-1.5">
-              <Battery pct={d.app.batteryPct} charging={d.app.charging} />
-              {loc && <RelativeTime iso={loc.recordedAt} />}
-            </span>
+          <span className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            <Battery pct={d.app.batteryPct} charging={d.app.charging} />
+            {loc ? <><span>{k === "quiet" || k === "location_off" ? "Last known" : "Updated"}</span><RelativeTime iso={loc.recordedAt} /></> : d.app.state === "signed_out" ? "Signed out" : k === "pending" ? "Waiting for the app" : "No phone position yet"}
           </span>
-          {loc && (
-            <span className="flex min-w-0 items-center gap-1 text-xs">
-              <MapPin className="size-3.5 shrink-0" style={{ color }} aria-hidden="true" />
-              <span className="truncate">{address?.label ?? placeText(addr, loc.latitude, loc.longitude)}</span>
-            </span>
-          )}
         </span>
       </div>
+      {loc && (
+        <div className="flex min-w-0 items-start gap-1 text-xs leading-4">
+          <MapPin className="size-3.5 shrink-0" style={{ color }} aria-hidden="true" />
+          <span className="break-words">{address?.label ?? placeText(addr, loc.latitude, loc.longitude)}</span>
+        </div>
+      )}
       {d.load ? (
         <LoadMini load={d.load} onOpen={() => onLoad(d.load!)} />
       ) : canLoads && k !== "pending" ? (
@@ -564,7 +565,12 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
           )}
         </span>
       )}
-      <VehicleRow d={d} info={info} compact />
+      {d.vehicle && <div className="flex min-w-0 items-center gap-1.5 border-t border-foreground/10 pt-1 text-[11.5px]">
+        <Truck className="size-3.5 shrink-0" aria-hidden="true" />
+        <b className="break-all">{d.vehicle.name}</b>
+        <span className="text-muted-foreground">Attached</span>
+        <span className="ml-auto truncate text-muted-foreground">{[info?.make, info?.model].filter(Boolean).join(" ")}</span>
+      </div>}
     </div>
   );
 }
@@ -635,7 +641,6 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <StatePill k={k} />
-          <SourceChip source={d.source} />
           <AppStateChip state={d.app.state} className="h-5 px-1.5 text-[10.5px]" />
           {position && <span className="ml-auto text-[11px] font-medium text-muted-foreground">{position}</span>}
         </div>

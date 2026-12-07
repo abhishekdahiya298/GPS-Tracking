@@ -2,6 +2,11 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Drivers separated from vehicles · 2026-12-07
+
+- Live map → Vehicles lists and draws only vehicle trackers; Drivers shows only drivers' own phones (no truck positions substituted). Driver cards: status colour, smaller, no source chip.
+- Drivers table: Active (default), All records, Archived. Archive/Restore replaces Remove; Delete permanently only for archived drivers.
+
 ## Web load email controls · 2026-12-07
 
 - Migration 0053 adds a company tracking email preference and an atomic per-load issue list. The default sends each issue once per load. Administrators can select Off or Every occurrence independently of shipment packet timing. Push and in-app events continue.

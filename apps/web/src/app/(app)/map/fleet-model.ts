@@ -323,3 +323,8 @@ export function lineLngLat(from: [number, number], to: [number, number], t: numb
   const k = Math.max(0, Math.min(1, t));
   return [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
 }
+
+/** A phone can be assigned to a truck for trip recording. It is still a phone on the map. */
+export function isVehicleTracker(device: { kind: string; vehicle: unknown }) {
+  return device.kind === "tracker" && device.vehicle != null;
+}
