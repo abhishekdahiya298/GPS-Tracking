@@ -12,6 +12,7 @@ import { LoadMap } from "@/components/app/load-map";
 import { StatusBadge } from "@/components/app/status-badge";
 import type { ShipperView } from "@/lib/load-public";
 import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { townText } from "@/lib/town-text";
 
 const POLL_MS = 30_000;
 type State = { kind: "loading" } | { kind: "gone" } | { kind: "error"; message: string } | { kind: "ok"; view: ShipperView };
@@ -98,6 +99,9 @@ export function TrackView() {
   }
 
   const v = state.view;
+  const unit = v.unitSystem === "metric" ? "km" : "mi";
+  // Whole units, "about": the distance is a road estimate from the last position.
+  const dist = (m: number) => `about ${Math.max(1, Math.round(unit === "mi" ? m / 1609.344 : m / 1000)).toLocaleString("en-US")} ${unit}`;
   const meta = LOAD_STATUS_META[v.status];
   const pct = v.deliveredAt ? 100 : v.intermediateStops.length ? Math.round(100 * v.stopIndex / (v.intermediateStops.length + 2)) : v.status === "invited" ? 5 : v.eta?.target === "pickup" ? 25 : v.status === "in_transit" ? 65 : 45;
   return (
@@ -132,6 +136,15 @@ export function TrackView() {
             <span aria-hidden="true" className="mt-3 block h-1.5 overflow-hidden rounded-full bg-muted">
               <span className="block h-full rounded-full bg-[linear-gradient(90deg,#15803d,#1d4ed8)]" style={{ width: `${pct}%` }} />
             </span>
+            {v.near && (
+              <p className="m-0 mt-3 flex items-start gap-1.5 text-sm">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>
+                  Now <b>{townText(v.near, unit).replace(/^Near /, "near ")}</b>
+                  {v.eta && <span className="text-muted-foreground"> · {dist(v.eta.distanceM)} to {v.eta.target === "pickup" ? "pickup" : "delivery"}</span>}
+                </span>
+              </p>
+            )}
             {v.position && <p className="m-0 mt-2 text-xs text-muted-foreground">Location updated {ago(now - Date.parse(v.position.at))}</p>}
           </section>
           {orderedStops(v.pickup, v.intermediateStops, v.delivery).map((s, i) => {

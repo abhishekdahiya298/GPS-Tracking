@@ -193,6 +193,8 @@ export interface IntermediateStop extends LoadStop {
   name: string | null;
   address: string;
   appointmentAt: string | null;
+  /** Pickups only: the number the driver gives at this shipper (PO, BOL). */
+  pickupNumber?: string | null;
 }
 
 export function orderedStops<T>(pickup: T, middle: readonly (T & { kind: StopKind })[] | undefined, delivery: T) {

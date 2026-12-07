@@ -1,3 +1,4 @@
+import { nearestTown, type NearTown } from "./towns";
 import { assertCanAdd } from "./entitlements";
 import { createHash, randomBytes } from "node:crypto";
 import { normalizePhone } from "./phone";
@@ -102,7 +103,7 @@ const LoadFields = z.object({
   driverName: optionalText(80),
   driverPhone: PhoneSchema.nullish().transform((v) => v ?? null),
   notes: optionalText(1_000),
-  intermediateStops: z.array(StopSchema.extend({ kind: z.enum(["pickup", "delivery"]) })).max(48).optional(),
+  intermediateStops: z.array(StopSchema.extend({ kind: z.enum(["pickup", "delivery"]), /** Each pickup can have its own number (PO, BOL). */ pickupNumber: optionalText(40) })).max(48).optional(),
   pickup: StopSchema,
   delivery: StopSchema
 });
@@ -181,6 +182,8 @@ export interface LoadSummaryDto {
   /** Tracking, but no position for 30 minutes. */
   stale: boolean;
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  /** The town at the last position, from our own list (no outside lookup): "8 km W of Woodstock, ON". */
+  near: NearTown | null;
   hasShipperLink: boolean;
   /** Paperwork done/required and what's missing (lists and cards; filled by withPaperwork). */
   paperwork?: { requiredDone: number; requiredCount: number; missing: number; docs: number; fuelCount?: number };
@@ -251,6 +254,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     // Counted from acceptance until the first position arrives.
     stale: isLoadTracking(r.status) && r.sharingStoppedAt === null && isLoadPositionStale(r.lastPositionAt ?? r.acceptedAt ?? r.createdAt, now),
     eta: eta ? { target: eta.target, at: eta.eta.toISOString(), distanceM: eta.distanceM, lateByMinutes: eta.lateByMinutes, late: eta.late } : null,
+    near: last ? nearestTown(last.latitude, last.longitude) : null,
     hasShipperLink: r.shipperTokenHash !== null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString()
@@ -345,8 +349,9 @@ export async function getLoad(organizationId: string, id: string, now = new Date
 
 /** A load stop as an address-book entry. */
 function storedStops(stops: NonNullable<LoadInput["intermediateStops"]>) {
-  return stops.map(({ kind, name, address, latitude, longitude, radiusM, appointmentAt }) => ({
-    kind, name: name ?? null, address, latitude, longitude, radiusM, appointmentAt: appointmentAt?.toISOString() ?? null
+  return stops.map(({ kind, name, address, latitude, longitude, radiusM, appointmentAt, pickupNumber }) => ({
+    kind, name: name ?? null, address, latitude, longitude, radiusM, appointmentAt: appointmentAt?.toISOString() ?? null,
+    ...(kind === "pickup" && pickupNumber ? { pickupNumber } : {})
   }));
 }
 

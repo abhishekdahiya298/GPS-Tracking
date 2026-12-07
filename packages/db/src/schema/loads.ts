@@ -56,6 +56,8 @@ export const loads = pgTable(
       longitude: number;
       radiusM: number;
       appointmentAt: string | null;
+      /** Pickups only: the number the driver gives at this shipper. */
+      pickupNumber?: string | null;
     }>>().notNull().default([]),
     stopIndex: integer("stop_index").notNull().default(0),
     pickupName: text("pickup_name"),

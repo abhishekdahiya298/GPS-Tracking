@@ -1,6 +1,6 @@
 "use client";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
-import { useStops } from "./intermediate-stops";
+import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, StopLabel, useStops } from "./intermediate-stops";
 /**
  * Quick new load (A09): one 760 px popup, no scrolling on a 1366×768 laptop. Load # and
  * customer, then one row per stop (type-ahead place + calendar time), then how we follow it,
@@ -53,7 +53,13 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const first = driver.name.split(" ")[0] ?? driver.name;
   const placeOf = (s: LoadSummaryDto["pickup"]): Place => ({ name: s.name ?? "", address: s.address, latitude: s.latitude, longitude: s.longitude });
   const [reference, setReference] = useState(edit?.reference ?? "");
-  const extra = useStops(edit?.intermediateStops, edit?.status);
+  const [picking, setPicking] = useState<"pickup" | "delivery" | number | null>(null);
+  const todayAt = (place: Place | null) => toWallTime(Date.now(), stopZone(place, t.timeZone)).slice(0, 10);
+  const h24 = t.timeFormat === "24h";
+  // Extra stops use the same time picker as the first pickup and the final delivery.
+  const extra = useStops(edit?.intermediateStops, edit?.status, (st) => (
+    <DateTimeButton id={`stop-${st.id}-at`} value={st.at} today={todayAt(st.place)} h24={h24} placeholder="Appointment" onOpen={() => setPicking(st.id)} onClear={st.clear} />
+  ));
   const [pickup, setPickup] = useState<Place | null>(edit ? placeOf(edit.pickup) : null);
   const [delivery, setDelivery] = useState<Place | null>(edit ? placeOf(edit.delivery) : null);
   const [pickupAt, setPickupAt] = useState(edit?.pickup.appointmentAt ? toWallTime(edit.pickup.appointmentAt, stopZone(edit.pickup, t.timeZone)) : "");
@@ -79,15 +85,14 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const [pickupNumber, setPickupNumber] = useState(edit?.pickupNumber ?? "");
   const [bPhone, setBPhone] = useState("");
   const [bName, setBName] = useState("");
-  const [picking, setPicking] = useState<"pickup" | "delivery" | null>(null);
   const stopsCb = useRef(onStops);
   stopsCb.current = onStops;
   useEffect(() => stopsCb.current?.(pickup, delivery, extra.rows.flatMap(r => r.place ? [r.place] : [])), [pickup, delivery, extra.rows]);
-  const placeForTime = picking === "pickup" ? pickup : delivery;
-  const todayAt = (place: Place | null) => toWallTime(Date.now(), stopZone(place, t.timeZone)).slice(0, 10);
+  const pickedStop = typeof picking === "number" ? extra.rows.find((r) => r.id === picking) : undefined;
+  const placeForTime = pickedStop ? pickedStop.place : picking === "pickup" ? pickup : delivery;
+  const atForTime = pickedStop ? pickedStop.at : picking === "pickup" ? pickupAt : deliveryAt;
   const today = todayAt(placeForTime);
-  const zone = stopAbbr(placeForTime, picking === "pickup" ? pickupAt : deliveryAt, t.timeZone);
-  const h24 = t.timeFormat === "24h";
+  const zone = stopAbbr(placeForTime, atForTime, t.timeZone);
 
   const trip = pickup && delivery && !extra.incomplete ? loadDistance(null, pickup, delivery, extra.rows.map(r => r.place!)).meters : null;
   const toPickup = pickup && driver.position ? haversineMeters([driver.position.longitude, driver.position.latitude], [pickup.longitude, pickup.latitude]) : null;
@@ -165,6 +170,37 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     </label>
   );
 
+  // One line per main stop (first pickup, final delivery), same columns as the extra stops between them.
+  const mainStop = (key: "pickup" | "delivery") => {
+    const isPickup = key === "pickup";
+    const n = isPickup ? (extra.pickupCount > 1 ? " 1" : "") : extra.deliveryCount > 1 ? ` ${extra.deliveryCount}` : "";
+    const title = `${isPickup ? "Pickup" : "Delivery"}${n}`;
+    const place = isPickup ? pickup : delivery;
+    const at = isPickup ? pickupAt : deliveryAt;
+    return (
+      <div className={STOP_GRID}>
+        <StopLabel kind={key} title={title} zone={place ? stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt) : null} />
+        <div className={isPickup ? "min-w-0" : "min-w-0 sm:col-span-2"}>
+          <PlaceField id={`nl-${key}`} label={title} value={place} onChange={isPickup ? setPickup : setDelivery} invalid={tried && !place} near={isPickup ? (driver.position ?? delivery) : (pickup ?? driver.position)} />
+        </div>
+        {isPickup && (
+          <>
+            <label htmlFor="nl-pickupno" className="sr-only">
+              Pickup number
+            </label>
+            <input id="nl-pickupno" className={NUMBER_INPUT} value={pickupNumber} onChange={(e) => setPickupNumber(e.target.value)} maxLength={40} placeholder="Pickup #" />
+          </>
+        )}
+        <div className="sm:col-span-2">
+          <label htmlFor={`nl-${key}-at`} className="sr-only">
+            {isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
+          </label>
+          <DateTimeButton id={`nl-${key}-at`} value={at} today={todayAt(place)} h24={h24} placeholder={isPickup ? "Pickup time" : "Appointment"} onOpen={() => setPicking(key)} onClear={() => (isPickup ? setPickupAt("") : setDeliveryAt(""))} />
+        </div>
+      </div>
+    );
+  };
+
   const body = (
     <>
           <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
@@ -194,18 +230,12 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
             )}
 
             <div className="grid min-h-0 flex-1 content-start gap-3 px-5 py-4 overflow-y-auto">
-              <div className="grid gap-3 sm:grid-cols-[130px_150px_minmax(0,1fr)]">
+              <div className="grid gap-3 sm:grid-cols-[150px_minmax(0,1fr)]">
                 <div className="grid gap-1">
                   <label htmlFor="nl-ref" className={label}>
                     Load #
                   </label>
                   <Input id="nl-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={40} placeholder="L-2062" aria-invalid={(tried && !reference.trim()) || undefined} autoFocus />
-                </div>
-                <div className="grid gap-1">
-                  <label htmlFor="nl-pickupno" className={label}>
-                    Pickup number <span className="font-normal text-muted-foreground">(optional)</span>
-                  </label>
-                  <Input id="nl-pickupno" value={pickupNumber} onChange={(e) => setPickupNumber(e.target.value)} maxLength={40} placeholder="PO 88213" />
                 </div>
                 <div className="grid gap-1">
                   <label htmlFor="nl-customer" className={label}>
@@ -216,31 +246,47 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
               </div>
 
               {/* Where and when: one row per stop. */}
-              <section aria-label="Stops" className="grid gap-2.5 rounded-xl border border-border bg-canvas/40 p-3">
-                {(
-                  [
-                    ["pickup", "Pickup", "#15803d", pickup, setPickup, pickupAt, setPickupAt, "Pickup time"],
-                    ["delivery", "Delivery", "#b91c1c", delivery, setDelivery, deliveryAt, setDeliveryAt, "Delivery appointment"]
-                  ] as const
-                ).map(([key, title, color, place, setPlace, at, setAt, atLabel]) => (
-                  <div key={key} className="grid gap-2">
-                  {key === "delivery" && extra.editor}
-                  {key === "pickup" && extra.locked ? <p className="text-sm">First pickup · {pickup?.address}</p> : <div className="grid items-start gap-2 sm:grid-cols-[84px_minmax(0,1fr)_200px]">
-                    <span className="flex h-10 items-center gap-2 text-[11px] font-bold uppercase tracking-wide" style={{ color }}>
-                      <span aria-hidden="true" className="size-3.5 shrink-0 rounded-full border-[3px] bg-background" style={{ borderColor: color }} />
-                      {title}
-                    </span>
-                    <PlaceField id={`nl-${key}`} label={title} value={place} onChange={setPlace} invalid={tried && !place} near={key === "pickup" ? (driver.position ?? delivery) : (pickup ?? driver.position)} />
-                    <div className="grid gap-0.5">
-                      <label htmlFor={`nl-${key}-at`} className="sr-only">
-                        {atLabel} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
-                      </label>
-                      <DateTimeButton id={`nl-${key}-at`} value={at} today={todayAt(place)} h24={h24} placeholder={key === "pickup" ? "Pickup time" : "Appointment"} onOpen={() => setPicking(key)} onClear={() => setAt("")} />
-                      <span className="pl-1 text-[11px] text-muted-foreground">{place ? `Local time · ${stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)}` : "Choose a stop for local time"}</span>
-                    </div>
-                  </div>}
+              <section aria-label="Stops" className="grid gap-2 rounded-xl border border-border bg-canvas/40 p-3">
+                {extra.locked ? (
+                  <>
+                    <p className="m-0 text-sm">1 · Pickup · {pickup?.address}{pickupNumber ? ` · #${pickupNumber}` : ""}</p>
+                    {extra.lockedList}
+                  </>
+                ) : (
+                  <>
+                    {mainStop("pickup")}
+                    {extra.pickupsEditor}
+                    <div className="my-0.5 border-0 border-t border-dashed border-border" />
+                    {extra.deliveriesEditor}
+                  </>
+                )}
+                {mainStop("delivery")}
+                {!extra.locked && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AddDeliveryButton
+                      disabled={extra.full}
+                      onClick={() => {
+                        extra.addDelivery({ place: delivery, at: deliveryAt });
+                        setDelivery(null);
+                        setDeliveryAt("");
+                      }}
+                    />
+                    {extra.deliveryCount > 1 && (
+                      <button
+                        type="button"
+                        className="h-8 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                        onClick={() => {
+                          const prev = extra.popDelivery();
+                          if (!prev) return;
+                          setDelivery(prev.place);
+                          setDeliveryAt(prev.at);
+                        }}
+                      >
+                        Remove last delivery
+                      </button>
+                    )}
                   </div>
-                ))}
+                )}
                 {/* On the New load page the map beside the form says the distance. */}
                 {!inline && <p className="m-0 flex items-center gap-2 border-0 border-t border-dashed border-border pt-2 text-[12px]">
                   <Truck className="size-4 shrink-0 text-primary" aria-hidden="true" />
@@ -367,16 +413,17 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
           {picking && (
             <div className="absolute inset-0 z-30 grid place-items-center bg-[#0a1838]/20 backdrop-blur-[1px]" onMouseDown={(e) => e.target === e.currentTarget && setPicking(null)}>
               <DateTimePanel
-                title={picking === "pickup" ? `Pickup time (${zone})` : `Delivery appointment (${zone})`}
-                value={picking === "pickup" ? pickupAt : deliveryAt}
+                title={pickedStop ? `${pickedStop.kind === "pickup" ? "Pickup" : "Delivery"} appointment (${zone})` : picking === "pickup" ? `Pickup time (${zone})` : `Delivery appointment (${zone})`}
+                value={atForTime}
                 today={today}
                 zone={zone}
                 h24={h24}
                 minDay={edit ? undefined : today}
-                defaultTime={picking === "pickup" ? "08:00" : "14:00"}
+                defaultTime={(pickedStop ? pickedStop.kind : picking) === "pickup" ? "08:00" : "14:00"}
                 onCancel={() => setPicking(null)}
                 onApply={(v) => {
-                  (picking === "pickup" ? setPickupAt : setDeliveryAt)(v);
+                  if (pickedStop) extra.setTime(pickedStop.id, v);
+                  else (picking === "pickup" ? setPickupAt : setDeliveryAt)(v);
                   setPicking(null);
                 }}
               />
@@ -392,7 +439,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
         <D.Content
           aria-describedby={undefined}
           onEscapeKeyDown={(e) => picking && e.preventDefault()}
-          className="fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[760px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-pop focus:outline-none data-[state=open]:animate-in data-[state=open]:zoom-in-95"
+          className="fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[880px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-pop focus:outline-none data-[state=open]:animate-in data-[state=open]:zoom-in-95"
         >
           {body}
         </D.Content>

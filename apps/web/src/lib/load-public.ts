@@ -1,3 +1,4 @@
+import { nearestTown, type NearTown } from "./towns";
 import { isOrganizationActive } from "./organization-status";
 import type { UnitSystem } from "@rio-gps/core";
 import { estimateLoadEta, etaPositionFresh, isLoadTracking, type LoadStatus } from "@rio-gps/core/loads";
@@ -125,7 +126,9 @@ export interface ShipperView extends OrgDisplay {
   delivery: { name: string | null; address: string; latitude: number; longitude: number; appointmentAt: string | null };
   /** null before the first position, after the load ended, or while the driver paused sharing. */
   position: { latitude: number; longitude: number; at: string } | null;
-  eta: { target: "pickup" | "delivery"; at: string; late: boolean } | null;
+  eta: { target: "pickup" | "delivery"; at: string; late: boolean; /** Road estimate to that stop. */ distanceM: number } | null;
+  /** The town the truck is in or near (our own list): "Near Battle Creek, MI". */
+  near: NearTown | null;
   deliveredAt: string | null;
 }
 
@@ -156,12 +159,14 @@ export async function viewAsShipper(token: string): Promise<ShipperView | null> 
     timeFormat: r.org.timeFormat,
     reference: l.reference,
     status: l.status,
-    intermediateStops: l.intermediateStops,
+    // The shipper's link shows places and times only (pickup numbers stay with the carrier and driver).
+    intermediateStops: l.intermediateStops.map(({ pickupNumber: _n, ...stop }) => stop),
     stopIndex: l.stopIndex,
     pickup: { name: l.pickupName, address: l.pickupAddress, latitude: l.pickupLat, longitude: l.pickupLon, appointmentAt: l.pickupAppointmentAt?.toISOString() ?? null },
     delivery: { name: l.deliveryName, address: l.deliveryAddress, latitude: l.deliveryLat, longitude: l.deliveryLon, appointmentAt: l.deliveryAppointmentAt?.toISOString() ?? null },
     position: live ? { latitude: l.lastLat!, longitude: l.lastLon!, at: l.lastPositionAt!.toISOString() } : null,
-    eta: eta ? { target: eta.target, at: eta.eta.toISOString(), late: eta.late } : null,
+    eta: eta ? { target: eta.target, at: eta.eta.toISOString(), late: eta.late, distanceM: eta.distanceM } : null,
+    near: live ? nearestTown(l.lastLat!, l.lastLon!) : null,
     deliveredAt: l.status === "delivered" ? (l.endedAt?.toISOString() ?? null) : null
   };
 }

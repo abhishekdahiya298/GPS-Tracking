@@ -146,7 +146,7 @@ export default function DriverLoad() {
           <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${placeName(l.pickup)} · pickup`} address={l.pickup.address} when={l.pickup.appointmentAt ? `Pickup ${stopTime(l.pickup, l.pickup.appointmentAt)}` : null} chip={chipFor("pickup")} />
           {l.intermediateStops?.map((s, i) => (
             <StopLine key={i} letter={String(i + 2)} color={ink(s.kind === "pickup" ? colors.success : colors.primary)}
-              title={`${s.name || s.address.split(",")[0]} · ${s.kind}`} address={s.address}
+              title={`${s.name || s.address.split(",")[0]} · ${s.kind}${s.kind === "pickup" && s.pickupNumber ? ` · #${s.pickupNumber}` : ""}`} address={s.address}
               when={s.appointmentAt ? stopTime(s, s.appointmentAt) : null} chip={null} />
           ))}
           <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${placeName(l.delivery)} · delivery`} address={l.delivery.address} when={l.status === "delivered" && l.deliveredAt ? `Delivered ${stopTime(l.delivery, l.deliveredAt)}` : l.delivery.appointmentAt ? `Appt ${stopTime(l.delivery, l.delivery.appointmentAt)}` : null} chip={chipFor("delivery")} last />

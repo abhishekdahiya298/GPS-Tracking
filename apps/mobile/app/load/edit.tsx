@@ -6,7 +6,7 @@ import { Loading } from "@/components/kit";
 import { Button, ErrorNote, Field } from "@/components/ui";
 import { loadsApi } from "@/loads/api";
 import { isEnded, type LoadStop } from "@/loads/model";
-import { useExtraStops } from "@/loads/ExtraStops";
+import { AddStopButton, useExtraStops } from "@/loads/ExtraStops";
 import { PlaceField, type PickedPlace } from "@/loads/PlaceField";
 import { TimeField } from "@/loads/TimeField";
 import { colors, space, themed, type } from "@/theme";
@@ -111,26 +111,50 @@ export default function EditLoadScreen() {
     <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
       {header}
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.pair}>
-          <View style={styles.flex}>
-            <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" />
-          </View>
-          <View style={styles.flex}>
-            <Field label="Pickup number" value={pickupNumber} onChangeText={setPickupNumber} placeholder="PO, pickup #" autoCapitalize="characters" />
-          </View>
-        </View>
+        <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" />
         <Field label="Customer (optional)" value={customer} onChangeText={setCustomer} placeholder="Who the load is for" icon="business-outline" />
         {pickedUp ? (
           <Text style={type.caption}>Picked up: the pickup stays as it happened. You can still change the delivery.</Text>
         ) : (
           <>
-            <PlaceField label="Pickup" value={pickup} onChange={setPickup} />
+            <PlaceField label={extra.pickupCount > 1 ? "Pickup 1" : "Pickup"} value={pickup} onChange={setPickup} />
             <TimeField label="Pickup time" place={pickup} value={pickupAt} onChange={setPickupAt} />
           </>
         )}
-        {extra.editor}
-        <PlaceField label="Final delivery" value={delivery} onChange={setDelivery} near={pickup} />
+        <Field label={extra.pickupCount > 1 ? "Pickup 1 number (optional)" : "Pickup number (optional)"} value={pickupNumber} onChangeText={setPickupNumber} placeholder="PO, pickup #" autoCapitalize="characters" />
+        {extra.pickupsEditor}
+        {extra.lockedList}
+        {extra.deliveriesEditor}
+        <PlaceField label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} (final)` : "Final delivery"} value={delivery} onChange={setDelivery} near={pickup} />
         <TimeField label="Deliver by" place={delivery} value={apptAt} onChange={setApptAt} />
+        {extra.deliveriesEditor !== null ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
+            {!extra.full && (
+              <AddStopButton
+                kind="delivery"
+                onPress={() => {
+                  extra.addDelivery({ place: delivery, at: apptAt });
+                  setDelivery(null);
+                  setApptAt(null);
+                }}
+              />
+            )}
+            {extra.deliveryCount > 1 && (
+              <Text
+                accessibilityRole="button"
+                style={[type.small, { color: colors.mutedForeground, fontWeight: "700", padding: space.sm }]}
+                onPress={() => {
+                  const prev = extra.popDelivery();
+                  if (!prev) return;
+                  setDelivery(prev.place);
+                  setApptAt(prev.at);
+                }}
+              >
+                Remove last delivery
+              </Text>
+            )}
+          </View>
+        ) : null}
         <Field label="Note for the driver (optional)" value={notes} onChangeText={setNotes} placeholder="Dock 4, call 15 min before" multiline />
         <Text style={type.caption}>The driver gets a notification when stops, times or numbers change.</Text>
         {error ? <ErrorNote text={error} /> : null}

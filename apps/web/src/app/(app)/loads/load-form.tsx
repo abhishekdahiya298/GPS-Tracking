@@ -1,6 +1,6 @@
 "use client";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
-import { useStops } from "./intermediate-stops";
+import { AddDeliveryButton, useStops } from "./intermediate-stops";
 import { LOAD_RADIUS_DEFAULT_M } from "@rio-gps/core/loads";
 import { toWallTime } from "@rio-gps/core/timezones";
 import { Check, Copy, MapPin, MessageCircle, MessageSquareText, Search, Share2 } from "lucide-react";
@@ -405,7 +405,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
           <Field id="reference" label="Load number" required>
             <Input id="reference" name="reference" required maxLength={40} defaultValue={initial?.reference} placeholder="L-10432" autoFocus={!initial} />
           </Field>
-          <Field id="pickupNumber" label="Pickup number" description="The number the driver gives at the shipper (pickup #, PO).">
+          <Field id="pickupNumber" label="Pickup number" description="For the first pickup (PO, BOL). Extra pickups have their own.">
             <Input id="pickupNumber" name="pickupNumber" maxLength={40} defaultValue={initial?.pickupNumber ?? ""} placeholder="PO 88213" />
           </Field>
           <Field id="customerName" label="Customer">
@@ -438,13 +438,47 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
       <div className="grid gap-4">
         <Card>
           <CardContent>
-            {extra.locked ? <p>First pickup · {pickup.address}</p> : <StopFields id="pickup" title="Pickup" color="#0e7c66" stop={pickup} onChange={setPickup} error={stopErrors.pickup} />}
+            {extra.locked ? <p>First pickup · {pickup.address}</p> : <StopFields id="pickup" title={extra.pickupCount > 1 ? "Pickup 1" : "Pickup"} color="#0e7c66" stop={pickup} onChange={setPickup} error={stopErrors.pickup} />}
           </CardContent>
         </Card>
-        <div className="min-w-0">{extra.editor}</div>
+        {extra.locked ? (
+          extra.lockedList
+        ) : (
+          <Card>
+            <CardContent className="grid gap-3">
+              {extra.pickupsEditor}
+              {extra.deliveryCount > 1 && <div className="border-0 border-t border-dashed border-border" />}
+              {extra.deliveriesEditor}
+            </CardContent>
+          </Card>
+        )}
         <Card>
-          <CardContent>
-            <StopFields id="delivery" title="Delivery" color="#d81e2c" stop={delivery} onChange={setDelivery} error={stopErrors.delivery} />
+          <CardContent className="grid gap-3">
+            <StopFields id="delivery" title={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount}` : "Delivery"} color="#d81e2c" stop={delivery} onChange={setDelivery} error={stopErrors.delivery} />
+            {!extra.locked && (
+              <div className="flex flex-wrap items-center gap-2">
+                <AddDeliveryButton
+                  disabled={extra.full}
+                  onClick={() => {
+                    extra.addDelivery({ place: delivery.latitude !== null && delivery.longitude !== null ? { name: delivery.name, address: delivery.address, latitude: delivery.latitude, longitude: delivery.longitude } : null, at: delivery.appointment });
+                    setDelivery({ ...emptyStop(), radiusM: delivery.radiusM });
+                  }}
+                />
+                {extra.deliveryCount > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const prev = extra.popDelivery();
+                      if (prev) setDelivery({ ...emptyStop(), ...(prev.place ?? {}), name: prev.place?.name ?? "", appointment: prev.at });
+                    }}
+                  >
+                    Remove last delivery
+                  </Button>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
