@@ -1,10 +1,11 @@
 "use client";
+import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverStatus, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Archive, ArchiveRestore, ArrowRight, Car, ChevronDown, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AssignLoadDialog } from "./assign-load-dialog";
 import { NewLoadDialog } from "../loads/new-load-dialog";
-import { AppStateChip, Battery } from "./driver-app-bits";
+import { Battery } from "./driver-app-bits";
 import { InviteDriversDialog } from "./invite-drivers-dialog";
 import { LicenceDialog, licenseDays } from "./licence-dialog";
 import Link from "next/link";
@@ -26,7 +27,6 @@ import { api, errorMessage } from "@/lib/client/api";
 import type { DriverListQuery, DriverRow } from "@/lib/drivers";
 import { asVehicleType, VEHICLE_TYPE_LABEL } from "@/lib/schemas/vehicle";
 import { DriverFormDialog, type VehicleOption } from "./driver-form-dialog";
-import { StatusChip } from "@/components/app/status-chip";
 import { DensityToggle, useDensity } from "@/components/app/vehicle-tags";
 import { useTime } from "@/components/app/time-context";
 import { cn } from "@/lib/cn";
@@ -35,6 +35,18 @@ import { Select } from "@/components/ui/input";
 import { placeText, useAddressState } from "@/lib/use-address";
 
 /** Where the driver is: full address, and whether it comes from the truck's tracker or the phone. */
+/** "Driving · 46 mph", "Stopped · 2 h", "No signal · 3 h", "Location off", "Waiting for app". */
+function DriverStatusPill({ k, tail }: { k: DriverStatusKey; tail: string | null }) {
+  const color = DRIVER_STATUS_COLOR[k];
+  return (
+    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2 text-xs font-bold" style={{ color, background: `color-mix(in srgb, ${color} 12%, var(--color-background))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 32%, transparent)` }}>
+      <span aria-hidden="true" className="size-1.5 rounded-full" style={{ background: color }} />
+      {DRIVER_STATUS_LABEL[k]}
+      {tail ? ` · ${tail}` : ""}
+    </span>
+  );
+}
+
 function DriverWhere({ d }: { d: DriverRow }) {
   const w = d.where;
   const a = useAddressState(w ? w.latitude : null, w ? w.longitude : null, false);
@@ -258,19 +270,14 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           if (d.status === "inactive") return <span className="text-xs text-muted-foreground">Off</span>;
           if (d.link.state !== "active") return <span className="text-xs text-muted-foreground">{d.link.state === "pending" ? "Not sharing until they accept" : "Not sharing with you"}</span>;
           const where = <DriverWhere d={d} />;
-          const app = (
-            <span className="flex items-center gap-1.5">
-              <AppStateChip state={d.app.state} className="h-5 px-1.5 text-[11px]" />
-              {(d.app.state === "sharing" || d.app.state === "stale") && <Battery pct={d.app.batteryPct} charging={d.app.charging} />}
-            </span>
-          );
-          if (d.vehicle?.moving) return <span className="grid min-w-0 gap-1"><span className="flex min-w-0 items-center gap-1.5 overflow-hidden"><StatusChip status="moving" label={`Driving · ${u.fmtSpeed(d.vehicle.speedKph ?? 0)}`} />{app}</span>{where}</span>;
-          if (!d.vehicle?.deviceId && d.app.state === "sharing" && (d.app.speedKph ?? 0) >= 5) return <span className="grid min-w-0 gap-1"><span className="flex min-w-0 items-center gap-1.5 overflow-hidden"><StatusChip status="moving" label={`Driving · ${u.fmtSpeed(d.app.speedKph ?? 0)}`} />{app}</span>{where}</span>;
+          // The driver's own status from their phone (same rule as the Drivers map); trucks have theirs on Vehicles.
+          const st = driverStatus({ appState: d.app.state, lastReportAt: d.app.lastReportAt, position: d.where?.source === "phone" ? { at: d.where.at, speedKph: d.app.speedKph } : null });
+          const tail = st.key === "driving" ? u.fmtSpeed(d.app.speedKph ?? 0) : st.key === "stopped" || st.key === "no_signal" ? sinceText(st.since) : null;
           return (
             <span className="grid min-w-0 gap-1">
               <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-                {d.vehicle?.deviceId ? <StatusChip status="stopped" label="Not driving" /> : null}
-                {app}
+                <DriverStatusPill k={st.key} tail={tail && tail !== "just now" ? tail : null} />
+                {(d.app.state === "sharing" || d.app.state === "stale") && <Battery pct={d.app.batteryPct} charging={d.app.charging} />}
               </span>
               {where}
             </span>
