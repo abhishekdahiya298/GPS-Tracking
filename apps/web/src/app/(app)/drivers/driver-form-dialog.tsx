@@ -72,7 +72,7 @@ export function DriverFormDialog({ open, onOpenChange, driver, vehicles, onSaved
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent title={editing ? `Edit ${driver!.name}` : "Add driver"} description={editing ? undefined : "Their name shows on the live map, the vehicle and its trips."} className="max-w-2xl">
+      <DialogContent size="lg" title={editing ? `Edit ${driver!.name}` : "Add driver"} description={editing ? undefined : "Their name shows on the live map, the vehicle and its trips."}>
         <form noValidate onSubmit={submit} className="grid gap-4">
           <div className="grid items-start gap-x-4 gap-y-3 sm:grid-cols-2">
             <Field id="d-name" label="Full name" required error={errors.name}>

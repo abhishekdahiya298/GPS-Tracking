@@ -78,12 +78,12 @@ export function PageTabsBar() {
             aria-current={active ? "page" : undefined}
             className={cn(
               "relative inline-flex h-10 items-center gap-1.5 rounded-t-lg px-3.5 text-sm font-semibold no-underline transition-colors",
-              active ? "bg-card text-[#0a2463] shadow-[inset_0_0_0_1px_var(--color-border)] dark:text-foreground" : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
+              active ? "bg-card text-navy shadow-[inset_0_0_0_1px_var(--color-border)] dark:text-foreground" : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
             )}
           >
             {t.label}
             {t.locked && <Lock className="size-3.5 opacity-70" aria-label="Not in your plan" />}
-            {active && <span aria-hidden="true" className="absolute inset-x-2.5 -bottom-px h-[3px] rounded-t bg-[#12357f] dark:bg-primary" />}
+            {active && <span aria-hidden="true" className="absolute inset-x-2.5 -bottom-px h-[3px] rounded-t bg-navy-2 dark:bg-primary" />}
           </Link>
         );
       })}

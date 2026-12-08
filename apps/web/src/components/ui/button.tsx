@@ -17,7 +17,7 @@ export const buttonVariants = cva(
         link: "border-transparent bg-transparent text-primary underline-offset-4 hover:underline px-0 h-auto"
       },
       size: {
-        sm: "h-8 px-3 text-[13px]",
+        sm: "h-8 px-3 text-ui",
         md: "h-9 px-4",
         lg: "h-11 px-5 text-[15px]",
         icon: "h-9 w-9 p-0",

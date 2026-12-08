@@ -1,4 +1,5 @@
 "use client";
+import { DialogOverlay } from "@/components/ui/dialog";
 import { Download, Eye, FileText, Image as ImageIcon, MoreHorizontal, Plus, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as D from "@radix-ui/react-dialog";
@@ -39,7 +40,7 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
     <Shell className="overflow-hidden">
       {plain ? (
         <div className="flex items-center gap-2 border-b border-border px-5 py-2">
-          <h3 className="m-0 flex-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Documents{docs?.length ? ` · ${docs.length}` : ""}</h3>
+          <h3 className="m-0 flex-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">Documents{docs?.length ? ` · ${docs.length}` : ""}</h3>
           {canWrite && (docs?.length ?? 0) > 0 && (
             <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
               <Plus /> Add document
@@ -96,7 +97,7 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
                   <p className="m-0 flex min-w-0 items-center gap-2 text-sm font-semibold">
                     <span className="truncate">{doc.title}</span>
                     {doc.expiresOn && (
-                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold", expired ? "bg-danger-soft text-danger" : soon ? "bg-warning-soft text-warning" : "bg-success-soft text-success")}>
+                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-2xs font-bold", expired ? "bg-danger-soft text-danger" : soon ? "bg-warning-soft text-warning" : "bg-success-soft text-success")}>
                         {expired ? "Expired" : soon ? "Expires soon" : "Valid"} · {t.date(`${doc.expiresOn}T12:00:00Z`)}
                       </span>
                     )}
@@ -213,7 +214,7 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
   return (
     <D.Root open onOpenChange={(o) => !o && onClose()}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-[#0a1838]/45 backdrop-blur-[2px]" />
+        <DialogOverlay />
         <D.Content aria-describedby={undefined} className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-[480px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-border bg-background shadow-pop focus:outline-none">
           <form onSubmit={save} noValidate>
             <header className="flex items-center gap-3 border-b border-border px-5 py-3">
@@ -221,7 +222,7 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
                 <Upload className="size-[18px]" />
               </span>
               <div className="min-w-0 flex-1">
-                <D.Title className="m-0 text-[17px] font-bold text-[#0a2463] dark:text-foreground">Add a document</D.Title>
+                <D.Title className="m-0 text-[17px] font-bold text-navy dark:text-foreground">Add a document</D.Title>
                 <p className="m-0 truncate text-xs text-muted-foreground">For {driverName} · only your company sees it</p>
               </div>
               <D.Close aria-label="Close" className="grid size-8 cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-muted">
@@ -230,10 +231,10 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
             </header>
             <div className="grid gap-3 px-5 py-4">
               <fieldset className="m-0 grid gap-1.5 border-0 p-0">
-                <legend className="mb-1 text-[13px] font-semibold">What is it?</legend>
+                <legend className="mb-1 text-ui font-semibold">What is it?</legend>
                 <div className="flex flex-wrap gap-1.5">
                   {DRIVER_DOC_KINDS.map((k) => (
-                    <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={cn("h-8 cursor-pointer rounded-full border px-3 text-[12.5px] font-semibold", kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary/50")}>
+                    <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={cn("h-8 cursor-pointer rounded-full border px-3 text-ui font-semibold", kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary/50")}>
                       {DRIVER_DOC_LABEL[k]}
                     </button>
                   ))}
@@ -241,13 +242,13 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
               </fieldset>
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
                 <div className="grid gap-1">
-                  <label htmlFor="dd-title" className="text-[13px] font-semibold">
+                  <label htmlFor="dd-title" className="text-ui font-semibold">
                     Name <span className="font-normal text-muted-foreground">(optional)</span>
                   </label>
                   <Input id="dd-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder={DRIVER_DOC_LABEL[kind]} />
                 </div>
                 <div className="grid gap-1">
-                  <label htmlFor="dd-exp" className="text-[13px] font-semibold">
+                  <label htmlFor="dd-exp" className="text-ui font-semibold">
                     Expires <span className="font-normal text-muted-foreground">(optional)</span>
                   </label>
                   <Input id="dd-exp" type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
@@ -262,10 +263,10 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
                   <b className="block truncate">{file ? file.name : "Choose a photo or PDF"}</b>
                   <span className="block text-xs text-muted-foreground">{file ? size(file.size) : "JPG, PNG, HEIC or PDF, up to 15 MB"}</span>
                 </span>
-                <span className="text-[12.5px] font-semibold text-primary">{file ? "Change" : "Browse"}</span>
+                <span className="text-ui font-semibold text-primary">{file ? "Change" : "Browse"}</span>
               </label>
               {error && (
-                <p role="alert" className="m-0 text-[12.5px] text-danger">
+                <p role="alert" className="m-0 text-ui text-danger">
                   {error}
                 </p>
               )}

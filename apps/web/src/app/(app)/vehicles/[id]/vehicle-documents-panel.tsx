@@ -98,7 +98,7 @@ export function VehicleDocumentsDialog({ vehicle, canWrite, onClose }: {
 }) {
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent title={`Vehicle paperwork · ${vehicle.name}`} description="The assigned driver can open these files in Truck documents." className="max-h-[85vh] overflow-auto sm:max-w-2xl">
+      <DialogContent size="lg" title={`Vehicle paperwork · ${vehicle.name}`} description="The assigned driver can open these files in Truck documents." className="max-h-[85vh] overflow-auto sm:">
         <VehicleDocumentsPanel vehicleId={vehicle.id} canWrite={canWrite} inDialog />
       </DialogContent>
     </Dialog>

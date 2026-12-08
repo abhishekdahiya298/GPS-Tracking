@@ -8,7 +8,7 @@ const LOOKS: { match: RegExp; icon: LucideIcon; tint: string }[] = [
   { match: /speed/i, icon: Gauge, tint: "bg-[#f4bcbc] text-[#9c1818] dark:bg-white/10 dark:text-foreground" },
   { match: /idling/i, icon: Activity, tint: "bg-[#fbcd9b] text-[#8f3d06] dark:bg-white/10 dark:text-foreground" },
   { match: /stop|parked/i, icon: CircleParking, tint: "bg-[#f4bcbc] text-[#9c1818] dark:bg-white/10 dark:text-foreground" },
-  { match: /longest|over limit/i, icon: Timer, tint: "bg-[#e3d6fb] text-[#5a1fc0] dark:bg-white/10 dark:text-foreground" },
+  { match: /longest|over limit/i, icon: Timer, tint: "bg-[#e3d6fb] text-accent-purple dark:bg-white/10 dark:text-foreground" },
   { match: /time/i, icon: Clock, tint: "bg-[#b4e0c2] text-[#0f5c2c] dark:bg-white/10 dark:text-foreground" },
   { match: /vehicle/i, icon: Truck, tint: "bg-[#ccede6] text-[#0f766e] dark:bg-white/10 dark:text-foreground" },
   { match: /customer/i, icon: Building2, tint: "bg-[#c9d8f6] text-[#133a8f] dark:bg-white/10 dark:text-foreground" },

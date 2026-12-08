@@ -1,4 +1,5 @@
 "use client";
+import { DialogOverlay } from "@/components/ui/dialog";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, StopLabel, useStops, zoned } from "./intermediate-stops";
 /**
@@ -167,11 +168,11 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     }
   }
 
-  const label = "text-[12.5px] font-semibold";
+  const label = "text-ui font-semibold";
   const followHint =
     follow === "vehicle" ? "The phone is the backup if the tracker goes quiet." : noPhone ? `${first} has no mobile number yet. Add it on the driver's profile.` : canTracker ? "Use the phone for a rental or a truck without a tracker." : `${driver.vehicle ? `${driver.vehicle.name} has no tracker, so` : "No truck yet, so"} the load follows ${first}'s phone.`;
   const textBox = (who: string, why: string) => (
-    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background px-3 py-2 text-[12.5px]">
+    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background px-3 py-2 text-ui">
       <input type="checkbox" checked={text} onChange={(e) => setText(e.target.checked)} className="mt-0.5 accent-primary" />
       <span>
         Text {who} the link. <span className="text-muted-foreground">{why}</span>
@@ -217,7 +218,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                   <Package className="size-[18px]" />
                 </span>
               ) : (
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-[13px] font-bold text-white" aria-hidden="true">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-ui font-bold text-white" aria-hidden="true">
                   {driver.name
                     .split(/\s+/)
                     .slice(0, 2)
@@ -226,7 +227,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 </span>
               )}
               <div className="min-w-0 flex-1">
-                <D.Title className="m-0 truncate text-[17px] font-bold text-[#0a2463] dark:text-foreground">{edit ? `Edit load ${edit.reference}` : broker ? "New load" : `New load for ${driver.name}`}</D.Title>
+                <D.Title className="m-0 truncate text-[17px] font-bold text-navy dark:text-foreground">{edit ? `Edit load ${edit.reference}` : broker ? "New load" : `New load for ${driver.name}`}</D.Title>
                 <p className="m-0 truncate text-xs text-muted-foreground">{broker && !edit ? `${broker.orgName} · shows on the map once the driver accepts` : [driver.vehicle?.name ?? "No truck", driver.status].filter(Boolean).join(" · ")}</p>
               </div>
               <D.Close aria-label="Close" className="grid size-8 cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-muted">
@@ -340,7 +341,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                   </div>
                 </>
               ) : edit ? (
-                <p className="m-0 flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-[12.5px]">
+                <p className="m-0 flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-ui">
                   {edit.trackingMode === "vehicle" ? <Cpu className="size-4 shrink-0 text-primary" aria-hidden="true" /> : <Smartphone className="size-4 shrink-0 text-primary" aria-hidden="true" />}
                   <span>
                     <b>{driver.name}</b> · {edit.trackingMode === "vehicle" ? `${edit.vehicle?.name ?? "truck"} tracker` : "driver's phone"}. <span className="text-muted-foreground">Change driver gives it to someone else; paperwork is on the load.</span>
@@ -372,13 +373,13 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                           >
                             <Icon className="size-4 shrink-0" aria-hidden="true" />
                             <span className="min-w-0 leading-tight">
-                              <span className="block whitespace-nowrap text-[12.5px] font-semibold">{title}</span>
-                              <span className="block truncate text-[11px] font-normal text-muted-foreground">{sub}</span>
+                              <span className="block whitespace-nowrap text-ui font-semibold">{title}</span>
+                              <span className="block truncate text-2xs font-normal text-muted-foreground">{sub}</span>
                             </span>
                           </button>
                         ))}
                       </div>
-                      <p className={cn("m-0 text-[11.5px]", noPhone ? "text-danger" : "text-muted-foreground")}>{followHint}</p>
+                      <p className={cn("m-0 text-2xs", noPhone ? "text-danger" : "text-muted-foreground")}>{followHint}</p>
                     </div>
                     <div className="grid content-start gap-1">
                       <label htmlFor="nl-notes" className={label}>
@@ -394,20 +395,20 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
             </div>
             {/* The error sits above the buttons so it is never hidden. */}
             {error && (
-              <p role="alert" className="m-0 mx-5 mb-2 flex items-start gap-1.5 rounded-lg bg-danger-soft px-3 py-2 text-[12.5px] text-danger">
+              <p role="alert" className="m-0 mx-5 mb-2 flex items-start gap-1.5 rounded-lg bg-danger-soft px-3 py-2 text-ui text-danger">
                 <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
                 {error}
               </p>
             )}
 
             <footer className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
-              <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-muted-foreground">
+              <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground">
                 <Package className="size-4 shrink-0 text-primary" aria-hidden="true" />
                 <span className="truncate">{edit ? `${first} sees the changes in the app.` : broker ? "The driver gets a request in the app and taps Accept." : driver.hasApp ? `Shows in ${first}'s app right away.` : follow === "vehicle" ? "Tracking starts on the truck's tracker." : `${first} doesn't have the app yet.`}</span>
               </span>
               <span className="flex-1" />
               {edit && (
-                <Link href={`/loads/${edit.id}/edit`} className="text-[12.5px] font-semibold text-primary no-underline hover:underline">
+                <Link href={`/loads/${edit.id}/edit`} className="text-ui font-semibold text-primary no-underline hover:underline">
                   All fields
                 </Link>
               )}
@@ -451,7 +452,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   return (
     <D.Root open onOpenChange={(o) => !o && onClose()}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-[#0a1838]/45 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <DialogOverlay />
         <D.Content
           aria-describedby={undefined}
           onEscapeKeyDown={(e) => picking && e.preventDefault()}

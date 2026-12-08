@@ -240,12 +240,12 @@ function CheckCard({ check }: { check: HealthCheck }) {
   return (
     <Card className="flex flex-col gap-1 p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+        <span className="flex items-center gap-1.5 text-ui font-medium text-muted-foreground">
           <Icon className="size-4" aria-hidden="true" /> {check.label}
         </span>
         <span
           className={cn(
-            "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+            "rounded-full px-2 py-0.5 text-2xs font-semibold",
             L.soft,
             L.text,
           )}
@@ -293,7 +293,7 @@ function Timeline({
         <h2 className="m-0 flex items-center gap-2 text-base font-semibold">
           <Activity className="size-4" aria-hidden="true" /> Last {hours} hours
         </h2>
-        <p className="m-0 text-[13px] text-muted-foreground">
+        <p className="m-0 text-ui text-muted-foreground">
           {totals.reports.toLocaleString()} reports ·{" "}
           {totals.fixes.toLocaleString()} with GPS
           {asleep ? ` · ${asleep.toLocaleString()} asleep` : ""}
@@ -326,7 +326,7 @@ function Timeline({
         ))}
       </div>
       <div
-        className="relative mt-1 h-4 text-[11px] text-muted-foreground"
+        className="relative mt-1 h-4 text-2xs text-muted-foreground"
         aria-hidden="true"
       >
         {buckets.map((b, i) =>
@@ -429,7 +429,7 @@ function Spark({
   return (
     <div>
       <div className="mb-1 flex items-baseline justify-between gap-2">
-        <span className="text-[13px] font-medium">{title}</span>
+        <span className="text-ui font-medium">{title}</span>
         <span className="flex gap-3 text-xs text-muted-foreground">
           {series.map((s) => (
             <span key={s.label} className="flex items-center gap-1">
@@ -457,11 +457,11 @@ function Spark({
         </p>
       ) : (
         <div className="relative">
-          <span className="absolute left-1.5 top-0.5 text-[10px] tabular-nums text-muted-foreground">
+          <span className="absolute left-1.5 top-0.5 text-3xs tabular-nums text-muted-foreground">
             {max % 1 ? max.toFixed(1) : max}
             {unit}
           </span>
-          <span className="absolute bottom-0.5 left-1.5 text-[10px] tabular-nums text-muted-foreground">
+          <span className="absolute bottom-0.5 left-1.5 text-3xs tabular-nums text-muted-foreground">
             {min}
             {unit}
           </span>
@@ -595,7 +595,7 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
       <span className="min-w-0">
         <span className="block text-sm font-medium">
           {c.label}{" "}
-          <code className="ml-1 text-[11px] font-normal text-muted-foreground">{"data" in c ? "getparam" : c.id}</code>
+          <code className="ml-1 text-2xs font-normal text-muted-foreground">{"data" in c ? "getparam" : c.id}</code>
         </span>
         <span className="block text-xs text-muted-foreground">{c.explains}</span>
       </span>
@@ -608,17 +608,17 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
       <h2 className="m-0 flex items-center gap-2 text-base font-semibold">
         <Send className="size-4" aria-hidden="true" /> Ask the tracker
       </h2>
-      <p className="m-0 mt-0.5 text-[13px] text-muted-foreground">
+      <p className="m-0 mt-0.5 text-ui text-muted-foreground">
         Sent over its data connection. None of these change its settings. Each one is recorded in Activity.
       </p>
-      {!supported && <p className="m-0 mt-2 rounded-md bg-muted p-2 text-[13px]">{profile.note}</p>}
+      {!supported && <p className="m-0 mt-2 rounded-md bg-muted p-2 text-ui">{profile.note}</p>}
       <h3 className="m-0 mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Questions</h3>
       <div className="mt-1.5 grid gap-2 sm:grid-cols-2">{group("read").map(button)}</div>
       <h3 className="m-0 mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Quick actions</h3>
       <div className="mt-1.5 grid gap-2 sm:grid-cols-3">{group("action").map(button)}</div>
 
       {waiting && (
-        <p className={cn("m-0 mt-3 flex items-center gap-2 rounded-md p-2 text-[13px]", waiting.status === "queued" ? "bg-warning-soft" : "bg-info-soft")}>
+        <p className={cn("m-0 mt-3 flex items-center gap-2 rounded-md p-2 text-ui", waiting.status === "queued" ? "bg-warning-soft" : "bg-info-soft")}>
           {waiting.status === "sent" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <TriangleAlert className="size-4" aria-hidden="true" />}
           {waiting.status === "sent"
             ? waiting.command === "cpureset"
@@ -632,7 +632,7 @@ function Commands({ data }: { data: TrackerDiagnostics }) {
 
       <h3 className="m-0 mt-4 text-sm font-semibold">Replies</h3>
       {replies.length === 0 ? (
-        <p className="m-0 mt-1 text-[13px] text-muted-foreground">No replies in this time range yet.</p>
+        <p className="m-0 mt-1 text-ui text-muted-foreground">No replies in this time range yet.</p>
       ) : (
         <ul className="m-0 mt-2 grid list-none gap-2 p-0">
           {replies.slice(0, 12).map((r) => {
@@ -691,7 +691,7 @@ function ConfigTable({ rows, standard, raw, onRecheck }: { rows: NonNullable<Ret
   const critical = bad.filter((r) => r.severity === "critical");
   return (
     <div>
-      <p className={cn("m-0 mb-2 rounded-md p-2 text-[13px] font-medium", critical.length ? "bg-danger-soft text-danger" : bad.length || missing.length ? "bg-warning-soft" : "bg-success-soft text-success")}>
+      <p className={cn("m-0 mb-2 rounded-md p-2 text-ui font-medium", critical.length ? "bg-danger-soft text-danger" : bad.length || missing.length ? "bg-warning-soft" : "bg-success-soft text-success")}>
         {critical.length
           ? `Can’t reach RIO correctly: ${critical.map((r) => r.label).join(", ")} wrong. Fix it before anything else.`
           : bad.length
@@ -762,7 +762,7 @@ function ReplyChips({ text }: { text: string }) {
           const chip = (
             <span
               className={cn(
-                "inline-flex items-baseline gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11px]",
+                "inline-flex items-baseline gap-1 rounded-md px-1.5 py-0.5 font-mono text-2xs",
                 hint
                   ? "bg-primary/10 text-foreground"
                   : "bg-muted text-muted-foreground",
@@ -785,10 +785,10 @@ function ReplyChips({ text }: { text: string }) {
         })}
       </div>
       <details className="mt-1">
-        <summary className="cursor-pointer text-[11px] text-muted-foreground">
+        <summary className="cursor-pointer text-2xs text-muted-foreground">
           Raw reply
         </summary>
-        <p className="m-0 mt-1 break-words font-mono text-[11px]">{text}</p>
+        <p className="m-0 mt-1 break-words font-mono text-2xs">{text}</p>
       </details>
     </div>
   );
@@ -822,11 +822,11 @@ function About({ data }: { data: TrackerDiagnostics }) {
                 {time.dateTime(fix.at)}
               </span>
             </p>
-            <p className="m-0 font-mono text-[13px]">
+            <p className="m-0 font-mono text-ui">
               {fix.latitude.toFixed(5)}, {fix.longitude.toFixed(5)}
             </p>
             <a
-              className="mt-1 inline-flex items-center gap-1 text-[13px] text-primary"
+              className="mt-1 inline-flex items-center gap-1 text-ui text-primary"
               href={`https://www.google.com/maps?q=${fix.latitude},${fix.longitude}`}
               target="_blank"
               rel="noreferrer"
@@ -901,7 +901,7 @@ function About({ data }: { data: TrackerDiagnostics }) {
         footer={
           <>
             {data.simUsage && <UsageBars days={data.simUsage.days} />}
-            <Link href="/admin/sims" className="text-[13px] text-primary">
+            <Link href="/admin/sims" className="text-ui text-primary">
               Open SIM cards
             </Link>
           </>
@@ -964,7 +964,7 @@ function RecentReports({ data }: { data: TrackerDiagnostics }) {
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-baseline justify-between gap-2 p-4 pb-2">
         <h2 className="m-0 text-base font-semibold">Recent reports</h2>
-        <p className="m-0 text-[13px] text-muted-foreground">
+        <p className="m-0 text-ui text-muted-foreground">
           Straight from the tracker, including the ones without GPS that never
           reach the map.
         </p>
@@ -975,7 +975,7 @@ function RecentReports({ data }: { data: TrackerDiagnostics }) {
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
+          <table className="w-full text-ui">
             <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
               <tr>
                 {columns.map((c) => (
@@ -1069,7 +1069,7 @@ function UsageBars({ days }: { days: { date: string; bytes: number }[] }) {
           </Tooltip>
         ))}
       </div>
-      <p className="m-0 mt-0.5 text-[11px] text-muted-foreground">Data per day, last 30 days</p>
+      <p className="m-0 mt-0.5 text-2xs text-muted-foreground">Data per day, last 30 days</p>
     </div>
   );
 }

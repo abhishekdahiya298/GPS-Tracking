@@ -93,10 +93,10 @@ export function InviteDriversDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
+      <DialogContent size="lg"
         title="Invite drivers"
         description={`Drivers get the RIO GPS app, sign in with their personal link and join ${companyName}.`}
-        className="max-w-2xl"
+       
       >
         {sent ? (
           <div className="grid gap-3 px-5 py-4">
@@ -149,7 +149,7 @@ export function InviteDriversDialog({
                   ] as const
                 ).map(([k, label]) =>
                   k === "share" && !code ? null : (
-                    <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("h-8 cursor-pointer rounded-lg border-0 px-3 text-[13px] font-semibold", tab === k ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}>
+                    <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("h-8 cursor-pointer rounded-lg border-0 px-3 text-ui font-semibold", tab === k ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}>
                       {label}
                     </button>
                   )
@@ -167,7 +167,7 @@ export function InviteDriversDialog({
                     </div>
                   ))}
                   {rows.length > 0 && (
-                    <div className="hidden grid-cols-[1fr_1fr_1fr_32px] gap-2 text-[13px] font-medium sm:grid">
+                    <div className="hidden grid-cols-[1fr_1fr_1fr_32px] gap-2 text-ui font-medium sm:grid">
                       <span>Driver name</span>
                       <span>Mobile number</span>
                       <span>Truck (optional)</span>
@@ -221,7 +221,7 @@ export function InviteDriversDialog({
                         </Button>
                       </div>
                       <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
-                        Company code <b className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-base tracking-wider text-[#0a2463] dark:text-foreground">{code}</b>
+                        Company code <b className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-base tracking-wider text-navy dark:text-foreground">{code}</b>
                       </p>
                       <p className="m-0 text-xs text-muted-foreground">Drivers who join with the code confirm their phone, then appear on your Drivers list.</p>
                     </div>

@@ -2,6 +2,15 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Web UI foundation: tables, tokens, popups · 2026-12-09 (local review)
+
+- **Loads list pages on the server** (`lib/load-list.ts`, `load-list-core.ts`): filter chips, This week/Today/All time, search, sort and page live in the URL; the database narrows by window and search, the server counts and pages, the browser gets one page. The old 300-load cap is gone ("All time" reads the latest 2,000 finished loads; search reaches older ones). Export downloads the whole filtered view (`GET /api/loads/export`).
+- **One table**: `DataTable fit` never scrolls sideways (column widths, `hideBelow` drops low-priority columns on narrow screens, text wraps). Loads, Drivers, Vehicles, GPS devices, Team and the console's Customers, Trackers, SIMs and Activity use it. Picking rows is a **Select** button in the toolbar (no permanent checkbox column). Six hand-built tables lost their forced minimum widths.
+- **Row actions**: one ⋯ Manage menu per row everywhere (`RowActions`).
+- **Tokens** (`globals.css`): type scale `text-3xs/2xs/ui`, status and brand colours (`status-moving`, `navy`…); 436 one-off sizes and 171 hex classes replaced. `cn()` knows the scale. `design-guard.test.ts` fails CI on new one-off sizes, token hex values or forced-wide tables.
+- **Popups**: one backdrop and four widths (`DialogContent size="sm|md|lg|xl"`); shared `FilterChips`; shared `Select` in pagination and plans.
+- Next: forms kit (labels/hints/errors), remaining raw buttons, date-only fields, dark-mode pass of hard-coded colours in maps and charts.
+
 ## Load stops, pickup numbers, where it is now · 2026-12-08 (local review)
 
 - Every pickup and delivery has its own optional number: first pickup `loads.pickup_number`, final delivery `loads.delivery_number` (migration 0055, additive), extra stops `intermediate_stops[].number` (jsonb). Shown on the load page and in both apps; never on the shipper's link.

@@ -206,7 +206,7 @@ export function TripReports({ devices, canSchedule: _canSchedule = false }: { de
         <div className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_auto] lg:items-end">
           <label className="grid gap-1.5 text-sm font-medium">
             <span className="inline-flex items-center gap-1.5">
-              <Truck className="size-4 text-[#15803d]" aria-hidden="true" /> Vehicle
+              <Truck className="size-4 text-status-moving" aria-hidden="true" /> Vehicle
             </span>
             <Select value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
               {devices.map((d) => (
@@ -351,7 +351,7 @@ export function TripReports({ devices, canSchedule: _canSchedule = false }: { de
                           </TD>
                           <TD className="whitespace-nowrap text-right tabular-nums">
                             <span className="inline-flex items-center gap-1">
-                              <Clock className="size-3.5 text-[#15803d]" aria-hidden="true" />
+                              <Clock className="size-3.5 text-status-moving" aria-hidden="true" />
                               {hm(t.durationMin)}
                             </span>
                           </TD>
@@ -360,7 +360,7 @@ export function TripReports({ devices, canSchedule: _canSchedule = false }: { de
                           <TD className="whitespace-nowrap text-right tabular-nums">{u.fmtSpeed(t.avgMovingKph)}</TD>
                           <TD className="whitespace-nowrap text-right tabular-nums">
                             <span className="inline-flex items-center gap-1">
-                              <Timer className="size-3.5 text-[#c2410c]" aria-hidden="true" />
+                              <Timer className="size-3.5 text-status-idle" aria-hidden="true" />
                               {t.idleMin < 1 ? "—" : `${t.idleMin}m`}
                             </span>
                           </TD>
@@ -423,7 +423,7 @@ function DriveDonut({ driving, idle }: { driving: number; idle: number }) {
       <svg viewBox="0 0 100 100" className="size-32 shrink-0 -rotate-90" aria-hidden="true">
         <circle cx="50" cy="50" r={R} fill="none" stroke="#f59e0b" strokeWidth="12" />
         <circle cx="50" cy="50" r={R} fill="none" stroke="#16a34a" strokeWidth="12" strokeDasharray={`${d} ${C}`} strokeLinecap={d > 0 && d < C ? "round" : "butt"} />
-        <text x="50" y="47" transform="rotate(90 50 50)" textAnchor="middle" dominantBaseline="central" className="fill-foreground text-[11px] font-bold tabular-nums">
+        <text x="50" y="47" transform="rotate(90 50 50)" textAnchor="middle" dominantBaseline="central" className="fill-foreground text-2xs font-bold tabular-nums">
           {hm(total)}
         </text>
         <text x="50" y="62" transform="rotate(90 50 50)" textAnchor="middle" className="fill-muted-foreground text-[7px]" style={{ letterSpacing: 0 }}>
@@ -467,7 +467,7 @@ function TripRoute({ t }: { t: TripDto }) {
 function MapLink({ report, t }: { report: TripReport; t: TripDto }) {
   const time = useTime();
   return (
-    <Button asChild variant="ghost" size="sm" className="bg-[#1d4ed8]/10 text-[#1d4ed8] hover:bg-[#1d4ed8]/15 dark:text-[#93b4ff]">
+    <Button asChild variant="ghost" size="sm" className="bg-status-progress/10 text-status-progress hover:bg-status-progress/15 dark:text-[#93b4ff]">
       <Link
         href={`/map?${new URLSearchParams({ device: report.deviceId, from: t.startAt, to: new Date(Date.parse(t.endAt) + 60_000).toISOString() })}`}
         aria-label={`View the trip starting ${time.dateTime(t.startAt)} on the map`}

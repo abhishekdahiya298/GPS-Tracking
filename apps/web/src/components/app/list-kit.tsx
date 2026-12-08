@@ -1,8 +1,9 @@
 "use client";
-import type { LucideIcon } from "lucide-react";
+import { MoreHorizontal, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { IconButton } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/cn";
 
 /**
@@ -46,7 +47,7 @@ export function FilterTiles<T extends string>({ value, options, onChange, label 
               <Icon className="size-4" aria-hidden="true" />
             </span>
             <span className="text-base font-semibold tabular-nums">{o.count}</span>
-            <span className={cn("whitespace-nowrap text-[13px] font-medium", on ? "text-white/90" : "text-muted-foreground")}>{o.label}</span>
+            <span className={cn("whitespace-nowrap text-ui font-medium", on ? "text-white/90" : "text-muted-foreground")}>{o.label}</span>
           </button>
         );
       })}
@@ -111,29 +112,65 @@ function colorFor(label: string): string {
   return ACTION_COLOR.neutral;
 }
 
-/** Inline icon buttons at the end of a row (each with a tooltip and its own colour), instead of a hidden "…" menu. */
-export function RowActions({ actions, children }: { actions: RowAction[]; children?: ReactNode }) {
+/**
+ * Row actions, the same on every list: one "Manage" (⋯) button that opens a menu of the
+ * actions, each with its colour-coded icon. One action on its own stays a single icon button.
+ * The column is always the same small width, so tables fit the screen without scrolling.
+ * `children` (extra buttons or menus a page needs) sit next to it.
+ */
+export function RowActions({ actions, children, label = "Manage" }: { actions: RowAction[]; children?: ReactNode; /** Accessible name for the menu button, e.g. "Manage Truck 7". */ label?: string }) {
+  const shown = actions.filter((a) => !a.hidden);
+  const colorOf = (a: RowAction) => a.color ?? (a.tone === "danger" ? ACTION_COLOR.danger : colorFor(a.label));
   return (
     <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-      {actions
-        .filter((a) => !a.hidden)
-        .map((a) => {
+      {shown.length === 1 ? (
+        (() => {
+          const a = shown[0]!;
           const Icon = a.icon;
-          const color = a.color ?? (a.tone === "danger" ? ACTION_COLOR.danger : colorFor(a.label));
+          const color = colorOf(a);
           const style = { color, background: `color-mix(in srgb, ${color} 9%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 18%, transparent)` };
-          const cls = "size-8 rounded-lg transition-transform hover:-translate-y-px hover:brightness-110 [&_svg]:size-4";
+          const cls = "size-8 rounded-lg [&_svg]:size-4";
           return a.href ? (
-            <IconButton key={a.label} asChild label={a.label} size="icon-sm" variant="ghost" className={cls} style={style}>
+            <IconButton asChild label={a.label} size="icon-sm" variant="ghost" className={cls} style={style}>
               <Link href={a.href}>
                 <Icon aria-hidden="true" />
               </Link>
             </IconButton>
           ) : (
-            <IconButton key={a.label} label={a.label} size="icon-sm" variant="ghost" onClick={a.onClick} className={cls} style={style}>
+            <IconButton label={a.label} size="icon-sm" variant="ghost" onClick={a.onClick} className={cls} style={style}>
               <Icon aria-hidden="true" />
             </IconButton>
           );
-        })}
+        })()
+      ) : shown.length > 1 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="icon-sm" variant="secondary" aria-label={label} title="Manage">
+              <MoreHorizontal aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-[220px]">
+            {shown.map((a) => {
+              const Icon = a.icon;
+              const body = (
+                <>
+                  <Icon aria-hidden="true" style={{ color: colorOf(a) }} />
+                  {a.label}
+                </>
+              );
+              return a.href ? (
+                <DropdownMenuItem key={a.label} asChild destructive={a.tone === "danger"}>
+                  <Link href={a.href}>{body}</Link>
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem key={a.label} destructive={a.tone === "danger"} onSelect={() => a.onClick?.()}>
+                  {body}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
       {children}
     </div>
   );

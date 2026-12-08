@@ -371,9 +371,9 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
           <Package className="size-4" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="m-0 flex flex-wrap items-center gap-1.5 text-base font-bold text-[#0a2463] dark:text-foreground">
+          <p className="m-0 flex flex-wrap items-center gap-1.5 text-base font-bold text-navy dark:text-foreground">
             {sel.load.reference}
-            <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary">{LOAD_STATUS_META[sel.load.status].label}</span>
+            <span className="rounded-full bg-primary-soft px-2 py-0.5 text-2xs font-semibold text-primary">{LOAD_STATUS_META[sel.load.status].label}</span>
             <FollowChip r={sel} />
           </p>
           <p className="m-0 truncate text-xs text-muted-foreground">{[sel.load.carrierName, sel.load.driverName, sel.load.vehicle?.name].filter(Boolean).join(" · ") || "No driver yet"}</p>
@@ -386,7 +386,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
         <StopsTimeline load={sel.load} />
         <div className="grid gap-1 rounded-lg bg-muted/60 px-3 py-2">
           <ProgressLine load={sel.load} />
-          <span className="truncate text-[11.5px] text-muted-foreground">
+          <span className="truncate text-2xs text-muted-foreground">
             {sel.load.lastPosition ? `${motionText(sel)} · ping ${ago(sel.load.lastPosition.at, now)}` : "No location yet"}
           </span>
         </div>
@@ -415,11 +415,11 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
     <>
       <div className="grid gap-2 border-b border-border px-4 pb-3 pt-3">
         <div className="flex items-center gap-2">
-          <h1 className="m-0 text-lg font-bold text-[#0a2463] dark:text-foreground">Live loads</h1>
+          <h1 className="m-0 text-lg font-bold text-navy dark:text-foreground">Live loads</h1>
           <span className="text-sm text-muted-foreground">
             {counts.all} active{carriers ? ` · ${carriers} carrier${carriers === 1 ? "" : "s"}` : ""}
           </span>
-          <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
+          <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">
             <span className="size-1.5 animate-pulse rounded-full bg-success motion-reduce:animate-none" aria-hidden="true" /> Live
           </span>
         </div>
@@ -447,7 +447,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
                 <span className="text-[15px] font-extrabold leading-[18px] tabular-nums" style={on ? undefined : { color: f.color }}>
                   {counts[f.value]}
                 </span>
-                <span className={cn("w-full truncate text-center text-[10.5px] font-semibold", !on && "text-foreground")}>{f.label}</span>
+                <span className={cn("w-full truncate text-center text-2xs font-semibold", !on && "text-foreground")}>{f.label}</span>
               </button>
             );
           })}
@@ -590,22 +590,22 @@ function FollowChip({ r }: { r: Row }) {
   // The red "No location for…" line under the card already says it; then show how it is followed.
   if (r.look === "off" && !l.driverPhone)
     return (
-      <span className="inline-flex h-5 items-center gap-1 rounded-full bg-danger-soft px-1.5 text-[10.5px] font-semibold text-danger">
+      <span className="inline-flex h-5 items-center gap-1 rounded-full bg-danger-soft px-1.5 text-2xs font-semibold text-danger">
         <MapPinOff className="size-3" aria-hidden="true" /> Location off
       </span>
     );
   if (r.look === "waiting")
     return (
-      <span className="inline-flex h-5 items-center gap-1 rounded-full bg-muted px-1.5 text-[10.5px] font-semibold text-muted-foreground">
+      <span className="inline-flex h-5 items-center gap-1 rounded-full bg-muted px-1.5 text-2xs font-semibold text-muted-foreground">
         <Clock className="size-3" aria-hidden="true" /> Not started
       </span>
     );
   return l.trackingMode === "vehicle" ? (
-    <span className="inline-flex h-5 items-center gap-1 rounded-full bg-success-soft px-1.5 text-[10.5px] font-semibold text-success">
+    <span className="inline-flex h-5 items-center gap-1 rounded-full bg-success-soft px-1.5 text-2xs font-semibold text-success">
       <Cpu className="size-3" aria-hidden="true" /> Tracker
     </span>
   ) : (
-    <span className="inline-flex h-5 items-center gap-1 rounded-full bg-primary-soft px-1.5 text-[10.5px] font-semibold text-primary">
+    <span className="inline-flex h-5 items-center gap-1 rounded-full bg-primary-soft px-1.5 text-2xs font-semibold text-primary">
       <Smartphone className="size-3" aria-hidden="true" /> Driver app
     </span>
   );
@@ -634,22 +634,22 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
     >
       <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r" style={{ background: color }} />
       <span className="flex items-center gap-2">
-        <b className="text-[14px] text-[#0a2463] dark:text-foreground">{l.reference}</b>
-        <span className={cn("rounded-full px-1.5 py-px text-[11px] font-semibold", r.look === "off" && "bg-primary-soft text-primary")} style={r.look === "off" ? undefined : { color, background: `color-mix(in srgb, ${color} 12%, transparent)` }}>
+        <b className="text-[14px] text-navy dark:text-foreground">{l.reference}</b>
+        <span className={cn("rounded-full px-1.5 py-px text-2xs font-semibold", r.look === "off" && "bg-primary-soft text-primary")} style={r.look === "off" ? undefined : { color, background: `color-mix(in srgb, ${color} 12%, transparent)` }}>
           {statusText}
         </span>
-        <span className={cn("ml-auto shrink-0 text-[12.5px] font-bold tabular-nums", late ? "text-danger" : r.look === "waiting" ? "text-foreground" : "text-success")}>
+        <span className={cn("ml-auto shrink-0 text-ui font-bold tabular-nums", late ? "text-danger" : r.look === "waiting" ? "text-foreground" : "text-success")}>
           {l.eta ? `ETA ${stopTime(etaStop(l), l.eta.at, t.timeFormat, true)}` : (r.look === "waiting" || l.status === "invited" || l.status === "at_pickup") && l.pickup.appointmentAt ? `Pickup ${stopTime(l.pickup, l.pickup.appointmentAt, t.timeFormat, true)}` : l.delivery.appointmentAt ? <span className="font-semibold text-muted-foreground">Appt {stopTime(l.delivery, l.delivery.appointmentAt, t.timeFormat, true)}</span> : null}
         </span>
       </span>
-      <span className="flex min-w-0 items-center gap-1 text-[12.5px]">
-        <i className="size-2 shrink-0 rounded-full bg-[#15803d]" aria-hidden="true" />
+      <span className="flex min-w-0 items-center gap-1 text-ui">
+        <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
         <span className="truncate">{shortPlace(l.pickup.name, l.pickup.address)}</span>
         <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-label="to" />
-        <i className="size-2 shrink-0 rounded-full bg-[#b91c1c]" aria-hidden="true" />
+        <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
         <span className="truncate">{shortPlace(l.delivery.name, l.delivery.address)}</span>
       </span>
-      <span className="flex min-w-0 items-center gap-1.5 text-[12.5px]">
+      <span className="flex min-w-0 items-center gap-1.5 text-ui">
         <span className="min-w-0 truncate">
           <b>{l.carrierName ?? "No carrier"}</b>
           {l.customerName ? <span className="text-muted-foreground"> · for {l.customerName}</span> : null}
@@ -663,12 +663,12 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
         <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
           <span className="block h-full rounded-full" style={{ width: `${p.pct}%`, background: color }} />
         </span>
-        <span className="shrink-0 text-[11.5px] font-semibold tabular-nums">
+        <span className="shrink-0 text-2xs font-semibold tabular-nums">
           {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")}/{u.fmtDist(p.total / 1000, 0)}
         </span>
-        <span className="shrink-0 text-[11px] text-muted-foreground">{l.lastPosition ? (r.look === "off" && l.driverPhone ? "" : `· ${r.look === "off" ? "last" : "ping"} ${ago(l.lastPosition.at, now)}`) : l.status === "invited" ? "· not accepted" : ""}</span>
+        <span className="shrink-0 text-2xs text-muted-foreground">{l.lastPosition ? (r.look === "off" && l.driverPhone ? "" : `· ${r.look === "off" ? "last" : "ping"} ${ago(l.lastPosition.at, now)}`) : l.status === "invited" ? "· not accepted" : ""}</span>
         {pw && pw.requiredCount > 0 && (
-          <span className={cn("inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 text-[10.5px] font-semibold tabular-nums", pw.missing > 0 && (l.status === "in_transit" || l.status === "at_delivery") ? "bg-danger-soft text-danger" : pw.requiredDone >= pw.requiredCount ? "bg-success-soft text-success" : "bg-muted text-muted-foreground")}>
+          <span className={cn("inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 text-2xs font-semibold tabular-nums", pw.missing > 0 && (l.status === "in_transit" || l.status === "at_delivery") ? "bg-danger-soft text-danger" : pw.requiredDone >= pw.requiredCount ? "bg-success-soft text-success" : "bg-muted text-muted-foreground")}>
             <FileText className="size-3" aria-hidden="true" />
             {pw.requiredDone}/{pw.requiredCount}
           </span>

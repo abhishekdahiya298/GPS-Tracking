@@ -125,7 +125,7 @@ export function TripsView({ vehicles, deviceId, initial, canExport, drivers = []
                     aria-checked={(k === "driver") === byDriver}
                     disabled={k === "driver" && drivers.length === 0}
                     onClick={() => router.replace(k === "driver" ? `/trips?driver=${drivers[0]?.id ?? ""}` : `/trips?device=${vehicles[0]?.deviceId ?? ""}`)}
-                    className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-50", (k === "driver") === byDriver ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}
+                    className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-ui font-semibold disabled:cursor-not-allowed disabled:opacity-50", (k === "driver") === byDriver ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}
                   >
                     <Icon className="size-3.5" aria-hidden="true" /> {label}
                   </button>

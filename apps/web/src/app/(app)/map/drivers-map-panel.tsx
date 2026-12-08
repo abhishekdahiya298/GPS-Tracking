@@ -263,12 +263,12 @@ export function DriversMapPanel({
                 <span className="text-[15px] font-extrabold leading-[18px] tabular-nums" style={on ? undefined : { color: t.color }}>
                   {counts[t.k]}
                 </span>
-                <span className="w-full truncate text-center text-[10.5px] font-semibold">{t.label}</span>
+                <span className="w-full truncate text-center text-2xs font-semibold">{t.label}</span>
               </button>
             );
           })}
         </div>
-        <p className="m-0 text-[11.5px] text-muted-foreground">
+        <p className="m-0 text-2xs text-muted-foreground">
           {sharing} of {rows.length} sharing location · always on while signed in
         </p>
       </div>
@@ -306,7 +306,7 @@ export function DriversMapPanel({
             ))}
           </ul>
         )}
-        <p className="m-2 mt-3 flex items-start gap-1.5 text-[11.5px] text-muted-foreground">
+        <p className="m-2 mt-3 flex items-start gap-1.5 text-2xs text-muted-foreground">
           <ShieldCheck className="mt-px size-3.5 shrink-0" aria-hidden="true" />
           Pins show the last location from each driver’s phone. Open Vehicles to see truck trackers.
         </p>
@@ -392,7 +392,7 @@ const STATE_LOOK: Record<StateKey, { label: string; color: string }> = Object.fr
 function StatePill({ k, speed, since }: { k: StateKey; speed?: string; since?: string | null }) {
   const s = STATE_LOOK[k];
   return (
-    <span className="inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold" style={{ color: s.color, background: `color-mix(in srgb, ${s.color} 12%, transparent)` }}>
+    <span className="inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-2xs font-semibold" style={{ color: s.color, background: `color-mix(in srgb, ${s.color} 12%, transparent)` }}>
       {s.label}{speed ? ` · ${speed}` : since && since !== "just now" ? ` · ${since}` : ""}
     </span>
   );
@@ -421,29 +421,29 @@ function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }
       <span className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
         <Package className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
         <b className="truncate">{load.reference}</b>
-        <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[10.5px] font-bold text-primary">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
-        <span className={cn("ml-auto shrink-0 text-[11.5px] font-bold", late ? "text-danger" : "text-success")}>
+        <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-2xs font-bold text-primary">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
+        <span className={cn("ml-auto shrink-0 text-2xs font-bold", late ? "text-danger" : "text-success")}>
           {load.eta ? (late && load.eta.lateByMinutes ? `${fmtLate(load.eta.lateByMinutes)} late` : `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}`) : ""}
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-xs">
-        <i className="size-2 shrink-0 rounded-full bg-[#15803d]" aria-hidden="true" />
+        <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
         <span className="truncate">{shortPlace(load.pickup.name, load.pickup.address)}</span>
         <span className="text-muted-foreground" aria-label="to">
           →
         </span>
-        <i className="size-2 shrink-0 rounded-full bg-[#b91c1c]" aria-hidden="true" />
+        <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
         <span className="truncate">{shortPlace(load.delivery.name, load.delivery.address)}</span>
       </span>
       <span className="flex items-center gap-2">
         <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
           <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${p.pct}%`, background: late ? "#b91c1c" : "#1d4ed8" }} />
         </span>
-        <span className="shrink-0 text-[11px] font-semibold tabular-nums">
+        <span className="shrink-0 text-2xs font-semibold tabular-nums">
           {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")}/{u.fmtDist(p.total / 1000, 0)}
         </span>
         {pw && pw.requiredCount > 0 && (
-          <span title="Required paperwork received" className={cn("inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 text-[10.5px] font-semibold tabular-nums", pw.requiredDone >= pw.requiredCount ? "bg-success-soft text-success" : "bg-muted text-muted-foreground")}>
+          <span title="Required paperwork received" className={cn("inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 text-2xs font-semibold tabular-nums", pw.requiredDone >= pw.requiredCount ? "bg-success-soft text-success" : "bg-muted text-muted-foreground")}>
             <FileText className="size-3" aria-hidden="true" />
             {pw.requiredDone}/{pw.requiredCount}
           </span>
@@ -459,11 +459,11 @@ function VehicleRow({ d, info, compact }: { d: MapDriverDto; info?: VehicleInfo;
     <div className={cn("flex items-center gap-2.5 rounded-lg bg-background/80 px-2.5 shadow-[inset_0_0_0_1px_var(--color-border)]", compact ? "py-1.5" : "py-2.5")}>
       <VehiclePicture type="truck" thumb className="h-9 w-12 shrink-0" />
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+        <span className="flex items-center gap-1 text-3xs font-bold uppercase tracking-wide text-muted-foreground">
           <Link2 className="size-3" aria-hidden="true" /> {d.vehicle ? "Attached" : "No truck"}
         </span>
-        <span className="block truncate text-[13px] font-semibold">{d.vehicle ? d.vehicle.name : "Phone only"}</span>
-        <span className="block truncate text-[11.5px] text-muted-foreground">{d.vehicle ? model || "Assigned vehicle" : "Not in your fleet · location from phone"}</span>
+        <span className="block truncate text-ui font-semibold">{d.vehicle ? d.vehicle.name : "Phone only"}</span>
+        <span className="block truncate text-2xs text-muted-foreground">{d.vehicle ? model || "Assigned vehicle" : "Not in your fleet · location from phone"}</span>
       </span>
       {!d.vehicle && (
         <Link href="/drivers" onClick={(e) => e.stopPropagation()} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs font-semibold text-primary no-underline hover:border-primary/60">
@@ -508,15 +508,15 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
       <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r" style={{ background: color }} />
       <div className="grid grid-cols-[30px_minmax(0,1fr)] items-start gap-2">
         <span className="relative">
-          <DriverAvatar name={d.name} className="size-[30px] text-[11px]" />
+          <DriverAvatar name={d.name} className="size-[30px] text-2xs" />
           <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-background" style={{ background: color }} />
         </span>
         <span className="grid min-w-0 gap-0.5">
           <span className="flex flex-wrap items-start gap-1">
-            <b className="min-w-[90px] flex-1 break-words text-[13px] leading-4">{d.name}</b>
+            <b className="min-w-[90px] flex-1 break-words text-ui leading-4">{d.name}</b>
             <StatePill k={k} speed={driving ? u.fmtSpeed(speed) : undefined} since={k === "stopped" || k === "no_signal" ? sinceText(r.st.since) : null} />
           </span>
-          <span className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
+          <span className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
             <Battery pct={d.app.batteryPct} charging={d.app.charging} />
             {k === "no_signal" && d.app.lastReportAt ? <><span>Phone last checked in</span><RelativeTime iso={d.app.lastReportAt} /></> : loc ? <><span>{k === "driving" ? "Updated" : "Last move"}</span><RelativeTime iso={loc.recordedAt} /></> : k === "signed_out" ? "Signed out of the app" : k === "pending" ? "Waiting for the app" : "No phone position yet"}
           </span>
@@ -545,7 +545,7 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
       {k === "location_off" && (
         <span className="flex flex-wrap items-center gap-1.5">
           <MapPinOff className="size-3.5 text-danger" aria-hidden="true" />
-          <span className="text-[11.5px] text-danger">Ask the driver to turn location on</span>
+          <span className="text-2xs text-danger">Ask the driver to turn location on</span>
           {d.app.canNotify && !canAskAgainAt(d.app.locationAskedAt) && (
             <button
               type="button"
@@ -565,7 +565,7 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
           )}
         </span>
       )}
-      {d.vehicle && <div className="flex min-w-0 items-center gap-1.5 border-t border-foreground/10 pt-1 text-[11.5px]">
+      {d.vehicle && <div className="flex min-w-0 items-center gap-1.5 border-t border-foreground/10 pt-1 text-2xs">
         <VehiclePicture type="truck" state={TRUCK_LOOK[k]} thumb className="h-6 w-9 shrink-0 rounded-md" />
         <b className="break-all">{d.vehicle.name}</b>
         <span className="text-muted-foreground">Attached</span>
@@ -622,7 +622,7 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
             <span className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 border-background" style={{ background: color }} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="m-0 truncate text-lg font-bold text-[#0a2463] dark:text-foreground">{d.name}</h2>
+            <h2 className="m-0 truncate text-lg font-bold text-navy dark:text-foreground">{d.name}</h2>
             <p className="m-0 text-xs text-muted-foreground">
               {d.phone ?? "No phone"} · {d.vehicle ? d.vehicle.name : "no truck, phone only"}
             </p>
@@ -641,8 +641,8 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <StatePill k={k} since={k === "stopped" || k === "no_signal" ? sinceText(r.st.since) : null} />
-          <AppStateChip state={d.app.state} className="h-5 px-1.5 text-[10.5px]" />
-          {position && <span className="ml-auto text-[11px] font-medium text-muted-foreground">{position}</span>}
+          <AppStateChip state={d.app.state} className="h-5 px-1.5 text-2xs" />
+          {position && <span className="ml-auto text-2xs font-medium text-muted-foreground">{position}</span>}
         </div>
       </div>
 
@@ -654,7 +654,7 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
             <Stat icon={Clock} label="Updated" value={loc ? <RelativeTime iso={loc.recordedAt} /> : "—"} />
           </div>
           {loc ? (
-            <p className="m-0 flex items-start gap-1.5 text-[13px]">
+            <p className="m-0 flex items-start gap-1.5 text-ui">
               <MapPin className="mt-0.5 size-4 shrink-0" style={{ color }} aria-hidden="true" />
               {address?.label ?? placeText(addr, loc.latitude, loc.longitude)}
             </p>
@@ -670,21 +670,21 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
           {load ? (
             <section className="grid gap-2.5 rounded-xl border border-primary/25 bg-primary-soft/30 p-3">
               <div className="flex items-center gap-2">
-                <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">Load</span>
+                <span className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">Load</span>
                 <button type="button" onClick={() => onLoad(load)} className="cursor-pointer border-0 bg-transparent p-0 text-base font-bold text-primary hover:underline">
                   {load.reference}
                 </button>
-                <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
+                <span className="rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
                 {load.eta && <span className={cn("ml-auto text-xs font-bold", load.eta.late ? "text-danger" : "text-success")}>ETA {stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}</span>}
               </div>
               <StopsTimeline load={load} />
               <ProgressLine load={load} />
               <div className="grid grid-cols-2 gap-2">
-                <Link href={`/loads/${load.id}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-[#0a2463] no-underline hover:bg-muted dark:text-foreground">
+                <Link href={`/loads/${load.id}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-navy no-underline hover:bg-muted dark:text-foreground">
                   <Package className="size-4" aria-hidden="true" /> Open load
                 </Link>
                 {canLoads ? (
-                  <button type="button" onClick={() => onChangeDriver(load)} className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-[#0a2463] hover:bg-muted dark:text-foreground">
+                  <button type="button" onClick={() => onChangeDriver(load)} className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-navy hover:bg-muted dark:text-foreground">
                     <Users className="size-4" aria-hidden="true" /> Change driver
                   </button>
                 ) : (
@@ -700,7 +700,7 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
                 <b>No load right now.</b> <span className="text-muted-foreground">Give {d.name.split(" ")[0]} the next one.</span>
               </p>
               <span className="flex flex-wrap gap-2">
-                <button type="button" onClick={onAssign} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-[#0a2463] px-3 text-sm font-semibold text-white">
+                <button type="button" onClick={onAssign} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-navy px-3 text-sm font-semibold text-white">
                   <Package className="size-4" aria-hidden="true" /> Assign load
                 </button>
                 <button type="button" onClick={onNewLoad} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm font-semibold text-primary">
@@ -711,13 +711,13 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
           ) : null}
 
           <section className="grid gap-1.5">
-            <h3 className="m-0 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Vehicle</h3>
+            <h3 className="m-0 text-2xs font-bold uppercase tracking-wide text-muted-foreground">Vehicle</h3>
             <VehicleRow d={d} info={info} />
           </section>
 
           {today !== "off" && (
             <section className="grid gap-1.5">
-              <h3 className="m-0 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Today</h3>
+              <h3 className="m-0 text-2xs font-bold uppercase tracking-wide text-muted-foreground">Today</h3>
               <div className="grid grid-cols-3 gap-2">
                 <Stat icon={Route} label="Driven" value={today ? u.fmtDist(today.distanceKm, 0) : "…"} />
                 <Stat icon={Clock} label="Driving" value={today ? `${Math.floor(today.drivingMin / 60)} h ${today.drivingMin % 60} m` : "…"} />
@@ -729,11 +729,11 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
       </div>
       {d.deviceId && (
         <div className="grid grid-cols-2 gap-2 border-t border-border p-3">
-          <a href={`/trips?device=${d.deviceId}&from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-[#0a2463] no-underline hover:bg-muted dark:text-foreground">
+          <a href={`/trips?device=${d.deviceId}&from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-navy no-underline hover:bg-muted dark:text-foreground">
             <History className="size-4" aria-hidden="true" /> Trip history
           </a>
           {d.phone ? (
-            <a href={`tel:${d.phone}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border-0 bg-[#0a2463] text-sm font-semibold text-white no-underline">
+            <a href={`tel:${d.phone}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border-0 bg-navy text-sm font-semibold text-white no-underline">
               <Phone className="size-4" aria-hidden="true" /> Call {d.name.split(" ")[0]}
             </a>
           ) : (
@@ -750,7 +750,7 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
 function Stat({ icon: Icon, label, value }: { icon: typeof Gauge; label: string; value: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-border bg-background px-2.5 py-2">
-      <p className="m-0 flex items-center gap-1 text-[11px] text-muted-foreground">
+      <p className="m-0 flex items-center gap-1 text-2xs text-muted-foreground">
         <Icon className="size-3" aria-hidden="true" />
         {label}
       </p>

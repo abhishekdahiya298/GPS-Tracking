@@ -145,9 +145,9 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
           <EmptyState icon={Inbox} title="No leads match" />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] border-collapse text-sm">
+            <table className="w-full border-collapse text-sm [&_td]:[overflow-wrap:anywhere]">
               <thead>
-                <tr className="bg-muted/50 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                <tr className="bg-muted/50 text-left text-2xs font-bold uppercase tracking-wide text-muted-foreground">
                   <th className="px-4 py-2.5">Company · contact</th>
                   <th className="px-3 py-2.5">Phone</th>
                   <th className="px-3 py-2.5">Fleet</th>
@@ -170,7 +170,7 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
                     >
                       <td className="px-4 py-2.5">
                         <span className="flex min-w-0 items-center gap-3">
-                          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white" style={{ background: avatar(l.company) }}>
+                          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full text-2xs font-bold text-white" style={{ background: avatar(l.company) }}>
                             {initials(l.company)}
                           </span>
                           <span className="min-w-0">
@@ -238,7 +238,7 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
               </dl>
               {open.needs.length > 0 && (
                 <div>
-                  <p className="m-0 mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Needs</p>
+                  <p className="m-0 mb-1.5 text-2xs font-bold uppercase tracking-wide text-muted-foreground">Needs</p>
                   <div className="flex flex-wrap gap-1.5">
                     {open.needs.map((n) => (
                       <StatusBadge key={n} tone="neutral" label={n} />
@@ -248,7 +248,7 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
               )}
               {open.message && (
                 <div>
-                  <p className="m-0 mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">What they asked</p>
+                  <p className="m-0 mb-1.5 text-2xs font-bold uppercase tracking-wide text-muted-foreground">What they asked</p>
                   <p className="m-0 whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2.5 text-sm">{open.message}</p>
                 </div>
               )}
@@ -256,7 +256,7 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
                 Received <LocalTime iso={open.createdAt} />
               </p>
               <div>
-                <p className="m-0 mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Stage</p>
+                <p className="m-0 mb-1.5 text-2xs font-bold uppercase tracking-wide text-muted-foreground">Stage</p>
                 <ol className="m-0 grid list-none grid-cols-5 gap-1 p-0" aria-label="Pipeline stage">
                   {STAGES.map((st, i) => {
                     const at = STAGES.indexOf(open.status);
@@ -268,9 +268,9 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
                           disabled={busy === open.id}
                           aria-current={open.status === st ? "step" : undefined}
                           onClick={() => void setStatus(open.id, st)}
-                          className={cn("grid w-full cursor-pointer justify-items-center gap-1 rounded-lg border-0 px-1 py-1.5 text-[11px] font-semibold transition-colors", done ? (st === "won" ? "bg-success text-white" : "bg-primary text-primary-foreground") : "bg-muted text-muted-foreground hover:bg-primary-soft")}
+                          className={cn("grid w-full cursor-pointer justify-items-center gap-1 rounded-lg border-0 px-1 py-1.5 text-2xs font-semibold transition-colors", done ? (st === "won" ? "bg-success text-white" : "bg-primary text-primary-foreground") : "bg-muted text-muted-foreground hover:bg-primary-soft")}
                         >
-                          <span className="grid size-5 place-items-center rounded-full bg-white/25 text-[10px] tabular-nums">{i + 1}</span>
+                          <span className="grid size-5 place-items-center rounded-full bg-white/25 text-3xs tabular-nums">{i + 1}</span>
                           {LABEL[st]}
                         </button>
                       </li>
@@ -293,7 +293,7 @@ export function LeadsView({ leads }: { leads: LeadDto[] }) {
                 </div>
               </div>
               <div className="grid gap-1.5">
-                <label htmlFor={`notes-${open.id}`} className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                <label htmlFor={`notes-${open.id}`} className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">
                   Notes
                 </label>
                 <Textarea id={`notes-${open.id}`} rows={4} maxLength={4000} value={notes[open.id] ?? open.notes ?? ""} onChange={(e) => setNotes((n) => ({ ...n, [open.id]: e.target.value }))} placeholder="What was said, the next step and when" />

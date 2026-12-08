@@ -169,7 +169,7 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
                                 <Trash2 className="size-3.5" aria-hidden="true" />
                               </button>
                             )}
-                            <span className="flex items-center gap-1 px-2 py-1 text-[11px] text-success">
+                            <span className="flex items-center gap-1 px-2 py-1 text-2xs text-success">
                               <Check className="size-3" aria-hidden="true" />
                               {d.method === "scan" ? "Scanned" : d.method === "camera" ? <Camera className="size-3" aria-hidden="true" /> : null} {t.time(d.at)}
                               {d.by === "team" && <span className="text-muted-foreground"> · team</span>}
@@ -187,8 +187,8 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
                         {i.missing ? "Missing" : i.mode === "required" ? (i.due ? "Missing" : "Required") : "Optional"}
                       </button>
                     )}
-                    <b className="truncate text-[12.5px]">{i.label}</b>
-                    {i.missing && <span className="text-[11px] font-semibold text-danger">Required</span>}
+                    <b className="truncate text-ui">{i.label}</b>
+                    {i.missing && <span className="text-2xs font-semibold text-danger">Required</span>}
                   </li>
                 ))}
               </ul>

@@ -9,7 +9,12 @@ import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { Copy, Download, Eye, FileText, Fuel, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { loadsCsv } from "@/lib/load-csv";
+import type { ColumnDef } from "@tanstack/react-table";
+import { DataTable } from "@/components/app/data-table";
+import { FilterChips, type ChipTone } from "@/components/app/filter-chips";
+import { RelativeTime } from "@/components/app/local-time";
 import { PageHeader } from "@/components/app/page-header";
 import { SearchInput } from "@/components/app/search-input";
 import { EmptyState } from "@/components/app/states";
@@ -22,37 +27,27 @@ import { Select } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
 import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
+import { isOnRoad, needsDriver, type LoadChip, type LoadListPage, type LoadListQuery, type LoadWindow } from "@/lib/load-list-core";
+import { useListParams } from "@/components/app/use-list-params";
 import { DriverAvatar } from "../drivers-view";
 import { CancelLoadDialog, ChangeDriverDialog, LoadQuickView, NowLine, PaperworkDialog, PickDriverDialog, progress, ShareLinkDialog, type NewLoadDriverPick } from "../../loads/load-popups";
 import { NewLoadDialog } from "../../loads/new-load-dialog";
 
-type Chip = "all" | "road" | "pickup" | "nodriver" | "later" | "delivered" | "paperwork";
-type When = "week" | "today" | "any";
+type Chip = LoadChip;
+type When = LoadWindow;
 type Popup = { kind: "quick" | "driver" | "paperwork" | "share" | "edit" | "cancel"; load: LoadSummaryDto } | null;
 
 const ENDED = ["delivered", "cancelled", "declined"];
-const noDriver = (l: LoadSummaryDto) => !l.driverName && !l.driverPhone && l.trackingMode === "phone";
-const isOnRoad = (l: LoadSummaryDto) => l.status === "in_transit" || l.status === "at_delivery" || l.status === "tracking";
+const noDriver = needsDriver;
 
-function chipOf(l: LoadSummaryDto, now: number): Chip[] {
-  const out: Chip[] = ["all"];
-  if (isOnRoad(l)) out.push("road");
-  if (l.status === "at_pickup") out.push("pickup");
-  if (noDriver(l) && !ENDED.includes(l.status)) out.push("nodriver");
-  if (l.status === "invited" && l.pickup.appointmentAt && Date.parse(l.pickup.appointmentAt) > now) out.push("later");
-  if (l.status === "delivered") out.push("delivered");
-  if (l.paperwork && l.paperwork.missing > 0 && l.status !== "cancelled") out.push("paperwork");
-  return out;
-}
-
-const CHIPS: { k: Chip; label: string; color: string }[] = [
-  { k: "all", label: "All", color: "#0a2463" },
-  { k: "road", label: "On the road", color: "#15803d" },
-  { k: "pickup", label: "At pickup", color: "#b45309" },
-  { k: "nodriver", label: "Needs a driver", color: "#b91c1c" },
-  { k: "later", label: "Starts later", color: "#475569" },
-  { k: "delivered", label: "Delivered", color: "#15803d" },
-  { k: "paperwork", label: "Paperwork missing", color: "#b91c1c" }
+const CHIPS: { k: Chip; label: string; tone: ChipTone }[] = [
+  { k: "all", label: "All", tone: "navy" },
+  { k: "road", label: "On the road", tone: "green" },
+  { k: "pickup", label: "At pickup", tone: "amber" },
+  { k: "nodriver", label: "Needs a driver", tone: "red" },
+  { k: "later", label: "Starts later", tone: "gray" },
+  { k: "delivered", label: "Delivered", tone: "green" },
+  { k: "paperwork", label: "Paperwork missing", tone: "red" }
 ];
 
 const STATUS_PILL: Record<string, string> = {
@@ -60,74 +55,35 @@ const STATUS_PILL: Record<string, string> = {
   tracking: "bg-info-soft text-info",
   at_pickup: "bg-warning-soft text-warning",
   in_transit: "bg-primary-soft text-primary",
-  at_delivery: "bg-[#e3d6fb] text-[#5a1fc0] dark:bg-white/10 dark:text-foreground",
+  at_delivery: "bg-[#e3d6fb] text-accent-purple dark:bg-white/10 dark:text-foreground",
   delivered: "bg-success-soft text-success",
   cancelled: "bg-muted text-muted-foreground",
   declined: "bg-danger-soft text-danger"
 };
 
-function toCsv(rows: LoadSummaryDto[]): string {
-  const esc = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
-  const head = ["Load", "Customer", "Status", "Driver", "Follows", "Pickup", "Pickup time", "Delivery", "Delivery time", "ETA", "Paperwork"];
-  return [
-    head.join(","),
-    ...rows.map((l) =>
-      [l.reference, l.customerName, LOAD_STATUS_META[l.status]?.label, l.driverName, l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? ""} tracker` : "Phone", l.pickup.address, l.pickup.appointmentAt, l.delivery.address, l.delivery.appointmentAt, l.eta?.at, l.paperwork ? `${l.paperwork.requiredDone}/${l.paperwork.requiredCount}` : ""]
-        .map(esc)
-        .join(",")
-    )
-  ].join("\n");
-}
 
-export function DriverLoadsView({ loads, q, canWrite, canManageEmails, tabs, notice, broker }: { loads: LoadSummaryDto[]; q: string; canWrite: boolean; canManageEmails?: boolean; tabs?: ReactNode; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string } }) {
+export function DriverLoadsView({ data, query, canWrite, canManageEmails, tabs, notice, broker }: { data: LoadListPage; query: LoadListQuery; canWrite: boolean; canManageEmails?: boolean; tabs?: ReactNode; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string } }) {
   const router = useRouter();
   const t = useTime();
   const u = useUnits();
-  const [chip, setChip] = useState<Chip>("all");
-  const [when, setWhen] = useState<When>("week");
-  const [sort, setSort] = useState<"soonest" | "late" | "ref">("soonest");
+  const { set, pending } = useListParams();
+  const chip: Chip = query.chip;
+  const when: When = query.when;
+  const sort = query.sort;
+  const q = query.q;
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [popup, setPopup] = useState<Popup>(null);
   const [queue, setQueue] = useState<LoadSummaryDto[]>([]);
   const [creating, setCreating] = useState(false);
   const [newFor, setNewFor] = useState<NewLoadDriverPick | null>(null);
   const refresh = () => router.refresh();
-  const now = Date.now();
-
-  // Time window: a load belongs to the week/day of its pickup (or when it was made, without one); active loads always show.
-  const inWindow = (l: LoadSummaryDto) => {
-    if (when === "any" || !ENDED.includes(l.status)) return true;
-    const at = Date.parse(l.pickup.appointmentAt ?? l.createdAt);
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    if (when === "week") start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-    return at >= start.getTime();
-  };
-  const windowed = useMemo(() => loads.filter(inWindow), [loads, when]); // eslint-disable-line react-hooks/exhaustive-deps
-  const counts = useMemo(() => {
-    const c: Record<Chip, number> = { all: 0, road: 0, pickup: 0, nodriver: 0, later: 0, delivered: 0, paperwork: 0 };
-    for (const l of windowed) for (const k of chipOf(l, now)) c[k]++;
-    return c;
-  }, [windowed, now]);
-  const rows = useMemo(() => {
-    const list = windowed.filter((l) => chipOf(l, now).includes(chip));
-    const etaAt = (l: LoadSummaryDto) => (l.eta ? Date.parse(l.eta.at) : ENDED.includes(l.status) ? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER - 1);
-    return [...list].sort((a, b) =>
-      sort === "ref"
-        ? a.reference.localeCompare(b.reference)
-        : sort === "late"
-          ? (b.eta?.lateByMinutes ?? -1) - (a.eta?.lateByMinutes ?? -1)
-          : Number(ENDED.includes(a.status)) - Number(ENDED.includes(b.status)) || Number(isOnRoad(b)) - Number(isOnRoad(a)) || etaAt(a) - etaAt(b)
-    );
-  }, [windowed, chip, sort, now]);
+  const rows = data.items;
   const picked = rows.filter((l) => checked.has(l.id));
-  const all = rows.length > 0 && rows.every((l) => checked.has(l.id));
-  const onRoad = loads.filter(isOnRoad).length;
-  const needDriver = loads.filter((l) => noDriver(l) && !ENDED.includes(l.status)).length;
+  const { counts, onRoad, needDriver } = data;
 
   function exportCsv(list: LoadSummaryDto[]) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([toCsv(list)], { type: "text/csv" }));
+    a.href = URL.createObjectURL(new Blob([loadsCsv(list)], { type: "text/csv" }));
     a.download = `loads-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
@@ -142,255 +98,209 @@ export function DriverLoadsView({ loads, q, canWrite, canManageEmails, tabs, not
     setPopup(null);
   };
 
-  return (
-    <>
-      <PageHeader
-        icon={broker ? Package : Users}
-        title={broker ? "Loads" : "Drivers & loads"}
-        description={`${windowed.length} load${windowed.length === 1 ? "" : "s"} ${when === "week" ? "this week" : when === "today" ? "today" : "in all"} · ${onRoad} on the road${needDriver ? ` · ${needDriver} need${needDriver === 1 ? "s" : ""} a driver` : ""}`}
-        actions={
-          <>
-            {canManageEmails && (
-              <Button asChild variant="secondary">
-                <Link href="/settings/organization#load-emails"><Mail /> Email settings</Link>
-              </Button>
-            )}
-            <Button variant="secondary" onClick={() => exportCsv(rows)}>
-              <Download /> Export
-            </Button>
-            {broker && (
-              <Button asChild variant="secondary">
-                <Link href="/loads/map">Live loads map</Link>
-              </Button>
-            )}
-            {canWrite &&
-              <Button onClick={() => setCreating(true)}>
-                <Plus /> New load
-              </Button>}
-          </>
-        }
-      />
-      {tabs}
-      {notice}
-      <div className="mb-3 flex flex-wrap items-center gap-1.5">
-        <div role="radiogroup" aria-label="Filter loads" className="flex flex-wrap gap-1.5">
-          {CHIPS.filter((c) => c.k === "all" || counts[c.k] > 0 || chip === c.k).map((c) => {
-            const on = chip === c.k;
-            return (
-              <button
-                key={c.k}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setChip(c.k)}
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors"
-                style={on ? { background: c.color, borderColor: c.color, color: "#fff" } : { background: `color-mix(in srgb, ${c.color} 9%, var(--color-background))`, borderColor: `color-mix(in srgb, ${c.color} 28%, transparent)`, color: c.color }}
-              >
-                {c.label} <span className="tabular-nums">{counts[c.k]}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div role="radiogroup" aria-label="When" className="ml-auto flex gap-1 rounded-full border border-border bg-background p-0.5">
-          {(
-            [
-              ["week", "This week"],
-              ["today", "Today"],
-              ["any", "All time"]
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" role="radio" aria-checked={when === k} onClick={() => setWhen(k)} className={cn("h-7 cursor-pointer rounded-full border-0 px-3 text-xs font-semibold", when === k ? "bg-primary-soft text-primary" : "bg-transparent text-muted-foreground hover:text-foreground")}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
 
-      <Card className="min-w-0 overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
-          <div className="w-full max-w-sm">
-            <SearchInput
-              value={q}
-              onChange={(v) => {
-                const p = new URLSearchParams(window.location.search);
-                if (v) p.set("q", v);
-                else p.delete("q");
-                router.replace(`?${p.toString()}`, { scroll: false });
-              }}
-              placeholder="Search load, driver, truck or place…"
-              label="Search loads"
-              className="sm:w-full"
-            />
-          </div>
-          <Select aria-label="Sort loads" className="w-auto" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-            <option value="soonest">Sort: Soonest first</option>
-            <option value="late">Sort: Latest first</option>
-            <option value="ref">Sort: Load number</option>
-          </Select>
-          <span className="ml-auto hidden text-xs text-muted-foreground md:block">Click a row for the load&apos;s quick view</span>
-        </div>
+  const statusLabel = (l: LoadSummaryDto) => (noDriver(l) && !ENDED.includes(l.status) ? "Needs a driver" : (LOAD_STATUS_META[l.status]?.label ?? l.status));
+  const statusPill = (l: LoadSummaryDto) => (noDriver(l) && !ENDED.includes(l.status) ? "bg-danger-soft text-danger" : (STATUS_PILL[l.status] ?? ""));
+  const lateText = (min: number) => (min >= 2880 ? `${Math.floor(min / 1440)} d ${Math.floor((min % 1440) / 60)} h` : min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
+  const etaText = (l: LoadSummaryDto): { text: string; tone: "success" | "danger" | "muted"; sub?: string } =>
+    l.status === "delivered"
+      ? { text: "Delivered", tone: "success" }
+      : l.eta
+        ? l.eta.late && l.eta.lateByMinutes
+          ? { text: `${lateText(l.eta.lateByMinutes)} late`, tone: "danger", sub: stopTime(etaStop(l), l.eta.at, t.timeFormat, true) }
+          : { text: stopTime(etaStop(l), l.eta.at, t.timeFormat, true), tone: "success", sub: l.eta.lateByMinutes !== null ? "On time" : undefined }
+        : { text: "—", tone: "muted" };
 
-        {picked.length > 0 && (
-          <div role="toolbar" aria-label="Selected loads" className="flex flex-wrap items-center gap-2 bg-[linear-gradient(120deg,#0a2463,#12357f)] px-4 py-2 text-white animate-in fade-in-0">
-            <span className="text-sm font-semibold">
-              {picked.length} load{picked.length === 1 ? "" : "s"} selected
+  /*
+   * One column list drives the table. Widths are shares of the table, so every column fits the
+   * screen (no sideways scroll); hideBelow drops the least important columns on narrow screens
+   * (their details stay one click away in the quick view).
+   */
+  const columns: ColumnDef<LoadSummaryDto, unknown>[] = [
+    {
+      id: "load",
+      header: "Load",
+      meta: { width: "11%", className: "align-top" },
+      // Load number, who it is for, and the numbers the dock will ask for.
+      cell: ({ row: { original: l } }) => (
+        <div className="grid min-w-0 gap-0.5">
+          <Link href={`/loads/${l.id}`} onClick={(e) => e.stopPropagation()} className="text-sm font-bold text-primary no-underline [overflow-wrap:anywhere] hover:underline">
+            {l.reference}
+          </Link>
+          <span className="text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{l.customerName ?? l.carrierName ?? l.delivery.name ?? shortPlace(null, l.delivery.address)}</span>
+          {(l.pickupNumber || l.deliveryNumber) && (
+            <span className="mt-0.5 grid gap-0.5 text-2xs leading-tight text-muted-foreground">
+              {l.pickupNumber && (
+                <span className="[overflow-wrap:anywhere]">
+                  Pickup # <b className="font-semibold text-foreground">{l.pickupNumber}</b>
+                </span>
+              )}
+              {l.deliveryNumber && (
+                <span className="[overflow-wrap:anywhere]">
+                  Delivery # <b className="font-semibold text-foreground">{l.deliveryNumber}</b>
+                </span>
+              )}
             </span>
-            <span className="flex-1" />
-            {canWrite && !broker && (
-              <button
-                type="button"
-                onClick={() => {
-                  const list = picked.filter((l) => !ENDED.includes(l.status));
-                  if (!list.length) return;
-                  setQueue(list.slice(1));
-                  setPopup({ kind: "driver", load: list[0]! });
-                }}
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-white px-3 text-sm font-semibold text-[#0a2463]"
-              >
-                <Users className="size-4" aria-hidden="true" /> Assign driver
-              </button>
-            )}
-            <button type="button" onClick={() => setPopup({ kind: "share", load: picked[0]! })} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-white/12 px-3 text-sm font-semibold text-white ring-1 ring-white/25 hover:bg-white/20">
-              <Share2 className="size-4" aria-hidden="true" /> Share link
+          )}
+        </div>
+      )
+    },
+    {
+      id: "driver",
+      header: broker ? "Carrier · driver" : "Driver · tracked by",
+      meta: { width: "16%", className: "align-top" },
+      cell: ({ row: { original: l } }) => {
+        const ended = ENDED.includes(l.status);
+        if (noDriver(l))
+          return (
+            <button
+              type="button"
+              disabled={!canWrite || ended}
+              onClick={() => setPopup({ kind: "driver", load: l })}
+              className="flex min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left disabled:cursor-default"
+            >
+              <span className="grid size-8 shrink-0 place-items-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground">
+                <Users className="size-4" aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <b className="block text-ui">No driver yet</b>
+                {canWrite && !ended && <span className="block text-xs text-primary">Pick a driver</span>}
+              </span>
             </button>
-            <button type="button" onClick={() => exportCsv(picked)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-white/12 px-3 text-sm font-semibold text-white ring-1 ring-white/25 hover:bg-white/20">
-              <Download className="size-4" aria-hidden="true" /> Export
-            </button>
-            <button type="button" onClick={() => setChecked(new Set())} className="h-8 cursor-pointer border-0 bg-transparent px-2 text-sm font-semibold text-white/80 hover:text-white">
-              Clear
-            </button>
+          );
+        const name = l.driverName ?? l.vehicle?.name ?? l.driverPhone;
+        return (
+          <span className="flex min-w-0 items-start gap-2">
+            <DriverAvatar name={l.driverName ?? l.vehicle?.name ?? "?"} className="size-8 text-xs" />
+            <span className="grid min-w-0 gap-px">
+              {broker && l.carrierName && <span className="text-2xs font-semibold text-muted-foreground [overflow-wrap:anywhere]">{l.carrierName}</span>}
+              <b className="text-ui [overflow-wrap:anywhere]">{name}</b>
+              {l.driverPhone && l.driverPhone !== name && <span className="text-2xs tabular-nums text-muted-foreground">{l.driverPhone}</span>}
+              <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                {l.trackingMode === "vehicle" ? <Cpu className="size-3 shrink-0" aria-hidden="true" /> : <Smartphone className="size-3 shrink-0" aria-hidden="true" />}
+                <span className="[overflow-wrap:anywhere]">{l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} tracker` : "Driver's phone"}</span>
+              </span>
+            </span>
+          </span>
+        );
+      }
+    },
+    {
+      id: "route",
+      header: "Pickup → delivery",
+      meta: { className: "align-top" },
+      // A small timeline: pickup on top, delivery below, joined by a line; extra stops are counted between them.
+      cell: ({ row: { original: l } }) => {
+        const extra = l.intermediateStops.length;
+        const stop = (s: LoadSummaryDto["pickup"], color: string, last: boolean) => (
+          <span className="grid min-w-0 grid-cols-[8px_minmax(0,1fr)] gap-x-2 text-ui">
+            <span className="flex flex-col items-center" aria-hidden="true">
+              <i className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: color }} />
+              {!last && <i className="mt-1 w-px flex-1 bg-border" />}
+            </span>
+            <span className={cn("min-w-0", !last && "pb-1.5")}>
+              <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
+                <b className="min-w-0 font-semibold [overflow-wrap:anywhere]">{shortPlace(s.name, s.address)}</b>
+                {s.appointmentAt && <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">{stopTime(s, s.appointmentAt, t.timeFormat)}</span>}
+              </span>
+              {/* The full address, wrapped: nothing is cut off. */}
+              {s.address && s.address !== shortPlace(s.name, s.address) && <span className="block text-2xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{s.address}</span>}
+              {!last && extra > 0 && (
+                <span className="mt-1 inline-flex h-4 items-center rounded-full bg-muted px-1.5 text-3xs font-semibold text-muted-foreground">
+                  + {extra} more stop{extra === 1 ? "" : "s"}
+                </span>
+              )}
+            </span>
+          </span>
+        );
+        return (
+          <div className="min-w-0">
+            {stop(l.pickup, "var(--color-stop-pickup)", false)}
+            {stop(l.delivery, "var(--color-stop-delivery)", true)}
           </div>
-        )}
-
-        {rows.length === 0 ? (
-          <EmptyState icon={Package} title={loads.length ? "No loads in this view" : "No loads yet"} description={loads.length ? "Try another filter, or All time." : "Create a load and give it to one of your drivers."} />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1120px] border-collapse text-sm">
-              <thead>
-                <tr className="group/row border-b border-border bg-canvas/60 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                  <th className="w-10 px-3 py-2.5">
-                    <input type="checkbox" aria-label="Select all loads" className={cn("size-4 accent-[var(--primary)] transition-opacity", checked.size > 0 ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")} checked={all} onChange={() => setChecked(all ? new Set() : new Set(rows.map((l) => l.id)))} />
-                  </th>
-                  <th className="px-2 py-2.5">Load</th>
-                  <th className="px-2 py-2.5">{broker ? "Carrier · driver" : "Driver · follows"}</th>
-                  <th className="px-2 py-2.5">Pickup → delivery</th>
-                  <th className="px-2 py-2.5">Where it is</th>
-                  <th className="px-2 py-2.5">ETA</th>
-                  <th className="px-2 py-2.5">Docs</th>
-                  <th className="w-[112px] px-3 py-2.5">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {rows.map((l) => {
-                  const p = progress(l);
-                  const late = l.eta?.late;
-                  const ended = ENDED.includes(l.status);
-                  const pw = l.paperwork;
-                  const delivered = l.status === "delivered";
-                  return (
-                    <tr key={l.id} onClick={() => setPopup({ kind: "quick", load: l })} className={cn("group/row cursor-pointer transition-colors hover:bg-primary-soft/30", checked.has(l.id) && "bg-primary-soft/40", late && "bg-danger-soft/25")}>
-                      <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${l.reference}`}
-                          className={cn("size-4 accent-[var(--primary)] transition-opacity", checked.size > 0 ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")}
-                          checked={checked.has(l.id)}
-                          onChange={() =>
-                            setChecked((cur) => {
-                              const n = new Set(cur);
-                              if (n.has(l.id)) n.delete(l.id);
-                              else n.add(l.id);
-                              return n;
-                            })
-                          }
-                        />
-                      </td>
-                      <td className="max-w-[140px] px-2 py-2.5">
-                        <Link href={`/loads/${l.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-bold text-primary no-underline hover:underline">
-                          {l.reference}
-                        </Link>
-                        <span className="block truncate text-xs text-muted-foreground">{l.customerName ?? l.carrierName ?? l.delivery.name ?? shortPlace(null, l.delivery.address)}</span>
-                      </td>
-                      <td className="max-w-[190px] px-2 py-2.5">
-                        {noDriver(l) ? (
-                          <button
-                            type="button"
-                            disabled={!canWrite || ended}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPopup({ kind: "driver", load: l });
-                            }}
-                            className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left disabled:cursor-default"
-                          >
-                            <span className="grid size-8 shrink-0 place-items-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground">
-                              <Users className="size-4" aria-hidden="true" />
-                            </span>
-                            <span>
-                              <b className="block text-[13px]">No driver yet</b>
-                              <span className="block text-xs text-primary">Pick a driver</span>
-                            </span>
-                          </button>
-                        ) : (
-                          <span className="flex min-w-0 items-center gap-2">
-                            <DriverAvatar name={l.driverName ?? l.vehicle?.name ?? "?"} className="size-8 text-xs" />
-                            <span className="min-w-0">
-                              {broker && l.carrierName && <span className="block truncate text-[11.5px] font-semibold text-muted-foreground">{l.carrierName}</span>}
-                              <b className="block truncate text-[13px]">{l.driverName ?? l.vehicle?.name ?? l.driverPhone}</b>
-                              <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                                {l.trackingMode === "vehicle" ? <Cpu className="size-3 shrink-0" aria-hidden="true" /> : <Smartphone className="size-3 shrink-0" aria-hidden="true" />}
-                                {l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} tracker` : "Phone"}
-                              </span>
-                            </span>
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-2 py-2.5">
-                        {/* A fixed-width block: table cells ignore max-width, so long names would run into the next column. */}
-                        <div className="w-[260px]">
-                        {(
-                          [
-                            [l.pickup, "#15803d"],
-                            [l.delivery, "#b91c1c"]
-                          ] as const
-                        ).map(([s, c], i) => (
-                          <span key={i} className="flex min-w-0 items-center gap-1.5 text-[12.5px]">
-                            <i className="size-2 shrink-0 rounded-full" style={{ background: c }} aria-hidden="true" />
-                            <span className="min-w-0 flex-1 truncate">{shortPlace(s.name, s.address)}</span>
-                            {s.appointmentAt && <span className="shrink-0 text-[11.5px] text-muted-foreground">{stopTime(s, s.appointmentAt, t.timeFormat)}</span>}
-                          </span>
-                        ))}
-                        </div>
-                      </td>
-                      <td className="w-[200px] px-2 py-2.5">
-                        <span className="flex items-center justify-between gap-2">
-                          <span className={cn("inline-flex h-5 items-center rounded-full px-2 text-[11px] font-semibold", noDriver(l) && !ended ? "bg-danger-soft text-danger" : STATUS_PILL[l.status])}>{noDriver(l) && !ended ? "Needs a driver" : (LOAD_STATUS_META[l.status]?.label ?? l.status)}</span>
-                          <span className="text-[11.5px] font-semibold tabular-nums">
-                            {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")} / {u.fmtDist(p.total / 1000, 0)}
-                          </span>
-                        </span>
-                        <span className="relative mt-1.5 block h-1.5 rounded-full bg-muted">
-                          <span className="block h-full rounded-full" style={{ width: `${delivered ? 100 : p.pct}%`, background: late ? "#b91c1c" : delivered ? "#15803d" : "#1d4ed8" }} />
-                          {(isOnRoad(l) || delivered) && <span aria-hidden="true" className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-background" style={{ left: `${delivered ? 100 : p.pct}%`, borderColor: late ? "#b91c1c" : "#1d4ed8" }} />}
-                        </span>
-                        <NowLine load={l} className="mt-1.5" />
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-2.5 text-[13px] font-bold">
-                        {delivered ? (
-                          <span className="text-success">Delivered</span>
-                        ) : l.eta ? (
-                          late && l.eta.lateByMinutes ? (
-                            <span className="text-danger">{l.eta.lateByMinutes >= 60 ? `${Math.floor(l.eta.lateByMinutes / 60)} h ${l.eta.lateByMinutes % 60} min late` : `${l.eta.lateByMinutes} min late`}</span>
-                          ) : (
-                            <span className="text-success">{stopTime(etaStop(l), l.eta.at, t.timeFormat, true)}</span>
-                          )
-                        ) : (
-                          <span className="font-normal text-muted-foreground">—</span>
-                        )}
-                      </td>
-                      <td className="px-2 py-2.5">
+        );
+      }
+    },
+    {
+      id: "where",
+      header: "Where it is",
+      meta: { width: "19%", hideBelow: 620, className: "align-top" },
+      cell: ({ row: { original: l } }) => {
+        const p = progress(l);
+        const ended = ENDED.includes(l.status);
+        const delivered = l.status === "delivered";
+        const started = isOnRoad(l) || l.status === "at_pickup" || delivered;
+        const bar = l.eta?.late ? "var(--color-status-stopped)" : delivered ? "var(--color-status-moving)" : "var(--color-status-progress)";
+        return (
+          <div className="grid min-w-0 gap-1.5">
+            {/* 1. Status and how far along. */}
+            <span className="flex min-w-0 items-center justify-between gap-2">
+              <span className={cn("inline-flex h-5 min-w-0 items-center gap-1 rounded-full px-2 text-2xs font-semibold", statusPill(l))}>
+                {isOnRoad(l) && <i className="size-1.5 rounded-full bg-current" aria-hidden="true" />}
+                {statusLabel(l)}
+              </span>
+              <span className="shrink-0 text-2xs tabular-nums text-muted-foreground" title={`${u.fmtDist(p.done / 1000, 0)} of ${u.fmtDist(p.total / 1000, 0)}`}>
+                {started ? <b className="text-ui font-bold text-foreground">{Math.round(delivered ? 100 : p.pct)}%</b> : <>{u.fmtDist(p.total / 1000, 0)} trip</>}
+              </span>
+            </span>
+            {/* 2. Progress bar: pickup on the left, delivery on the right. */}
+            {started && (
+              <span className="relative block h-1.5 rounded-full bg-muted" role="img" aria-label={`${Math.round(delivered ? 100 : p.pct)}% of the way`}>
+                <span className="block h-full rounded-full" style={{ width: `${delivered ? 100 : p.pct}%`, background: bar }} />
+                <span aria-hidden="true" className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-background shadow-sm" style={{ left: `clamp(6px, ${delivered ? 100 : p.pct}%, calc(100% - 6px))`, borderColor: bar }} />
+              </span>
+            )}
+            {/* 3. Where it is now and what is left. */}
+            {delivered ? (
+              <span className="text-2xs text-muted-foreground">Arrived at delivery</span>
+            ) : ended ? null : started ? (
+              <span className="grid min-w-0 gap-0.5">
+                <NowLine load={l} wrap />
+                <span className="pl-4 text-2xs tabular-nums text-muted-foreground">
+                  {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")} of {u.fmtDist(p.total / 1000, 0)} done
+                </span>
+                {/* How fresh this is, and anything that needs attention. */}
+                {l.sharingStopped ? (
+                  <span className="ml-4 inline-flex w-fit items-center gap-1 rounded-full bg-warning-soft px-1.5 text-2xs font-semibold text-warning">Driver paused sharing</span>
+                ) : l.stale ? (
+                  <span className="ml-4 inline-flex w-fit items-center gap-1 rounded-full bg-warning-soft px-1.5 text-2xs font-semibold text-warning">No recent location</span>
+                ) : l.lastPosition ? (
+                  <span className="pl-4 text-2xs text-muted-foreground">
+                    {(l.lastPosition.speedKph ?? 0) >= 5 ? `${u.fmtSpeed(l.lastPosition.speedKph ?? 0)} · ` : "Stopped · "}
+                    <RelativeTime iso={l.lastPosition.at} />
+                  </span>
+                ) : null}
+              </span>
+            ) : (
+              <span className="text-2xs text-muted-foreground">{noDriver(l) ? "Pick a driver to start tracking" : "Starts when the driver accepts"}</span>
+            )}
+          </div>
+        );
+      }
+    },
+    {
+      id: "eta",
+      header: "ETA",
+      meta: { width: "10%", hideBelow: 780, className: "align-top" },
+      cell: ({ row: { original: l } }) => {
+        const e = etaText(l);
+        return (
+          <span className="grid min-w-0 gap-0.5">
+            <span className={cn("text-ui leading-tight [overflow-wrap:anywhere]", e.tone === "muted" ? "text-muted-foreground" : "font-bold", e.tone === "success" && "text-success", e.tone === "danger" && "text-danger")}>{e.text}</span>
+            {e.sub && <span className="text-2xs leading-tight text-muted-foreground [overflow-wrap:anywhere]">{e.sub}</span>}
+          </span>
+        );
+      }
+    },
+    {
+      id: "docs",
+      header: "Docs",
+      meta: { width: "8%", hideBelow: 900, className: "align-top" },
+      cell: ({ row: { original: l } }) => {
+        const pw = l.paperwork;
+        const delivered = l.status === "delivered";
+        return (
+          <>
                         {pw && pw.requiredCount > 0 ? (
                           <button
                             type="button"
@@ -398,7 +308,7 @@ export function DriverLoadsView({ loads, q, canWrite, canManageEmails, tabs, not
                               e.stopPropagation();
                               setPopup({ kind: "paperwork", load: l });
                             }}
-                            className={cn("inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border-0 px-2 text-[11.5px] font-semibold tabular-nums", pw.missing > 0 && (delivered || l.status === "in_transit" || l.status === "at_delivery") ? "bg-danger-soft text-danger" : pw.missing > 0 ? "bg-muted text-muted-foreground" : "bg-success-soft text-success")}
+                            className={cn("inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border-0 px-2 text-2xs font-semibold tabular-nums", pw.missing > 0 && (delivered || l.status === "in_transit" || l.status === "at_delivery") ? "bg-danger-soft text-danger" : pw.missing > 0 ? "bg-muted text-muted-foreground" : "bg-success-soft text-success")}
                           >
                             <FileText className="size-3" aria-hidden="true" />
                             {pw.requiredDone}/{pw.requiredCount}
@@ -413,8 +323,18 @@ export function DriverLoadsView({ loads, q, canWrite, canManageEmails, tabs, not
                             <Fuel className="size-3.5" aria-hidden="true" /> Fuel ({pw.fuelCount})
                           </button>
                         )}
-                      </td>
-                      <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+          </>
+        );
+      }
+    },
+    {
+      id: "actions",
+      header: () => <span className="sr-only">Actions</span>,
+      meta: { width: "112px", className: "text-right align-top" },
+      cell: ({ row: { original: l } }) => {
+        const ended = ENDED.includes(l.status);
+        return (
+          <>
                         <span className="inline-flex items-center gap-1.5">
                           <Button size="sm" variant="secondary" onClick={() => setPopup({ kind: "quick", load: l })}>
                             Open
@@ -426,7 +346,7 @@ export function DriverLoadsView({ loads, q, canWrite, canManageEmails, tabs, not
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-[240px]">
-                              <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wide text-muted-foreground">
+                              <DropdownMenuLabel className="text-2xs uppercase tracking-wide text-muted-foreground">
                                 {l.reference}
                                 {l.driverName ? ` · ${l.driverName}` : ""}
                               </DropdownMenuLabel>
@@ -465,20 +385,134 @@ export function DriverLoadsView({ loads, q, canWrite, canManageEmails, tabs, not
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          </>
+        );
+      }
+    }
+  ];
+
+  return (
+    <>
+      <PageHeader
+        icon={broker ? Package : Users}
+        title={broker ? "Loads" : "Drivers & loads"}
+        description={`${data.inWindow} load${data.inWindow === 1 ? "" : "s"} ${when === "week" ? "this week" : when === "today" ? "today" : "in all"} · ${onRoad} on the road${needDriver ? ` · ${needDriver} need${needDriver === 1 ? "s" : ""} a driver` : ""}`}
+        actions={
+          <>
+            {canManageEmails && (
+              <Button asChild variant="secondary">
+                <Link href="/settings/organization#load-emails"><Mail /> Email settings</Link>
+              </Button>
+            )}
+            <Button asChild variant="secondary">
+              <a href={`/api/loads/export?${new URLSearchParams({ chip, when, sort, q }).toString()}`} download>
+                <Download /> Export
+              </a>
+            </Button>
+            {broker && (
+              <Button asChild variant="secondary">
+                <Link href="/loads/map">Live loads map</Link>
+              </Button>
+            )}
+            {canWrite &&
+              <Button onClick={() => setCreating(true)}>
+                <Plus /> New load
+              </Button>}
+          </>
+        }
+      />
+      {tabs}
+      {notice}
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <FilterChips label="Filter loads" className="" value={chip} onChange={(k) => set({ chip: k === "all" ? null : k })} options={CHIPS.map((c) => ({ value: c.k, label: c.label, count: counts[c.k], tone: c.tone }))} />
+        <div role="radiogroup" aria-label="When" className="ml-auto flex gap-1 rounded-full border border-border bg-background p-0.5">
+          {(
+            [
+              ["week", "This week"],
+              ["today", "Today"],
+              ["any", "All time"]
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} type="button" role="radio" aria-checked={when === k} onClick={() => set({ when: k === "week" ? null : k })} className={cn("h-7 cursor-pointer rounded-full border-0 px-3 text-xs font-semibold", when === k ? "bg-primary-soft text-primary" : "bg-transparent text-muted-foreground hover:text-foreground")}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <Card className="min-w-0 overflow-hidden">
+        {picked.length > 0 && (
+          <div role="toolbar" aria-label="Selected loads" className="flex flex-wrap items-center gap-2 bg-[linear-gradient(120deg,#0a2463,#12357f)] px-4 py-2 text-white animate-in fade-in-0">
+            <span className="text-sm font-semibold">
+              {picked.length} load{picked.length === 1 ? "" : "s"} selected
+            </span>
+            <span className="flex-1" />
+            {canWrite && !broker && (
+              <button
+                type="button"
+                onClick={() => {
+                  const list = picked.filter((l) => !ENDED.includes(l.status));
+                  if (!list.length) return;
+                  setQueue(list.slice(1));
+                  setPopup({ kind: "driver", load: list[0]! });
+                }}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-white px-3 text-sm font-semibold text-navy"
+              >
+                <Users className="size-4" aria-hidden="true" /> Assign driver
+              </button>
+            )}
+            <button type="button" onClick={() => setPopup({ kind: "share", load: picked[0]! })} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-white/12 px-3 text-sm font-semibold text-white ring-1 ring-white/25 hover:bg-white/20">
+              <Share2 className="size-4" aria-hidden="true" /> Share link
+            </button>
+            <button type="button" onClick={() => exportCsv(picked)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-white/12 px-3 text-sm font-semibold text-white ring-1 ring-white/25 hover:bg-white/20">
+              <Download className="size-4" aria-hidden="true" /> Export
+            </button>
+            <button type="button" onClick={() => setChecked(new Set())} className="h-8 cursor-pointer border-0 bg-transparent px-2 text-sm font-semibold text-white/80 hover:text-white">
+              Clear
+            </button>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-          <span>
-            {rows.length} of {windowed.length}
-          </span>
-          <span>Driving now → ETA soonest first. Late and missing paperwork stand out in red.</span>
-        </div>
+
+        <DataTable
+          fit
+          selection={{ selected: checked, onChange: setChecked, label: (l) => l.reference }}
+          toolbar={
+            <>
+          <div className="w-full max-w-sm">
+            <SearchInput
+              value={q}
+              onChange={(v) => set({ q: v || null })}
+              placeholder="Search load, driver, truck or place…"
+              label="Search loads"
+              className="sm:w-full"
+            />
+          </div>
+          <Select aria-label="Sort loads" className="w-auto" value={sort} onChange={(e) => set({ sort: e.target.value === "soonest" ? null : e.target.value })}>
+            <option value="soonest">Sort: Soonest first</option>
+            <option value="late">Sort: Latest first</option>
+            <option value="ref">Sort: Load number</option>
+          </Select>
+            </>
+          }
+          columns={columns}
+          data={rows}
+          getRowId={(l) => l.id}
+          total={data.total}
+          page={data.page}
+          pageSize={data.pageSize}
+          loading={pending}
+          sort=""
+          direction="asc"
+          onSort={() => undefined}
+          onPage={(p) => set({ page: p })}
+          onPageSize={(n) => set({ pageSize: n === 25 ? null : n })}
+          onRowClick={(l) => setPopup({ kind: "quick", load: l })}
+          rowLabel={(l) => `Open ${l.reference}`}
+          rowClassName={(l) => l.eta?.late && !checked.has(l.id) && "bg-danger-soft/25"}
+          mobileRow={(l) => <LoadCard load={l} label={statusLabel(l)} pill={statusPill(l)} eta={etaText(l)} />}
+          empty={<EmptyState icon={Package} title={counts.all || q ? "No loads in this view" : "No loads yet"} description={counts.all || q ? "Try another filter or search, or All time." : "Create a load and give it to one of your drivers."} />}
+          footer={data.truncated ? `Showing the latest ${data.inWindow.toLocaleString("en-US")} loads. Search to find older ones.` : "Driving now → ETA soonest first. Late and missing paperwork stand out in red."}
+        />
       </Card>
 
       {popup?.kind === "quick" && (
@@ -513,7 +547,30 @@ function MenuText({ title, sub }: { title: string; sub?: string }) {
   return (
     <span className="grid min-w-0">
       <span className="truncate">{title}</span>
-      {sub && <span className="truncate text-[11.5px] font-normal text-muted-foreground">{sub}</span>}
+      {sub && <span className="truncate text-2xs font-normal text-muted-foreground">{sub}</span>}
     </span>
+  );
+}
+
+/** Phone layout: one card per load with the same facts as the table row. */
+function LoadCard({ load: l, label, pill, eta }: { load: LoadSummaryDto; label: string; pill: string; eta: { text: string; tone: "success" | "danger" | "muted"; sub?: string } }) {
+  return (
+    <div className="grid min-w-0 gap-1.5">
+      <span className="flex min-w-0 items-center gap-2">
+        <b className="min-w-0 flex-1 truncate text-sm text-primary">{l.reference}</b>
+        <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-2 text-2xs font-semibold", pill)}>{label}</span>
+      </span>
+      <span className="truncate text-xs text-muted-foreground">{l.driverName ?? l.vehicle?.name ?? l.driverPhone ?? "No driver yet"}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-ui">
+        <i className="size-2 shrink-0 rounded-full bg-stop-pickup" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">{shortPlace(l.pickup.name, l.pickup.address)}</span>
+      </span>
+      <span className="flex min-w-0 items-center gap-1.5 text-ui">
+        <i className="size-2 shrink-0 rounded-full bg-stop-delivery" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">{shortPlace(l.delivery.name, l.delivery.address)}</span>
+        <span className={cn("shrink-0 text-xs font-bold", eta.tone === "success" && "text-success", eta.tone === "danger" && "text-danger", eta.tone === "muted" && "font-normal text-muted-foreground")}>{eta.text}</span>
+      </span>
+      <NowLine load={l} />
+    </div>
   );
 }

@@ -103,7 +103,7 @@ export function DriverProfile({
             / {d.name}
             {d.phone ? ` · ${d.phone}` : ""}
           </p>
-          <h1 className="m-0 text-[28px] font-bold leading-9 tracking-tight text-[#0a2463] dark:text-foreground">{d.name}</h1>
+          <h1 className="m-0 text-[28px] font-bold leading-9 tracking-tight text-navy dark:text-foreground">{d.name}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {d.status === "inactive" && <Pill tone="gray">Inactive</Pill>}
             {driving ? (
@@ -303,7 +303,7 @@ export function DriverProfile({
         <Card className="overflow-hidden">
           <table className="w-full border-collapse text-sm">
             <thead>
-              <tr className="border-b border-border bg-canvas/60 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+              <tr className="border-b border-border bg-canvas/60 text-left text-2xs font-bold uppercase tracking-wide text-muted-foreground">
                 <th className="px-5 py-2.5">Vehicle</th>
                 <th className="px-2 py-2.5">From</th>
                 <th className="px-2 py-2.5">To</th>
@@ -359,7 +359,7 @@ const TONE = {
   red: "bg-danger-soft text-danger",
   amber: "bg-warning-soft text-warning",
   gray: "bg-muted text-muted-foreground",
-  purple: "bg-[#ede5fd] text-[#5a1fc0] dark:bg-white/10 dark:text-foreground",
+  purple: "bg-[#ede5fd] text-accent-purple dark:bg-white/10 dark:text-foreground",
   teal: "bg-[#dff3f0] text-[#0f766e] dark:bg-white/10 dark:text-foreground"
 } as const;
 
@@ -379,7 +379,7 @@ function Fact({ icon: Icon, tone, label, title, sub, badge }: { icon: typeof Pho
         <Icon className="size-5" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{label}</span>
+        <span className="block text-2xs font-bold uppercase tracking-wide text-muted-foreground">{label}</span>
         <span className="block truncate text-[15px] font-semibold">{title}</span>
         <span className="block truncate text-xs text-muted-foreground">{sub}</span>
       </span>
@@ -395,7 +395,7 @@ function Stat({ icon: Icon, tone, value, label, sub }: { icon: typeof Phone; ton
         <Icon className="size-5" aria-hidden="true" />
       </span>
       <span className="min-w-0">
-        <span className="block text-2xl font-bold leading-7 tabular-nums text-[#0a2463] dark:text-foreground">{value}</span>
+        <span className="block text-2xl font-bold leading-7 tabular-nums text-navy dark:text-foreground">{value}</span>
         <span className="block truncate text-xs">
           <b>{label}</b> <span className="text-muted-foreground">· {sub}</span>
         </span>
@@ -432,9 +432,9 @@ function LoadHistory({ loads, total, range, setRange, onExport, onAll, onPaperwo
         </Button>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] border-collapse text-sm">
+        <table className="w-full border-collapse text-sm [&_td]:[overflow-wrap:anywhere]">
           <thead>
-            <tr className="border-b border-border bg-canvas/60 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+            <tr className="border-b border-border bg-canvas/60 text-left text-2xs font-bold uppercase tracking-wide text-muted-foreground">
               <th className="px-5 py-2.5">Load · date</th>
               <th className="px-2 py-2.5">Pickup → delivery</th>
               <th className="px-2 py-2.5">Status</th>
@@ -459,25 +459,25 @@ function LoadHistory({ loads, total, range, setRange, onExport, onAll, onPaperwo
               return (
                 <tr key={l.id} className="hover:bg-primary-soft/20">
                   <td className="px-5 py-2.5">
-                    <b className="block text-[#0a2463] dark:text-foreground">{l.reference}</b>
+                    <b className="block text-navy dark:text-foreground">{l.reference}</b>
                     <span className="text-xs text-muted-foreground">
                       {t.date(l.createdAt)}
                       {l.carrierName ? ` · ${l.carrierName}` : ""}
                     </span>
                   </td>
                   <td className="max-w-[320px] px-2 py-2.5">
-                    <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
-                      <i className="size-2 shrink-0 rounded-full bg-[#15803d]" aria-hidden="true" />
+                    <span className="flex min-w-0 items-center gap-1.5 text-ui">
+                      <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
                       <span className="truncate">{shortPlace(l.pickup.name, l.pickup.address)}</span>
                       <span className="text-muted-foreground">→</span>
-                      <i className="size-2 shrink-0 rounded-full bg-[#b91c1c]" aria-hidden="true" />
+                      <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
                       <span className="truncate">{shortPlace(l.delivery.name, l.delivery.address)}</span>
                     </span>
                   </td>
                   <td className="px-2 py-2.5">
                     <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", delivered ? "bg-success-soft text-success" : ENDED.includes(l.status) ? "bg-muted text-muted-foreground" : "bg-primary-soft text-primary")}>{LOAD_STATUS_META[l.status]?.label}</span>
                   </td>
-                  <td className="whitespace-nowrap px-2 py-2.5 text-[13px] font-semibold">
+                  <td className="whitespace-nowrap px-2 py-2.5 text-ui font-semibold">
                     {!ENDED.includes(l.status) && l.eta ? (
                       <span className={l.eta.late ? "text-danger" : "text-success"}>ETA {stopTime(etaStop(l), l.eta.at, t.timeFormat, true)}</span>
                     ) : delivered && l.delivery.appointmentAt ? (
@@ -562,7 +562,7 @@ function Documents({ docs, labels, total, onAll, licence }: { docs: DriverRecord
                         </span>
                       )}
                     </span>
-                    <span className="mt-1.5 block truncate text-[13px] font-semibold">{labels[doc.itemKey] ?? doc.fileName ?? "Document"}</span>
+                    <span className="mt-1.5 block truncate text-ui font-semibold">{labels[doc.itemKey] ?? doc.fileName ?? "Document"}</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {doc.reference} · {t.date(doc.at)}
                     </span>
@@ -573,12 +573,12 @@ function Documents({ docs, labels, total, onAll, licence }: { docs: DriverRecord
           </ul>
         )}
         <div className="rounded-xl bg-canvas/70 p-3.5">
-          <p className="m-0 mb-2 text-[13px] font-semibold">Driver&apos;s own documents</p>
-          <p className="m-0 flex items-center gap-2 text-[13px]">
+          <p className="m-0 mb-2 text-ui font-semibold">Driver&apos;s own documents</p>
+          <p className="m-0 flex items-center gap-2 text-ui">
             <IdCard className="size-4 text-muted-foreground" aria-hidden="true" />
             <span className="flex-1">Licence{licence.number ? ` ${licence.number}` : ""}</span>
             <span className="text-xs text-muted-foreground">{licence.until ? `to ${t.date(`${licence.until}T12:00:00Z`)}` : "no expiry"}</span>
-            {licence.days !== null && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", licence.days < 0 ? TONE.red : licence.days <= 30 ? TONE.amber : TONE.green)}>{licence.days < 0 ? "Expired" : licence.days <= 30 ? "Soon" : "OK"}</span>}
+            {licence.days !== null && <span className={cn("rounded-full px-2 py-0.5 text-2xs font-semibold", licence.days < 0 ? TONE.red : licence.days <= 30 ? TONE.amber : TONE.green)}>{licence.days < 0 ? "Expired" : licence.days <= 30 ? "Soon" : "OK"}</span>}
           </p>
         </div>
       </div>

@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { FilterChips } from "@/components/app/filter-chips";
 import { DataTable, type ColumnMeta } from "@/components/app/data-table";
 import { RelativeTime } from "@/components/app/local-time";
 import { PageHeader } from "@/components/app/page-header";
@@ -56,11 +57,14 @@ function DriverWhere({ d }: { d: DriverRow }) {
   // One line (rows stay the same height): where, then how and when as a tooltip and short tail.
   const how = w.source === "tracker" ? (w.phoneOff ? `From ${truck} · phone off` : truck) : "Phone";
   return (
-    <span className={cn("flex min-w-0 items-center gap-1 text-xs leading-4", w.source === "tracker" && w.phoneOff ? "text-danger" : "text-foreground")} title={`${a.address?.label ?? text} · ${how}`}>
-      {w.source === "tracker" ? <Satellite className="size-3 shrink-0 text-primary" aria-hidden="true" /> : <MapPin className="size-3 shrink-0 text-primary" aria-hidden="true" />}
-      <span className="min-w-0 truncate">{text}</span>
-      <span className="shrink-0 text-[11px] text-muted-foreground">
-        · <RelativeTime iso={w.at} />
+    <span className={cn("flex min-w-0 items-start gap-1 text-xs leading-4", w.source === "tracker" && w.phoneOff ? "text-danger" : "text-foreground")} title={`${a.address?.label ?? text} · ${how}`}>
+      {w.source === "tracker" ? <Satellite className="mt-0.5 size-3 shrink-0 text-primary" aria-hidden="true" /> : <MapPin className="mt-0.5 size-3 shrink-0 text-primary" aria-hidden="true" />}
+      {/* The whole address, wrapped: nothing is cut off. */}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {text}
+        <span className="whitespace-nowrap text-2xs text-muted-foreground">
+          {" "}· <RelativeTime iso={w.at} />
+        </span>
       </span>
     </span>
   );
@@ -120,14 +124,6 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
   const [bulkRemove, setBulkRemove] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const picked = data.items.filter((d) => checked.has(d.id));
-  const toggle = (id: string) =>
-    setChecked((cur) => {
-      const n = new Set(cur);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
-  const allOnPage = data.items.length > 0 && data.items.every((d) => checked.has(d.id));
 
   async function askAgain(d: DriverRow) {
     try {
@@ -181,25 +177,9 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
   const columns = useMemo<ColumnDef<DriverRow, unknown>[]>(
     () => [
       {
-        id: "pick",
-        header: () => (
-          <input
-            type="checkbox"
-            aria-label="Select all drivers on this page"
-            className={cn("size-4 accent-[var(--primary)] transition-opacity", checked.size > 0 ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")}
-            checked={allOnPage}
-            onChange={() => setChecked(allOnPage ? new Set() : new Set(data.items.map((d) => d.id)))}
-          />
-        ),
-        meta: { width: "40px" } satisfies ColumnMeta,
-        cell: ({ row: { original: d } }) => (
-          <input type="checkbox" aria-label={`Select ${d.name}`} className={cn("size-4 accent-[var(--primary)] transition-opacity", checked.size > 0 ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")} checked={checked.has(d.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(d.id)} />
-        )
-      },
-      {
         id: "name",
         header: "Driver",
-        meta: { sortKey: "name", width: "18%" } satisfies ColumnMeta,
+        meta: { sortKey: "name", width: "17%" } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => (
           <div className={cn("flex min-w-0 items-center gap-3", d.status === "inactive" && "opacity-60")}>
             <span className="relative shrink-0">
@@ -209,9 +189,9 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
             <div className="min-w-0">
               <p className="m-0 flex items-center gap-1.5 truncate font-semibold text-foreground">
                 {d.name}
-                {d.status === "inactive" && <span className="inline-flex h-[18px] items-center rounded-full bg-muted px-1.5 text-[10.5px] font-bold text-muted-foreground">Archived</span>}
+                {d.status === "inactive" && <span className="inline-flex h-[18px] items-center rounded-full bg-muted px-1.5 text-2xs font-bold text-muted-foreground">Archived</span>}
                 {d.status === "active" && LINK_CHIP[d.link.state] && (
-                  <span title={LINK_CHIP[d.link.state]!.title} className={cn("inline-flex h-[18px] shrink-0 items-center rounded-full px-1.5 text-[10.5px] font-bold", LINK_CHIP[d.link.state]!.cls)}>
+                  <span title={LINK_CHIP[d.link.state]!.title} className={cn("inline-flex h-[18px] shrink-0 items-center rounded-full px-1.5 text-2xs font-bold", LINK_CHIP[d.link.state]!.cls)}>
                     {LINK_CHIP[d.link.state]!.label}
                   </span>
                 )}
@@ -233,7 +213,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "vehicle",
         header: "Vehicle now",
-        meta: { sortKey: "vehicle", width: "15%" } satisfies ColumnMeta,
+        meta: { sortKey: "vehicle", width: "14%", hideBelow: 520 } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) =>
           d.vehicle ? (
             <Link href={`/vehicles/${d.vehicle.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-2.5 text-foreground no-underline hover:underline" title={VEHICLE_TYPE_LABEL[asVehicleType(d.vehicle.type)]}>
@@ -265,7 +245,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "now",
         header: "Now · where",
-        meta: { width: "25%" } satisfies ColumnMeta,
+        meta: { width: "23%" } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => {
           if (d.status === "inactive") return <span className="text-xs text-muted-foreground">Off</span>;
           if (d.link.state !== "active") return <span className="text-xs text-muted-foreground">{d.link.state === "pending" ? "Not sharing until they accept" : "Not sharing with you"}</span>;
@@ -287,28 +267,28 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "load",
         header: "Load",
-        meta: { width: "22%" } satisfies ColumnMeta,
+        meta: { width: "20%", hideBelow: 700 } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) =>
           d.load ? (
             <div className="grid min-w-0 gap-1">
               <Link href={`/loads/${d.load.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-1.5 text-foreground no-underline hover:underline">
                 <Package className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <b className="truncate text-primary">{d.load.reference}</b>
-                <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[10.5px] font-bold text-primary">{LOAD_STATUS[d.load.status] ?? d.load.status}</span>
+                <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-2xs font-bold text-primary">{LOAD_STATUS[d.load.status] ?? d.load.status}</span>
               </Link>
-              <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" title={`${d.load.pickup.address} → ${d.load.delivery.address}`}>
-                <i className="size-2 shrink-0 rounded-full bg-[#15803d]" aria-hidden="true" />
-                <span className="truncate">{shortPlace(d.load.pickup.name, d.load.pickup.address)}</span>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground" title={`${d.load.pickup.address} → ${d.load.delivery.address}`}>
+                <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(d.load.pickup.name, d.load.pickup.address)}</span>
                 <ArrowRight className="size-3 shrink-0" aria-label="to" />
-                <i className="size-2 shrink-0 rounded-full bg-[#b91c1c]" aria-hidden="true" />
-                <span className="truncate">{shortPlace(d.load.delivery.name, d.load.delivery.address)}</span>
+                <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(d.load.delivery.name, d.load.delivery.address)}</span>
               </span>
             </div>
           ) : d.status === "active" && can.loads ? (
             <span onClick={(e) => e.stopPropagation()}>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button type="button" aria-label={`Add a load for ${d.name}`} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-primary/40 bg-primary-soft/60 pl-2.5 pr-2 text-[13px] font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-soft">
+                  <button type="button" aria-label={`Add a load for ${d.name}`} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-primary/40 bg-primary-soft/60 pl-2.5 pr-2 text-ui font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-soft">
                     <Plus className="size-3.5" aria-hidden="true" /> Add load
                     <span className="h-4 w-px bg-primary/25" aria-hidden="true" />
                     <ChevronDown className="size-3.5" aria-hidden="true" />
@@ -331,7 +311,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "license",
         header: "Licence",
-        meta: { sortKey: "license", hideable: true, label: "Licence", width: "128px" } satisfies ColumnMeta,
+        meta: { sortKey: "license", hideable: true, label: "Licence", width: "128px", hideBelow: 940 } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => {
           const days = licenseDays(d.licenseExpiresOn);
           const label = days == null ? (d.licenseNumber ? "On file" : "Add") : days < 0 ? "Expired" : days <= 30 ? `${days} day${days === 1 ? "" : "s"} left` : "Valid";
@@ -345,7 +325,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                 setLicence(d);
               }}
               title={[d.licenseNumber ? `Licence ${d.licenseNumber}` : null, d.licenseExpiresOn ? `expires ${time.date(`${d.licenseExpiresOn}T12:00:00Z`)}` : null, can.docs ? "Open licence and documents" : "Open licence"].filter(Boolean).join(" · ")}
-              className={cn("inline-flex h-6 max-w-full cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11.5px] font-bold transition-[filter] hover:brightness-95", tone)}
+              className={cn("inline-flex h-6 max-w-full cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2 text-2xs font-bold transition-[filter] hover:brightness-95", tone)}
             >
               <IdCard className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">{label}</span>
@@ -354,7 +334,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           return d.licenseExpiresOn ? (
             <span className="grid justify-items-start gap-0.5">
               {chip}
-              <span className="pl-1 text-[11px] text-muted-foreground">{time.date(`${d.licenseExpiresOn}T12:00:00Z`)}</span>
+              <span className="pl-1 text-2xs text-muted-foreground">{time.date(`${d.licenseExpiresOn}T12:00:00Z`)}</span>
             </span>
           ) : (
             chip
@@ -388,7 +368,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                     <>
                       <div className="grid gap-1 pb-1.5" style={{ gridTemplateColumns: `repeat(${quick.length}, minmax(0, 1fr))` }}>
                         {quick.map((q) => (
-                          <DropdownMenuItem key={q.label} asChild={Boolean(q.href)} onSelect={q.onSelect} className="flex-col justify-center gap-0.5 rounded-lg bg-muted/60 px-0 py-1.5 text-[10.5px] font-semibold text-primary">
+                          <DropdownMenuItem key={q.label} asChild={Boolean(q.href)} onSelect={q.onSelect} className="flex-col justify-center gap-0.5 rounded-lg bg-muted/60 px-0 py-1.5 text-2xs font-semibold text-primary">
                             {q.href ? (
                               <a href={q.href}>
                                 <q.icon className="size-4" aria-hidden="true" />
@@ -468,7 +448,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       }
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [can, u, time, checked, allOnPage, data.items]
+    [can, u, time]
   );
 
   return (
@@ -498,6 +478,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {tabs}
       {invite && <InviteDriversDialog companyName={companyName} code={joinCode} vehicles={vehicles} smsReady={smsReady} prefill={invite.prefill} onClose={() => setInvite(null)} onDone={refresh} />}
       <FilterChips
+        keep={3}
         label="Filter drivers"
         value={query.state}
         onChange={(state) => set({ state: state === "active" ? null : state })}
@@ -518,7 +499,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {picked.length > 0 && (
         <div role="toolbar" aria-label="Selected drivers" className="sticky top-16 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-[linear-gradient(120deg,#0a2463,#12357f)] px-4 py-2.5 text-white shadow-pop animate-in fade-in-0 slide-in-from-top-1">
           <span className="flex items-center gap-2 text-sm font-semibold">
-            <span className="grid size-5 place-items-center rounded bg-white text-[11px] font-bold text-[#0a2463]">✓</span>
+            <span className="grid size-5 place-items-center rounded bg-white text-2xs font-bold text-navy">✓</span>
             {picked.length} driver{picked.length === 1 ? "" : "s"} selected
           </span>
           <span className="flex-1" />
@@ -578,8 +559,8 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           onRowClick={(d) => router.push(`/drivers/${d.id}`)}
           rowLabel={(d) => `Open ${d.name}'s record`}
           loading={pending}
-          layout="fixed"
-          minWidth={1080}
+          fit
+          selection={{ selected: checked, onChange: setChecked, label: (d) => d.name }}
           density={density}
           toolbar={
             <>
@@ -744,7 +725,7 @@ function BulkButton({ children, onClick, primary, danger, disabled }: { children
       disabled={disabled}
       className={cn(
         "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 px-3 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60",
-        primary ? "bg-white text-[#0a2463] hover:bg-white/90" : danger ? "bg-white/12 text-[#fecaca] ring-1 ring-white/25 hover:bg-white/20" : "bg-white/12 text-white ring-1 ring-white/25 hover:bg-white/20"
+        primary ? "bg-white text-navy hover:bg-white/90" : danger ? "bg-white/12 text-[#fecaca] ring-1 ring-white/25 hover:bg-white/20" : "bg-white/12 text-white ring-1 ring-white/25 hover:bg-white/20"
       )}
     >
       {children}
@@ -752,37 +733,3 @@ function BulkButton({ children, onClick, primary, danger, disabled }: { children
   );
 }
 
-const CHIP_TONE = {
-  navy: "#0a2463",
-  green: "#15803d",
-  amber: "#b45309",
-  red: "#b91c1c",
-  gray: "#475569"
-} as const;
-
-/** Compact filter chips (A09): label and count; empty filters are hidden, except the first. */
-function FilterChips<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string; count: number; tone: keyof typeof CHIP_TONE }[] }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="mb-3 flex flex-wrap gap-1.5">
-      {options
-        .filter((o, i) => i < 3 || o.count > 0 || o.value === value)
-        .map((o) => {
-          const on = o.value === value;
-          const color = CHIP_TONE[o.tone];
-          return (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => onChange(o.value)}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors"
-              style={on ? { background: color, borderColor: color, color: "#fff" } : { background: `color-mix(in srgb, ${color} 9%, var(--color-background))`, borderColor: `color-mix(in srgb, ${color} 28%, transparent)`, color }}
-            >
-              {o.label} <span className="tabular-nums">{o.count}</span>
-            </button>
-          );
-        })}
-    </div>
-  );
-}

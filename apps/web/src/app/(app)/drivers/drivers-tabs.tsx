@@ -48,14 +48,14 @@ export function DriversTabs({ active, drivers, loads }: { active: "drivers" | "l
                   <b className="text-[15px]" style={{ color: on ? th.text : "var(--color-foreground)" }}>
                     {t.label}
                   </b>
-                  <span className={cn("grid h-5 min-w-[22px] place-items-center rounded-full px-1.5 text-[11.5px] font-extrabold", on ? "text-white" : "bg-muted text-muted-foreground")} style={on ? { background: th.text } : undefined}>
+                  <span className={cn("grid h-5 min-w-[22px] place-items-center rounded-full px-1.5 text-2xs font-extrabold", on ? "text-white" : "bg-muted text-muted-foreground")} style={on ? { background: th.text } : undefined}>
                     {t.count}
                   </span>
                 </span>
                 {t.stats.length > 0 && (
                   <span className="flex flex-wrap gap-1">
                     {t.stats.map((s) => (
-                      <span key={s.label} className={cn("inline-flex h-5 items-center rounded-full px-2 text-[11px] font-bold", TONE[s.tone])}>
+                      <span key={s.label} className={cn("inline-flex h-5 items-center rounded-full px-2 text-2xs font-bold", TONE[s.tone])}>
                         {s.label}
                       </span>
                     ))}

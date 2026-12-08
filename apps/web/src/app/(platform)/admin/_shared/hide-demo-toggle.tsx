@@ -17,8 +17,8 @@ export function HideDemoToggle({ hidden, className, onDark }: { hidden: boolean;
   return (
     <label
       className={cn(
-        "inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 text-[13px] font-medium",
-        onDark ? "border-white/25 bg-white/10 text-white" : hidden ? "border-[#5a1fc0]/40 bg-[#5a1fc0]/10 text-[#5a1fc0] dark:text-[#c4b0f5]" : "border-border bg-background",
+        "inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 text-ui font-medium",
+        onDark ? "border-white/25 bg-white/10 text-white" : hidden ? "border-accent-purple/40 bg-accent-purple/10 text-accent-purple dark:text-[#c4b0f5]" : "border-border bg-background",
         pending && "opacity-60",
         className
       )}
@@ -32,5 +32,5 @@ export function HideDemoToggle({ hidden, className, onDark }: { hidden: boolean;
 
 /** Small violet tag marking a demo / test customer. */
 export function DemoTag({ className }: { className?: string }) {
-  return <span className={cn("inline-flex h-5 items-center rounded-md bg-[#5a1fc0]/12 px-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#5a1fc0] dark:bg-[#5a1fc0]/30 dark:text-[#d9ccfa]", className)}>Demo</span>;
+  return <span className={cn("inline-flex h-5 items-center rounded-md bg-accent-purple/12 px-1.5 text-2xs font-semibold uppercase tracking-wide text-accent-purple dark:bg-accent-purple/30 dark:text-[#d9ccfa]", className)}>Demo</span>;
 }

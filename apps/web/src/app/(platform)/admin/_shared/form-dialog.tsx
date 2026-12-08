@@ -82,7 +82,7 @@ export function FormDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent title={title} description={description} className="max-w-lg" {...(danger ? { role: "alertdialog" } : {})}>
+      <DialogContent size="md" title={title} description={description} {...(danger ? { role: "alertdialog" } : {})}>
         <form onSubmit={submit} className="grid gap-4">
           {intro}
           <div className="grid gap-4 sm:grid-cols-2">

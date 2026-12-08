@@ -72,20 +72,20 @@ export function ChoosePlanDialog({ plan, onTalk, onClose }: { plan: PlanAccessDt
                         <w.Icon className="size-[18px]" />
                       </span>
                       <span className="min-w-0 flex-1 leading-tight">
-                        <b className="block text-[16px] text-[#0a2463] dark:text-foreground">{o.name}</b>
-                        <span className="block text-[12.5px] text-muted-foreground">{w.who}</span>
+                        <b className="block text-[16px] text-navy dark:text-foreground">{o.name}</b>
+                        <span className="block text-ui text-muted-foreground">{w.who}</span>
                       </span>
                       {o.current ? (
-                        <span className="rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] font-extrabold uppercase text-success">{trial ? "On trial" : "Your plan"}</span>
+                        <span className="rounded-full bg-success-soft px-2 py-0.5 text-2xs font-extrabold uppercase text-success">{trial ? "On trial" : "Your plan"}</span>
                       ) : mine ? (
-                        <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10.5px] font-extrabold uppercase text-primary">Your type</span>
+                        <span className="rounded-full bg-primary-soft px-2 py-0.5 text-2xs font-extrabold uppercase text-primary">Your type</span>
                       ) : null}
                     </div>
                     <div className="leading-tight">
                       <b className="block text-[22px] tracking-tight">{o.price ?? "Ask for price"}</b>
                       <span className="text-[12px] text-muted-foreground">{o.loadsNote ?? (o.price ? "Billed monthly" : "We'll send you a quote that fits your fleet")}</span>
                     </div>
-                    <ul className="m-0 grid list-none gap-1.5 p-0 text-[13px]">
+                    <ul className="m-0 grid list-none gap-1.5 p-0 text-ui">
                       {[...w.items, o.historyDays ? `${o.historyDays} days of trip and load history` : null].filter(Boolean).map((i) => (
                         <li key={i} className="flex items-start gap-2">
                           <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
@@ -101,11 +101,11 @@ export function ChoosePlanDialog({ plan, onTalk, onClose }: { plan: PlanAccessDt
               })}
             </div>
             {error && (
-              <p role="alert" className="m-0 mx-5 mb-2 text-[12.5px] text-danger">
+              <p role="alert" className="m-0 mx-5 mb-2 text-ui text-danger">
                 {error}
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3 text-[12.5px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3 text-ui text-muted-foreground">
               <span className="min-w-0 flex-1">Choosing sends a request; we call you and switch it on. No card needed.</span>
               <button type="button" onClick={onTalk} className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-primary hover:underline">
                 Talk to us first

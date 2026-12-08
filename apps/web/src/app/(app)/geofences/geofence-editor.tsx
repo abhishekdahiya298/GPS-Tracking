@@ -560,9 +560,9 @@ export function GeofenceEditor({
                             {canAlerts && (
                               <span
                                 className={cn(
-                                  "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                                  "shrink-0 rounded-full px-2 py-0.5 text-2xs font-semibold",
                                   watch
-                                    ? "bg-[color-mix(in_srgb,#7c3aed_14%,transparent)] text-[#6d28d9] dark:text-[#c4b5fd]"
+                                    ? "bg-[color-mix(in_srgb,#7c3aed_14%,transparent)] text-accent-violet dark:text-[#c4b5fd]"
                                     : "bg-muted text-muted-foreground",
                                 )}
                                 title={
@@ -615,7 +615,7 @@ export function GeofenceEditor({
                 <strong>
                   {mode.kind === "polygon" ? "New area" : "New circle"}
                 </strong>
-                <p className="m-0 mt-1 text-[13px]">
+                <p className="m-0 mt-1 text-ui">
                   {mode.kind === "polygon"
                     ? `Click the map to add corners (${mode.points.length} so far, at least 3).`
                     : mode.center
@@ -755,7 +755,7 @@ export function GeofenceEditor({
                     </dt>
                     <dd className="m-0">
                       {alertsLabel(rulesBy.get(selectedZone.id) ?? []) ? (
-                        <span className="rounded-full bg-[color-mix(in_srgb,#7c3aed_14%,transparent)] px-2 py-0.5 text-xs font-semibold text-[#6d28d9] dark:text-[#c4b5fd]">
+                        <span className="rounded-full bg-[color-mix(in_srgb,#7c3aed_14%,transparent)] px-2 py-0.5 text-xs font-semibold text-accent-violet dark:text-[#c4b5fd]">
                           {alertsLabel(rulesBy.get(selectedZone.id) ?? [])}
                         </span>
                       ) : (

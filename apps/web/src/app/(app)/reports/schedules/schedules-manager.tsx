@@ -85,10 +85,10 @@ export function SchedulesManager(props: { initial: ScheduleDto[]; members: Opt[]
       ) : (
         <Card className="overflow-hidden">
           <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-            <span className="grid size-8 place-items-center rounded-lg bg-[#efe7fd] text-[#6d28d9] dark:bg-white/10">
+            <span className="grid size-8 place-items-center rounded-lg bg-[#efe7fd] text-accent-violet dark:bg-white/10">
               <CalendarClock className="size-4" aria-hidden="true" />
             </span>
-            <h2 className="m-0 text-[15px] font-semibold text-[#0a2463] dark:text-foreground">Scheduled</h2>
+            <h2 className="m-0 text-[15px] font-semibold text-navy dark:text-foreground">Scheduled</h2>
             <span className="text-xs text-muted-foreground">
               {items.filter((i) => i.active).length} of {items.length} on
             </span>
@@ -111,7 +111,7 @@ export function SchedulesManager(props: { initial: ScheduleDto[]; members: Opt[]
                       {s.frequency === "daily" ? `Every day ${hour(s.sendHour)}` : `Every ${DAYS[s.weekday]} ${hour(s.sendHour)}`} {zoneAbbr(s.timeZone)} · {s.deviceIds ? s.deviceIds.map((id) => name(props.devices, id)).join(", ") : "All vehicles"} · to {s.recipientUserIds.map((id) => name(props.members, id)).join(", ")}
                       {s.attachCsv ? " · CSV" : ""}
                     </p>
-                    <p className="m-0 mt-0.5 text-[11px] text-muted-foreground" title={zoneLabel(s.timeZone)}>
+                    <p className="m-0 mt-0.5 text-2xs text-muted-foreground" title={zoneLabel(s.timeZone)}>
                       {s.lastSentAt ? `Last sent ${time.dateTime(s.lastSentAt)} ${time.abbr(s.lastSentAt)}${s.lastStatus ? ` (${s.lastStatus})` : ""}` : s.lastStatus ? `Last status: ${s.lastStatus}` : "Not sent yet"}
                     </p>
                   </div>

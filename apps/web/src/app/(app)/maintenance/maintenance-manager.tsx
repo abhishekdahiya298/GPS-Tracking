@@ -201,7 +201,7 @@ export function MaintenanceManager(props: { initial: ItemDto[]; vehicles: Vehicl
                             <Wrench className="size-3.5" aria-hidden="true" />
                           </span>
                           <span className="grid min-w-0 leading-tight">
-                            <b className="truncate text-[13px] text-foreground">{worst.name}</b>
+                            <b className="truncate text-ui text-foreground">{worst.name}</b>
                             <span className="text-xs font-semibold" style={{ color: COLOR[worst.status.state] }}>
                               {dueText(worst)}
                             </span>
@@ -488,7 +488,7 @@ function ServiceRow({ i, vehicle, active, every, due, canWrite, onOpen, onDone }
         <Wrench className="size-3.5" aria-hidden="true" />
       </span>
       <button type="button" onClick={onOpen} className="grid min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left leading-tight">
-        <b className="truncate text-[13px] text-foreground">{vehicle ? `${vehicle} · ${i.name}` : i.name}</b>
+        <b className="truncate text-ui text-foreground">{vehicle ? `${vehicle} · ${i.name}` : i.name}</b>
         <span className="truncate text-xs text-muted-foreground">
           Every {every} · last done {time.date(i.lastServiceAt)}
         </span>
@@ -557,8 +557,8 @@ function ServiceRecord({ i, every, due, remaining, canWrite, onClose, onDone, on
             ] as const
           ).map(([l, v]) => (
             <div key={l} className="min-w-0 rounded-lg bg-canvas px-2.5 py-1.5 shadow-[inset_0_0_0_1px_var(--color-border)]">
-              <span className="block text-[11px] text-muted-foreground">{l}</span>
-              <b className="block truncate text-[13px]">{v}</b>
+              <span className="block text-2xs text-muted-foreground">{l}</span>
+              <b className="block truncate text-ui">{v}</b>
             </div>
           ))}
         </div>
@@ -573,7 +573,7 @@ function ServiceRecord({ i, every, due, remaining, canWrite, onClose, onDone, on
           </div>
         )}
         <section aria-labelledby="svc-history">
-          <h3 id="svc-history" className="m-0 mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+          <h3 id="svc-history" className="m-0 mb-1.5 flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wide text-muted-foreground">
             <History className="size-3.5" aria-hidden="true" /> Service history
           </h3>
           {i.history.length === 0 ? (
@@ -589,12 +589,12 @@ function ServiceRecord({ i, every, due, remaining, canWrite, onClose, onDone, on
                     {n < i.history.length - 1 && <span className="w-0.5 flex-1 bg-border" />}
                   </span>
                   <div className="pb-2.5">
-                    <p className="m-0 text-[13px] font-semibold">
+                    <p className="m-0 text-ui font-semibold">
                       {time.date(h.servicedAt)}
                       {h.odometerKm !== null && <span className="font-normal text-muted-foreground"> · {u.fmtDist(h.odometerKm, 0)}</span>}
                     </p>
                     {h.note && <p className="m-0 text-xs">{h.note}</p>}
-                    {h.kmSincePrevious !== null && <p className="m-0 text-[11px] text-muted-foreground">{u.fmtDist(h.kmSincePrevious, 0)} since the previous service</p>}
+                    {h.kmSincePrevious !== null && <p className="m-0 text-2xs text-muted-foreground">{u.fmtDist(h.kmSincePrevious, 0)} since the previous service</p>}
                   </div>
                 </li>
               ))}

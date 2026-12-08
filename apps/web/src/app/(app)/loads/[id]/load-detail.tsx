@@ -37,10 +37,10 @@ function StopCard({ title, color, stop, arrivedAt, departedAt, number, numberLab
     <div className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-2 leading-snug">
       <span aria-hidden="true" className="mt-1 size-3 rounded-full border-[3px] bg-background" style={{ borderColor: color }} />
       <div className="min-w-0">
-        <span className="text-[10.5px] font-bold uppercase tracking-wide" style={{ color }}>
+        <span className="text-2xs font-bold uppercase tracking-wide" style={{ color }}>
           {title}
         </span>
-        <p className="m-0 truncate text-[13.5px] font-semibold" title={stop.address}>
+        <p className="m-0 truncate text-ui font-semibold" title={stop.address}>
           {name}
         </p>
         {name !== stop.address && (
@@ -217,10 +217,10 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                 role="tab"
                 aria-selected={tab === k}
                 onClick={() => setTab(k)}
-                className={cn("relative h-9 cursor-pointer rounded-t-lg border-0 bg-transparent px-3 text-sm font-semibold", tab === k ? "text-[#0a2463] dark:text-foreground" : "text-muted-foreground hover:text-foreground")}
+                className={cn("relative h-9 cursor-pointer rounded-t-lg border-0 bg-transparent px-3 text-sm font-semibold", tab === k ? "text-navy dark:text-foreground" : "text-muted-foreground hover:text-foreground")}
               >
                 {label}
-                {tab === k && <span aria-hidden="true" className="absolute inset-x-2 -bottom-px h-[3px] rounded-t bg-[#12357f] dark:bg-primary" />}
+                {tab === k && <span aria-hidden="true" className="absolute inset-x-2 -bottom-px h-[3px] rounded-t bg-navy-2 dark:bg-primary" />}
               </button>
             ))}
           </div>
@@ -231,7 +231,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                   <LoadStatusCell load={load} />
                 </div>
                 {notice && (
-                  <p role="status" title={notice.text} className={cn("m-0 flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] leading-snug", notice.tone === "info" ? "bg-info-soft text-info" : "bg-warning-soft text-warning")}>
+                  <p role="status" title={notice.text} className={cn("m-0 flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-ui leading-snug", notice.tone === "info" ? "bg-info-soft text-info" : "bg-warning-soft text-warning")}>
                     <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
                     <span>
                       <b className="font-semibold">{notice.title}</b> <span className="text-foreground/75">{notice.text}</span>
@@ -252,10 +252,10 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                     <div key={label} className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-1.5" title={label.startsWith("ETA") && load.eta ? "An estimate from distance and average truck speed." : undefined}>
                       <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
                       <span className="min-w-0">
-                        <dd className="m-0 truncate text-[13px] font-semibold tabular-nums" style={label.startsWith("ETA") && load.eta?.late ? { color: "#b91c1c" } : undefined}>
+                        <dd className="m-0 truncate text-ui font-semibold tabular-nums" style={label.startsWith("ETA") && load.eta?.late ? { color: "#b91c1c" } : undefined}>
                           {value}
                         </dd>
-                        <dt className="truncate text-[11px] text-muted-foreground">{label}</dt>
+                        <dt className="truncate text-2xs text-muted-foreground">{label}</dt>
                       </span>
                     </div>
                   ))}
@@ -270,8 +270,8 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                   <StopCard title="Final delivery" color="#d81e2c" stop={load.delivery} number={load.deliveryNumber} numberLabel="Delivery #" arrivedAt={firstAt("arrived_delivery", load.intermediateStops.length + 1)} departedAt={firstAt("departed_delivery", load.intermediateStops.length + 1)} />
                 </div>
                 {truckRouting && !load.intermediateStops.length && <TruckRoutePanel loadId={load.id} canWrite={canWrite} ended={ended} onRoute={setRouteLine} />}
-                <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-muted/50 px-2.5 py-2 text-[12.5px]">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-[11px] font-bold text-white" aria-hidden="true">
+                <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-muted/50 px-2.5 py-2 text-ui">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-2xs font-bold text-white" aria-hidden="true">
                     {(load.driverName ?? "D")
                       .split(/\s+/)
                       .slice(0, 2)
@@ -279,7 +279,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                       .join("")}
                   </span>
                   <span className="min-w-0 flex-1 leading-tight">
-                    <b className="block truncate text-[13px]">{load.driverName ?? "Driver"}</b>
+                    <b className="block truncate text-ui">{load.driverName ?? "Driver"}</b>
                     <span className="block truncate text-muted-foreground">{[load.vehicle ? `${load.vehicle.name} tracker` : load.trackingMode === "phone" ? "Driver's phone" : null, load.carrierName, load.customerName ? `For ${load.customerName}` : null].filter(Boolean).join(" · ")}</span>
                   </span>
                   {load.driverPhone && (
@@ -289,9 +289,9 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                   )}
                 </div>
                 {load.endedAt && <p className="m-0 text-xs text-muted-foreground">Ended {t.dateTime(load.endedAt)}</p>}
-                {load.status === "cancelled" && load.cancelReason && <p className="m-0 rounded-lg bg-muted px-2.5 py-1.5 text-[12.5px]">Cancelled: {load.cancelReason}</p>}
+                {load.status === "cancelled" && load.cancelReason && <p className="m-0 rounded-lg bg-muted px-2.5 py-1.5 text-ui">Cancelled: {load.cancelReason}</p>}
                 {load.notes && (
-                  <p className="m-0 line-clamp-3 whitespace-pre-wrap text-[12.5px] text-muted-foreground" title={load.notes}>
+                  <p className="m-0 line-clamp-3 whitespace-pre-wrap text-ui text-muted-foreground" title={load.notes}>
                     Note: {load.notes}
                   </p>
                 )}

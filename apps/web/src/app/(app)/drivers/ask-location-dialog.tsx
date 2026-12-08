@@ -39,7 +39,7 @@ export function AskLocationDialog({ driverId, driverName, since, onClose, onSent
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={`Ask ${first} to turn on location`} description="They get a notification on their phone with a Turn on button." className="max-w-lg">
+      <DialogContent size="md" title={`Ask ${first} to turn on location`} description="They get a notification on their phone with a Turn on button.">
         <div className="grid gap-3 px-5 py-4">
           <label className="grid gap-1.5 text-sm font-medium">
             Message (optional)

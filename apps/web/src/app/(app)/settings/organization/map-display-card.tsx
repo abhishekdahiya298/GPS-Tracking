@@ -65,8 +65,8 @@ export function MapDisplayCard({ initial }: { initial: OrgMapPrefs }) {
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
                 <img src={`/fleet-art/map/icons/${iconName("semi", "moving", { style: s.value, color: v.iconColor })}.png`} alt="" className="h-14 w-auto" />
-                <span className={cn("text-[13px] font-semibold", on ? "text-primary" : "text-foreground")}>{s.label}</span>
-                <span className="text-[11px] text-muted-foreground">{s.hint}</span>
+                <span className={cn("text-ui font-semibold", on ? "text-primary" : "text-foreground")}>{s.label}</span>
+                <span className="text-2xs text-muted-foreground">{s.hint}</span>
               </button>
             );
           })}

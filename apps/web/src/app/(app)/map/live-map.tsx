@@ -68,7 +68,7 @@ function Fact({ icon: Icon, label, value, color }: { icon: typeof Truck; label: 
     <div className="flex min-w-0 items-center gap-1.5 overflow-hidden rounded-lg border px-2 py-1.5" style={{ background: tint(color, 22), borderColor: tint(color, 45) }}>
       <Icon className="size-3.5 shrink-0" style={{ color: ink(color) }} aria-hidden="true" />
       <span className="flex min-w-0 flex-col">
-        <span className="text-[10px] font-semibold leading-3 text-muted-foreground">{label}</span>
+        <span className="text-3xs font-semibold leading-3 text-muted-foreground">{label}</span>
         <span className="truncate text-xs font-bold leading-4" style={{ color: ink(color) }}>{value}</span>
       </span>
     </div>
@@ -182,18 +182,18 @@ function ListRow({
       <VehiclePicture type={d.vehicle?.type} state={r.state} className="h-12 w-16 rounded-[10px] bg-background/85 shadow-[inset_0_0_0_1px_white]" />
       <span className="grid min-w-0 gap-[3px]">
         <span className="flex min-w-0 items-center gap-1 overflow-hidden">
-          <span className="shrink-0 text-[13.5px] font-bold text-foreground">{nm.main}</span>
+          <span className="shrink-0 text-ui font-bold text-foreground">{nm.main}</span>
           <PlateTag plate={d.vehicle?.licensePlate} className="bg-background/70" />
           <VinTag vin={info?.vin} short className="bg-background/70" />
-          <span className="ml-auto shrink-0 pl-1 text-[11px] tabular-nums text-muted-foreground">{d.lastSeenAt ? ago(d.lastSeenAt, now).replace(/ ago$/, "") : "No data"}</span>
+          <span className="ml-auto shrink-0 pl-1 text-2xs tabular-nums text-muted-foreground">{d.lastSeenAt ? ago(d.lastSeenAt, now).replace(/ ago$/, "") : "No data"}</span>
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-foreground">
-          <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-background/85 px-1.5 text-[10.5px] font-bold" style={{ color: ink(STATE_COLORS[look]) }}>
+          <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-background/85 px-1.5 text-2xs font-bold" style={{ color: ink(STATE_COLORS[look]) }}>
             {r.stale ? "No GPS" : STATE_BADGE[r.state]}
             {speed ? ` · ${speed}` : ""}
           </span>
           {r.state !== "moving" && isPowerCut(d) && (
-            <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-[10.5px] font-bold text-white" title="The vehicle's power to the tracker is cut. It is running on its own battery.">
+            <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-2xs font-bold text-white" title="The vehicle's power to the tracker is cut. It is running on its own battery.">
               <Zap className="size-3" aria-hidden="true" /> Power cut
             </span>
           )}
@@ -206,7 +206,7 @@ function ListRow({
             <span className="truncate text-muted-foreground">{d.vehicle ? "No driver" : "No vehicle linked"}</span>
           )}
         </span>
-        <span className="flex min-w-0 items-start gap-1 text-[11.5px] leading-[15px] text-foreground/75">
+        <span className="flex min-w-0 items-start gap-1 text-2xs leading-[15px] text-foreground/75">
           <MapPin className="mt-px size-3 shrink-0" style={{ color: STATE_COLORS[look] }} aria-hidden="true" />
           <span className="line-clamp-2 [overflow-wrap:anywhere]" title={address?.label ?? where}>
             {where}
@@ -805,7 +805,7 @@ export function LiveMap({
         <span className="text-xs text-muted-foreground">
           {mode === "drivers" ? "Driver phones" : <>{rows.length === counts.all ? `${counts.all}` : `${rows.length} of ${counts.all}`} vehicle{counts.all === 1 ? "" : "s"}</> }
         </span>
-        <span role="status" className={cn("ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold", conn === "live" ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
+        <span role="status" className={cn("ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-2xs font-semibold", conn === "live" ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
           {conn === "live" ? <span aria-hidden="true" className="live-ping inline-block size-1.5 rounded-full bg-current" /> : <Radio className="size-3" aria-hidden="true" />} {connLabel}
         </span>
       </div>
@@ -840,8 +840,8 @@ export function LiveMap({
                   <Icon className="size-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 leading-tight">
-                  <b className="block truncate text-[13px]">{label}</b>
-                  <span className={cn("block truncate text-[11px]", on ? "text-white/75" : "text-muted-foreground")}>{hint}</span>
+                  <b className="block truncate text-ui">{label}</b>
+                  <span className={cn("block truncate text-2xs", on ? "text-white/75" : "text-muted-foreground")}>{hint}</span>
                 </span>
               </button>
             );
@@ -906,7 +906,7 @@ export function LiveMap({
                     <span className="text-[15px] font-extrabold leading-[18px] tabular-nums" style={on ? undefined : { color: f === "all" ? undefined : ink(color) }}>
                       {n}
                     </span>
-                    <span className="flex items-center gap-1 text-[10.5px] font-semibold">
+                    <span className="flex items-center gap-1 text-2xs font-semibold">
                       {f !== "all" && !on && <span aria-hidden="true" className="inline-block size-1.5 rounded-full" style={{ background: color }} />}
                       {f === "all" ? "All" : STATE_LABEL[f]}
                     </span>
@@ -916,7 +916,7 @@ export function LiveMap({
             </div>
             {groups.length > 0 && (
               <div role="radiogroup" aria-label="Filter by group" className="flex flex-wrap items-center gap-1">
-                <span className="mr-0.5 inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+                <span className="mr-0.5 inline-flex items-center gap-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">
                   <Layers className="size-3" aria-hidden="true" /> Groups
                 </span>
                 {[{ id: "", name: "All", n: all.length }, ...groups.map((g) => ({ id: g.id, name: g.name, n: g.vehicleIds.length }))].map((g) => {
@@ -929,7 +929,7 @@ export function LiveMap({
                       aria-checked={on}
                       onClick={() => setGroupId(g.id)}
                       className={cn(
-                        "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border-0 px-2 text-[11.5px] font-semibold transition-colors",
+                        "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border-0 px-2 text-2xs font-semibold transition-colors",
                         on ? "bg-primary text-primary-foreground" : "bg-background text-foreground shadow-[inset_0_0_0_1px_var(--color-border)] hover:bg-muted"
                       )}
                     >
@@ -1104,8 +1104,8 @@ export function LiveMap({
               )}
             </span>
           </span>
-          <span className="max-w-[112px] truncate rounded-full bg-background px-2 py-0.5 text-[11px] font-bold leading-4 text-foreground shadow-card">{name}</span>
-          <span className="-mt-0.5 rounded-full px-1.5 text-[10px] font-semibold leading-4" style={{ background: tint(color, 30), color: ink(color) }}>
+          <span className="max-w-[112px] truncate rounded-full bg-background px-2 py-0.5 text-2xs font-bold leading-4 text-foreground shadow-card">{name}</span>
+          <span className="-mt-0.5 rounded-full px-1.5 text-3xs font-semibold leading-4" style={{ background: tint(color, 30), color: ink(color) }}>
             {r.state === "moving" && r.d.location ? u.fmtSpeed(r.d.location.speedKph) : STATE_BADGE[r.state]}
           </span>
         </button>
@@ -1174,7 +1174,7 @@ export function LiveMap({
                   {sel.vehicle ? (
                     <>
                       <PlateTag plate={sel.vehicle.licensePlate} className="h-[22px] bg-background px-2 text-xs font-extrabold tracking-wide text-foreground shadow-[inset_0_0_0_1px_#94a3b8]" />
-                      <VinTag vin={selInfo?.vin} className="h-[22px] bg-background/80 px-2 text-[11.5px]" />
+                      <VinTag vin={selInfo?.vin} className="h-[22px] bg-background/80 px-2 text-2xs" />
                     </>
                   ) : (
                     <span className="text-xs text-muted-foreground">GPS tracker · no vehicle linked</span>
@@ -1195,8 +1195,8 @@ export function LiveMap({
           <div className="flex items-center gap-2 rounded-xl bg-background/75 px-2.5 py-1.5">
             {selDriver ? (
               <>
-                <DriverAvatar name={selDriver.name} className="size-7 text-[10px]" />
-                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{selDriver.name}</span>
+                <DriverAvatar name={selDriver.name} className="size-7 text-3xs" />
+                <span className="min-w-0 flex-1 truncate text-ui font-semibold">{selDriver.name}</span>
                 {selDriver.phone && (
                   <a href={`tel:${selDriver.phone}`} title={`Call ${selDriver.phone}`} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-success-soft px-2 text-xs font-semibold text-success no-underline hover:brightness-95">
                     <Phone className="size-3" aria-hidden="true" /> Call
@@ -1337,7 +1337,7 @@ export function LiveMap({
           {located.length <= 12 ? (
             located.map((r, i) => <span key={r.d.deviceId} className={cn("h-1.5 rounded-full transition-all", i === selIdx ? "w-4" : "w-1.5 bg-foreground/25")} style={i === selIdx ? { background: STATE_COLORS[selState] } : undefined} />)
           ) : null}
-          <span className="ml-1.5 rounded-full bg-background/90 px-2 text-[11px] font-bold text-foreground shadow-card">
+          <span className="ml-1.5 rounded-full bg-background/90 px-2 text-2xs font-bold text-foreground shadow-card">
             {selIdx + 1} of {located.length}
           </span>
         </div>
@@ -1378,7 +1378,7 @@ export function LiveMap({
               </Menu.Trigger>
               <Menu.Portal container={shellRef.current ?? undefined}>
                 <Menu.Content align="start" sideOffset={6} className="z-50 min-w-[220px] animate-in rounded-xl border border-border bg-background p-1.5 shadow-pop">
-                  <Menu.Label className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Show on map</Menu.Label>
+                  <Menu.Label className="px-2.5 pb-1 pt-1.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Show on map</Menu.Label>
                   {(
                     [
                       ["Vehicle names", showLabels, setShowLabels],
@@ -1418,7 +1418,7 @@ export function LiveMap({
                   aria-checked={on}
                   onClick={() => !on && switchStyle(st.id)}
                   className={cn(
-                    "h-7 cursor-pointer rounded-md border-0 px-3 text-[13px] font-semibold transition-colors",
+                    "h-7 cursor-pointer rounded-md border-0 px-3 text-ui font-semibold transition-colors",
                     on ? "bg-primary text-primary-foreground" : "bg-transparent text-foreground hover:bg-muted"
                   )}
                 >
@@ -1453,7 +1453,7 @@ export function LiveMap({
             aria-pressed={is3d}
             aria-label={is3d ? "Switch to 2D view" : "Switch to 3D view"}
             title={is3d ? "2D view" : "3D view with buildings"}
-            className={cn(MAP_BTN, "rounded-lg text-[13px] font-bold shadow-pop", is3d && "bg-primary text-primary-foreground hover:bg-primary-hover")}
+            className={cn(MAP_BTN, "rounded-lg text-ui font-bold shadow-pop", is3d && "bg-primary text-primary-foreground hover:bg-primary-hover")}
             onClick={toggle3d}
           >
             {is3d ? "2D" : <Box className="size-[18px]" aria-hidden="true" />}
