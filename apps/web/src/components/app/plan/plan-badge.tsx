@@ -74,7 +74,9 @@ export function useMenuPlanCard(): boolean {
   const { plan } = usePlan();
   const trial = useTrial();
   if (!plan) return false;
-  return !!trial || (!plan.offers.some((o) => o.current) && plan.offers.length > 0);
+  // Early in a free trial nothing is sold: the card appears in the last days (Console → Sign-up → reminder days).
+  if (trial) return trial.soon;
+  return (!plan.offers.some((o) => o.current) && plan.offers.length > 0);
 }
 
 export function MenuPlanCard({ light = false }: { light?: boolean }) {
@@ -82,6 +84,7 @@ export function MenuPlanCard({ light = false }: { light?: boolean }) {
   const trial = useTrial();
   if (!plan) return null;
   const box = light ? "border-[#e3e8f2] bg-white text-navy dark:border-border dark:bg-white/[0.04] dark:text-foreground" : "border-white/20 bg-white/[0.08] text-white";
+  if (trial && !trial.soon) return null;
   if (trial) {
     const total = 30;
     const pct = Math.min(100, Math.max(4, ((total - trial.days) / total) * 100));
@@ -131,7 +134,9 @@ export function PlanBadge() {
   const { plan, requestUpgrade } = usePlan();
   const trial = useTrial();
   if (!plan) return null;
-  // Free trial (A47): days left in yellow, red in the last days; both open "Choose your plan".
+  // Free trial (A47): new customers see no plan or upgrade prompts; in the last days (reminder days,
+  // set in Console → Sign-up) the days left show in red with "Choose a plan".
+  if (trial && !trial.soon) return null;
   if (trial) {
     return (
       <div className="flex items-center gap-1.5">
