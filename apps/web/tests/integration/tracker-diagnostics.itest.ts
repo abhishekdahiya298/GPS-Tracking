@@ -170,7 +170,9 @@ describe("tracker diagnostics (Platform console)", () => {
       return json({ success: true, data: [
         { linkid: 6300465, bytes: 0, session_begin: t(20), timestamp: t(26), network_name: "T-Mobile USA, Inc" },
         { linkid: 6300465, bytes: 0, session_begin: t(4), timestamp: t(10), network_name: "Verizon Wireless" },
-        { linkid: 6300465, bytes: 102_000, session_begin: t(-3), timestamp: t(-0.1), network_name: "T-Mobile USA, Inc" }
+        { linkid: 6300465, bytes: 102_000, session_begin: t(-3), timestamp: t(-0.1), network_name: "T-Mobile USA, Inc" },
+        // Open when it went silent (the real TRUCK-202 case): carries its last reports, not counted.
+        { linkid: 6300465, bytes: 102_000, session_begin: t(-2.8), timestamp: t(0.02), network_name: "T-Mobile USA, Inc" }
       ] });
     }) as typeof fetch);
     clearSimUsageCacheForTests();
