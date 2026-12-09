@@ -19,23 +19,24 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CurrentDeviceLocation } from "@/lib/locations";
 import { asVehicleType } from "@/lib/schemas/vehicle";
 import { FleetLayer, STATE_COLORS, type FleetPoint } from "../map/fleet-layer";
-import { deviceLabel, FALLBACK_VIEW, hasStaleFix, isPowerCut, mapState, type MapState } from "../map/fleet-model";
+import { deviceLabel, FALLBACK_VIEW, hasStaleFix, mapState, type MapState } from "../map/fleet-model";
 import { useFleetStream } from "../map/use-fleet-stream";
 
 const LEGEND: [MapState, string][] = [
   ["moving", "Moving"],
   ["idle", "Idling"],
   ["stopped", "Stopped"],
+  ["power_cut", "Power cut"],
   ["offline", "No signal"]
 ];
 
-const SUB: Record<MapState, string> = { moving: "", idle: "Idling", stopped: "Parked", parked: "Unhooked", offline: "No signal" };
+const SUB: Record<MapState, string> = { moving: "", idle: "Idling", stopped: "Parked", power_cut: "Power cut", parked: "Unhooked", offline: "No signal" };
 
 function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, fmtSpeed?: (kph: number) => string): FleetPoint | null {
   if (!d.location) return null;
   const state = mapState(d, now, offlineSeconds);
   return {
-    sub: hasStaleFix(d, now, offlineSeconds) ? "No GPS" : state !== "moving" && isPowerCut(d) ? "Power cut" : state === "moving" ? (fmtSpeed && d.location.speedKph !== null ? fmtSpeed(d.location.speedKph) : "") : SUB[state],
+    sub: hasStaleFix(d, now, offlineSeconds) ? "No GPS" : state === "moving" ? (fmtSpeed && d.location.speedKph !== null ? fmtSpeed(d.location.speedKph) : "") : SUB[state],
     id: d.deviceId,
     name: deviceLabel(d),
     state,
@@ -46,12 +47,13 @@ function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, 
   };
 }
 
-type Chip = "all" | "moving" | "idle" | "stopped" | "offline";
+type Chip = "all" | "moving" | "idle" | "stopped" | "power_cut" | "offline";
 const CHIPS: { key: Chip; label: string; on: string; off: string }[] = [
   { key: "all", label: "All", on: "bg-navy text-white border-navy", off: "border-border text-foreground" },
   { key: "moving", label: "Moving", on: "bg-[#166534] text-white border-[#166534]", off: "border-success/30 bg-success-soft text-success" },
   { key: "idle", label: "Idling", on: "bg-[#9a3412] text-white border-[#9a3412]", off: "border-warning/30 bg-warning-soft text-warning" },
   { key: "stopped", label: "Stopped", on: "bg-[#991b1b] text-white border-[#991b1b]", off: "border-danger/30 bg-danger-soft text-danger" },
+  { key: "power_cut", label: "Power cut", on: "bg-[#a16207] text-white border-[#a16207]", off: "border-warning/30 bg-warning-soft text-warning" },
   { key: "offline", label: "No signal", on: "bg-[#3b4558] text-white border-[#3b4558]", off: "border-border bg-muted text-muted-foreground" }
 ];
 const chipOf = (s: MapState): Chip => (s === "parked" ? "stopped" : s);

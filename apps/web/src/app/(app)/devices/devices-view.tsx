@@ -1,6 +1,6 @@
 "use client";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleOff, Clock, Cpu, Layers, Link2, Link2Off, Pencil, Power, PowerOff, Radio, RefreshCw, Unplug, UserRound, WifiOff } from "lucide-react";
+import { CircleOff, Clock, Cpu, Layers, Link2, Link2Off, Pencil, Power, PowerOff, RefreshCw, Unplug, UserRound, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
@@ -10,8 +10,7 @@ import { pictureState, VehiclePicture } from "@/components/app/vehicle-picture";
 import { PageHeader } from "@/components/app/page-header";
 import { SearchInput } from "@/components/app/search-input";
 import { EmptyState } from "@/components/app/states";
-import { StatusChip } from "@/components/app/status-chip";
-type StatusTone = "success" | "neutral" | "warning";
+import { STATUS_THEME, StatusChip } from "@/components/app/status-chip";
 import { useListParams } from "@/components/app/use-list-params";
 import { Button, IconButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,15 +30,20 @@ const RenameDialog = dynamic(() => import("../_fleet/rename-device-dialog").then
 
 type Can = { manage: boolean; assign: boolean; unassign: boolean; superAdmin: boolean };
 
-const STATE: Record<DeviceState, { label: string; tone: StatusTone }> = {
-  online: { label: "Online", tone: "success" },
-  offline: { label: "No signal", tone: "neutral" },
-  never_seen: { label: "No data yet", tone: "neutral" },
-  inactive: { label: "Deactivated", tone: "warning" },
-  retired: { label: "Retired", tone: "neutral" }
+/** The same words and colours as Vehicles, the live map and the console (status-chip STATUS_THEME). */
+const STATE: Record<DeviceState, { label: string }> = {
+  moving: { label: STATUS_THEME.moving.label },
+  idle: { label: STATUS_THEME.idle.label },
+  stopped: { label: STATUS_THEME.stopped.label },
+  power_cut: { label: STATUS_THEME.power_cut.label },
+  parked: { label: STATUS_THEME.parked.label },
+  offline: { label: STATUS_THEME.offline.label },
+  never_seen: { label: STATUS_THEME.never_seen.label },
+  inactive: { label: "Deactivated" },
+  retired: { label: STATUS_THEME.retired.label }
 };
 const label = (d: DeviceRow) => deviceDisplayName(d.name, d.model);
-const STATE_COLOR: Record<DeviceState, string> = { online: "#15803d", offline: "#64748b", never_seen: "#b45309", inactive: "#c2410c", retired: "#475569" };
+const STATE_COLOR: Record<DeviceState, string> = Object.fromEntries(Object.keys(STATE).map((k) => [k, k === "inactive" ? "#c2410c" : STATUS_THEME[k as keyof typeof STATUS_THEME].color])) as Record<DeviceState, string>;
 
 export function DevicesView({ data, query, can, supportEmail = "support@riogps.com" }: { data: Page<DeviceRow, DeviceState | "unassigned">; query: DeviceListQuery; can: Can; supportEmail?: string }) {
   const t = useTime();
@@ -85,7 +89,7 @@ export function DevicesView({ data, query, can, supportEmail = "support@riogps.c
         cell: ({ row: { original: d } }) =>
           d.vehicle ? (
             <Link href={`/map?focus=${d.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-3 text-foreground no-underline hover:underline">
-              <VehiclePicture type={d.vehicle.type} state={pictureState(d.state === "online" ? "moving" : d.state)} className="h-9 w-12" />
+              <VehiclePicture type={d.vehicle.type} state={pictureState(d.state)} className="h-9 w-12" />
               <span className="min-w-0">
                 <span className="flex min-w-0 items-baseline gap-1.5">
                   <span className="truncate font-medium">{d.vehicle.name}</span>
@@ -158,8 +162,11 @@ export function DevicesView({ data, query, can, supportEmail = "support@riogps.c
         onChange={(state) => set({ state: state === "all" ? null : state })}
         options={[
           { value: "all", label: "All devices", count: c.all ?? 0, icon: Layers, color: "#133a8f" },
-          { value: "online", label: "Online", count: c.online ?? 0, icon: Radio, color: "#15803d" },
-          { value: "offline", label: "No signal", count: c.offline ?? 0, icon: WifiOff, color: "#64748b" },
+          { value: "moving", label: "Moving", count: c.moving ?? 0, icon: STATUS_THEME.moving.icon, color: STATUS_THEME.moving.color },
+          ...((c.idle ?? 0) > 0 || query.state === "idle" ? [{ value: "idle" as const, label: "Idling", count: c.idle ?? 0, icon: STATUS_THEME.idle.icon, color: STATUS_THEME.idle.color }] : []),
+          { value: "stopped", label: "Stopped", count: (c.stopped ?? 0) + (c.parked ?? 0), icon: STATUS_THEME.stopped.icon, color: STATUS_THEME.stopped.color },
+          ...((c.power_cut ?? 0) > 0 || query.state === "power_cut" ? [{ value: "power_cut" as const, label: "Power cut", count: c.power_cut ?? 0, icon: STATUS_THEME.power_cut.icon, color: STATUS_THEME.power_cut.color }] : []),
+          { value: "offline", label: "No signal", count: (c.offline ?? 0) + (c.never_seen ?? 0), icon: WifiOff, color: STATUS_THEME.offline.color },
           { value: "unassigned", label: "Not on a vehicle", count: c.unassigned ?? 0, icon: Unplug, color: "#b45309" },
           { value: "inactive", label: "Deactivated", count: (c.inactive ?? 0) + (c.retired ?? 0), icon: CircleOff, color: "#c2410c" }
         ]}

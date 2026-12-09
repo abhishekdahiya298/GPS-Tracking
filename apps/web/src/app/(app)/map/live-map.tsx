@@ -16,7 +16,7 @@ import { SearchInput } from "@/components/app/search-input";
 import { DriversMapPanel } from "./drivers-map-panel";
 import { EmptyState } from "@/components/app/states";
 import { Select } from "@/components/ui/input";
-import { VehiclePicture, vehiclePictureSrc } from "@/components/app/vehicle-picture";
+import { pictureState, VehiclePicture, vehiclePictureSrc } from "@/components/app/vehicle-picture";
 import { asVehicleType, VEHICLE_TYPE_LABEL } from "@/lib/schemas/vehicle";
 import { PlateTag, VinTag, yearMakeModel } from "@/components/app/vehicle-tags";
 import { DriverAvatar } from "../drivers/drivers-view";
@@ -32,7 +32,7 @@ import { cn } from "@/lib/cn";
 import { availableStyles, MAP_STYLES, type MapStyleId, saveStyle, savedStyle, setBuildings3d, styleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import type { CurrentDeviceLocation } from "@/lib/locations";
 import { FleetLayer, STATE_COLORS, type FleetPoint } from "./fleet-layer";
-import { compass, csvSafe, deviceLabel, FALLBACK_VIEW, hasStaleFix, iconName, isPowerCut, mapState, MAP_STATES, STATE_ORDER, stateBucket, stateWords, type MapState } from "./fleet-model";
+import { compass, csvSafe, deviceLabel, FALLBACK_VIEW, hasStaleFix, iconName, mapState, MAP_STATES, noTruckPower, STATE_ORDER, stateBucket, stateWords, type MapState } from "./fleet-model";
 import { useFleetStream } from "./use-fleet-stream";
 
 // Loaded on first use: most sessions never open history.
@@ -41,18 +41,19 @@ const ShareDialog = dynamic(() => import("../vehicles/share-dialog").then((m) =>
 
 /** One list card: name/tags, driver/speed, address (up to two lines). */
 const ROW_H = 92;
-const STATE_LABEL: Record<MapState, string> = { moving: "Moving", idle: "Idling", stopped: "Stopped", parked: "Parked (unhooked)", offline: "No signal" };
+const STATE_LABEL: Record<MapState, string> = { moving: "Moving", idle: "Idling", stopped: "Stopped", power_cut: "Power cut", parked: "Parked (unhooked)", offline: "No signal" };
 const STATE_HINT: Record<MapState, string> = {
   moving: "Travelling",
   idle: "Engine on, not moving",
   stopped: "Parked, engine off",
+  power_cut: "The truck's power to the tracker is gone: battery flat or switched off, or a loose wire",
   parked: "Unhooked, at last known spot",
   offline: "Not reporting right now; stored data uploads when it is back in coverage"
 };
 /** Badge grounds: the status colour's soft tint (text uses the status colour itself). */
 /** Soft status fill that also works in dark mode (mixed with the page background). */
 const tint = (c: string, pct = 26) => `color-mix(in srgb, ${c} ${pct}%, var(--color-background))`;
-const STATE_TINT: Record<MapState, string> = { moving: tint("#0f5c2c"), idle: tint("#8f3d06"), stopped: tint("#9c1818"), parked: tint("#5a1fc0"), offline: tint("#6b7280") };
+const STATE_TINT: Record<MapState, string> = { moving: tint("#0f5c2c"), idle: tint("#8f3d06"), stopped: tint("#9c1818"), power_cut: tint("#a16207"), parked: tint("#5a1fc0"), offline: tint("#6b7280") };
 const PRIMARY = "#1d4ed8";
 /** A status colour used as text or an icon: a touch darker on light pages, brighter in dark mode, so it always reads. */
 const ink = (c: string) => `color-mix(in srgb, ${c} 62%, var(--color-foreground))`;
@@ -75,7 +76,7 @@ function Fact({ icon: Icon, label, value, color }: { icon: typeof Truck; label: 
     </div>
   );
 }
-const STATE_BADGE: Record<MapState, string> = { moving: "Moving", idle: "Idling", stopped: "Stopped", parked: "Unhooked", offline: "No signal" };
+const STATE_BADGE: Record<MapState, string> = { moving: "Moving", idle: "Idling", stopped: "Stopped", power_cut: "Power cut", parked: "Unhooked", offline: "No signal" };
 /** Floating map controls: white, raised, 40px targets. */
 const MAP_BTN =
   "grid size-10 cursor-pointer place-items-center border-0 bg-background text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50";
@@ -98,13 +99,13 @@ function ago(iso: string | null, now: number) {
   return `${Math.round(s / 86400)} d ago`;
 }
 
-const SUB: Record<MapState, string> = { moving: "", idle: "Idling", stopped: "Parked", parked: "Unhooked", offline: "No signal" };
+const SUB: Record<MapState, string> = { moving: "", idle: "Idling", stopped: "Parked", power_cut: "Power cut", parked: "Unhooked", offline: "No signal" };
 
 function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, fmtSpeed?: (kph: number) => string): FleetPoint | null {
   if (!isVehicleTracker(d) || !d.location) return null;
   const state = mapState(d, now, offlineSeconds);
   return {
-    sub: hasStaleFix(d, now, offlineSeconds) ? "No GPS" : state !== "moving" && isPowerCut(d) ? "Power cut" : state === "moving" ? (fmtSpeed && d.location.speedKph !== null ? fmtSpeed(d.location.speedKph) : "") : SUB[state],
+    sub: hasStaleFix(d, now, offlineSeconds) ? "No GPS" : state === "moving" ? (fmtSpeed && d.location.speedKph !== null ? fmtSpeed(d.location.speedKph) : "") : SUB[state],
     id: d.deviceId,
     name: deviceLabel(d),
     state,
@@ -115,12 +116,13 @@ function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, 
   };
 }
 
-/** stale: online, but the newest position is old, so no status is claimed ("No GPS", grey). */
+/** The status pill, the same words as every page. stale (no GPS position lately) shows as a note beside it. */
 function StatusBadge({ state, stale = false, words }: { state: MapState; stale?: boolean; words?: string }) {
-  const look: MapState = stale ? "offline" : state;
+  const look: MapState = state;
   return (
     <span className="inline-flex shrink-0 items-center rounded-full px-2 text-xs font-semibold leading-[18px]" style={{ background: STATE_TINT[look], color: ink(STATE_COLORS[look]) }}>
-      {stale ? "No GPS" : (words ?? STATE_BADGE[state])}
+      {words ?? STATE_BADGE[state]}
+      {stale ? " · No GPS" : ""}
     </span>
   );
 }
@@ -180,7 +182,7 @@ function ListRow({
       }}
     >
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={{ background: STATE_COLORS[look] }} />
-      <VehiclePicture type={d.vehicle?.type} state={r.state} className="h-12 w-16 rounded-[10px] bg-background/85 shadow-[inset_0_0_0_1px_white]" />
+      <VehiclePicture type={d.vehicle?.type} state={pictureState(r.state)} className="h-12 w-16 rounded-[10px] bg-background/85 shadow-[inset_0_0_0_1px_white]" />
       <span className="grid min-w-0 gap-[3px]">
         <span className="flex min-w-0 items-center gap-1 overflow-hidden">
           <span className="shrink-0 text-ui font-bold text-foreground">{nm.main}</span>
@@ -190,13 +192,17 @@ function ListRow({
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-foreground">
           <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-background/85 px-1.5 text-2xs font-bold" style={{ color: ink(STATE_COLORS[look]) }}>
-            {r.stale ? "No GPS" : stateWords(d, r.state, STATE_BADGE)}
+            {STATE_BADGE[r.state]}
             {speed ? ` · ${speed}` : ""}
           </span>
-          {/* Standing or silent trucks already say "Power cut" in the pill; this chip is for the rest (idling, No GPS). */}
-          {r.state !== "moving" && isPowerCut(d) && (r.stale || stateWords(d, r.state, STATE_BADGE) !== "Power cut") && (
-            <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-2xs font-bold text-white" title="The vehicle's power to the tracker is cut. It is running on its own battery.">
-              <Zap className="size-3" aria-hidden="true" /> Power cut
+          {r.stale && (
+            <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-muted px-1.5 text-2xs font-bold text-muted-foreground" title="Reporting, but without a new GPS position lately (covered, under metal, or a GPS fault).">
+              No GPS
+            </span>
+          )}
+          {noTruckPower(d, r.state) && (
+            <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-2xs font-bold text-white" title="Driving, but the tracker gets no power from the truck: its wire or fuse is off. It runs on its own battery.">
+              <Zap className="size-3" aria-hidden="true" /> No truck power
             </span>
           )}
           {driver ? (
@@ -623,10 +629,12 @@ export function LiveMap({
   }, [groups, groupId]);
   const scoped = useMemo(() => (groupSet ? all.filter((r) => r.d.vehicle && groupSet.has(r.d.vehicle.id)) : all), [all, groupSet]);
   const counts = useMemo(() => {
-    const c = { all: scoped.length, moving: 0, idle: 0, stopped: 0, offline: 0 };
+    const c = { all: scoped.length, moving: 0, idle: 0, stopped: 0, power_cut: 0, offline: 0 };
     for (const r of scoped) c[stateBucket(r.state)]++;
     return c;
   }, [scoped]);
+  // Power cut gets its own chip only when a truck has it, so the usual five still fit.
+  const chipStates = MAP_STATES.filter((f) => f !== "power_cut" || counts.power_cut > 0 || filter === "power_cut");
   const q = search.trim().toLowerCase();
   const rows = useMemo(
     () => scoped.filter((r) => (filter === "all" || stateBucket(r.state) === filter) && (!q || r.name.toLowerCase().includes(q) || (r.d.vehicle?.licensePlate ?? "").toLowerCase().includes(q) || (r.d.vehicle ? (drivers[r.d.vehicle.id]?.name ?? "") : "").toLowerCase().includes(q) || (r.d.vehicle ? (vehicleInfo[r.d.vehicle.id]?.vin ?? "") : "").toLowerCase().includes(q))),
@@ -885,8 +893,8 @@ export function LiveMap({
                 <Download />
               </Button>
             </div>
-            <div role="radiogroup" aria-label="Filter by status" className="grid grid-cols-[repeat(5,minmax(0,1fr))] gap-1">
-              {(["all", ...MAP_STATES] as Filter[]).map((f) => {
+            <div role="radiogroup" aria-label="Filter by status" className="grid gap-1" style={{ gridTemplateColumns: `repeat(${chipStates.length + 1}, minmax(0, 1fr))` }}>
+              {(["all", ...chipStates] as Filter[]).map((f) => {
                 const on = filter === f;
                 const n = counts[f];
                 const color = f === "all" ? PRIMARY : STATE_COLORS[f];
@@ -921,7 +929,7 @@ export function LiveMap({
                 <span className="mr-0.5 inline-flex items-center gap-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">
                   <Layers className="size-3" aria-hidden="true" /> Groups
                 </span>
-                {[{ id: "", name: "All", n: all.length }, ...groups.map((g) => ({ id: g.id, name: g.name, n: g.vehicleIds.length }))].map((g) => {
+                {[{ id: "", name: "All", n: all.length }, ...groups.map((g) => ({ id: g.id, name: g.name, n: all.filter((r) => r.d.vehicle && g.vehicleIds.includes(r.d.vehicle.id)).length }))].map((g) => {
                   const on = groupId === g.id;
                   return (
                     <button
@@ -1078,7 +1086,7 @@ export function LiveMap({
       const x = side === "left" ? 40 : w - 104;
       const deg = (Math.atan2(p.x - x, -(p.y - y)) * 180) / Math.PI;
       const color = STATE_COLORS[r.state];
-      const src = vehiclePictureSrc(r.d.vehicle?.type, r.state);
+      const src = vehiclePictureSrc(r.d.vehicle?.type, pictureState(r.state) ?? "offline");
       const name = splitName(r.name).main;
       return (
         <button
@@ -1159,7 +1167,7 @@ export function LiveMap({
         {(() => {
           const head = (
             <>
-              <VehiclePicture type={sel.vehicle?.type} state={selState ?? undefined} className="h-12 w-16 shrink-0 rounded-xl bg-background" />
+              <VehiclePicture type={sel.vehicle?.type} state={pictureState(selState)} className="h-12 w-16 shrink-0 rounded-xl bg-background" />
               <span className="grid min-w-0 flex-1 gap-1">
                 <span className="flex min-w-0 items-baseline gap-2 pr-7">
                   <span className="shrink-0 text-[17px] font-extrabold text-primary">{splitName(deviceLabel(sel)).main}</span>

@@ -2,6 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## One tracker status on every page · 2026-12-10 (PR open)
+
+- Owner: "three pages, each tracker's status is different" (GPS devices, console Trackers, live map). Four rules were in use: Vehicles = core `vehicleLiveState`; GPS devices and the console = seen lately ("Online" / "No signal" / "Silent 24 h+"); maps = their own `mapState` with "Power cut" as extra words (tiles counted power-cut trucks as No signal, dashboard map showed unhooked trailers as Stopped).
+- Now: `trackerStateSql` in `lib/fleet-list.ts` (same rule as core; checked by `fleet-list.itest.ts`) for Vehicles, GPS devices and the console; maps call core `vehicleLiveState` / `phoneVehicleState`. Power cut is a real status with its own chip; "No GPS" is a note beside the status, not a status; "No truck power" chip when driving at 0 V. Console shows the customer's live status (filter "Reporting"). Map group chips count only vehicles on the map. GPS devices `?state=online` still works (any reporting tracker).
+- Last seen is the tracker's last report (`gps_devices.last_seen_at`) everywhere.
+
 ## Trackers driving with no truck power · 2026-12-10 (PR open)
 
 - Check against FleetHunt (ELD) on 9 Dec: 6 trucks driving; RIO matched the phone-tracked ones. The two trackers that disagreed were hardware: TRUCK-202 (FTM880 modem stuck since 8 Dec, cpureset SMS gave no reply) and TRUCK-08.
