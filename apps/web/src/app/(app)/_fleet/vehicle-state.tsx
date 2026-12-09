@@ -6,6 +6,7 @@ export const VEHICLE_STATE_META: Record<VehicleState, { label: string; tone: "su
   moving: { label: STATUS_THEME.moving.label, tone: "success", color: STATUS_THEME.moving.color },
   idle: { label: STATUS_THEME.idle.label, tone: "warning", color: STATUS_THEME.idle.color },
   stopped: { label: STATUS_THEME.stopped.label, tone: "info", color: STATUS_THEME.stopped.color },
+  power_cut: { label: STATUS_THEME.power_cut.label, tone: "warning", color: STATUS_THEME.power_cut.color },
   parked: { label: STATUS_THEME.parked.label, tone: "info", color: STATUS_THEME.parked.color },
   offline: { label: STATUS_THEME.offline.label, tone: "neutral", color: STATUS_THEME.offline.color },
   never_seen: { label: STATUS_THEME.never_seen.label, tone: "neutral", color: STATUS_THEME.never_seen.color },

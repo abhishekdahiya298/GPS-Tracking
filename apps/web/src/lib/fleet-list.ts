@@ -1,3 +1,4 @@
+import { DEFAULT_MAX_FIX_AGE_SECONDS, DRIVING_KPH, NO_SIGNAL_SECONDS, POWER_CUT_VOLTS } from "@rio-gps/core/freshness";
 import { getDb } from "@rio-gps/db";
 import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -21,14 +22,14 @@ const base = {
   direction: z.enum(["asc", "desc"]).default("asc")
 };
 
-export const VEHICLE_STATES = ["moving", "idle", "stopped", "parked", "offline", "never_seen", "inactive", "no_device"] as const;
+export const VEHICLE_STATES = ["moving", "idle", "stopped", "power_cut", "parked", "offline", "never_seen", "inactive", "no_device"] as const;
 export type VehicleState = (typeof VEHICLE_STATES)[number];
 
 export const VehicleListQuery = z.object({
   ...base,
   /** "order": the company's list order first, then moving first (the default everywhere). */
   sort: z.enum(["order", "name", "plate", "state", "speed", "lastSeen"]).default("order"),
-  state: z.enum(["all", "moving", "idle", "stopped", "offline", "no_device"]).default("all"),
+  state: z.enum(["all", "moving", "idle", "stopped", "power_cut", "offline", "no_device"]).default("all"),
   /** Only vehicles in this group (of the caller's organization). */
   group: z.string().uuid().optional()
 });
@@ -88,6 +89,9 @@ export interface Page<T, S extends string> {
   counts: Partial<Record<S | "all", number>>;
 }
 
+/** The truck's power to the tracker is cut: the newest record's vehicle voltage is under the limit. */
+const POWER_CUT_SQL = sql`(case when jsonb_typeof(cl.raw_payload->'externalPowerV') = 'number' then (cl.raw_payload->>'externalPowerV')::numeric < ${POWER_CUT_VOLTS} else false end)`;
+
 const vehicleBase = (organizationId: string, offlineSeconds: number, now: Date) => sql`
   select v.id, v.name, v.license_plate, v.type as vehicle_type, v.status as vehicle_status,
          v.vin, v.model_year, v.make, v.model as vehicle_model, v.unit_number, v.sort_order,
@@ -103,10 +107,21 @@ const vehicleBase = (organizationId: string, offlineSeconds: number, now: Date) 
            when d.id is null then 'no_device'
            when d.status <> 'active' then 'inactive'
            when d.last_seen_at is null then 'never_seen'
-           when d.last_seen_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${offlineSeconds}) then
-             -- A trailer's tracker is powered by the tractor: silence means unhooked and parked.
-             case when v.type = 'trailer' then 'parked' else 'offline' end
-           when coalesce(cl.speed_kph, 0) >= 5 then 'moving'
+           -- The same rule as packages/core vehicle-status.ts (fleet-list.itest.ts checks they agree).
+           -- Silent: past the parked allowance, or driving at the last report and silent 15 min.
+           when d.last_seen_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${offlineSeconds})
+             or (coalesce(cl.speed_kph, 0) >= ${DRIVING_KPH} and d.last_seen_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${NO_SIGNAL_SECONDS})) then
+             case
+               -- A trailer's tracker is powered by the tractor: silence means unhooked and parked.
+               when v.type = 'trailer' then 'parked'
+               -- The truck's power was already gone: the tracker ran out of battery (explained silence).
+               when ${POWER_CUT_SQL} then 'power_cut'
+               else 'offline'
+             end
+           when coalesce(cl.speed_kph, 0) >= ${DRIVING_KPH} then
+             -- Reporting, but the driving fix is old: never "Moving" from history.
+             case when cl.recorded_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${DEFAULT_MAX_FIX_AGE_SECONDS}) then 'stopped' else 'moving' end
+           when v.type <> 'trailer' and ${POWER_CUT_SQL} then 'power_cut'
            when cl.ignition is true then 'idle'
            else 'stopped'
          end as state
@@ -121,7 +136,7 @@ const vehicleBase = (organizationId: string, offlineSeconds: number, now: Date) 
   left join current_locations cl on cl.device_id = d.id and cl.organization_id = ${organizationId}
   where v.organization_id = ${organizationId}`;
 
-const STATE_RANK = sql`case state when 'moving' then 0 when 'idle' then 1 when 'stopped' then 2 when 'parked' then 3 when 'offline' then 4 when 'never_seen' then 5 when 'inactive' then 6 else 7 end`;
+const STATE_RANK = sql`case state when 'moving' then 0 when 'idle' then 1 when 'stopped' then 2 when 'parked' then 3 when 'power_cut' then 4 when 'offline' then 5 when 'never_seen' then 6 when 'inactive' then 7 else 8 end`;
 
 export async function listVehiclesPage(organizationId: string, q: VehicleListQuery, now: Date, offlineSeconds: number): Promise<Page<VehicleRow, VehicleState>> {
   const db = getDb();

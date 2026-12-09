@@ -80,6 +80,7 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 | 2026-10-12 | **Teltonika FTM880-Q2AB0** (North American version) for trucks and trailers; never Q3AB0 (EU only). FMM230 rejected (no IC / PTCRB listed). Trailers wired to the 7-way blue (auxiliary) pin. Other brands paused. | Owner. |
 | 2026-11-19 | Kingwo NT28E accepted for testing (upro protocol, port 5095). | Owner. |
 | 2026-10-22 | New units always point to `tracker.riogps.com:5027`. | Domain move to riogps.com. |
+| 2026-12-09 | "Power cut" is a vehicle status (trucks only): voltage under 8 V while standing, and it stays after the tracker goes silent. "No signal" only when a truck with power stops reporting. | Owner: a truck with a tracker should say Moving, Idling, Stopped or Power cut; "No signal" for a truck whose battery was switched off looked like a RIO fault. On 9 Dec, TRUCK-15 and TRUCK-205 were silent because their truck power was gone; TRUCK-202 was a real tracker fault and stays "No signal". |
 
 ## Process (how the owner wants work done)
 

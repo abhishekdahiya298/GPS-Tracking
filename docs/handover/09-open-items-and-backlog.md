@@ -2,6 +2,13 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Vehicle status: Power cut · 2026-12-09 (PR open, not deployed)
+
+- Web: Vehicles list, vehicle page, dashboard (attention list + donut slice) and live map pill use one rule, `packages/core/src/vehicle-status.ts`. New status **Power cut** with its own Vehicles filter tile; the Vehicles list also gained the map's rules it lacked (driving and silent 15 min → No signal; an old driving fix is never "Moving").
+- Ingest: a report without a position now updates the stored vehicle voltage (nothing else), so a sleeping FTM164 in a truck shows Power cut when its battery is switched off.
+- Still open: the phone app keeps its own status rule until its next build (`apps/mobile/src/fleet/model.ts` → use `vehicleLiveState`, add the Power cut colour and sprite); a map icon colour for Power cut (the pill says it, the icon stays grey or red).
+- Hardware found the same day: TRUCK-202 (FTM880 …6115, firmware 2.1.4) stopped sending on 8 Dec 03:42 UTC while driving; Hologram shows the SIM connected with 0 bytes per session since then and FOTA WEB last saw it at the same time. It needs a restart (SMS `cpureset` with the owner's SMS login, or the driver pulling the tracker's fuse for a minute). Ask Teltonika about FTM880 firmware above 2.1.4.
+
 ## Load stops, pickup numbers, where it is now · 2026-12-08 (local review)
 
 - Every pickup and delivery has its own optional number: first pickup `loads.pickup_number`, final delivery `loads.delivery_number` (migration 0055, additive), extra stops `intermediate_stops[].number` (jsonb). Shown on the load page and in both apps; never on the shipper's link.

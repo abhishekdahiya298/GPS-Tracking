@@ -29,6 +29,7 @@ export function pictureState(state: string | null | undefined): PictureState | u
     case "parked":
     case "offline":
       return state;
+    case "power_cut":
     case "never_seen":
     case "inactive":
       return "offline";
