@@ -53,6 +53,15 @@ Found while testing the app in the iPhone simulator (owner of Demo · RIO Fleet,
 - Checked on production (Rio Panjeta Trucking, 9 Dec evening): the app's Drivers list had its own rule. A driver whose phone was signed out but whose truck tracker reported (LA QUITA BROWNING, TRUCK-203) showed "App not set up" in the app and Stopped on the website; a stale phone showed "Not reporting" instead of "No signal".
 - `driverState` in `apps/mobile/src/loads/model.ts` now calls core `driverStatus` (the website's rule): the truck's tracker first, then the phone. Labels: "Driving · 98 km/h", "Stopped · 2 h 10 min", "No signal · 4 h 19 min" (only when the phone stopped checking in), "Location off", "Signed out", "Waiting for app", "Invite not accepted".
 
+## App matches the website, step 1 · 2026-12-09 (PR open, needs a store build)
+
+From the app-vs-web review (second model) on 9 Dec:
+- Colours and corners copied from the website (`theme.ts` ← `globals.css`): brand blue #133a8f, danger #9c1818, warning #8f3d06, softer status washes, muted, offline grey; radii 4/8/10/12.
+- Vehicle status uses core `vehicleLiveState` like the website: a truck silent 15 min after driving is No signal; a parked fix is not "No current GPS".
+- Driver speed uses the company's units (mph for US companies) instead of km/h.
+- Load page late text uses the website's rule (15-minute grace) and "about 1 h 27 min late" instead of raw minutes.
+- Still to do (step 2+): shared status table (colour/label/icon) in core; buttons, fields, cards, pills, empty states like the web; phones listed as vehicles in the app's Vehicles tab; load labels; company time zone and 12/24 h everywhere; alert types.
+
 ## Settings pages simpler · 2026-12-09 (PR open)
 
 - Settings → Company and My account now use one list of sections on the left (icon, title, a one-line summary of the current choice) and show one section at a time on the right; the open section is kept in the link (`?s=map`). Component: `components/app/settings-sections.tsx`.

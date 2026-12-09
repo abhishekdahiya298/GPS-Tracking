@@ -51,7 +51,7 @@ function NewButton({ onPress }: { onPress: () => void }) {
 function DriverAndLoad() {
   const router = useRouter();
   const { can } = useRole();
-  const { orgName } = useFleet();
+  const { orgName, units } = useFleet();
   const params = useLocalSearchParams<{ side?: string }>();
   const [side, setSide] = useState<Side>("drivers");
   const [pulling, setPulling] = useState(false);
@@ -81,7 +81,7 @@ function DriverAndLoad() {
   );
 
   const driverRow = ({ item }: { item: DriverItem }) => {
-    const st = driverState(item);
+    const st = driverState(item, Date.now(), (k) => units.fmtSpeed(k));
     const lic = licenceChip(item.licenseExpiresOn);
     return (
       <PlainRow
