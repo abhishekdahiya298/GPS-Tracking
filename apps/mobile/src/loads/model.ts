@@ -261,3 +261,15 @@ export function driverState(d: Pick<DriverItem, "app" | "vehicle" | "load" | "li
   if (d.app.state === "no_app" || d.app.state === "signed_out") return { label: "App not set up", tone: "warn" };
   return { label: "Not reporting", tone: "neutral" };
 }
+
+/**
+ * The free-trial reminder, only in the trial's last days (same rule as the website: quiet while
+ * the trial is new, a reminder in the last `trialReminderDays`, default 5).
+ */
+export function trialNotice(plan: { trialEndsAt: string | null; trialReminderDays?: number } | null, now: number = Date.now()): { days: number; text: string } | null {
+  const end = plan?.trialEndsAt ? Date.parse(plan.trialEndsAt) : NaN;
+  if (!Number.isFinite(end) || end <= now) return null;
+  const days = Math.ceil((end - now) / 86_400_000);
+  if (days > (plan?.trialReminderDays ?? 5)) return null;
+  return { days, text: days === 1 ? "Your free trial ends tomorrow" : `Your free trial ends in ${days} days` };
+}
