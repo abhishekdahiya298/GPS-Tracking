@@ -1,6 +1,7 @@
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import type { LoadDistance } from "@rio-gps/core/loads";
 import { driverStatus, sinceText } from "@rio-gps/core/driver-status";
+import { durationText } from "../trips/model";
 /**
  * Loads for owners and brokers (web /api/loads): the shapes the server sends, and the plain words
  * the screens show for them. No React here, so it is unit-tested.
@@ -90,7 +91,8 @@ export function loadState(l: Pick<LoadSummary, "status" | "stale" | "sharingStop
   if (l.sharingStopped) return { label: "Sharing stopped", tone: "bad", attention: true };
   if (l.stale) return { label: l.trackingMode === "vehicle" ? "No signal" : "Location off", tone: "bad", attention: true };
   if (l.status === "invited") return { label: l.trackingMode === "phone" ? "Waiting for driver" : "Not started", tone: "warn", attention: false };
-  if (l.eta?.late) return { label: "Late", tone: "bad", attention: true };
+  // How late, like the load page: "About 25 min late".
+  if (l.eta?.late) return { label: l.eta.lateByMinutes != null ? `About ${durationText(Math.round(l.eta.lateByMinutes))} late` : "Late", tone: "bad", attention: true };
   if (l.status === "at_pickup") return { label: "At pickup", tone: "brand", attention: false };
   if (l.status === "at_delivery") return { label: "At delivery", tone: "brand", attention: false };
   if (l.status === "tracking") return { label: "To pickup", tone: "good", attention: false };
@@ -260,7 +262,7 @@ export function licenceChip(expiresOn: string | null, now = new Date()): { label
  * Stopped, never No signal; a driver in a reporting truck is never No signal.
  */
 export function driverState(d: Pick<DriverItem, "app" | "vehicle" | "load" | "link" | "where">, now = Date.now(), fmtSpeed: (kph: number) => string = (k) => `${Math.round(k)} km/h`): { label: string; tone: Tone; key: string } {
-  if (d.link.state === "pending") return { label: "Invite not accepted", tone: "warn", key: "pending" };
+  if (d.link.state === "pending") return { label: "Waiting for app", tone: "warn", key: "pending" };
   const st = driverStatus(
     {
       appState: d.app.state,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, type DriverLoad } from "./model";
+import { canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -97,4 +97,13 @@ it("shares less often between loads", () => {
   expect(paceSettings("idle", false)).toMatchObject({ precise: false, distanceM: 500, everyMs: 300_000 });
   // Android reports on time alone, so a parked phone still checks in.
   expect(paceSettings("idle", true).distanceM).toBe(0);
+});
+
+describe("failReason", () => {
+  it("adds a full stop and drops a doubled fallback", () => {
+    expect(failReason("The file is empty")).toBe(": The file is empty.");
+    expect(failReason("Too large.")).toBe(": Too large.");
+    expect(failReason("")).toBe(".");
+    expect(failReason("The upload didn't go through.")).toBe(".");
+  });
 });

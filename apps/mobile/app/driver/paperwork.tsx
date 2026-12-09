@@ -9,6 +9,7 @@ import { ApiError } from "@/api";
 import { FadeInUp, PopIn, PressableScale } from "@/components/motion";
 import { driver, type LoadPaperwork, type PaperworkLine } from "@/driver/api";
 import { camera, dismissFailed, failedUploads, files, flushPaperwork, pendingCount, photos, scan, sendPaperwork, type Captured, type FailedUpload } from "@/driver/capture";
+import { failReason } from "@/driver/model";
 import { driverStyles as ds } from "@/driver/parts";
 import { colors, radius, space, themed } from "@/theme";
 
@@ -77,7 +78,7 @@ export default function PaperworkScreen() {
       setTimeout(() => setJustSent((k) => (k === item.key ? null : k)), 2500);
       if (queued) {
         setWaiting(await pendingCount(id, fuel));
-        Alert.alert("Upload pending", "The upload didn’t finish. We’ll retry when you reopen the app. You can also retry here.", [
+        Alert.alert("Upload pending", "The upload didn’t finish. We’ll keep trying every minute while this screen is open, and when you reopen the app. You can also retry now.", [
           { text: "Later", style: "cancel" }, { text: "Retry now", onPress: () => void load() }
         ]);
       }
@@ -144,7 +145,7 @@ export default function PaperworkScreen() {
         <View style={[styles.banner, { backgroundColor: colors.dangerSoft }]}>
           <Ionicons name="close-circle" size={20} color={colors.danger} />
           <Text style={[styles.bannerText, { color: colors.danger }]}>
-            {failed.length === 1 ? "1 upload didn't go through" : `${failed.length} uploads didn't go through`}: {failed[failed.length - 1]!.reason} Add it again.
+            {failed.length === 1 ? "1 upload didn't go through" : `${failed.length} uploads didn't go through`}{failReason(failed[failed.length - 1]!.reason)} Add it again.
           </Text>
           <Pressable accessibilityRole="button" onPress={() => void dismissFailed(id).then(() => setFailed([]))} hitSlop={10}>
             <Text style={{ color: colors.primary, fontWeight: "700" }}>OK</Text>
