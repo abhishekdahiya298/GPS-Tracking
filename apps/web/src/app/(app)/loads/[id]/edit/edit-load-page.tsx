@@ -36,7 +36,10 @@ export function EditLoadPage({ load }: { load: LoadDetailDto }) {
               <p className="m-0 text-xs text-muted-foreground">{[load.driverName ?? "No driver yet", load.vehicle?.name].filter(Boolean).join(" · ")}</p>
             </div>
           }
-          onStops={(pickup, delivery, middle) => setStops({ pickup, delivery, middle })}
+          onStops={(pickup, delivery, middle) =>
+            // Only when a stop really changed: a new object every time would re-render the form in a loop.
+            setStops((was) => (JSON.stringify(was) === JSON.stringify({ pickup, delivery, middle }) ? was : { pickup, delivery, middle }))
+          }
           onClose={back}
           onCreated={() => {
             router.push(`/loads/${load.id}`);
