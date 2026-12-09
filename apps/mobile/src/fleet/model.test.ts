@@ -169,3 +169,17 @@ describe("online tracker with an old GPS position", () => {
     expect(fleetState({ ...backlog, connectivity: "offline" }, NOW)).toBe("offline");
   });
 });
+
+it("shows Power cut for a truck whose power to the tracker is gone", () => {
+  const at = new Date().toISOString();
+  const loc = { latitude: 43, longitude: -79, speedKph: 0, headingDeg: null, altitudeM: null, ignition: false, motion: false, recordedAt: at, receivedAt: at };
+  const truck = { id: "v", name: "T1", licensePlate: null, type: "truck" };
+  expect(fleetState({ connectivity: "online", location: loc, vehicle: truck, powerV: 5.7 })).toBe("power_cut");
+  expect(fleetState({ connectivity: "offline", location: loc, vehicle: truck, powerV: 0 })).toBe("power_cut");
+  expect(fleetState({ connectivity: "online", location: loc, vehicle: truck, powerV: 12.6 })).toBe("stopped");
+  expect(fleetState({ connectivity: "online", location: { ...loc, speedKph: 60 }, vehicle: truck, powerV: 5 })).toBe("moving");
+  // A trailer has no power of its own: never Power cut.
+  expect(fleetState({ connectivity: "offline", location: loc, vehicle: { ...truck, type: "trailer" }, powerV: 0 })).toBe("parked");
+  // Older servers send no voltage.
+  expect(fleetState({ connectivity: "offline", location: loc, vehicle: truck })).toBe("offline");
+});

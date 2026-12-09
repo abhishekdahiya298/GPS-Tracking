@@ -15,6 +15,12 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 Order agreed by priority: 1) trial: no upgrade prompts for new customers (PR open) · 2) address search misses places Google has · 3) live map: driver panel covers the map; load page route · 4) Settings pages simpler · 5) phone app: loads and edit load like the web · 6) phone app live map sheet (drag height, close) · 7) messages between driver and dispatcher per load (design first) · 8) driver location interval (advice given in chat).
 
 - **Trial prompts**: during a free trial the top-bar trial chip, "See plans" and the side-menu trial card stay hidden until the last days (`trialReminderDays`, Console → Plans → trial, default 5). After the trial the Free plan badge and Upgrade show as before.
+## App: Power cut status and "No signal" wording · 2026-12-09 (PR open, needs a store build)
+
+- The app shows **Power cut** for a truck whose power to the tracker is gone (same rule as the website: `isVehiclePowerCut` in `packages/core`; the server already sends `powerV`). Counted under Stopped in the filters; never for trailers.
+- "Offline" for a vehicle now reads "No signal", like the website.
+- Still open: the reason under a driver's "No signal" (battery flat, location not on Always) on the app's driver screens.
+
 ## Settings pages simpler · 2026-12-09 (PR open)
 
 - Settings → Company and My account now use one list of sections on the left (icon, title, a one-line summary of the current choice) and show one section at a time on the right; the open section is kept in the link (`?s=map`). Component: `components/app/settings-sections.tsx`.
