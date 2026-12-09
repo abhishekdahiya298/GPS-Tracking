@@ -2,6 +2,11 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Live map: driver details no longer cover the map · 2026-12-09 (PR open)
+
+- Clicking a driver on the live map opens their details in the list column (replacing the list, with previous / next / close) instead of a 380 px panel floating over the map, which hid most of the map on laptops. Phones, and the case where the list is hidden, keep the floating panel.
+- Still open from the owner's list: a proper route line on the load page.
+
 ## Drivers page: truck tracker decides the driver's status · 2026-12-09 (PR open)
 
 - Problem: drivers in trucks with a live tracker showed "No signal" when their phone went quiet (TRUCK-203: tracker "just now", driver row "No signal · 3 h 53 min").
