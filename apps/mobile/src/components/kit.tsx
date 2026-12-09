@@ -56,7 +56,7 @@ export function ScreenHeader({ title, badge, badgeTone = "brand", right, org, br
 }
 
 /** The small shape that says the state without colour: play, pause, square, no signal. */
-const STATE_GLYPH: Record<FleetState, IconName> = { moving: "play", idle: "pause", stopped: "square", parked: "unlink", offline: "cloud-offline", never_seen: "cloud-offline" };
+const STATE_GLYPH: Record<FleetState, IconName> = { moving: "play", idle: "pause", stopped: "square", power_cut: "flash-off", parked: "unlink", offline: "cloud-offline", never_seen: "cloud-offline" };
 
 /** "Moving", "Idling" … in the status colour, with its shape. The shape pulses while the vehicle moves. */
 export const StatusPill = memo(function StatusPill({ state, compact = false }: { state: FleetState; compact?: boolean }) {
