@@ -11,7 +11,7 @@ import { POST as createPOST } from "@/app/api/loads/route";
 import { POST as statusPOST } from "@/app/api/loads/[id]/status/route";
 import { GET as pwGET, PUT as pwPUT } from "@/app/api/loads/[id]/paperwork/route";
 import { POST as docPOST } from "@/app/api/loads/[id]/documents/route";
-import { DELETE as docDELETE, GET as docGET } from "@/app/api/loads/[id]/documents/[docId]/route";
+import { DELETE as docDELETE, GET as docGET, PATCH as docPATCH } from "@/app/api/loads/[id]/documents/[docId]/route";
 import { GET as packetGET, POST as packetPOST } from "@/app/api/loads/[id]/packet/route";
 import { GET as settingsGET, PUT as settingsPUT } from "@/app/api/organization/paperwork/route";
 import { GET as driverPwGET, POST as driverPwPOST } from "@/app/api/driver-app/loads/[id]/paperwork/route";
@@ -293,4 +293,55 @@ it("keeps fuel receipts private to an assigned carrier load and outside the ship
   expect((await open(first.id)).status).toBe(404);
   expect((await view(first.id)).status).toBe(404);
   expect(await (await pwGET(req("GET", "", "dispatch"), p(id))).json()).not.toHaveProperty("fuelReceipts");
+});
+
+it("company documents (rate confirmation) are for the team only and join the packet when chosen", async () => {
+  const { PDFDocument } = await import("pdf-lib");
+  const created = (await (await createPOST(req("POST", "/api/loads", "dispatch", { reference: "PW-OFFICE", driverPhone: "(416) 555-0132", pickup: PICKUP, delivery: DELIVERY }))).json()) as { id: string };
+  const id = created.id;
+  expect((await phone.answer(id, "accept")).status).toBe(200);
+  const auth = { authorization: `Bearer ${phone.token}` };
+  const h = { cookie: cookies.dispatch!, origin: BASE };
+  const pages = async () => (await PDFDocument.load(Buffer.from(await (await packetGET(req("GET", "", "dispatch"), p(id))).arrayBuffer()))).getPageCount();
+  const before = await pages();
+
+  // The team adds a rate confirmation.
+  const r = await docPOST(upload(`/api/loads/${id}/documents`, h, { itemKey: "office_rate_con" }, PNG, "rate-con.png"), p(id));
+  expect(r.status).toBe(201);
+  const pw = (await r.json()) as { office: { id: string; label: string; includeInPacket: boolean; stop: string }[]; items: { docs: unknown[] }[]; other: unknown[] };
+  expect(pw.office).toHaveLength(1);
+  expect(pw.office[0]).toMatchObject({ label: "Rate confirmation", includeInPacket: false, stop: "office" });
+  // It is not driver paperwork: not under any item, not under "other", and no timeline event.
+  expect(pw.items.flatMap((i) => i.docs)).toHaveLength(0);
+  expect(pw.other).toHaveLength(0);
+  const events = await getDb().select({ type: schema.loadEvents.type }).from(schema.loadEvents).where(eq(schema.loadEvents.loadId, id));
+  expect(events.map((e) => e.type)).not.toContain("paperwork_added");
+  const docId = pw.office[0]!.id;
+
+  // The driver app never hears about it, and a driver can't upload one.
+  const driverView = JSON.stringify(await (await driverPwGET(new Request(`${BASE}/x`, { headers: auth }), p(id))).json());
+  expect(driverView).not.toContain("office");
+  expect(driverView).not.toContain("Rate confirmation");
+  expect(driverView).not.toContain(docId);
+  expect((await driverPwPOST(upload("/x", auth, { itemKey: "office_rate_con" }, PNG), p(id))).status).toBe(400);
+
+  // Another company can't open or change it; a viewer can't change it.
+  const at = { params: Promise.resolve({ id, docId }) };
+  expect((await docGET(req("GET", "", "other"), at)).status).toBe(404);
+  expect((await docPATCH(req("PATCH", "", "other", { includeInPacket: true }), at)).status).toBe(404);
+  expect((await docGET(req("GET", "", "dispatch"), at)).status).toBe(200);
+
+  // Out of the packet until the team turns it on; out again when turned off.
+  expect(await pages()).toBe(before);
+  const on = await docPATCH(req("PATCH", "", "dispatch", { includeInPacket: true }), at);
+  expect(on.status).toBe(200);
+  expect(((await on.json()) as { office: { includeInPacket: boolean }[] }).office[0]!.includeInPacket).toBe(true);
+  expect(await pages()).toBe(before + 1);
+  expect((await docPATCH(req("PATCH", "", "dispatch", { includeInPacket: false }), at)).status).toBe(200);
+  expect(await pages()).toBe(before);
+  // The switch is for company documents only.
+  const bol = (await (await docPOST(upload(`/api/loads/${id}/documents`, h, { itemKey: "pickup_bol" }, PNG), p(id))).json()) as { items: { key: string; docs: { id: string }[] }[] };
+  const bolId = bol.items.find((i) => i.key === "pickup_bol")!.docs[0]!.id;
+  expect((await docPATCH(req("PATCH", "", "dispatch", { includeInPacket: true }), { params: Promise.resolve({ id, docId: bolId }) })).status).toBe(404);
+  expect((await docDELETE(req("DELETE", "", "dispatch"), at)).status).toBe(200);
 });

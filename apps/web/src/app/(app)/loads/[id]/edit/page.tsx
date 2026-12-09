@@ -7,6 +7,7 @@ import { requireTenantPage } from "@/lib/request-context";
 import { inviteTextsEnabled } from "@/lib/sms";
 import { listVehicles } from "@/lib/vehicles";
 import { LoadForm } from "../../load-form";
+import { CompanyDocumentsCard } from "../company-documents";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,13 @@ export default async function EditLoadPage({ params }: { params: Promise<{ id: s
   return (
     <>
       <PageHeader title={`Edit load ${load.reference}`} breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: load.reference, href: `/loads/${id}` }, { label: "Edit" }]} />
-      <LoadForm initial={load} smsAvailable={inviteTextsEnabled()} fleet={contextHasModule(rc.ctx, "gps")} vehicles={contextHasModule(rc.ctx, "gps") ? await loadVehicleOptions(rc.ctx.organizationId) : []} />
+      {/* The form on the left; the office's own files for this load beside it (under it on small screens). */}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <LoadForm initial={load} smsAvailable={inviteTextsEnabled()} fleet={contextHasModule(rc.ctx, "gps")} vehicles={contextHasModule(rc.ctx, "gps") ? await loadVehicleOptions(rc.ctx.organizationId) : []} />
+        <div className="xl:sticky xl:top-4">
+          <CompanyDocumentsCard loadId={id} canWrite />
+        </div>
+      </div>
     </>
   );
 }

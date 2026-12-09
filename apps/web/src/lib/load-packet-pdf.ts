@@ -17,6 +17,8 @@ export interface PacketData {
   notes?: string | null;
   stops: { kind: "pickup" | "delivery"; name: string | null; address: string; appointment: string | null; number: string | null }[];
   paperwork: { stop: string; label: string; required: boolean; status: PacketPaperStatus; files: number }[];
+  /** Company documents the team chose to include (rate confirmation...). */
+  companyDocuments?: { label: string; fileName: string | null; added: string }[];
   documents: { title: string; meta: string; contentType: string; data: Uint8Array | null }[];
   generatedAt: string;
 }
@@ -257,6 +259,20 @@ export async function renderLoadPacket(d: PacketData): Promise<Uint8Array> {
     y -= 2;
     need(16);
     text(page, got ? `${got} document${got === 1 ? "" : "s"} attached on the following page${got === 1 ? "" : "s"}.` : "No documents have been sent for this load yet.", M, y, { size: 9, color: C.muted });
+  }
+
+  // Company documents included in this packet.
+  if (d.companyDocuments?.length) {
+    y -= 18;
+    section("Company documents");
+    for (const c of d.companyDocuments) {
+      need(22);
+      text(page, wrapText(c.label, bold, 9.5, 200, 1)[0] ?? "", M + 10, y, { f: bold, size: 9.5 });
+      text(page, wrapText(c.fileName ?? "", font, 9, 190, 1)[0] ?? "", M + 220, y, { size: 9, color: C.muted });
+      text(page, `Added ${c.added}`, W - M - 10, y, { size: 9, color: C.muted, right: true });
+      page.drawRectangle({ x: M, y: y - 9, width: W - M * 2, height: 0.6, color: C.line });
+      y -= 22;
+    }
   }
 
   // ---------- each document on its own page(s) ----------

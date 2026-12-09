@@ -1,6 +1,6 @@
 import type { TenantContext } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { stopTime } from "@rio-gps/core/stop-time";
 import { dateFormatter } from "@rio-gps/core/timezones";
 import { displayPhone } from "@rio-gps/core/phone";
@@ -46,6 +46,22 @@ export const DEFAULT_PAPERWORK: PaperworkItem[] = [
   { key: "delivery_empty", stop: "delivery", label: "Empty trailer photo", kind: "photo", mode: "optional" },
   { key: "delivery_freight", stop: "delivery", label: "Freight photo", kind: "photo", mode: "off" }
 ];
+
+/**
+ * Company documents: files the office keeps with a load (rate confirmation, invoice...). The driver
+ * never sees them, in the app or anywhere else. Each file can be added to the load packet.
+ */
+export const OFFICE_STOP = "office";
+export const OFFICE_DOCUMENT_TYPES = [
+  { key: "office_rate_con", label: "Rate confirmation" },
+  { key: "office_carrier_packet", label: "Carrier packet" },
+  { key: "office_invoice", label: "Invoice" },
+  { key: "office_other", label: "Other company document" }
+] as const;
+const OFFICE_LABEL: Record<string, string> = Object.fromEntries(OFFICE_DOCUMENT_TYPES.map((t) => [t.key, t.label]));
+export const isOfficeKey = (key: string) => key in OFFICE_LABEL;
+/** Driver paperwork and company documents never mix in one list. */
+const NOT_SHIPMENT = ["fuel", OFFICE_STOP];
 
 export const SEND_WHEN = ["delivered", "complete", "manual"] as const;
 
@@ -108,7 +124,10 @@ const REACHED: Record<PaperworkStop, string[]> = { pickup: ["at_pickup", "in_tra
 export interface LoadDocumentDto {
   id: string;
   itemKey: string;
-  stop: PaperworkStop | "fuel";
+  stop: PaperworkStop | "fuel" | "office";
+  /** Company documents only: what it is ("Rate confirmation") and whether it goes into the packet. */
+  label?: string;
+  includeInPacket?: boolean;
   contentType: string;
   bytes: number;
   fileName: string | null;
@@ -125,6 +144,8 @@ export interface LoadPaperworkDto {
   /** Documents for items no longer on the list (kept, still shown). */
   other: LoadDocumentDto[];
   fuelReceipts?: LoadDocumentDto[];
+  /** Company documents (rate confirmation...). Only ever sent to the load's own team, never to a driver. */
+  office?: LoadDocumentDto[];
   requiredCount: number;
   requiredDone: number;
   /** Required items whose stop was reached and that nothing was sent for. */
@@ -146,7 +167,7 @@ async function loadFor(organizationId: string, loadId: string): Promise<LoadForP
   return l;
 }
 
-async function documentsOf(organizationId: string, loadIds: string[], fuel = false, driverId?: string): Promise<(LoadDocumentDto & { loadId: string; fileKey: string })[]> {
+async function documentsOf(organizationId: string, loadIds: string[], only: false | true | "office" = false, driverId?: string): Promise<(LoadDocumentDto & { loadId: string; fileKey: string })[]> {
   if (!loadIds.length) return [];
   const d = schema.loadDocuments;
   const rows = await getDb()
@@ -154,7 +175,7 @@ async function documentsOf(organizationId: string, loadIds: string[], fuel = fal
     .from(d)
     .leftJoin(schema.drivers, eq(schema.drivers.id, d.driverId))
     .leftJoin(schema.users, eq(schema.users.id, d.userId))
-    .where(and(eq(d.organizationId, organizationId), inArray(d.loadId, loadIds), fuel ? eq(d.stop, "fuel") : ne(d.stop, "fuel"), driverId ? eq(d.driverId, driverId) : undefined, isNull(d.deletedAt)))
+    .where(and(eq(d.organizationId, organizationId), inArray(d.loadId, loadIds), only === "office" ? eq(d.stop, OFFICE_STOP) : only ? eq(d.stop, "fuel") : notInArray(d.stop, NOT_SHIPMENT), driverId ? eq(d.driverId, driverId) : undefined, isNull(d.deletedAt)))
     .orderBy(asc(d.createdAt));
   return rows.map(({ doc, driverName, userName }) => ({
     id: doc.id,
@@ -162,6 +183,7 @@ async function documentsOf(organizationId: string, loadIds: string[], fuel = fal
     fileKey: doc.fileKey,
     itemKey: doc.itemKey,
     stop: doc.stop as LoadDocumentDto["stop"],
+    ...(doc.stop === OFFICE_STOP ? { label: OFFICE_LABEL[doc.itemKey] ?? "Company document", includeInPacket: doc.includeInPacket } : {}),
     contentType: doc.contentType,
     bytes: doc.bytes,
     fileName: doc.fileName,
@@ -210,6 +232,8 @@ export async function loadPaperwork(organizationId: string, loadId: string, rece
   if ((await carrierIds([organizationId])).has(organizationId)) {
     result.fuelReceipts = (await documentsOf(organizationId, [loadId], true, receiptDriverId)).map(publicDoc);
   }
+  // The driver app calls this with receiptDriverId: company documents are for the team only.
+  if (!receiptDriverId) result.office = (await documentsOf(organizationId, [loadId], "office")).map(publicDoc);
   if (!receiptDriverId && settings.toCreator) result.packet.recipients = await packetRecipients(organizationId, load.createdBy, settings);
   return result;
 }
@@ -252,6 +276,8 @@ export interface NewDocument {
   capturedAt?: Date | null;
   driverId?: string | null;
   userId?: string | null;
+  /** Company documents only. */
+  includeInPacket?: boolean;
 }
 
 export async function addLoadDocument(input: NewDocument): Promise<LoadDocumentDto> {
@@ -262,11 +288,14 @@ export async function addLoadDocument(input: NewDocument): Promise<LoadDocumentD
   if (!type) throw new ValidationError("Send a photo (JPG, PNG, HEIC) or a PDF");
   const settings = await getPaperworkSettings(input.organizationId);
   const fuel = input.itemKey === FUEL_RECEIPT;
+  const office = isOfficeKey(input.itemKey);
+  // Only a signed-in team member adds company documents; a driver's upload can never become one.
+  if (office && (input.driverId || !input.userId)) throw new ValidationError("That paperwork item isn't on this load");
   if (fuel && (!input.driverId || !(await carrierIds([input.organizationId])).has(input.organizationId)))
     throw new NotFoundError("Fuel receipts are only available for your carrier loads");
   const item = itemsForLoad(settings.items, load.paperwork).find((i) => i.key === input.itemKey);
   const stop: PaperworkStop = item?.stop ?? (input.itemKey.startsWith("pickup") ? "pickup" : "delivery");
-  if (!fuel && !item && input.itemKey !== "other") throw new ValidationError("That paperwork item isn't on this load");
+  if (!fuel && !office && !item && input.itemKey !== "other") throw new ValidationError("That paperwork item isn't on this load");
   const count = await getDb()
     .select({ n: sql<number>`count(*)::int` })
     .from(schema.loadDocuments)
@@ -280,9 +309,10 @@ export async function addLoadDocument(input: NewDocument): Promise<LoadDocumentD
       organizationId: input.organizationId,
       loadId: input.loadId,
       itemKey: input.itemKey,
-      stop: fuel ? "fuel" : stop,
+      stop: fuel ? "fuel" : office ? OFFICE_STOP : stop,
+      includeInPacket: office && input.includeInPacket === true,
       fileKey: key,
-      fileName: (input.fileName?.replace(/[^\w .()-]/g, "").slice(0, 80) || `${item?.label ?? "Document"}.${ext}`).trim(),
+      fileName: (input.fileName?.replace(/[^\w .()-]/g, "").slice(0, 80) || `${item?.label ?? OFFICE_LABEL[input.itemKey] ?? "Document"}.${ext}`).trim(),
       contentType: type,
       bytes: input.data.length,
       method: input.method ?? null,
@@ -295,6 +325,8 @@ export async function addLoadDocument(input: NewDocument): Promise<LoadDocumentD
     .returning();
   // A private expense must never trigger a packet or appear in the shipment timeline.
   if (fuel) return publicDoc((await documentsOf(input.organizationId, [input.loadId], true)).find(d => d.id === row!.id)!);
+  // Company documents stay out of the shipment timeline (drivers and shippers read it) and don't trigger a packet.
+  if (office) return publicDoc((await documentsOf(input.organizationId, [input.loadId], "office")).find((d) => d.id === row!.id)!);
   await getDb()
     .insert(schema.loadEvents)
     .values({ organizationId: input.organizationId, loadId: input.loadId, type: "paperwork_added", actorUserId: input.userId ?? null, latitude: input.latitude ?? null, longitude: input.longitude ?? null, detail: { item: input.itemKey, label: item?.label ?? "Other document", by: input.driverId ? "driver" : "team" } });
@@ -314,6 +346,19 @@ export async function removeLoadDocument(ctx: TenantContext, loadId: string, doc
   if (!row) throw new NotFoundError("Document not found");
   await deleteDocument(row.key).catch(() => undefined);
   await writeAudit({ action: "paperwork.document_removed", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: loadId, metadata: { documentId }, ...meta });
+}
+
+/** Company documents: put this file in the load packet, or keep it out. */
+export async function setDocumentInPacket(ctx: TenantContext, loadId: string, documentId: string, include: boolean, meta: { ipAddress: string | null; userAgent: string | null }): Promise<void> {
+  await loadFor(ctx.organizationId, loadId);
+  if (!z.string().uuid().safeParse(documentId).success) throw new NotFoundError("Document not found");
+  const [row] = await getDb()
+    .update(schema.loadDocuments)
+    .set({ includeInPacket: include })
+    .where(and(eq(schema.loadDocuments.id, documentId), eq(schema.loadDocuments.loadId, loadId), eq(schema.loadDocuments.organizationId, ctx.organizationId), eq(schema.loadDocuments.stop, OFFICE_STOP), isNull(schema.loadDocuments.deletedAt)))
+    .returning({ id: schema.loadDocuments.id });
+  if (!row) throw new NotFoundError("Document not found");
+  await writeAudit({ action: "paperwork.document_in_packet", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: loadId, metadata: { documentId, include }, ...meta });
 }
 
 export async function documentFile(organizationId: string, loadId: string, documentId: string): Promise<{ data: Buffer; contentType: string; fileName: string }> {
@@ -339,7 +384,9 @@ export async function buildLoadPacket(organizationId: string, loadId: string): P
     .where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
   if (!l) throw new NotFoundError("Load not found");
   const pw = await loadPaperwork(organizationId, loadId);
-  const docs = await documentsOf(organizationId, [loadId]);
+  const officeDocs = (await documentsOf(organizationId, [loadId], "office")).filter((d) => d.includeInPacket);
+  // Company documents the team chose to include come first, then what the driver sent.
+  const docs = [...officeDocs, ...(await documentsOf(organizationId, [loadId]))];
   const tz = l.tz ?? "America/Toronto";
   const company = dateFormatter(tz, l.timeFormat);
   const when = (d: Date | string) => `${company.dateTime(d)} ${company.abbr(d)}`;
@@ -355,8 +402,8 @@ export async function buildLoadPacket(organizationId: string, loadId: string): P
   const distance = load.routeDistanceM ? (l.units === "metric" ? `${Math.round(load.routeDistanceM / 1000).toLocaleString("en-US")} km` : `${Math.round(load.routeDistanceM / 1609.344).toLocaleString("en-US")} mi`) : null;
   const files: PacketData["documents"] = [];
   for (const d of docs) {
-    const title = pw.items.find((i) => i.key === d.itemKey)?.label ?? "Other document";
-    const metaLine = [d.stop === "pickup" ? "Pickup" : d.stop === "delivery" ? "Delivery" : null, when(d.at), d.byName ? `by ${d.byName}` : null, d.latitude != null && d.longitude != null ? `at ${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}` : null].filter(Boolean).join(" - ");
+    const title = d.label ?? pw.items.find((i) => i.key === d.itemKey)?.label ?? "Other document";
+    const metaLine = [d.stop === "pickup" ? "Pickup" : d.stop === "delivery" ? "Delivery" : d.stop === OFFICE_STOP ? "Company document" : null, when(d.at), d.byName ? `by ${d.byName}` : null, d.latitude != null && d.longitude != null ? `at ${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}` : null].filter(Boolean).join(" - ");
     let data: Uint8Array | null = null;
     try {
       data = await getDocument(d.fileKey);
@@ -390,6 +437,7 @@ export async function buildLoadPacket(organizationId: string, loadId: string): P
       status: i.docs.length ? "received" : i.missing ? "missing" : i.mode === "required" ? "waiting" : "not_sent",
       files: i.docs.length
     })),
+    companyDocuments: officeDocs.map((d) => ({ label: d.label ?? "Company document", fileName: d.fileName, added: when(d.at) })),
     documents: files,
     generatedAt: when(new Date())
   });
@@ -516,7 +564,7 @@ export async function driverDocuments(organizationId: string, driverId: string, 
     .select({ id: d.id, loadId: d.loadId, reference: schema.loads.reference })
     .from(d)
     .innerJoin(schema.loads, eq(schema.loads.id, d.loadId))
-    .where(and(eq(d.organizationId, organizationId), eq(d.driverId, driverId), ne(d.stop, "fuel"), isNull(d.deletedAt)))
+    .where(and(eq(d.organizationId, organizationId), eq(d.driverId, driverId), notInArray(d.stop, NOT_SHIPMENT), isNull(d.deletedAt)))
     .orderBy(desc(d.createdAt))
     .limit(limit);
   if (!rows.length) return [];

@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { LoadDocumentDto, LoadPaperworkDto } from "@/lib/paperwork";
+import { CompanyDocuments } from "./company-documents";
 
 /**
  * Load details → Paperwork (A40): what was sent at pickup and delivery, what's missing, the team's
@@ -195,6 +196,7 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
               </ul>
             </section>
           ))}
+          {pw?.office && <CompanyDocuments loadId={loadId} docs={pw.office} canWrite={canWrite} onChange={setPw} />}
           {pw && pw.missing > 0 && (
             <p className="m-0 flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
               <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
@@ -221,7 +223,10 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
             </span>
             <span className="grid min-w-0 flex-1">
               <b className="break-all">{reference.replace(/[^\w.-]+/g, "-")}-packet.pdf</b>
-              <span className="text-xs text-muted-foreground">Shipment details, timeline and paperwork</span>
+              <span className="text-xs text-muted-foreground">
+                Shipment details and paperwork
+                {pw?.office?.some((d) => d.includeInPacket) ? ` · ${pw.office.filter((d) => d.includeInPacket).length} company document${pw.office.filter((d) => d.includeInPacket).length === 1 ? "" : "s"}` : ""}
+              </span>
             </span>
             <Button asChild size="sm" variant="secondary">
               <a href={`/api/loads/${loadId}/packet`} target="_blank" rel="noreferrer">
