@@ -7,7 +7,7 @@
  * sat = satellites in use, hdop/pdop = GPS accuracy, io69 = GNSS state, power = external
  * voltage (V), battery = internal battery (V), rssi = cell signal 0..5, result = command reply.
  */
-import { POWER_CUT_VOLTS, externalPowerVolts } from "@rio-gps/core/freshness";
+import { DRIVING_KPH, POWER_CUT_VOLTS, externalPowerVolts } from "@rio-gps/core/freshness";
 import { correctClock } from "@rio-gps/core/gps";
 import { z } from "zod";
 
@@ -266,6 +266,13 @@ export function silenceCause(input: DiagnoseInput): { level: Level; detail: stri
       return bat !== null && bat < 3.7
         ? { level: "bad", detail: `Not reporting. The trailer is unhooked and the tracker's own battery ran down (${bat.toFixed(2)} V).`, action: "It reports again by itself once the trailer is hooked to a tractor for a few hours." }
         : { level: "bad", detail: `Not reporting. The trailer was unhooked at its last report${bat !== null ? ` with its battery at ${bat.toFixed(2)} V` : ""}; it should still check in every 4 hours.`, action: simAction(sim, silentMs) ?? "If it stays silent, hook it to a tractor to charge it, then check its settings." };
+  } else if (ext !== null && ext < EXTERNAL_POWER_MIN_V && real.some((r) => r.externalV !== null && r.externalV < EXTERNAL_POWER_MIN_V && r.speedKph >= DRIVING_KPH)) {
+    // It drove with no truck power: the engine was running, so it is the wiring, not the battery.
+    return {
+      level: "bad",
+      detail: `Not reporting. The tracker drove with no power from the truck (${volts(ext)} while driving), so its power wire or fuse is not connected. It ran on its own battery until that was empty.${batteryNote}`,
+      action: "Connect the tracker to constant power (+) and ground (−) with a fuse, not to a switched or accessory circuit. It reports again by itself once it has power."
+    };
   } else if (ext !== null && ext < EXTERNAL_POWER_MIN_V) {
     return {
       level: "bad",
@@ -380,7 +387,10 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
     };
   }
 
-  const v = [...reports].reverse().find((r) => r.externalV !== null)?.externalV ?? null;
+  const vReport = [...reports].reverse().find((r) => r.externalV !== null) ?? null;
+  const v = vReport?.externalV ?? null;
+  // Driving with no truck power: the engine runs, so it is the tracker's wire or fuse, not the battery.
+  const drivingUnpowered = !input.isTrailer && v !== null && v < EXTERNAL_POWER_MIN_V && (vReport?.speedKph ?? 0) >= DRIVING_KPH;
   const power: HealthCheck =
     v === null
       ? { id: "power", label: "External power", level: "unknown", value: "Not reported", detail: "Not in the tracker's reports. Use the Power and battery command." }
@@ -388,6 +398,8 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
         ? { id: "power", label: "External power", level: "ok", value: "Unhooked", detail: "No power from a tractor: running on its own battery. Normal for a parked trailer." }
         : input.isTrailer
           ? { id: "power", label: "External power", level: "ok", value: `${v.toFixed(1)} V`, detail: "Hooked: powered by the tractor and charging its battery." }
+          : drivingUnpowered
+            ? { id: "power", label: "External power", level: "bad", value: `${v.toFixed(1)} V while driving`, detail: "The truck is driving but the tracker gets no power from it: its power wire or fuse is not connected (or wired to a circuit that is off). It is running on its own battery and will stop within a day. Connect it to constant power (+) and ground (−) with a fuse." }
           : v < EXTERNAL_POWER_MIN_V
             ? { id: "power", label: "External power", level: "bad", value: `${v.toFixed(1)} V`, detail: "Almost no power from the truck: its battery is switched off (isolator), flat, or the tracker's power wire is loose. The tracker is running on its own battery." }
             : v < VEHICLE_BATTERY_LOW_V

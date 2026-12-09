@@ -2,6 +2,14 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Trackers driving with no truck power · 2026-12-10 (PR open)
+
+- Check against FleetHunt (ELD) on 9 Dec: 6 trucks driving; RIO matched the phone-tracked ones. The two trackers that disagreed were hardware: TRUCK-202 (FTM880 modem stuck since 8 Dec, cpureset SMS gave no reply) and TRUCK-08.
+- TRUCK-08 (FTM164 …6255) and TRUCK-15 (FTM164 …7420): every driving report at 0 V with ignition off (211 and 213 reports), then silent after 16 h and 12 h on their own battery while the trucks kept driving. The power wire or fuse was never connected. Both still on firmware 3.7.1 and the old `lowdata-v1` config; RIO lists TRUCK-15's unit as "RIO GPS 880" but FOTA says FTM164.
+- Fix: core `isDrivingOnOwnBattery`; dashboard "No truck power" attention item (red); diagnostics power card "0.0 V while driving" and the silence cause "drove with no power from the truck → wire or fuse".
+- Server checked: Traccar forwards with retries (8, 1 s, queue 1000); deploy restarts cause one-minute forwarding failures but no lost positions (Traccar and RIO counts equal for four restart windows). One TLS probe from a scanner on port 5095 is harmless.
+- Owner: rewire TRUCK-08 and TRUCK-15 to constant power with a fuse; then FOTA `FTM164-truck-v2` + firmware 3.7.3 for both; correct TRUCK-15's model in RIO.
+
 ## Drivers page: why "No signal" · 2026-12-09 (PR open)
 
 - Under "No signal" the row now says why, from what the phone last reported, and what to ask the driver (hover): battery ≤ 10 % and not charging → ran flat; "While using" → set "Always" / "Allow all the time"; Android → battery saver, set Battery "Unrestricted"; iPhone on Always → most likely swiped closed, off or no internet. Rule: `noSignalReason` in `packages/core/src/driver-status.ts`; the row carries `app.permission` and `app.platform`.

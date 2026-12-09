@@ -313,3 +313,28 @@ describe("why a tracker went silent (real cases, 9 Dec 2026)", () => {
     expect(overallVerdict(checks).action).toContain("truck battery");
   });
 });
+
+describe("driving with no truck power (TRUCK-08, TRUCK-15, Dec 2026)", () => {
+  const now = Date.parse("2026-12-10T19:00:00Z");
+  const rep = (at: string, over: Partial<DiagReport>): DiagReport => ({ at, receivedAt: at, fix: true, latitude: 41, longitude: -83, speedKph: 0, course: null, satellites: 20, hdop: null, gnssState: 1, externalV: 0, batteryV: 3.9, ignition: false, motion: false, signal: 4, result: null, protocol: "teltonika", ...over });
+
+  it("silent after driving at 0 V: the wire or fuse, not the truck battery", () => {
+    const reports = [rep("2026-12-05T07:30:00Z", { speedKph: 105, motion: true }), rep("2026-12-05T10:36:00Z", { batteryV: 3.6 })];
+    const c = silenceCause({ now, lastSeenAt: reports[1]!.at, reports, lastFixAt: reports[1]!.at, offlineSeconds: 16_200, isTrailer: false, sim: null });
+    expect(c.detail).toContain("drove with no power from the truck");
+    expect(c.action).toContain("constant power");
+  });
+
+  it("while it still reports, the power card says it is driving unpowered", () => {
+    const reports = [rep(new Date(now - 60_000).toISOString(), { speedKph: 104, motion: true })];
+    const checks = healthChecks({ now, lastSeenAt: reports[0]!.at, reports, lastFixAt: reports[0]!.at, offlineSeconds: 16_200, sim: null });
+    expect(checks.find((c) => c.id === "power")).toMatchObject({ level: "bad", value: "0.0 V while driving" });
+  });
+
+  it("standing at 0 V keeps the old advice (battery switch, flat battery, wire)", () => {
+    const reports = [rep("2026-12-03T21:58:00Z", { externalV: 0 })];
+    const c = silenceCause({ now, lastSeenAt: reports[0]!.at, reports, lastFixAt: reports[0]!.at, offlineSeconds: 16_200, isTrailer: false, sim: null });
+    expect(c.action).toContain("truck battery");
+  });
+});
+

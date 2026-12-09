@@ -30,6 +30,14 @@ export interface FleetStateOptions {
   offlineSeconds?: number;
 }
 
+/**
+ * A truck driving while its tracker gets no truck power (core isDrivingOnOwnBattery): the power
+ * wire or fuse is off and the tracker will die on its own battery within hours.
+ */
+export function drivingOnOwnBattery(d: Parameters<typeof fleetState>[0], opts: FleetStateOptions = {}): boolean {
+  return isVehiclePowerCut(d.powerV, isTowed(d.vehicle?.type)) && fleetState(d, opts) === "moving";
+}
+
 export function fleetState(
   d: {
     connectivity: string;
