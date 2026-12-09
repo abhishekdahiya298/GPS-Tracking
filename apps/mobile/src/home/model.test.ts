@@ -42,7 +42,7 @@ describe("home screen", () => {
 
 describe("needsAttention", () => {
   const mk = (id: string, connectivity: "online" | "offline" | "never_seen", hasLoc = true) =>
-    ({ deviceId: id, model: null, name: id, deviceStatus: "active", connectivity, lastSeenAt: hasLoc ? "2026-11-14T10:00:00Z" : null, vehicle: null, location: hasLoc ? { latitude: 1, longitude: 1, speedKph: 0, headingDeg: null, altitudeM: null, ignition: null, motion: null, recordedAt: "2026-11-14T10:00:00Z", receivedAt: "2026-11-14T10:00:00Z" } : null }) as FleetDevice;
+    ({ deviceId: id, model: null, name: id, deviceStatus: "active", connectivity, lastSeenAt: hasLoc ? (connectivity === "online" ? new Date().toISOString() : "2026-11-14T10:00:00Z") : null, vehicle: null, location: hasLoc ? { latitude: 1, longitude: 1, speedKph: 0, headingDeg: null, altitudeM: null, ignition: null, motion: null, recordedAt: "2026-11-14T10:00:00Z", receivedAt: "2026-11-14T10:00:00Z" } : null }) as FleetDevice;
   it("lists silent trackers by name", () => {
     const items = needsAttention([mk("A", "offline"), mk("B", "offline"), mk("C", "offline"), mk("D", "online")], (d) => d.deviceId);
     expect(items).toEqual([{ key: "offline", title: "3 vehicles not reporting", detail: "A, B and 1 more", count: 3 }]);

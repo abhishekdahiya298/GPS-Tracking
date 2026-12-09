@@ -88,3 +88,26 @@ describe("api client", () => {
     expect(onUpdateRequired).toHaveBeenCalledOnce();
   });
 });
+
+describe("api client errors", () => {
+  it("reads our API's nested error message and code", async () => {
+    const fetchImpl = vi.fn(async () => json({ error: { code: "VALIDATION", message: "Send a photo (JPG, PNG, HEIC) or a PDF" } }, 400));
+    const api = createApiClient({ baseUrl: "https://x.test", tokens: memoryTokens("t"), fetchImpl: fetchImpl as unknown as typeof fetch });
+    const err = (await api.get("x").catch((e: unknown) => e)) as ApiError;
+    expect(err.message).toBe("Send a photo (JPG, PNG, HEIC) or a PDF");
+    expect(err.code).toBe("VALIDATION");
+  });
+  it("does not call a file that can't be encoded a network problem", async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error("Unsupported FormDataPart implementation");
+    });
+    const api = createApiClient({ baseUrl: "https://x.test", tokens: memoryTokens("t"), fetchImpl: fetchImpl as unknown as typeof fetch });
+    const err = (await api.upload("x", new FormData()).catch((e: unknown) => e)) as ApiError;
+    expect(err.kind).toBe("local");
+    const net = vi.fn(async () => {
+      throw new TypeError("Network request failed");
+    });
+    const api2 = createApiClient({ baseUrl: "https://x.test", tokens: memoryTokens("t"), fetchImpl: net as unknown as typeof fetch });
+    expect(((await api2.upload("x", new FormData()).catch((e: unknown) => e)) as ApiError).kind).toBe("network");
+  });
+});

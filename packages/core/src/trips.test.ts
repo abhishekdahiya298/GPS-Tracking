@@ -94,6 +94,9 @@ describe("csvCell", () => {
   it("neutralizes formulas and quotes separators", () => {
     expect(csvCell("=HYPERLINK(1)")).toBe("'=HYPERLINK(1)");
     expect(csvCell("a,b")).toBe('"a,b"');
+    // Coordinates and other plain numbers stay numbers (every North American longitude is negative).
+    expect(csvCell("-79.264770")).toBe("-79.264770");
+    expect(csvCell("-2+3")).toBe("'-2+3");
     expect(csvCell(-5)).toBe("-5");
     expect(csvCell(null)).toBe("");
   });

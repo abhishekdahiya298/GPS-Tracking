@@ -8,7 +8,13 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - Now: `trackerStateSql` in `lib/fleet-list.ts` (same rule as core; checked by `fleet-list.itest.ts`) for Vehicles, GPS devices and the console; maps call core `vehicleLiveState` / `phoneVehicleState`. Power cut is a real status with its own chip; "No GPS" is a note beside the status, not a status; "No truck power" chip when driving at 0 V. Console shows the customer's live status (filter "Reporting"). Map group chips count only vehicles on the map. GPS devices `?state=online` still works (any reporting tracker).
 - Last seen is the tracker's last report (`gps_devices.last_seen_at`) everywhere.
 
-## Trackers driving with no truck power · 2026-12-10 (PR open)
+## New load page fixed, and Playwright tests in the repo · 2026-12-10 (combined PR with #157, #158, #159)
+- `/loads/new` (the dashboard's "New load" link) re-rendered in a loop in the production build (thousands of times a second), so picking a delivery and "Create & assign" did not work. The form now tells the page about the stops only when one really changes, and the page keeps its state when nothing moved.
+- After "Create & assign" the page now opens the new load (it went back to the list before: `onClose` ran right after `onCreated`).
+- Playwright suite in `apps/web/e2e` (`pnpm --filter @rio-gps/web test:e2e`, needs a running app and the demo seed): sign-in, fleet, drivers, devices status, loads (list, popup, multi-stop, edit, page), settings, roles and plans. Local run 2026-12-10: all pass; the Loads list test can be slow when the sign-in rate limit kicks in.
+- Not covered by CI yet (needs Postgres + seed + browser in the CI job): next step.
+
+## Trackers driving with no truck power · 2026-12-10 (merged PR #160, Deploy #101)
 
 - Check against FleetHunt (ELD) on 9 Dec: 6 trucks driving; RIO matched the phone-tracked ones. The two trackers that disagreed were hardware: TRUCK-202 (FTM880 modem stuck since 8 Dec, cpureset SMS gave no reply) and TRUCK-08.
 - TRUCK-08 (FTM164 …6255) and TRUCK-15 (FTM164 …7420): every driving report at 0 V with ignition off (211 and 213 reports), then silent after 16 h and 12 h on their own battery while the trucks kept driving. The power wire or fuse was never connected. Both still on firmware 3.7.1 and the old `lowdata-v1` config; RIO lists TRUCK-15's unit as "RIO GPS 880" but FOTA says FTM164.
@@ -16,12 +22,13 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - Server checked: Traccar forwards with retries (8, 1 s, queue 1000); deploy restarts cause one-minute forwarding failures but no lost positions (Traccar and RIO counts equal for four restart windows). One TLS probe from a scanner on port 5095 is harmless.
 - Owner: rewire TRUCK-08 and TRUCK-15 to constant power with a fuse; then FOTA `FTM164-truck-v2` + firmware 3.7.3 for both; correct TRUCK-15's model in RIO.
 
-## Drivers page: why "No signal" · 2026-12-09 (PR open)
+## Drivers page: why "No signal" · 2026-12-09 (merged PR #142, Deploy #96)
 
 - Under "No signal" the row now says why, from what the phone last reported, and what to ask the driver (hover): battery ≤ 10 % and not charging → ran flat; "While using" → set "Always" / "Allow all the time"; Android → battery saver, set Battery "Unrestricted"; iPhone on Always → most likely swiped closed, off or no internet. Rule: `noSignalReason` in `packages/core/src/driver-status.ts`; the row carries `app.permission` and `app.platform`.
 - 9 Dec: all 8 drivers' iPhones (app 3.0.0) report "Always", so the gaps were app closures, not the setting.
 
 ## Drivers page: truck tracker decides the driver's status · 2026-12-09 (merged PR #140, Deploy #94)
+
 ## Owner's list of 2026-12-09 (Notes: "Load app…") · in progress
 
 - **Address search misses businesses**: production runs the free search (OpenStreetMap/Photon); Google place search exists but needs `RIO_GOOGLE_MAPS_KEY` + `RIO_GOOGLE_MAPS_BROWSER_KEY` on the server and the Google package on the customer (owner: Google Cloud billing). Free fix shipped: paste a Google Maps link (full or `maps.app.goo.gl`) into the stop search; the pin and place name are read from the link (`parseMapLink` in `lib/geocode.ts`), the street address comes from our reverse lookup. Short links are followed on Google's short-link hosts only.
@@ -66,6 +73,34 @@ Found while testing the app in the iPhone simulator (owner of Demo · RIO Fleet,
 
 - Checked on production (Rio Panjeta Trucking, 9 Dec evening): the app's Drivers list had its own rule. A driver whose phone was signed out but whose truck tracker reported (LA QUITA BROWNING, TRUCK-203) showed "App not set up" in the app and Stopped on the website; a stale phone showed "Not reporting" instead of "No signal".
 - `driverState` in `apps/mobile/src/loads/model.ts` now calls core `driverStatus` (the website's rule): the truck's tracker first, then the phone. Labels: "Driving · 98 km/h", "Stopped · 2 h 10 min", "No signal · 4 h 19 min" (only when the phone stopped checking in), "Location off", "Signed out", "Waiting for app", "Invite not accepted".
+## Driver paperwork upload: why nothing arrived, and no more silent failures · 2026-12-09 (PR open, needs a store build)
+
+- Production check (Rio Panjeta Trucking, 9 Dec): every load document was uploaded by the office; none ever came from a driver's phone.
+- Cause (most likely): the store builds drivers have predate the 7 Dec fix. Their upload part ({uri,name,type}) can't be encoded by Expo SDK 57's fetch, the error was treated as "no signal", and the capture was retried silently forever ("Upload pending").
+- Current main uploads fine: tested in the iPhone simulator against local (driver +1 647 555 0119, Seal photo on PO-4466 → "1 sent").
+- This PR: the app shows the server's real error message (`{"error":{"message"}}` was read as "Request failed (400)" app-wide); a file that can't be read is a "local" error, not "network"; queued captures are copied into the app's own folder; uploads the server refuses are listed on the Paperwork screen with the reason; 429 stays queued; the Paperwork screen retries every minute while open.
+- Owner: build and release the app from main so drivers get the fix.
+
+## App matches the website, step 1 · 2026-12-09 (PR open, needs a store build)
+
+From the app-vs-web review (second model) on 9 Dec:
+- Colours and corners copied from the website (`theme.ts` ← `globals.css`): brand blue #133a8f, danger #9c1818, warning #8f3d06, softer status washes, muted, offline grey; radii 4/8/10/12.
+- Vehicle status uses core `vehicleLiveState` like the website: a truck silent 15 min after driving is No signal; a parked fix is not "No current GPS".
+- Driver speed uses the company's units (mph for US companies) instead of km/h.
+- Load page late text uses the website's rule (15-minute grace) and "about 1 h 27 min late" instead of raw minutes.
+- Still to do (step 2+): shared status table (colour/label/icon) in core; buttons, fields, cards, pills, empty states like the web; phones listed as vehicles in the app's Vehicles tab; load labels; company time zone and 12/24 h everywhere; alert types.
+
+## Web fixes from the Playwright pass · 2026-12-09 (PR open)
+
+Found by parallel Playwright agents on a local production build with demo data (fleet area, Opus model):
+- Dashboard counted drivers' phones as vehicles (Total 9, No signal 5 vs Vehicles 8 / 4). Vehicle tiles and the donut now count trackers only.
+- Drivers "Driving" tile, filter and sort used a 10-minute truck-only SQL rule and disagreed with the rows. They now use the rows' rule (truck tracker while it reports, else the phone). Integration test added.
+- CSV exports turned every negative coordinate into text (`'-79.26`). `csvCell` keeps plain numbers.
+- Trip history custom days kept the old window's start time. Picking a new first day now starts at 00:00–23:59.
+- Devices page said Online for a truck silent 15 min after driving; it now uses the Vehicles silence rule.
+- "Ask to turn on location" is only offered when the driver's phone can get notifications (was a 400 + console error).
+- Free Basic Loads notice said "4 of 5 included loads used · extra loads are at no extra charge" while New load said "5 of 5" and refused. A plan with a hard monthly load limit now counts loads created (like the limit) and says the plan stops new loads. Integration test added.
+- Not changed (by design): a plan feature set to "Hide" in Console → Plans redirects to the dashboard instead of a lock page.
 
 ## Settings pages simpler · 2026-12-09 (PR open)
 

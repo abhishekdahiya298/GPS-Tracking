@@ -90,5 +90,9 @@ describe("Drivers page status follows a reporting truck tracker", () => {
 
     // The Driving tile counts the truck that is driving.
     expect(page.counts.driving).toBe(1);
+    // The tile and the "Driving" filter agree with the rows' own rule (driverStatus).
+    expect(page.counts.driving).toBe(page.items.filter((d) => statusOf(d).key === "driving").length);
+    const driving = await listDriversPage(orgId, DriverListQuery.parse({ state: "driving", sort: "name" }));
+    expect(driving.items.map((d) => d.name)).toEqual(["Driver B"]);
   });
 });

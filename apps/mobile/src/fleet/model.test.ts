@@ -183,3 +183,15 @@ it("shows Power cut for a truck whose power to the tracker is gone", () => {
   // Older servers send no voltage.
   expect(fleetState({ connectivity: "offline", location: loc, vehicle: truck })).toBe("offline");
 });
+
+it("follows the website: a driving truck silent 15 min is No signal; a parked fix stays true", () => {
+  const now = Date.parse("2026-12-09T18:00:00Z");
+  const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+  const truck = { id: "v", name: "T", licensePlate: null, type: "truck" };
+  const loc = (speedKph: number, min: number) => ({ latitude: 43, longitude: -79, speedKph, headingDeg: null, altitudeM: null, ignition: speedKph > 0, motion: null, recordedAt: ago(min), receivedAt: ago(min) });
+  expect(fleetState({ connectivity: "online", lastSeenAt: ago(20), location: loc(90, 20), vehicle: truck }, now)).toBe("offline");
+  expect(fleetState({ connectivity: "online", lastSeenAt: ago(5), location: loc(90, 5), vehicle: truck }, now)).toBe("moving");
+  const parked = { connectivity: "online" as const, lastSeenAt: ago(10), location: loc(0, 180), vehicle: truck };
+  expect(fleetState(parked, now)).toBe("stopped");
+  expect(hasStaleFix(parked, now)).toBe(false);
+});

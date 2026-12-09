@@ -136,12 +136,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   ) : null;
 
   const fixOpts = { nowMs: now.getTime(), offlineSeconds: offlineThresholdSeconds() };
-  const states = devices.map((d) => ({ d, s: fleetState(d, fixOpts) }));
+  // Vehicle tiles count GPS trackers only, like Vehicles and the live map. A driver's phone is
+  // a driver (Drivers page rule), never a vehicle with the tracker's "No signal" timing.
+  const trackers = devices.filter((d) => d.kind !== "phone");
+  const states = trackers.map((d) => ({ d, s: fleetState(d, fixOpts) }));
   const count = (s: FleetState) => states.filter((x) => x.s === s).length;
   const firstName = (user.name || "").split(" ")[0];
 
   // New companies, and plans without GPS trackers (Free Basic): the same layout with a checklist.
-  if (devices.length === 0 || ctx.lockedFeatures?.includes("gps_trackers")) {
+  if (trackers.length === 0 || ctx.lockedFeatures?.includes("gps_trackers")) {
     return (
       <>
         <StarterDashboard ctx={ctx} hello={hello} orgName={rc.orgName} dateLabel={dateLabel} vehiclesOnMap={devices.filter((d) => d.location).length} movingNow={count("moving")} offlineSeconds={offlineThresholdSeconds()} loads={loadsDash} />
@@ -174,7 +177,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <>
       <DashHeader
         greeting={`${greeting(now, rc.timeZone)}${firstName ? `, ${firstName}` : ""}`}
-        sub={`${dateLabel} · ${count("moving")} of ${devices.length} vehicle${devices.length === 1 ? "" : "s"} on the road${loadsDash ? ` · ${loadsSummary}` : ""}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`}
+        sub={`${dateLabel} · ${count("moving")} of ${trackers.length} vehicle${trackers.length === 1 ? "" : "s"} on the road${loadsDash ? ` · ${loadsSummary}` : ""}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`}
         actions={
           <>
             {can("history.read") && open("reports") && (
@@ -195,11 +198,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       />
 
       <section aria-label="Fleet summary" className="stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Tile label="Total vehicles" value={devices.length} icon={Truck} look="total" badge="All live" hint={unack > 0 ? `${unack} unread alert${unack === 1 ? "" : "s"}` : "All tracked"} href="/vehicles" className="col-span-2 md:col-span-1" />
-        <Tile label="Moving" value={count("moving")} total={devices.length} icon={Navigation} look="moving" href="/vehicles?state=moving" />
-        <Tile label="Idling" value={count("idle")} total={devices.length} icon={STATUS_THEME.idle.icon} look="idle" hint="engine on" href="/vehicles?state=idle" />
-        <Tile label="Stopped" value={count("stopped") + count("parked")} total={devices.length} icon={STATUS_THEME.stopped.icon} look="stopped" href="/vehicles?state=stopped" />
-        <Tile label="No signal" value={offline.length} total={devices.length} icon={STATUS_THEME.offline.icon} look="offline" href="/vehicles?state=offline" />
+        <Tile label="Total vehicles" value={trackers.length} icon={Truck} look="total" badge="All live" hint={unack > 0 ? `${unack} unread alert${unack === 1 ? "" : "s"}` : "All tracked"} href="/vehicles" className="col-span-2 md:col-span-1" />
+        <Tile label="Moving" value={count("moving")} total={trackers.length} icon={Navigation} look="moving" href="/vehicles?state=moving" />
+        <Tile label="Idling" value={count("idle")} total={trackers.length} icon={STATUS_THEME.idle.icon} look="idle" hint="engine on" href="/vehicles?state=idle" />
+        <Tile label="Stopped" value={count("stopped") + count("parked")} total={trackers.length} icon={STATUS_THEME.stopped.icon} look="stopped" href="/vehicles?state=stopped" />
+        <Tile label="No signal" value={offline.length} total={trackers.length} icon={STATUS_THEME.offline.icon} look="offline" href="/vehicles?state=offline" />
       </section>
 
       {/* A01: the live map is the big tile; status and alerts beside it; actions, distance and attention below. */}
@@ -218,7 +221,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </Link>
           </CardHeader>
           <StatusDonut
-            total={devices.length}
+            total={trackers.length}
             noun={["vehicle", "vehicles"]}
             parts={(powerCut.length > 0 ? (["moving", "idle", "stopped", "power_cut", "offline"] as const) : (["moving", "idle", "stopped", "offline"] as const)).map((k) => ({
               key: k,
