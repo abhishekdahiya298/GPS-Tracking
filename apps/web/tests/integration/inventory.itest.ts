@@ -9,6 +9,7 @@ import { ingestPosition } from "@/lib/ingest";
 import { clearOrganizationStatusCache } from "@/lib/organization-status";
 import { getPlatformOverview, listPlatformTrackers, PlatformTrackerQuery } from "@/lib/platform";
 import { listSims, SimListQuery } from "@/lib/sims";
+import { DeviceListQuery, listDevicesPage } from "@/lib/fleet-list";
 import { setTraccarAdminForTests } from "@/lib/traccar";
 import { PATCH as customerPATCH } from "@/app/api/admin/customers/[id]/route";
 import { POST as memberAddPOST } from "@/app/api/admin/customers/[id]/members/route";
@@ -139,6 +140,12 @@ describe("tracker inventory: stock → customer → another customer → stock �
     expect(await deviceRow(device1)).toMatchObject({ organizationId: orgA, name: "Truck 7 tracker", status: "active" });
     expect((await deviceRow(device1)).providerId).not.toBeNull();
     expect((await ingestPosition(pos(IMEI1, "2026-10-01T10:05:00Z"))).status).toBe("stored");
+    // The console shows the customer's own status for the unit: the same rule as their GPS devices page.
+    const now = new Date();
+    const consoleRow = (await listPlatformTrackers(PlatformTrackerQuery.parse({ customer: orgA }), 16_200, now)).items.find((t) => t.id === device1)!;
+    const customerRow = (await listDevicesPage(orgA, DeviceListQuery.parse({}), now, 16_200, { includeImeiLast4: false })).items.find((d) => d.id === device1)!;
+    expect(consoleRow.liveState).toBe(customerRow.state);
+    expect(["moving", "idle", "stopped", "power_cut", "offline"]).toContain(consoleRow.liveState);
     expect((await assignPOST(req("POST", "root", { organizationId: orgB }), p({ id: device1 }))).status).toBe(409);
   });
 

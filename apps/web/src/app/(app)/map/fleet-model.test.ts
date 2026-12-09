@@ -1,8 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { isVehicleTracker, bearing, catchUp, compass, csvSafe, GLIDE_MIN_MS, glideMs, hasStaleFix, iconName, iconNames, indexAtTime, isPowerCut, lerpLngLat, lineLngLat, mapState, quickRange, shouldAnimate, stateBucket, timeline, trackStats } from "./fleet-model";
+import { vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { isVehicleTracker, bearing, catchUp, compass, csvSafe, GLIDE_MIN_MS, glideMs, hasStaleFix, iconName, iconNames, indexAtTime, isPowerCut, lerpLngLat, lineLngLat, mapState, noTruckPower, quickRange, shouldAnimate, stateBucket, timeline, trackStats } from "./fleet-model";
 
 const now = Date.parse("2026-09-25T12:00:00Z");
 const loc = (speedKph: number | null, ignition: boolean | null = null) => ({ latitude: 0, longitude: 0, speedKph, headingDeg: 0, altitudeM: null, ignition, motion: null, recordedAt: "2026-09-25T11:59:00Z", receivedAt: "2026-09-25T11:59:00Z" });
+
+describe("map status = the shared rule (Vehicles, GPS devices, console)", () => {
+  const truck = { type: "truck" };
+  it("a truck with no power is Power cut, standing or silent; its own chip", () => {
+    expect(mapState({ lastSeenAt: "2026-09-25T11:59:00Z", location: loc(0), vehicle: truck, powerV: 0 }, now, 16_200)).toBe("power_cut");
+    expect(mapState({ lastSeenAt: "2026-09-20T11:59:00Z", location: loc(0), vehicle: truck, powerV: 6 }, now, 16_200)).toBe("power_cut");
+    expect(stateBucket("power_cut")).toBe("power_cut");
+  });
+  it("matches core vehicleLiveState for the same input", () => {
+    const cases = [
+      { lastSeenAt: "2026-09-25T11:59:00Z", location: loc(90, true), vehicle: truck, powerV: 14 },
+      { lastSeenAt: "2026-09-25T11:59:00Z", location: loc(0, true), vehicle: truck, powerV: 14 },
+      { lastSeenAt: "2026-09-25T06:00:00Z", location: loc(0), vehicle: truck, powerV: 12.6 },
+      { lastSeenAt: "2026-09-25T06:00:00Z", location: loc(0), vehicle: { type: "trailer" }, powerV: 0 }
+    ];
+    for (const d of cases) {
+      const core = vehicleLiveState({ towed: d.vehicle.type === "trailer", lastSeenAt: d.lastSeenAt, fix: { recordedAt: d.location.recordedAt, speedKph: d.location.speedKph, ignition: d.location.ignition }, powerV: d.powerV }, now, 16_200);
+      expect(mapState(d, now, 16_200)).toBe(core);
+    }
+  });
+  it("phones follow the phone rule (No signal after 30 min without a check-in)", () => {
+    expect(mapState({ kind: "phone", lastSeenAt: "2026-09-25T11:20:00Z", location: loc(0), vehicle: truck }, now, 16_200)).toBe("offline");
+    expect(mapState({ kind: "phone", lastSeenAt: "2026-09-25T11:59:00Z", location: loc(90), vehicle: truck }, now, 16_200)).toBe("moving");
+  });
+  it("driving with no truck power is flagged, not a status", () => {
+    expect(noTruckPower({ lastSeenAt: "2026-09-25T11:59:00Z", location: loc(90), vehicle: truck, powerV: 0 }, "moving")).toBe(true);
+    expect(noTruckPower({ lastSeenAt: "2026-09-25T11:59:00Z", location: loc(90), vehicle: { type: "trailer" }, powerV: 0 }, "moving")).toBe(false);
+  });
+});
 
 describe("fleet-model", () => {
   it("keeps phone locations and unassigned devices out of the vehicle layer", () => {

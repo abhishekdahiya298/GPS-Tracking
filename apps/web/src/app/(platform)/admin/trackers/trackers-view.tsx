@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { SearchInput } from "@/components/app/search-input";
 import { EmptyState } from "@/components/app/states";
 import { StatusBadge } from "@/components/app/status-badge";
+import { STATUS_THEME, StatusChip } from "@/components/app/status-chip";
 import { useListParams } from "@/components/app/use-list-params";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
@@ -29,17 +30,17 @@ import { TrackerActionDialog, type TrackerAction } from "../_shared/tracker-acti
 
 type Data = { items: PlatformTrackerRow[]; total: number; page: number; pageSize: number; counts: Record<PlatformTrackerQuery["state"], number>; customers: { id: string; name: string; isDemo: boolean; trackers: number }[] };
 
-const DAY = 86_400_000;
 
+/**
+ * With a customer: the customer's own status for the tracker (Moving, Stopped, Power cut, Unhooked,
+ * No signal…), the same rule as their Vehicles, GPS devices and map pages. In stock: inventory words.
+ */
 function connectivity(t: PlatformTrackerRow, now: number, onlineMs: number) {
   if (t.status === "retired") return <StatusBadge tone="neutral" label="Retired" />;
   if (!t.customer) return t.lastSeenAt && now - new Date(t.lastSeenAt).getTime() < onlineMs ? <StatusBadge tone="info" label="In stock · reporting" /> : <StatusBadge tone="info" label="In stock" />;
   if (t.status !== "active") return <StatusBadge tone="neutral" label="Deactivated by customer" />;
-  if (!t.lastSeenAt) return <StatusBadge tone="warning" label="Never reported" />;
-  const age = now - new Date(t.lastSeenAt).getTime();
-  if (age > DAY) return <StatusBadge tone="warning" label="Silent 24 h+" />;
-  if (age > onlineMs) return <StatusBadge tone="neutral" label="Offline" />;
-  return <StatusBadge tone="success" label="Online" />;
+  if (!t.liveState || t.liveState === "never_seen") return <StatusBadge tone="warning" label="Never reported" />;
+  return <StatusChip status={t.liveState} />;
 }
 
 const label = (t: PlatformTrackerRow) => deviceDisplayName(t.name, t.model);
@@ -51,7 +52,7 @@ const STATES: { value: State; label: string; icon: LucideIcon; color: string }[]
   { value: "all", label: "All trackers", icon: Cpu, color: "#133a8f" },
   { value: "stock", label: "In stock", icon: Warehouse, color: "#0369a1" },
   { value: "deployed", label: "With customers", icon: Boxes, color: "#0f766e" },
-  { value: "online", label: "Online", icon: Radio, color: "#15803d" },
+  { value: "online", label: "Reporting", icon: Radio, color: "#15803d" },
   { value: "silent", label: "Silent 24 h+", icon: CircleOff, color: "#c2410c" },
   { value: "never", label: "Never reported", icon: CircleOff, color: "#b45309" },
   { value: "nosim", label: "No SIM", icon: CardSim, color: "#b91c1c" },
@@ -59,16 +60,13 @@ const STATES: { value: State; label: string; icon: LucideIcon; color: string }[]
   { value: "retired", label: "Retired", icon: Archive, color: "#475569" }
 ];
 
-/** The colour of a tracker's row icon: green online, amber silent, red never/no SIM, blue stock. */
-function rowColor(t: PlatformTrackerRow, now: number, onlineMs: number) {
+/** The colour of a tracker's row icon: its live status colour; blue in stock, amber never reported. */
+function rowColor(t: PlatformTrackerRow) {
   if (t.status === "retired") return "#475569";
   if (!t.customer) return "#0369a1";
   if (t.status !== "active") return "#64748b";
-  if (!t.lastSeenAt) return "#b45309";
-  const age = now - new Date(t.lastSeenAt).getTime();
-  if (age > DAY) return "#c2410c";
-  if (age > onlineMs) return "#64748b";
-  return "#15803d";
+  if (!t.liveState || t.liveState === "never_seen") return "#b45309";
+  return STATUS_THEME[t.liveState].color;
 }
 
 /**
@@ -95,7 +93,7 @@ export function TrackersView({ data, query, onlineSeconds, hideDemo }: { data: D
           return (
             <IconCell
               icon={Cpu}
-              color={rowColor(t, now, onlineMs)}
+              color={rowColor(t)}
               title={label(t)}
               lines={[<span key="i" className="font-mono">{t.imei}</span>, label(t) !== product || t.serialNumber ? [label(t) !== product ? product : null, t.serialNumber ? `SN ${t.serialNumber}` : null].filter(Boolean).join(" · ") : null]}
             />
