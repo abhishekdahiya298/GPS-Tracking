@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
-import { DateTimeButton, DateTimePanel } from "@/components/app/date-time-panel";
+import { DateTimeButton, DateTimePopup } from "@/components/app/date-time-panel";
 import { PlaceField, type Place } from "@/components/app/place-field";
 import { PaperworkPicker } from "./paperwork-picker";
 import { DriverLookupNote } from "./driver-lookup";
@@ -422,29 +422,27 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
           </form>
 
           {picking && (
-            <div className="absolute inset-0 z-30 grid place-items-center bg-[#0a1838]/20 backdrop-blur-[1px]" onMouseDown={(e) => e.target === e.currentTarget && setPicking(null)}>
-              <DateTimePanel
-                title={pickedStop ? `${pickedStop.kind === "pickup" ? "Pickup" : "Delivery"} appointment (${zone})` : picking === "pickup" ? `Pickup time (${zone})` : `Delivery appointment (${zone})`}
-                value={atForTime}
-                today={today}
-                zone={zone}
-                zonePick={{
-                  auto: stopZone(rawForTime, t.timeZone),
-                  chosen: tzForTime,
-                  viewer: t.timeZone,
-                  onChange: (tz) => (pickedStop ? extra.setZone(pickedStop.id, tz) : picking === "pickup" ? setPickupTz(tz) : setDeliveryTz(tz))
-                }}
-                h24={h24}
-                minDay={edit ? undefined : today}
-                defaultTime={(pickedStop ? pickedStop.kind : picking) === "pickup" ? "08:00" : "14:00"}
-                onCancel={() => setPicking(null)}
-                onApply={(v) => {
-                  if (pickedStop) extra.setTime(pickedStop.id, v);
-                  else (picking === "pickup" ? setPickupAt : setDeliveryAt)(v);
-                  setPicking(null);
-                }}
-              />
-            </div>
+            <DateTimePopup
+              title={pickedStop ? `${pickedStop.kind === "pickup" ? "Pickup" : "Delivery"} appointment (${zone})` : picking === "pickup" ? `Pickup time (${zone})` : `Delivery appointment (${zone})`}
+              value={atForTime}
+              today={today}
+              zone={zone}
+              zonePick={{
+                auto: stopZone(rawForTime, t.timeZone),
+                chosen: tzForTime,
+                viewer: t.timeZone,
+                onChange: (tz) => (pickedStop ? extra.setZone(pickedStop.id, tz) : picking === "pickup" ? setPickupTz(tz) : setDeliveryTz(tz))
+              }}
+              h24={h24}
+              minDay={edit ? undefined : today}
+              defaultTime={(pickedStop ? pickedStop.kind : picking) === "pickup" ? "08:00" : "14:00"}
+              onCancel={() => setPicking(null)}
+              onApply={(v) => {
+                if (pickedStop) extra.setTime(pickedStop.id, v);
+                else (picking === "pickup" ? setPickupAt : setDeliveryAt)(v);
+                setPicking(null);
+              }}
+            />
           )}
     </>
   );

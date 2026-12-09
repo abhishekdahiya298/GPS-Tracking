@@ -2,7 +2,9 @@
 import { addDays, dateFormatter, NORTH_AMERICA_ZONES, wallTimeToUtc, zoneAbbr, zoneFamily, zoneOffset } from "@rio-gps/core/timezones";
 import { CalendarDays, ChevronLeft, ChevronRight, Globe, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import * as D from "@radix-ui/react-dialog";
 import { Button } from "@/components/ui/button";
+import { DialogOverlay } from "@/components/ui/dialog";
 import { cn } from "@/lib/cn";
 
 /**
@@ -269,5 +271,24 @@ function YourTime({ wall, zone, viewer, h24 }: { wall: string; zone: string; vie
       {" · "}
       <b className="font-semibold text-foreground">{dateFormatter(viewer, h24 ? "24h" : "12h").time(at)} {zoneAbbr(viewer, at)}</b> your time
     </>
+  );
+}
+
+/**
+ * The date-time panel as its own popup, centred on the screen. It is never drawn inside the
+ * form's box (a short form would cut its top and its Apply button off); on small screens it
+ * scrolls inside itself.
+ */
+export function DateTimePopup({ onCancel, ...panel }: Parameters<typeof DateTimePanel>[0]) {
+  return (
+    <D.Root open onOpenChange={(o) => !o && onCancel()}>
+      <D.Portal>
+        <DialogOverlay />
+        <D.Content aria-describedby={undefined} className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl shadow-pop focus:outline-none data-[state=open]:animate-in">
+          <D.Title className="sr-only">{panel.title}</D.Title>
+          <DateTimePanel {...panel} onCancel={onCancel} />
+        </D.Content>
+      </D.Portal>
+    </D.Root>
   );
 }

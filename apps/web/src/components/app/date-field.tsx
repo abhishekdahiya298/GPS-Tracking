@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
-import { DateTimeButton, DateTimePanel } from "./date-time-panel";
+import { DateTimeButton, DateTimePopup } from "./date-time-panel";
 import { useTime } from "./time-context";
 
 /**
@@ -192,24 +192,20 @@ export function DateTimeField({ id, value, onChange, title = "Pick a date and ti
   return (
     <>
       <DateTimeButton id={id} value={value} today={today} h24={h24} placeholder={placeholder} onOpen={() => setOpen(true)} onClear={() => onChange({ target: { value: "" } })} className={className} />
-      <Dialog open={open} onOpenChange={setOpen}>
-        {open && (
-          <DialogContent title={title} hideClose className="max-w-[400px] [&>div:first-child]:sr-only">
-            <DateTimePanel
-              title={title}
-              value={value}
-              today={today}
-              zone={zone ?? ""}
-              h24={h24}
-              onApply={(v) => {
-                onChange({ target: { value: v } });
-                setOpen(false);
-              }}
-              onCancel={() => setOpen(false)}
-            />
-          </DialogContent>
-        )}
-      </Dialog>
+      {open && (
+        <DateTimePopup
+          title={title}
+          value={value}
+          today={today}
+          zone={zone ?? ""}
+          h24={h24}
+          onApply={(v) => {
+            onChange({ target: { value: v } });
+            setOpen(false);
+          }}
+          onCancel={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
