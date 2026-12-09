@@ -31,7 +31,7 @@ import { cn } from "@/lib/cn";
 import { availableStyles, MAP_STYLES, type MapStyleId, saveStyle, savedStyle, setBuildings3d, styleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import type { CurrentDeviceLocation } from "@/lib/locations";
 import { FleetLayer, STATE_COLORS, type FleetPoint } from "./fleet-layer";
-import { compass, csvSafe, deviceLabel, FALLBACK_VIEW, hasStaleFix, iconName, isPowerCut, mapState, MAP_STATES, STATE_ORDER, stateBucket, type MapState } from "./fleet-model";
+import { compass, csvSafe, deviceLabel, FALLBACK_VIEW, hasStaleFix, iconName, isPowerCut, mapState, MAP_STATES, STATE_ORDER, stateBucket, stateWords, type MapState } from "./fleet-model";
 import { useFleetStream } from "./use-fleet-stream";
 
 // Loaded on first use: most sessions never open history.
@@ -115,11 +115,11 @@ function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, 
 }
 
 /** stale: online, but the newest position is old, so no status is claimed ("No GPS", grey). */
-function StatusBadge({ state, stale = false }: { state: MapState; stale?: boolean }) {
+function StatusBadge({ state, stale = false, words }: { state: MapState; stale?: boolean; words?: string }) {
   const look: MapState = stale ? "offline" : state;
   return (
     <span className="inline-flex shrink-0 items-center rounded-full px-2 text-xs font-semibold leading-[18px]" style={{ background: STATE_TINT[look], color: ink(STATE_COLORS[look]) }}>
-      {stale ? "No GPS" : STATE_BADGE[state]}
+      {stale ? "No GPS" : (words ?? STATE_BADGE[state])}
     </span>
   );
 }
@@ -189,10 +189,11 @@ function ListRow({
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-foreground">
           <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-background/85 px-1.5 text-[10.5px] font-bold" style={{ color: ink(STATE_COLORS[look]) }}>
-            {r.stale ? "No GPS" : STATE_BADGE[r.state]}
+            {r.stale ? "No GPS" : stateWords(d, r.state, STATE_BADGE)}
             {speed ? ` · ${speed}` : ""}
           </span>
-          {r.state !== "moving" && isPowerCut(d) && (
+          {/* Standing or silent trucks already say "Power cut" in the pill; this chip is for the rest (idling, No GPS). */}
+          {r.state !== "moving" && isPowerCut(d) && (r.stale || stateWords(d, r.state, STATE_BADGE) !== "Power cut") && (
             <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-[10.5px] font-bold text-white" title="The vehicle's power to the tracker is cut. It is running on its own battery.">
               <Zap className="size-3" aria-hidden="true" /> Power cut
             </span>
@@ -1170,7 +1171,7 @@ export function LiveMap({
                   {selYmm && <span className="truncate text-xs text-muted-foreground">{selYmm}</span>}
                 </span>
                 <span className="flex min-w-0 flex-wrap items-center gap-1">
-                  <StatusBadge state={selState} stale={selStale} />
+                  <StatusBadge state={selState} stale={selStale} words={sel ? stateWords(sel, selState, STATE_BADGE) : undefined} />
                   {sel.vehicle ? (
                     <>
                       <PlateTag plate={sel.vehicle.licensePlate} className="h-[22px] bg-background px-2 text-xs font-extrabold tracking-wide text-foreground shadow-[inset_0_0_0_1px_#94a3b8]" />
