@@ -61,7 +61,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   // Extra stops use the same time picker as the first pickup and the final delivery.
   const extra = useStops(edit?.intermediateStops, edit?.status, (st) => (
     <DateTimeButton id={`stop-${st.id}-at`} value={st.at} today={todayAt(zoned(st.place, st.tz))} h24={h24} placeholder="Appointment" onOpen={() => setPicking(st.id)} onClear={st.clear} />
-  ));
+  ), edit?.stopIndex);
   const [pickup, setPickup] = useState<Place | null>(edit ? placeOf(edit.pickup) : null);
   const [delivery, setDelivery] = useState<Place | null>(edit ? placeOf(edit.delivery) : null);
   const [pickupTz, setPickupTz] = useState<string | null>(edit?.pickup.timeZone ?? null);
@@ -264,49 +264,46 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
               {/* Where and when: one row per stop. */}
               <section aria-label="Stops" className="@container grid gap-2 rounded-xl border border-border bg-canvas/40 p-3">
                 {extra.locked ? (
-                  <>
-                    <p className="m-0 text-sm">1 · Pickup · {pickup?.address}{pickupNumber ? ` · #${pickupNumber}` : ""}</p>
+                  // Picked up: the first pickup and the stops already reached stay as they happened.
+                  <div className="grid gap-1 text-sm text-muted-foreground">
+                    <p className="m-0">1 · Pickup · {pickup?.address}{pickupNumber ? ` · #${pickupNumber}` : ""}</p>
                     {extra.lockedList}
-                  </>
-                ) : (
-                  <>
-                    {mainStop("pickup")}
-                    {extra.pickupsEditor}
-                    <div className="my-0.5 border-0 border-t border-dashed border-border" />
-                    {extra.deliveriesEditor}
-                  </>
-                )}
-                {mainStop("delivery")}
-                {!extra.locked && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <AddDeliveryButton
-                      disabled={extra.full}
-                      onClick={() => {
-                        extra.addDelivery({ place: delivery, at: deliveryAt, number: deliveryNumber, tz: deliveryTz });
-                        setDelivery(null);
-                        setDeliveryAt("");
-                        setDeliveryNumber("");
-                        setDeliveryTz(null);
-                      }}
-                    />
-                    {extra.deliveryCount > 1 && (
-                      <button
-                        type="button"
-                        className="h-8 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
-                        onClick={() => {
-                          const prev = extra.popDelivery();
-                          if (!prev) return;
-                          setDelivery(prev.place);
-                          setDeliveryAt(prev.at);
-                          setDeliveryNumber(prev.number ?? "");
-                          setDeliveryTz(prev.tz ?? null);
-                        }}
-                      >
-                        Remove last delivery
-                      </button>
-                    )}
                   </div>
+                ) : (
+                  mainStop("pickup")
                 )}
+                {extra.pickupsEditor}
+                <div className="my-0.5 border-0 border-t border-dashed border-border" />
+                {extra.deliveriesEditor}
+                {mainStop("delivery")}
+                <div className="flex flex-wrap items-center gap-2">
+                  <AddDeliveryButton
+                    disabled={extra.full}
+                    onClick={() => {
+                      extra.addDelivery({ place: delivery, at: deliveryAt, number: deliveryNumber, tz: deliveryTz });
+                      setDelivery(null);
+                      setDeliveryAt("");
+                      setDeliveryNumber("");
+                      setDeliveryTz(null);
+                    }}
+                  />
+                  {extra.canPopDelivery && (
+                    <button
+                      type="button"
+                      className="h-8 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                      onClick={() => {
+                        const prev = extra.popDelivery();
+                        if (!prev) return;
+                        setDelivery(prev.place);
+                        setDeliveryAt(prev.at);
+                        setDeliveryNumber(prev.number ?? "");
+                        setDeliveryTz(prev.tz ?? null);
+                      }}
+                    >
+                      Remove last delivery
+                    </button>
+                  )}
+                </div>
                 {/* On the New load page the map beside the form says the distance. */}
                 {!inline && <p className="m-0 flex items-center gap-2 border-0 border-t border-dashed border-border pt-2 text-[12px]">
                   <Truck className="size-4 shrink-0 text-primary" aria-hidden="true" />

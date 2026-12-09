@@ -41,6 +41,20 @@ export const LOAD_EVENT_TYPES = [
 ] as const;
 export type LoadEventType = (typeof LOAD_EVENT_TYPES)[number];
 
+/**
+ * How many of a load's extra stops (between the first pickup and the final delivery, in route order)
+ * are already reached and can't change. `stopIndex` is the route index of the stop the load is heading
+ * to (0 = first pickup, i = extra stop i, extra + 1 = final delivery); at a stop, that stop counts as reached.
+ * Before the first pickup (invited, tracking) nothing is reached; stops after the reached ones can be
+ * added, removed and reordered.
+ */
+export function reachedExtraStops(status: LoadStatus, stopIndex: number | null | undefined, extraCount: number): number {
+  if (status === "invited" || status === "tracking") return 0;
+  if (stopIndex === null || stopIndex === undefined) return extraCount;
+  const atStop = status === "at_pickup" || status === "at_delivery" ? 1 : 0;
+  return Math.max(0, Math.min(extraCount, stopIndex - 1 + atStop));
+}
+
 export const LOAD_RADIUS_MIN_M = 100;
 export const LOAD_RADIUS_MAX_M = 5_000;
 export const LOAD_RADIUS_DEFAULT_M = 500;

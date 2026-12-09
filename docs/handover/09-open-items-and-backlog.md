@@ -2,6 +2,10 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Edit a load under way: add pickups and deliveries · 2026-12-10 (PR open)
+- Owner report: after pickup, Edit load had no "Add pickup" / "Add delivery" and the server refused stop changes ("Change the stop order before the first pickup").
+- Now: the first pickup and the stops already reached are shown as they happened and can't change; stops still ahead can be added, removed and reordered (popup and full edit page). Rule in `packages/core` `reachedExtraStops(status, stopIndex, count)`; the API checks the reached stops are unchanged.
+- Tests: core unit tests; loads.itest (reorder or remove a reached stop → 400, add a delivery ahead → 200, tracking still ends after the last delivery). Checked in the browser on an in-transit load.
 ## One tracker status on every page · 2026-12-10 (PR open)
 
 - Owner: "three pages, each tracker's status is different" (GPS devices, console Trackers, live map). Four rules were in use: Vehicles = core `vehicleLiveState`; GPS devices and the console = seen lately ("Online" / "No signal" / "Silent 24 h+"); maps = their own `mapState` with "Power cut" as extra words (tiles counted power-cut trucks as No signal, dashboard map showed unhooked trailers as Stopped).

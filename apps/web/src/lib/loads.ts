@@ -14,6 +14,7 @@ import {
   isLoadPositionStale,
   isLoadTracking,
   loadDistance,
+  reachedExtraStops,
   type LoadDistance,
   type LoadEventType,
   type LoadStatus
@@ -596,7 +597,11 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   if (patch.vehicleId !== undefined) set.vehicleId = patch.vehicleId;
   for (const k of ["reference", "carrierName", "customerName", "pickupNumber", "deliveryNumber", "driverName", "driverPhone", "notes"] as const) if (patch[k] !== undefined) set[k] = patch[k];
   if (patch.intermediateStops) {
-    if (!["invited", "tracking"].includes(row.status)) throw new ValidationError("Change the stop order before the first pickup.");
+    // Under way: stops already reached stay as they were, in front; the ones still ahead can change.
+    const reached = reachedExtraStops(row.status, row.stopIndex, row.intermediateStops.length);
+    const same = (a: { latitude: number; longitude: number; kind?: string }, b: { latitude: number; longitude: number; kind?: string }) => a.kind === b.kind && Math.abs(a.latitude - b.latitude) < 1e-6 && Math.abs(a.longitude - b.longitude) < 1e-6;
+    if (patch.intermediateStops.length < reached || row.intermediateStops.slice(0, reached).some((s, i) => !same(s, patch.intermediateStops![i]!)))
+      throw new ValidationError("Stops the load already reached can't change. Add, remove or reorder only the stops still ahead.");
     Object.assign(set, { intermediateStops: storedStops(patch.intermediateStops), routeDistanceM: null });
   }
   if (patch.pickup) Object.assign(set, stopColumns("pickup", patch.pickup));
