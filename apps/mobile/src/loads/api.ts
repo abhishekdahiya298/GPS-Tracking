@@ -7,6 +7,8 @@ export interface PlanInfo {
   /** Which menu the company gets: carriers (fleet) or brokers. "full" has both. */
   menu: "carrier" | "broker" | "full";
   trialEndsAt: string | null;
+  /** Show the trial reminder in the last N days (older servers leave it out: 5). */
+  trialReminderDays?: number;
   lockedFeatures: string[];
 }
 

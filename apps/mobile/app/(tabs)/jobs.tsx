@@ -1,3 +1,4 @@
+import { TrialNotice } from "@/loads/TrialNotice";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FlatList, RefreshControl, ScrollView, Text, View } from "react-native";
@@ -122,6 +123,7 @@ function DriverAndLoad() {
     <View style={styles.wrap}>
       {header}
       <LoadingBar active={current.loading} />
+      <TrialNotice />
       {current.error && current.data ? <Banner text={`Showing the last update. ${current.error}`} /> : null}
       {current.loading && !current.data ? (
         <ListSkeleton />
@@ -204,6 +206,7 @@ function BrokerLoads() {
     <View style={styles.wrap}>
       {header}
       <LoadingBar active={loads.loading} />
+      <TrialNotice />
       {loads.error && loads.data ? <Banner text={`Showing the last update. ${loads.error}`} /> : null}
       {loads.loading && !loads.data ? (
         <ListSkeleton />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLoads, driverState, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary } from "./model";
+import { countLoads, driverState, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary, trialNotice } from "./model";
 
 const stop = (address: string, name: string | null = null) => ({ name, address, latitude: 43.6, longitude: -79.6, radiusM: 300, appointmentAt: null });
 const load = (over: Partial<LoadSummary> = {}): LoadSummary => ({
@@ -123,4 +123,16 @@ describe("time", () => {
     expect(time("2026-12-03T18:30:00Z", "UTC", now)).not.toMatch(/^[A-Z][a-z]{2} /);
     expect(time("2026-12-02T20:02:00Z", "UTC", now)).toMatch(/^Wed /);
   });
+});
+
+it("reminds about the trial only in its last days", () => {
+  const now = Date.parse("2026-12-09T12:00:00Z");
+  const ends = (d: number) => new Date(now + d * 86_400_000).toISOString();
+  expect(trialNotice(null, now)).toBeNull();
+  expect(trialNotice({ trialEndsAt: null }, now)).toBeNull();
+  expect(trialNotice({ trialEndsAt: ends(20) }, now)).toBeNull();
+  expect(trialNotice({ trialEndsAt: ends(3) }, now)).toEqual({ days: 3, text: "Your free trial ends in 3 days" });
+  expect(trialNotice({ trialEndsAt: ends(0.5) }, now)?.text).toBe("Your free trial ends tomorrow");
+  expect(trialNotice({ trialEndsAt: ends(8), trialReminderDays: 10 }, now)?.days).toBe(8);
+  expect(trialNotice({ trialEndsAt: ends(-1) }, now)).toBeNull();
 });
