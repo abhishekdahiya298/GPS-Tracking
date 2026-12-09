@@ -1,11 +1,12 @@
 import lookup from "@photostructure/tz-lookup";
-import { addDays, dateFormatter, DEFAULT_TIME_ZONE, startOfLocalDay, toWallTime, wallTimeToUtc, zoneAbbr, type TimeFormat } from "./timezones.js";
+import { addDays, dateFormatter, DEFAULT_TIME_ZONE, isValidTimeZone, startOfLocalDay, toWallTime, wallTimeToUtc, zoneAbbr, type TimeFormat } from "./timezones.js";
 
 type Place = { latitude: number | null; longitude: number | null } | { lat: number; lon: number } | { timeZone?: string };
 
 export function stopZone(p: Place | null | undefined, fallback = DEFAULT_TIME_ZONE): string {
   if (!p) return fallback;
-  if ("timeZone" in p && p.timeZone) return p.timeZone;
+  // A saved zone the browser doesn't know would make every date call throw: use the address instead.
+  if ("timeZone" in p && p.timeZone && isValidTimeZone(p.timeZone)) return p.timeZone;
   const lat = "latitude" in p ? p.latitude : "lat" in p ? p.lat : null;
   const lon = "longitude" in p ? p.longitude : "lon" in p ? p.lon : null;
   if (lat == null || lon == null || !Number.isFinite(lat) || !Number.isFinite(lon)) return fallback;

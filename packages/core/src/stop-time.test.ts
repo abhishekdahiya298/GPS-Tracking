@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { appointmentUtc, missingHour, stopSlots, stopTime, stopZone } from "./stop-time.js";
+import { appointmentUtc, missingHour, stopAbbr, stopSlots, stopTime, stopZone } from "./stop-time.js";
 import { wallTimeToUtc } from "./timezones.js";
 
 it("uses the stop's local time across US zones, including Arizona in summer", () => {
@@ -25,4 +25,13 @@ it("handles short and long days and distinguishes repeated local times", () => {
   const fall = stopSlots("2026-11-01", zone);
   expect(fall).toHaveLength(50);
   expect(stopTime({ timeZone: zone }, fall[2]!)).not.toEqual(stopTime({ timeZone: zone }, fall[4]!));
+});
+
+it("never throws on a bad saved zone or a half-typed time (the edit form used to go blank)", () => {
+  // Unknown zone: falls back to the address, then to the default.
+  expect(stopZone({ latitude: 40.71, longitude: -74.01, timeZone: "Not/AZone" } as never)).toBe("America/New_York");
+  expect(stopZone({ timeZone: "Not/AZone" }, "America/Chicago")).toBe("America/Chicago");
+  // Unreadable wall time: a label, not a crash.
+  expect(() => stopAbbr({ timeZone: "America/New_York" }, "2026-12-", "UTC")).not.toThrow();
+  expect(stopAbbr({ timeZone: "America/New_York" }, "2026-12-", "UTC")).toMatch(/^E[SD]T$/);
 });

@@ -97,7 +97,9 @@ function zoneNamePart(tz: string, locale: string, style: "short" | "shortOffset"
     f = new Intl.DateTimeFormat(locale, { timeZone: tz, timeZoneName: style });
     zoneNameCache.set(key, f);
   }
-  return f.formatToParts(at).find((p) => p.type === "timeZoneName")?.value ?? "";
+  // An unreadable instant (a half-typed time, a bad saved value) must not throw: Intl throws
+  // RangeError on Invalid Date, and one bad label used to take the whole page down.
+  return f.formatToParts(Number.isFinite(at.getTime()) ? at : new Date()).find((p) => p.type === "timeZoneName")?.value ?? "";
 }
 
 /** Offset label such as "UTC−4", "UTC−3:30" or "UTC". */
