@@ -2,6 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Drivers page: why "No signal" · 2026-12-09 (PR open)
+
+- Under "No signal" the row now says why, from what the phone last reported, and what to ask the driver (hover): battery ≤ 10 % and not charging → ran flat; "While using" → set "Always" / "Allow all the time"; Android → battery saver, set Battery "Unrestricted"; iPhone on Always → most likely swiped closed, off or no internet. Rule: `noSignalReason` in `packages/core/src/driver-status.ts`; the row carries `app.permission` and `app.platform`.
+- 9 Dec: all 8 drivers' iPhones (app 3.0.0) report "Always", so the gaps were app closures, not the setting.
+
+## Drivers page: truck tracker decides the driver's status · 2026-12-09 (merged PR #140, Deploy #94)
 ## Owner's list of 2026-12-09 (Notes: "Load app…") · in progress
 
 - **Address search misses businesses**: production runs the free search (OpenStreetMap/Photon); Google place search exists but needs `RIO_GOOGLE_MAPS_KEY` + `RIO_GOOGLE_MAPS_BROWSER_KEY` on the server and the Google package on the customer (owner: Google Cloud billing). Free fix shipped: paste a Google Maps link (full or `maps.app.goo.gl`) into the stop search; the pin and place name are read from the link (`parseMapLink` in `lib/geocode.ts`), the street address comes from our reverse lookup. Short links are followed on Google's short-link hosts only.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverStatus, sinceText } from "./driver-status.js";
+import { driverStatus, noSignalReason, sinceText } from "./driver-status.js";
 
 const NOW = Date.parse("2026-12-08T12:00:00Z");
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -51,4 +51,26 @@ describe("sinceText", () => {
     [600, "10 h"],
     [3000, "2 d"]
   ])("%i min", (min, text) => expect(sinceText(ago(min), NOW)).toBe(text));
+});
+
+describe("noSignalReason", () => {
+  const base = { permission: "always", batteryPct: 65, charging: false, platform: "ios", lastSpeedKph: 106 } as const;
+  it("iPhone on Always, good battery, was driving: swiped closed / off / no internet", () => {
+    const r = noSignalReason(base);
+    expect(r.reason).toBe("App stopped while driving");
+    expect(r.action).toContain("swiped closed");
+  });
+  it("a flat battery comes first", () => {
+    expect(noSignalReason({ ...base, batteryPct: 5 }).reason).toBe("Phone battery was at 5%");
+    expect(noSignalReason({ ...base, batteryPct: 5, charging: true }).reason).not.toContain("battery");
+  });
+  it("While using: ask for Always, in the phone's own words", () => {
+    expect(noSignalReason({ ...base, permission: "while_using" }).action).toContain("“Always”");
+    expect(noSignalReason({ ...base, permission: "while_using", platform: "android" }).action).toContain("“Allow all the time”");
+  });
+  it("Android: battery saver advice; parked phone says 'on the phone'", () => {
+    const r = noSignalReason({ ...base, platform: "android", lastSpeedKph: 0 });
+    expect(r.reason).toBe("App stopped on the phone");
+    expect(r.action).toContain("Unrestricted");
+  });
 });
