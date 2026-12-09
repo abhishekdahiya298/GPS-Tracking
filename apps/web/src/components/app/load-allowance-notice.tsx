@@ -17,6 +17,17 @@ export function LoadAllowanceNotice({ allowance, planLink }: { allowance: LoadAl
       Plan &amp; usage
     </Link>
   ) : undefined;
+  // A plan with a hard monthly limit: new loads stop at the limit (no extra-load price).
+  if (allowance.hard)
+    return level === "over" ? (
+      <Alert tone="warning" title={`${used} of ${included} loads used this month`} action={action}>
+        Your plan includes {included} loads a month. Loads you added keep working; choose a plan to add more this month.
+      </Alert>
+    ) : (
+      <Alert tone="info" title={`${used} of ${included} loads used this month`} action={action}>
+        {included - used} {included - used === 1 ? "load" : "loads"} left this month on your plan.
+      </Alert>
+    );
   return level === "over" ? (
     <Alert tone="warning" title={`${used} of ${included} included loads used this month`} action={action}>
       You can keep creating loads. Loads that start tracking this month from now on are extra, {extra}.

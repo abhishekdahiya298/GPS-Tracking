@@ -69,6 +69,18 @@ From the app-vs-web review (second model) on 9 Dec:
 - Load page late text uses the website's rule (15-minute grace) and "about 1 h 27 min late" instead of raw minutes.
 - Still to do (step 2+): shared status table (colour/label/icon) in core; buttons, fields, cards, pills, empty states like the web; phones listed as vehicles in the app's Vehicles tab; load labels; company time zone and 12/24 h everywhere; alert types.
 
+## Web fixes from the Playwright pass · 2026-12-09 (PR open)
+
+Found by parallel Playwright agents on a local production build with demo data (fleet area, Opus model):
+- Dashboard counted drivers' phones as vehicles (Total 9, No signal 5 vs Vehicles 8 / 4). Vehicle tiles and the donut now count trackers only.
+- Drivers "Driving" tile, filter and sort used a 10-minute truck-only SQL rule and disagreed with the rows. They now use the rows' rule (truck tracker while it reports, else the phone). Integration test added.
+- CSV exports turned every negative coordinate into text (`'-79.26`). `csvCell` keeps plain numbers.
+- Trip history custom days kept the old window's start time. Picking a new first day now starts at 00:00–23:59.
+- Devices page said Online for a truck silent 15 min after driving; it now uses the Vehicles silence rule.
+- "Ask to turn on location" is only offered when the driver's phone can get notifications (was a 400 + console error).
+- Free Basic Loads notice said "4 of 5 included loads used · extra loads are at no extra charge" while New load said "5 of 5" and refused. A plan with a hard monthly load limit now counts loads created (like the limit) and says the plan stops new loads. Integration test added.
+- Not changed (by design): a plan feature set to "Hide" in Console → Plans redirects to the dashboard instead of a lock page.
+
 ## Settings pages simpler · 2026-12-09 (PR open)
 
 - Settings → Company and My account now use one list of sections on the left (icon, title, a one-line summary of the current choice) and show one section at a time on the right; the open section is kept in the link (`?s=map`). Component: `components/app/settings-sections.tsx`.

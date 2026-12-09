@@ -13,7 +13,8 @@ import { likePattern, PAGE_SIZES } from "./fleet-list";
 import { toLoadSummary, withPaperwork, type LoadSummaryDto } from "./loads";
 import { driverDocuments } from "./paperwork";
 import { offlineThresholdSeconds } from "./env";
-import { isSilent } from "@rio-gps/core/freshness";
+import { DEFAULT_MAX_FIX_AGE_SECONDS, DRIVING_KPH, NO_SIGNAL_SECONDS, isSilent } from "@rio-gps/core/freshness";
+import { DRIVER_FRESH_MS, DRIVER_MOVING_KPH } from "@rio-gps/core/driver-status";
 import { vehicleLiveState } from "@rio-gps/core/vehicle-status";
 
 /**
@@ -175,10 +176,18 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
     left join driver_app_status s on s.driver_id = d.id
     left join current_locations pl on pl.device_id = d.phone_device_id
     where d.organization_id = ${organizationId}${search}${opts.id ? sql` and d.id = ${opts.id}` : sql``}`;
+  // "Driving" with the rows' own rule (core driverStatus): the truck's tracker while it reports
+  // (truckLive / vehicleLiveState: silent 15 min after driving, 4 h 30 parked), otherwise the phone.
+  const offSec = offlineThresholdSeconds();
+  const trackerLive = sql`(a.kind = 'tracker' and a.status = 'active' and a.last_seen_at is not null
+    and a.last_seen_at > now() - make_interval(secs => case when coalesce(cl.speed_kph, 0) >= ${DRIVING_KPH} then ${NO_SIGNAL_SECONDS}::int else ${offSec}::int end))`;
+  const trackerMoving = sql`(${trackerLive} and coalesce(cl.speed_kph, 0) >= ${DRIVING_KPH} and cl.recorded_at > now() - make_interval(secs => ${DEFAULT_MAX_FIX_AGE_SECONDS}))`;
+  const phoneMoving = sql`(s.signed_in and coalesce(s.permission, '') <> 'off' and s.location_enabled is not false and s.last_report_at > now() - make_interval(mins => ${staleMin}) and coalesce(pl.speed_kph, 0) >= ${DRIVER_MOVING_KPH} and pl.recorded_at > now() - make_interval(secs => ${DRIVER_FRESH_MS / 1000}))`;
+  const drivingNow = sql`(${trackerMoving} or (not ${trackerLive} and ${phoneMoving}))`;
   const filters: Record<(typeof DRIVER_FILTERS)[number], SQL> = {
     all: sql`true`,
     active: sql`d.status = 'active'`,
-    driving: sql`d.status = 'active' and coalesce(cl.speed_kph, 0) >= 5 and cl.recorded_at > now() - interval '10 minutes'`,
+    driving: sql`d.status = 'active' and ${drivingNow}`,
     assigned: sql`d.status = 'active' and d.vehicle_id is not null`,
     unassigned: sql`d.status = 'active' and d.vehicle_id is null`,
     license: licenseSoon,
@@ -193,7 +202,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
   };
   const dir = q.direction === "desc" ? sql`desc` : sql`asc`;
   const order = {
-    driving: sql`(coalesce(cl.speed_kph, 0) >= 5 and cl.recorded_at > now() - interval '10 minutes') desc, (d.vehicle_id is null) asc, lower(d.name) ${dir}`,
+    driving: sql`${drivingNow} desc, (d.vehicle_id is null) asc, lower(d.name) ${dir}`,
     name: sql`lower(d.name) ${dir}`,
     vehicle: sql`lower(v.name) ${dir} nulls last`,
     license: sql`d.license_expires_on ${dir} nulls last`,

@@ -136,6 +136,15 @@ describe("plans: counting loads fairly", () => {
     expect(JSON.stringify(await res.json())).toMatch(/new load/);
   });
 
+  it("a plan with a hard monthly load limit warns with loads created, not the billing allowance", async () => {
+    const [sub] = await getDb().select({ limits: schema.subscriptions.limits }).from(schema.subscriptions).where(eq(schema.subscriptions.organizationId, brokerId));
+    const rows = (await getDb().execute<{ n: number }>(sql`select count(*)::int as n from loads where organization_id = ${brokerId}`)) as unknown as { n: number }[];
+    const n = rows[0]!.n;
+    await getDb().update(schema.subscriptions).set({ limits: { ...(sub?.limits as object), loadsPerMonth: n } }).where(eq(schema.subscriptions.organizationId, brokerId));
+    expect(await loadAllowanceNotice(brokerId)).toMatchObject({ used: n, included: n, level: "over", hard: true });
+    await getDb().update(schema.subscriptions).set({ limits: sub?.limits ?? {} }).where(eq(schema.subscriptions.organizationId, brokerId));
+  });
+
   it("over the allowance work continues, extra loads are billed, and the Loads page warns", async () => {
     // Custom terms for this customer: 2 included loads, $2.00 per extra, $49 a month.
     await setCustomerPlan(platformId, brokerId, { planId: planIds["Loads Starter"]!, modules: ["loads"], includedLoads: 2, extraLoad: 200, monthlyFee: 4900, perTracker: 0, note: "trial" }, meta);

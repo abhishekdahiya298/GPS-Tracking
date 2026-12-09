@@ -268,9 +268,12 @@ export async function listDevicesPage(
              when d.status <> 'active' then 'inactive'
              when d.last_seen_at is null then 'never_seen'
              when d.last_seen_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${offlineSeconds}) then 'offline'
+             -- Same silence rule as Vehicles (core isSilent): driving at the last report and quiet 15 min.
+             when coalesce(dcl.speed_kph, 0) >= ${DRIVING_KPH} and d.last_seen_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${NO_SIGNAL_SECONDS}) then 'offline'
              else 'online'
            end as state
     from gps_devices d
+    left join current_locations dcl on dcl.device_id = d.id
     left join device_assignments a on a.device_id = d.id and a.organization_id = ${organizationId} and a.unassigned_at is null
     left join vehicles v on v.id = a.vehicle_id and v.organization_id = ${organizationId}
     where d.organization_id = ${organizationId} and d.kind = 'tracker'${search}`;
