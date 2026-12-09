@@ -2,7 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
-## Drivers page: truck tracker decides the driver's status · 2026-12-09 (PR open)
+## Drivers page: why "No signal" · 2026-12-09 (PR open)
+
+- Under "No signal" the row now says why, from what the phone last reported, and what to ask the driver (hover): battery ≤ 10 % and not charging → ran flat; "While using" → set "Always" / "Allow all the time"; Android → battery saver, set Battery "Unrestricted"; iPhone on Always → most likely swiped closed, off or no internet. Rule: `noSignalReason` in `packages/core/src/driver-status.ts`; the row carries `app.permission` and `app.platform`.
+- 9 Dec: all 8 drivers' iPhones (app 3.0.0) report "Always", so the gaps were app closures, not the setting.
+
+## Drivers page: truck tracker decides the driver's status · 2026-12-09 (merged PR #140, Deploy #94)
 
 - Problem: drivers in trucks with a live tracker showed "No signal" when their phone went quiet (TRUCK-203: tracker "just now", driver row "No signal · 3 h 53 min").
 - Fix: `packages/core/src/driver-status.ts` takes an optional `truck` (moving, since when) and returns `source: "tracker" | "phone"`; `lib/drivers.ts` adds `vehicle.live` from `vehicleLiveState` (only while the tracker reports) and picks one device per vehicle, tracker first (a vehicle with a tracker and a phone no longer doubles the driver's row). Test: `tests/integration/drivers-truck-status.itest.ts`.

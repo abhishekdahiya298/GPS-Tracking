@@ -89,3 +89,39 @@ export function sinceText(iso: string | null, now = Date.now()): string | null {
   if (h < 24) return min % 60 && h < 6 ? `${h} h ${min % 60} min` : `${h} h`;
   return `${Math.floor(h / 24)} d`;
 }
+
+/** At or under this battery (and not charging) a silent phone most likely ran flat. */
+export const PHONE_BATTERY_LOW_PCT = 10;
+
+export interface NoSignalInput {
+  /** Location permission the phone last reported. */
+  permission: "always" | "while_using" | "off" | string | null;
+  batteryPct: number | null;
+  charging: boolean | null;
+  platform: "ios" | "android" | "web" | string | null;
+  /** Speed at the phone's last position (km/h). */
+  lastSpeedKph: number | null;
+}
+
+/**
+ * Why a driver's phone went quiet, from what it last told us, in plain words for the Drivers
+ * page: a short reason for the row and what the dispatcher can ask the driver to do.
+ */
+export function noSignalReason(d: NoSignalInput): { reason: string; action: string } {
+  const driving = (d.lastSpeedKph ?? 0) >= DRIVER_MOVING_KPH;
+  if (d.batteryPct != null && d.batteryPct <= PHONE_BATTERY_LOW_PCT && !d.charging) {
+    return { reason: `Phone battery was at ${d.batteryPct}%`, action: "The phone probably ran flat. Ask the driver to charge it and open RIO GPS." };
+  }
+  const always = d.platform === "android" ? "“Allow all the time”" : "“Always”";
+  if (d.permission === "while_using") {
+    return { reason: "Location set to “While using”", action: `Sharing stops when the app is closed. Ask the driver to set location to ${always} for RIO GPS.` };
+  }
+  const where = driving ? "App stopped while driving" : "App stopped on the phone";
+  if (d.platform === "android") {
+    return { reason: where, action: "Battery saver or the phone closed RIO GPS, or there is no internet. Ask the driver to open RIO GPS and set Battery to “Unrestricted” for it." };
+  }
+  return {
+    reason: where,
+    action: "Location is set to Always, so RIO GPS was most likely swiped closed, or the phone is off or has no internet. Ask the driver to open RIO GPS and leave it running (don't swipe it away)."
+  };
+}

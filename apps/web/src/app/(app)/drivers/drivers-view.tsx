@@ -1,8 +1,8 @@
 "use client";
 import { ink } from "@/lib/ink";
-import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverStatus, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
+import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverStatus, noSignalReason, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Archive, ArchiveRestore, ArrowRight, Car, ChevronDown, Hourglass, Layers, MapPinOff, PackageOpen, SmartphoneNfc, Unplug, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
+import { Archive, CircleHelp, ArchiveRestore, ArrowRight, Car, ChevronDown, Hourglass, Layers, MapPinOff, PackageOpen, SmartphoneNfc, Unplug, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AssignLoadDialog } from "./assign-load-dialog";
 import { NewLoadDialog } from "../loads/new-load-dialog";
@@ -45,6 +45,23 @@ function DriverStatusPill({ k, tail }: { k: DriverStatusKey; tail: string | null
       <span aria-hidden="true" className="size-1.5 rounded-full" style={{ background: color }} />
       {DRIVER_STATUS_LABEL[k]}
       {tail ? ` · ${tail}` : ""}
+    </span>
+  );
+}
+
+/**
+ * Instead of a bare "No signal": the likely reason from what the phone last reported, with what
+ * to ask the driver (hover, or read aloud by screen readers).
+ */
+function NoSignalWhy({ d }: { d: DriverRow }) {
+  const why = noSignalReason({ permission: d.app.permission, batteryPct: d.app.batteryPct, charging: d.app.charging, platform: d.app.platform, lastSpeedKph: d.app.speedKph });
+  return (
+    <span className="flex min-w-0 items-start gap-1 text-xs leading-4 text-warning" title={why.action}>
+      <CircleHelp className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {why.reason}
+        <span className="sr-only">. {why.action}</span>
+      </span>
     </span>
   );
 }
@@ -270,6 +287,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                 <DriverStatusPill k={st.key} tail={tail && tail !== "just now" ? tail : null} />
                 {(d.app.state === "sharing" || d.app.state === "stale") && <Battery pct={d.app.batteryPct} charging={d.app.charging} />}
               </span>
+              {st.key === "no_signal" && <NoSignalWhy d={d} />}
               {where}
             </span>
           );
@@ -579,6 +597,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                     {live ? <DriverStatusPill k={st.key} tail={null} /> : <span className="text-2xs font-semibold text-muted-foreground">{d.status === "inactive" ? "Archived" : "Not sharing"}</span>}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">{[d.phone, d.vehicle?.name].filter(Boolean).join(" · ") || "No vehicle"}</span>
+                  {live && st.key === "no_signal" && <NoSignalWhy d={d} />}
                   {live && <DriverWhere d={d} />}
                 </div>
               </div>
