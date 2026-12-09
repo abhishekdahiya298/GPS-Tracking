@@ -438,7 +438,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                   <DropdownMenuItem onSelect={() => setLicence(d)}>
                     <IdCard aria-hidden="true" /> {can.docs ? "Licence & documents" : "Licence"}
                   </DropdownMenuItem>
-                  {can.update && d.status === "active" && linkOpen && can.map && d.app.state !== "no_app" && d.app.state !== "signed_out" && (
+                  {can.update && d.status === "active" && linkOpen && can.map && d.app.state !== "no_app" && d.app.state !== "signed_out" && d.app.canNotify && (
                     <DropdownMenuItem onSelect={() => askLocation(d)}>
                       <LocateFixed aria-hidden="true" /> Ask to turn on location
                     </DropdownMenuItem>
@@ -543,7 +543,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
             </BulkButton>
           )}
           {can.update && (
-            <BulkButton disabled={bulkBusy} onClick={() => runBulk("Asked to turn on location", picked.filter((d) => d.status === "active" && d.link.state === "active"), (d) => api(`/api/drivers/${d.id}/ask-location`, { method: "POST", json: {} }))}>
+            <BulkButton disabled={bulkBusy} onClick={() => runBulk("Asked to turn on location", picked.filter((d) => d.status === "active" && d.link.state === "active" && d.app.canNotify), (d) => api(`/api/drivers/${d.id}/ask-location`, { method: "POST", json: {} }))}>
               <Navigation className="size-4" aria-hidden="true" /> Ask to turn on location
             </BulkButton>
           )}

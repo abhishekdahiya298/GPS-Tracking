@@ -82,6 +82,9 @@ export function DateRangeCalendar({
     if (endDay !== null || day < startDay) {
       setStartDay(day);
       setEndDay(null);
+      // A new day range starts as whole days; the old window's clock times don't carry over.
+      setStartTime("00:00");
+      setEndTime("23:59");
       return;
     }
     if (daySpan(startDay, day) > maxDays) {
