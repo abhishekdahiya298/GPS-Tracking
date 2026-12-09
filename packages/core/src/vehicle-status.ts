@@ -36,6 +36,17 @@ export function isVehiclePowerCut(powerV: number | null | undefined, towed: bool
   return !towed && typeof powerV === "number" && Number.isFinite(powerV) && powerV < POWER_CUT_VOLTS;
 }
 
+/**
+ * A truck's tracker that reports while driving but gets no power from the truck (under 8 V).
+ * The engine is running, so the truck battery is not the cause: the tracker's power wire or
+ * fuse is not connected. It runs on its own battery and goes silent within hours (TRUCK-08 and
+ * TRUCK-15, Dec 2026: 211 and 213 driving reports at 0 V, then silent while the truck kept
+ * driving). The status stays "Moving"; this is the warning to fix the wiring before it dies.
+ */
+export function isDrivingOnOwnBattery(d: VehicleLiveInput, nowMs: number, offlineSeconds: number = DEFAULT_OFFLINE_SECONDS): boolean {
+  return isVehiclePowerCut(d.powerV, d.towed) && vehicleLiveState(d, nowMs, offlineSeconds) === "moving";
+}
+
 export function vehicleLiveState(d: VehicleLiveInput, nowMs: number, offlineSeconds: number = DEFAULT_OFFLINE_SECONDS): VehicleLiveState {
   const cut = isVehiclePowerCut(d.powerV, d.towed);
   if (isSilent(d.lastSeenAt, d.fix, nowMs, offlineSeconds)) return d.towed ? "parked" : cut ? "power_cut" : "offline";
