@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLoads, driverState, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary, trialNotice } from "./model";
+import { countLoads, driverState, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary, trialNotice, pastedStop } from "./model";
 
 const stop = (address: string, name: string | null = null) => ({ name, address, latitude: 43.6, longitude: -79.6, radiusM: 300, appointmentAt: null });
 const load = (over: Partial<LoadSummary> = {}): LoadSummary => ({
@@ -135,4 +135,11 @@ it("reminds about the trial only in its last days", () => {
   expect(trialNotice({ trialEndsAt: ends(0.5) }, now)?.text).toBe("Your free trial ends tomorrow");
   expect(trialNotice({ trialEndsAt: ends(8), trialReminderDays: 10 }, now)?.days).toBe(8);
   expect(trialNotice({ trialEndsAt: ends(-1) }, now)).toBeNull();
+});
+
+it("spots a whole stop pasted at once", () => {
+  expect(pastedStop("", "TEB3 2651 Oldmans Crk Rd Swedesboro, NJ, 08085")).toBe(true);
+  expect(pastedStop("2651 Oldmans", "2651 Oldmans C")).toBe(false); // typing
+  expect(pastedStop("", "Toronto Ontario Canada")).toBe(false); // no number: the type-ahead is enough
+  expect(pastedStop("", "43.65, -79.38 something")).toBe(true);
 });

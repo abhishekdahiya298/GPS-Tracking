@@ -1,3 +1,4 @@
+import { useFleet } from "../fleet/FleetProvider";
 import { stopZone, stopSlots, stopTime } from "@rio-gps/core/stop-time";
 /**
  * An optional time for a stop (pickup time, appointment): a field that opens a sheet with a day
@@ -13,9 +14,11 @@ import { colors, radius, size, space, themed, type } from "../theme";
 import { addDays, toWallTime, zoneAbbr } from "@rio-gps/core/timezones";
 
 export function TimeField({ label, value, onChange, place }: { label: string; value: Date | null; onChange: (d: Date | null) => void; place: { latitude: number; longitude: number } | null }) {
+  // Before an address is chosen: the company's time zone (not the phone's), like the website.
+  const { timeZone: companyZone } = useFleet();
   const [open, setOpen] = useState(false);
   const insets = useSafeAreaInsets();
-  const zone = stopZone(place, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const zone = stopZone(place, companyZone || Intl.DateTimeFormat().resolvedOptions().timeZone);
   const today = toWallTime(Date.now(), zone).slice(0, 10);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(today, i)), [today]);
   const [day, setDay] = useState(0);

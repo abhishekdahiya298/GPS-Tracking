@@ -35,6 +35,14 @@ Order agreed by priority: 1) trial: no upgrade prompts for new customers (PR ope
 - Still open: a "still here" check-in for a parked iPhone (and for a phone parked on a load). It needs a silent notification from the server that wakes the app. Test the pace change on real phones before the store build.
 - Also checked: the full Edit load form (`?full=1`) already uses the new address search and date picker; Team, Places and Plan & billing are single lists or a summary page, so the Settings section layout was not applied to them.
 
+## App simulator pass: load form fixes · 2026-12-09 (PR open, needs a store build)
+
+Found while testing the app in the iPhone simulator (owner of Demo · RIO Fleet, light and dark):
+- A stop pasted from a rate confirmation now runs the full address search at once (`pastedStop`), like the website; before, it needed a second tap on "Search addresses for…".
+- Picking a result keeps the site name ("TEB3"), not only the street; only town results drop the name.
+- Pickup and delivery times show the company's time zone before an address is chosen (the phone's zone, UTC in the simulator, before).
+- "Cancel" on New load and Edit load was hard to read in dark mode (iOS 26 glass pill); it now has its own pill.
+
 ## Settings pages simpler · 2026-12-09 (PR open)
 
 - Settings → Company and My account now use one list of sections on the left (icon, title, a one-line summary of the current choice) and show one section at a time on the right; the open section is kept in the link (`?s=map`). Component: `components/app/settings-sections.tsx`.

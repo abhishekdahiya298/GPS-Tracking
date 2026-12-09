@@ -273,3 +273,13 @@ export function trialNotice(plan: { trialEndsAt: string | null; trialReminderDay
   if (days > (plan?.trialReminderDays ?? 5)) return null;
   return { days, text: days === 1 ? "Your free trial ends tomorrow" : `Your free trial ends in ${days} days` };
 }
+
+/**
+ * True when the text jumped by a whole stop at once (pasted from a rate confirmation: site, street,
+ * town, often with a ZIP), not typed letter by letter. Then the full address search runs straight
+ * away, like on the website. The phone joins pasted lines with spaces in a one-line box.
+ */
+export function pastedStop(prev: string, next: string): boolean {
+  const added = next.trim().length - prev.trim().length;
+  return added >= 12 && /\d/.test(next) && /[a-z]{3}/i.test(next);
+}
