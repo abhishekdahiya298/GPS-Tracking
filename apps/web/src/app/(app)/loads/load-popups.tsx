@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { Label } from "@/components/ui/label";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 /**
@@ -105,7 +106,7 @@ export function StopsTimeline({ load }: { load: LoadSummaryDto }) {
           <span aria-hidden="true" className="mt-1 size-3.5 rounded-full border-[3px] bg-background" style={{ borderColor: x.color }} />
           {i < stops.length - 1 && <span aria-hidden="true" className="absolute left-[6.5px] top-5 h-[calc(100%-4px)] border-l border-dashed border-muted-foreground/50" />}
           <span className="min-w-0 leading-snug">
-            <span className="block text-2xs font-bold uppercase tracking-wide" style={{ color: x.color }}>
+            <span className="block text-2xs font-bold uppercase tracking-wide" style={{ color: ink(x.color) }}>
               {x.k}
             </span>
             <span className="block truncate text-ui font-semibold" title={x.s.name ?? x.s.address}>

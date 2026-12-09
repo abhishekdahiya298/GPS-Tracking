@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { BellOff, BellRing, CheckCheck, Check, Gauge, Hexagon, Layers, LogIn, LogOut, MapPinned, Package, Plus, Power, RefreshCw, ShieldAlert, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -266,7 +267,7 @@ function AlertRow({ e, title, timeLabel, canMap, canWrite, busy, onOpen, onAck }
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-left text-foreground" aria-label={`Open alert: ${title}`}>
         <span className="flex flex-wrap items-center gap-1.5">
           {kindTile && (
-            <span className="inline-flex h-5 items-center rounded-full px-2 text-2xs font-semibold" style={{ color: kindTile.color, background: `color-mix(in srgb, ${kindTile.color} 12%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${kindTile.color} 30%, transparent)` }}>
+            <span className="inline-flex h-5 items-center rounded-full px-2 text-2xs font-semibold" style={{ color: ink(kindTile.color), background: `color-mix(in srgb, ${kindTile.color} 12%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${kindTile.color} 30%, transparent)` }}>
               {TYPE_LABEL[e.type] ?? kindTile.label}
             </span>
           )}

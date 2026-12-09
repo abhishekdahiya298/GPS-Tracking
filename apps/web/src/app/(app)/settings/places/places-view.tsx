@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { LOAD_RADIUS_DEFAULT_M } from "@rio-gps/core/loads";
 import { History, MapPin, MapPinned, Pencil, Plus, Search, Trash2, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -112,7 +113,7 @@ export function PlacesView({ places, canWrite }: { places: PlaceRow[]; canWrite:
               const src = SOURCE[p.source ?? "load"] ?? SOURCE.load!;
               return (
                 <li key={p.id} className="flex items-center gap-3 px-3 py-2.5">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg" style={{ color: src.color, background: `color-mix(in srgb, ${src.color} 10%, transparent)` }} title={src.text}>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg" style={{ color: ink(src.color), background: `color-mix(in srgb, ${src.color} 10%, transparent)` }} title={src.text}>
                     <src.icon className="size-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -120,7 +121,7 @@ export function PlacesView({ places, canWrite }: { places: PlaceRow[]; canWrite:
                     <p className="m-0 truncate text-sm text-muted-foreground">{p.address}</p>
                   </div>
                   <div className="hidden w-48 shrink-0 text-sm text-muted-foreground md:block">
-                    <span className="font-semibold" style={{ color: src.color }}>
+                    <span className="font-semibold" style={{ color: ink(src.color) }}>
                       {src.label}
                     </span>
                     <br />

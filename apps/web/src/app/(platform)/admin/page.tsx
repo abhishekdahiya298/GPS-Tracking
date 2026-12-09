@@ -1,3 +1,4 @@
+import { ink } from "@/lib/ink";
 import { Activity, AlertTriangle, BarChart3, Boxes, Building2, CheckCircle2, CircleOff, Cpu, Database, Layers, Plus, Radio, ReceiptText, Server, ShieldCheck, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -120,7 +121,7 @@ export default async function PlatformOverviewPage() {
                     <Link href={`/admin/customers/${a.id}`} className="min-w-0 flex-1 text-foreground no-underline hover:underline">
                       <span className="block truncate text-ui font-semibold">{a.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        <b style={{ color: look.color }}>{look.tag}</b> · {a.detail}
+                        <b style={{ color: ink(look.color) }}>{look.tag}</b> · {a.detail}
                       </span>
                     </Link>
                     <Link href={`/admin/customers/${a.id}${look.hash}`} className="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-background px-3 text-ui font-semibold text-foreground no-underline hover:border-primary/40">
@@ -236,7 +237,7 @@ function MiniStat({ href, label, value, color }: { href?: string; label: string;
   const body = (
     <>
       <span className="block text-xs font-medium leading-4 text-muted-foreground">{label}</span>
-      <span className="mt-1 block text-2xl font-bold tabular-nums" style={{ color }}>
+      <span className="mt-1 block text-2xl font-bold tabular-nums" style={{ color: ink(color) }}>
         {value}
       </span>
     </>
@@ -423,7 +424,7 @@ function CustomersCard({ customers }: { customers: PlatformPlanStats["customers"
                   </td>
                   <td className="px-3 py-2.5">
                     {c.planName ? (
-                      <span className="inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold" style={{ color: MENU_COLOR[c.menu], background: `${MENU_COLOR[c.menu]}14`, boxShadow: `inset 0 0 0 1px ${MENU_COLOR[c.menu]}40` }}>
+                      <span className="inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold" style={{ color: ink(MENU_COLOR[c.menu]), background: `${MENU_COLOR[c.menu]}14`, boxShadow: `inset 0 0 0 1px ${MENU_COLOR[c.menu]}40` }}>
                         {c.planName}
                       </span>
                     ) : (

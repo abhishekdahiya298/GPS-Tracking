@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, MapPinOff, Smartphone, SmartphoneNfc, WifiOff } from "lucide-react";
 import type { DriverAppState } from "@/lib/driver-app";
 import { cn } from "@/lib/cn";
@@ -18,7 +19,7 @@ export function AppStateChip({ state, className }: { state: DriverAppState; clas
     <span
       title={s.hint}
       className={cn("inline-flex h-6 w-fit items-center gap-1 whitespace-nowrap rounded-full px-2 text-2xs font-semibold", className)}
-      style={{ color: s.color, background: `color-mix(in srgb, ${s.color} 11%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${s.color} 25%, transparent)` }}
+      style={{ color: ink(s.color), background: `color-mix(in srgb, ${s.color} 11%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${s.color} 25%, transparent)` }}
     >
       <s.Icon className="size-3.5" aria-hidden="true" />
       {s.label}
@@ -32,7 +33,7 @@ export function Battery({ pct, charging, className }: { pct: number | null; char
   const Icon = charging ? BatteryCharging : pct < 20 ? BatteryLow : pct < 60 ? BatteryMedium : BatteryFull;
   const color = charging ? "#15803d" : pct < 20 ? "#b91c1c" : pct < 50 ? "#b45309" : "#15803d";
   return (
-    <span className={cn("inline-flex items-center gap-0.5 text-2xs font-semibold tabular-nums", className)} style={{ color }} title={charging ? "Phone battery, charging" : "Phone battery"}>
+    <span className={cn("inline-flex items-center gap-0.5 text-2xs font-semibold tabular-nums", className)} style={{ color: ink(color) }} title={charging ? "Phone battery, charging" : "Phone battery"}>
       <Icon className="size-4" aria-hidden="true" />
       {pct}%
     </span>

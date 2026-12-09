@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { Segmented } from "@/components/ui/segmented";
 import {
   DEFAULT_MENU_LAYOUT,
@@ -141,7 +142,7 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
         return (
           <th key={p.id} className={cn("min-w-[112px] px-1 pb-2 pt-0 text-center align-bottom", changedPlans.includes(p) && "bg-primary/5", sel && "bg-primary/10")}>
             <button type="button" onClick={() => setPreview(p.id)} className="grid w-full cursor-pointer justify-items-center gap-0.5 border-0 bg-transparent pt-2" style={{ boxShadow: `inset 0 3px 0 ${fam.color}` }} title={tab === "menu" ? "Preview this plan's menu" : undefined}>
-              <span className="text-3xs font-bold uppercase tracking-wide" style={{ color: fam.color }}>
+              <span className="text-3xs font-bold uppercase tracking-wide" style={{ color: ink(fam.color) }}>
                 {fam.title}
               </span>
               <span className="max-w-full truncate text-ui font-bold">{p.name}</span>

@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverStatus, sinceText, type DriverStatus, type DriverStatusKey } from "@rio-gps/core/driver-status";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { VehiclePicture, type PictureState } from "@/components/app/vehicle-picture";
@@ -393,7 +394,7 @@ const STATE_LOOK: Record<StateKey, { label: string; color: string }> = Object.fr
 function StatePill({ k, speed, since }: { k: StateKey; speed?: string; since?: string | null }) {
   const s = STATE_LOOK[k];
   return (
-    <span className="inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-2xs font-semibold" style={{ color: s.color, background: `color-mix(in srgb, ${s.color} 12%, transparent)` }}>
+    <span className="inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-2xs font-semibold" style={{ color: ink(s.color), background: `color-mix(in srgb, ${s.color} 12%, transparent)` }}>
       {s.label}{speed ? ` · ${speed}` : since && since !== "just now" ? ` · ${since}` : ""}
     </span>
   );
@@ -525,7 +526,7 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
       </div>
       {loc && (
         <div className="flex min-w-0 items-start gap-1 text-xs leading-4">
-          <MapPin className="size-3.5 shrink-0" style={{ color }} aria-hidden="true" />
+          <MapPin className="size-3.5 shrink-0" style={{ color: ink(color) }} aria-hidden="true" />
           <span className="break-words">{address?.label ?? placeText(addr, loc.latitude, loc.longitude)}</span>
         </div>
       )}
@@ -657,7 +658,7 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
           </div>
           {loc ? (
             <p className="m-0 flex items-start gap-1.5 text-ui">
-              <MapPin className="mt-0.5 size-4 shrink-0" style={{ color }} aria-hidden="true" />
+              <MapPin className="mt-0.5 size-4 shrink-0" style={{ color: ink(color) }} aria-hidden="true" />
               {address?.label ?? placeText(addr, loc.latitude, loc.longitude)}
             </p>
           ) : (

@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { phoneLabel } from "../../_fleet/vehicle-state";
 import { isSilent } from "@rio-gps/core/freshness";
 import { VehicleDocumentsDialog, VehicleDocumentsPanel } from "./vehicle-documents-panel";
@@ -365,7 +366,7 @@ export function VehiclePageView({
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-ui font-semibold">{m.name}</span>
-                        <span className="block text-xs font-semibold" style={{ color: c }}>
+                        <span className="block text-xs font-semibold" style={{ color: ink(c) }}>
                           {m.status.state === "overdue" ? "Overdue" : m.status.kmRemaining !== null ? `in ${u.fmtDist(Math.max(0, m.status.kmRemaining), 0)}` : m.status.daysRemaining !== null ? `in ${m.status.daysRemaining} days` : "OK"}
                         </span>
                       </span>

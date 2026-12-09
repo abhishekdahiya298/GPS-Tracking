@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { CancelLoadDialog } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
@@ -37,7 +38,7 @@ function StopCard({ title, color, stop, arrivedAt, departedAt, number, numberLab
     <div className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-2 leading-snug">
       <span aria-hidden="true" className="mt-1 size-3 rounded-full border-[3px] bg-background" style={{ borderColor: color }} />
       <div className="min-w-0">
-        <span className="text-2xs font-bold uppercase tracking-wide" style={{ color }}>
+        <span className="text-2xs font-bold uppercase tracking-wide" style={{ color: ink(color) }}>
           {title}
         </span>
         <p className="m-0 truncate text-ui font-semibold" title={stop.address}>

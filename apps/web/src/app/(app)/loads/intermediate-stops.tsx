@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { DateTimeField } from "@/components/app/date-field";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
@@ -25,7 +26,7 @@ export const NUMBER_INPUT = "h-10 w-full min-w-0 rounded-lg border border-border
 export function StopLabel({ kind, title, zone }: { kind: StopKind; title: string; zone: string | null }) {
   return (
     <span className="grid gap-0 leading-tight">
-      <span className="flex items-center gap-2 whitespace-nowrap text-2xs font-bold uppercase tracking-wide" style={{ color: STOP_COLOR[kind] }}>
+      <span className="flex items-center gap-2 whitespace-nowrap text-2xs font-bold uppercase tracking-wide" style={{ color: ink(STOP_COLOR[kind]) }}>
         <span aria-hidden="true" className="size-3 shrink-0 rounded-full border-[3px] bg-background" style={{ borderColor: STOP_COLOR[kind] }} />
         {title}
       </span>
@@ -117,7 +118,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
   const pickupsEditor = locked ? null : (
     <>
       {pickups.map((r, i) => row(r, i + 2, pickups.length + 1))}
-      <button type="button" disabled={full} className={addButton} style={{ color: STOP_COLOR.pickup, borderColor: `${STOP_COLOR.pickup}66` }} onClick={addPickup}>
+      <button type="button" disabled={full} className={addButton} style={{ color: ink(STOP_COLOR.pickup), borderColor: `${STOP_COLOR.pickup}66` }} onClick={addPickup}>
         <Plus className="size-3.5" aria-hidden="true" /> Add pickup
       </button>
     </>
@@ -172,7 +173,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
 /** "+ Add delivery" under the final delivery. */
 export function AddDeliveryButton({ disabled, onClick }: { disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" disabled={disabled} className={addButton} style={{ color: STOP_COLOR.delivery, borderColor: `${STOP_COLOR.delivery}66` }} onClick={onClick}>
+    <button type="button" disabled={disabled} className={addButton} style={{ color: ink(STOP_COLOR.delivery), borderColor: `${STOP_COLOR.delivery}66` }} onClick={onClick}>
       <Plus className="size-3.5" aria-hidden="true" /> Add delivery
     </button>
   );

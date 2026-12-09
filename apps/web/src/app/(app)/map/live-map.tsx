@@ -209,7 +209,7 @@ function ListRow({
           )}
         </span>
         <span className="flex min-w-0 items-start gap-1 text-2xs leading-[15px] text-foreground/75">
-          <MapPin className="mt-px size-3 shrink-0" style={{ color: STATE_COLORS[look] }} aria-hidden="true" />
+          <MapPin className="mt-px size-3 shrink-0" style={{ color: ink(STATE_COLORS[look]) }} aria-hidden="true" />
           <span className="line-clamp-2 [overflow-wrap:anywhere]" title={address?.label ?? where}>
             {where}
           </span>

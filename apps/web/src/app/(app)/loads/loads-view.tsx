@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { AlertTriangle, ArrowRight, Clock, FileText, Map as MapIcon, MapPin, PackagePlus, PauseCircle, Package } from "lucide-react";
 import { haversineMeters } from "@rio-gps/core/geo";
@@ -112,7 +113,7 @@ export function RouteCell({ load }: { load: LoadSummaryDto }) {
         <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
       </span>
       <span className="flex justify-between gap-2 text-2xs">
-        <b style={{ color }}>{ended ? "Delivered" : load.intermediateStops.length ? `Stop ${load.stopIndex + 1} of ${load.intermediateStops.length + 2}` : `${u.fmtDist(left / 1000, 0)} left`}</b>
+        <b style={{ color: ink(color) }}>{ended ? "Delivered" : load.intermediateStops.length ? `Stop ${load.stopIndex + 1} of ${load.intermediateStops.length + 2}` : `${u.fmtDist(left / 1000, 0)} left`}</b>
         <span className="truncate text-muted-foreground">
           {load.eta ? `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}${load.eta.lateByMinutes !== null ? (load.eta.late ? ` · ${fmtMinutes(load.eta.lateByMinutes)} late` : " · on time") : ""}` : "—"}
         </span>

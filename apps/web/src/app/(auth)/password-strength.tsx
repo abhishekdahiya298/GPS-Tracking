@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 
 /** Four-bar strength meter under a new password (length and mix of character types). */
 export function PasswordStrength({ value, min }: { value: string; min: number }) {
@@ -18,7 +19,7 @@ export function PasswordStrength({ value, min }: { value: string; min: number })
           <span key={i} className="h-1.5 rounded-full" style={{ background: i <= score ? look.color : "var(--color-border)" }} />
         ))}
       </div>
-      <span className="text-xs" style={{ color: look.color }}>
+      <span className="text-xs" style={{ color: ink(look.color) }}>
         {look.label}
       </span>
     </div>
