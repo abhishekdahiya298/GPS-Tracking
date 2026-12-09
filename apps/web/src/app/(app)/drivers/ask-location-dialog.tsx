@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { Send, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -41,10 +42,10 @@ export function AskLocationDialog({ driverId, driverName, since, onClose, onSent
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent size="md" title={`Ask ${first} to turn on location`} description="They get a notification on their phone with a Turn on button.">
         <div className="grid gap-3 px-5 py-4">
-          <label className="grid gap-1.5 text-sm font-medium">
+          <Label className="grid gap-1.5">
             Message (optional)
             <Textarea value={message} maxLength={240} rows={3} onChange={(e) => setMessage(e.target.value)} />
-          </label>
+          </Label>
           <p className="m-0 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
             <ShieldCheck className="size-4 shrink-0" aria-hidden="true" /> {first} sees who asked. You can ask once every 15 minutes.
           </p>

@@ -15,6 +15,7 @@ import type { VehicleInfo } from "./live-map";
 import { SearchInput } from "@/components/app/search-input";
 import { RelativeTime } from "@/components/app/local-time";
 import { useUnits } from "@/components/app/units-context";
+import { Button, IconButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MapDriverDto } from "@/lib/driver-app";
 import type { CurrentDeviceLocation } from "@/lib/locations";
@@ -531,32 +532,33 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
       {d.load ? (
         <LoadMini load={d.load} onOpen={() => onLoad(d.load!)} />
       ) : canLoads && k !== "pending" ? (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={(e) => {
             e.stopPropagation();
             onAssign();
           }}
-          className="ml-[50px] inline-flex h-8 w-fit cursor-pointer items-center gap-1.5 rounded-md border border-primary/30 bg-background px-2.5 text-xs font-semibold text-primary shadow-sm transition-colors hover:border-primary/60 hover:bg-primary-soft/50"
+          className="ml-[50px] w-fit text-primary"
         >
-          <Package className="size-3.5" aria-hidden="true" /> Assign load
-        </button>
+          <Package aria-hidden="true" /> Assign load
+        </Button>
       ) : null}
       {k === "location_off" && (
         <span className="flex flex-wrap items-center gap-1.5">
           <MapPinOff className="size-3.5 text-danger" aria-hidden="true" />
           <span className="text-2xs text-danger">Ask the driver to turn location on</span>
           {d.app.canNotify && !canAskAgainAt(d.app.locationAskedAt) && (
-            <button
-              type="button"
+            <Button
+              size="sm"
               onClick={(e) => {
                 e.stopPropagation();
                 onAsk();
               }}
-              className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border-0 bg-primary px-2 text-xs font-semibold text-primary-foreground"
+              className="ml-auto h-7 gap-1 px-2 text-xs"
             >
-              <Send className="size-3.5" aria-hidden="true" /> Ask
-            </button>
+              <Send aria-hidden="true" /> Ask
+            </Button>
           )}
           {d.phone && (
             <a href={`tel:${d.phone}`} onClick={(e) => e.stopPropagation()} className={cn("inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs font-semibold text-foreground no-underline", !(d.app.canNotify && !canAskAgainAt(d.app.locationAskedAt)) && "ml-auto")}>
@@ -628,15 +630,15 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <button type="button" onClick={onPrev} aria-label="Previous driver" className="grid size-8 cursor-pointer place-items-center rounded-md border border-border bg-background hover:bg-muted">
-              <ChevronLeft className="size-4" aria-hidden="true" />
-            </button>
-            <button type="button" onClick={onNext} aria-label="Next driver" className="grid size-8 cursor-pointer place-items-center rounded-md border border-border bg-background hover:bg-muted">
-              <ChevronRight className="size-4" aria-hidden="true" />
-            </button>
-            <button type="button" onClick={onClose} aria-label="Close driver panel" className="grid size-8 cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-muted">
-              <X className="size-4" aria-hidden="true" />
-            </button>
+            <IconButton label="Previous driver" variant="secondary" size="icon-sm" onClick={onPrev}>
+              <ChevronLeft aria-hidden="true" />
+            </IconButton>
+            <IconButton label="Next driver" variant="secondary" size="icon-sm" onClick={onNext}>
+              <ChevronRight aria-hidden="true" />
+            </IconButton>
+            <IconButton label="Close driver panel" size="icon-sm" onClick={onClose}>
+              <X aria-hidden="true" />
+            </IconButton>
           </div>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -662,18 +664,18 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
             <p className="m-0 text-sm text-muted-foreground">No position yet.</p>
           )}
           {k === "location_off" && d.app.canNotify && !canAskAgainAt(d.app.locationAskedAt) && (
-            <button type="button" onClick={onAsk} className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border-0 bg-primary text-sm font-semibold text-primary-foreground">
-              <Send className="size-4" aria-hidden="true" /> Ask to turn location on
-            </button>
+            <Button onClick={onAsk}>
+              <Send aria-hidden="true" /> Ask to turn location on
+            </Button>
           )}
 
           {load ? (
             <section className="grid gap-2.5 rounded-xl border border-primary/25 bg-primary-soft/30 p-3">
               <div className="flex items-center gap-2">
                 <span className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">Load</span>
-                <button type="button" onClick={() => onLoad(load)} className="cursor-pointer border-0 bg-transparent p-0 text-base font-bold text-primary hover:underline">
+                <Button variant="link" size="text" onClick={() => onLoad(load)} className="text-base font-bold">
                   {load.reference}
-                </button>
+                </Button>
                 <span className="rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
                 {load.eta && <span className={cn("ml-auto text-xs font-bold", load.eta.late ? "text-danger" : "text-success")}>ETA {stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}</span>}
               </div>
@@ -684,13 +686,13 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
                   <Package className="size-4" aria-hidden="true" /> Open load
                 </Link>
                 {canLoads ? (
-                  <button type="button" onClick={() => onChangeDriver(load)} className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-navy hover:bg-muted dark:text-foreground">
-                    <Users className="size-4" aria-hidden="true" /> Change driver
-                  </button>
+                  <Button variant="secondary" onClick={() => onChangeDriver(load)}>
+                    <Users aria-hidden="true" /> Change driver
+                  </Button>
                 ) : (
-                  <button type="button" onClick={() => onLoad(load)} className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold">
+                  <Button variant="secondary" onClick={() => onLoad(load)}>
                     Quick view
-                  </button>
+                  </Button>
                 )}
               </div>
             </section>
@@ -700,12 +702,12 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
                 <b>No load right now.</b> <span className="text-muted-foreground">Give {d.name.split(" ")[0]} the next one.</span>
               </p>
               <span className="flex flex-wrap gap-2">
-                <button type="button" onClick={onAssign} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-navy px-3 text-sm font-semibold text-white">
-                  <Package className="size-4" aria-hidden="true" /> Assign load
-                </button>
-                <button type="button" onClick={onNewLoad} className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm font-semibold text-primary">
-                  <Plus className="size-4" aria-hidden="true" /> New load
-                </button>
+                <Button onClick={onAssign}>
+                  <Package aria-hidden="true" /> Assign load
+                </Button>
+                <Button variant="secondary" onClick={onNewLoad}>
+                  <Plus aria-hidden="true" /> New load
+                </Button>
               </span>
             </section>
           ) : null}

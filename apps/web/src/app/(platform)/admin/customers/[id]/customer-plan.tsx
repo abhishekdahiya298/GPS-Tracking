@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox, Input, Select, Textarea } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { MODULE_LABEL, money, monthLabel, termsSummary } from "@/lib/plan-format";
@@ -227,9 +227,9 @@ function ChangePlanDialog({ customerId, customerName, current, plans, onClose, d
           <fieldset className="m-0 grid gap-2 border-0 p-0">
             <legend className="mb-1 p-0 text-sm font-medium">Includes</legend>
             {(["gps", "loads"] as const).map((m) => (
-              <label key={m} className="flex items-center gap-2 text-sm">
+              <CheckLabel key={m}>
                 <Checkbox checked={d[m]} onChange={(e) => set({ [m]: e.target.checked })} /> {MODULE_LABEL[m]}
-              </label>
+              </CheckLabel>
             ))}
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -268,9 +268,9 @@ function ChangePlanDialog({ customerId, customerName, current, plans, onClose, d
               <fieldset className="m-0 grid grid-cols-1 gap-1 border-0 p-0 sm:grid-cols-2">
                 <legend className="mb-1 p-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Features</legend>
                 {FEATURES.map((f) => (
-                  <label key={f} className="flex items-center gap-2 text-sm">
+                  <CheckLabel key={f}>
                     <Checkbox checked={!d.locked.includes(f)} onChange={(e) => set({ locked: e.target.checked ? d.locked.filter((x) => x !== f) : [...d.locked, f] })} /> {FEATURE_LABEL[f]}
-                  </label>
+                  </CheckLabel>
                 ))}
               </fieldset>
             </div>

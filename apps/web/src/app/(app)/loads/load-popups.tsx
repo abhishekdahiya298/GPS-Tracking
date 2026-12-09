@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 /**
  * Every load action as a popup on the same screen (A03B, A09L): quick view, change driver,
@@ -415,9 +416,9 @@ export function ShareLinkDialog({ load, onClose }: { load: LoadSummaryDto; onClo
               </Button>
             </div>
             <div className="grid gap-1">
-              <label htmlFor="share-to" className="text-ui font-semibold">
+              <Label htmlFor="share-to">
                 Send to (email or phone)
-              </label>
+              </Label>
               <Input id="share-to" value={to} onChange={(e) => setTo(e.target.value)} placeholder="ops@customer.com or +1 416 555 0100" />
               <p className="m-0 text-2xs text-muted-foreground">Opens your email or messages app with the link filled in. The link stops working when the load ends.</p>
             </div>

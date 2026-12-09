@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { DateField } from "@/components/app/date-field";
 import { DialogOverlay } from "@/components/ui/dialog";
 import { Download, Eye, FileText, Image as ImageIcon, MoreHorizontal, Plus, Trash2, Upload, X } from "lucide-react";
@@ -243,15 +244,15 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
               </fieldset>
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
                 <div className="grid gap-1">
-                  <label htmlFor="dd-title" className="text-ui font-semibold">
+                  <Label htmlFor="dd-title">
                     Name <span className="font-normal text-muted-foreground">(optional)</span>
-                  </label>
+                  </Label>
                   <Input id="dd-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder={DRIVER_DOC_LABEL[kind]} />
                 </div>
                 <div className="grid gap-1">
-                  <label htmlFor="dd-exp" className="text-ui font-semibold">
+                  <Label htmlFor="dd-exp">
                     Expires <span className="font-normal text-muted-foreground">(optional)</span>
-                  </label>
+                  </Label>
                   <DateField id="dd-exp" title="Expiry date" value={expires} onChange={(e) => setExpires(e.target.value)} />
                 </div>
               </div>

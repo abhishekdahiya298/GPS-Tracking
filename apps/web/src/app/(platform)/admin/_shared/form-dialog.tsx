@@ -6,7 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox, Input, Select, Textarea } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 
@@ -96,13 +96,13 @@ export function FormDialog({
               );
               if (f.kind === "checkbox") {
                 return wrap(
-                  <label className="flex cursor-pointer items-start gap-2 text-sm">
+                  <CheckLabel className="items-start">
                     <Checkbox checked={Boolean(values[f.name])} onChange={(e) => set(f.name, e.target.checked)} className="mt-0.5" />
                     <span>
                       <span className="font-medium">{f.label}</span>
                       {f.description && <span className="block text-xs text-muted-foreground">{f.description}</span>}
                     </span>
-                  </label>
+                  </CheckLabel>
                 );
               }
               if (f.kind === "customer") {

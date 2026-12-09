@@ -19,7 +19,7 @@ import { EmptyState } from "@/components/app/states";
 import { useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import { mainCluster } from "@/lib/map-fit";
@@ -378,9 +378,9 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
           </p>
           <p className="m-0 truncate text-xs text-muted-foreground">{[sel.load.carrierName, sel.load.driverName, sel.load.vehicle?.name].filter(Boolean).join(" · ") || "No driver yet"}</p>
         </div>
-        <button type="button" aria-label="Close load details" onClick={() => setSelected(null)} className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground">
-          <X className="size-4" aria-hidden="true" />
-        </button>
+        <IconButton label="Close load details" size="icon-sm" onClick={() => setSelected(null)} className="shrink-0 text-muted-foreground hover:text-foreground">
+          <X aria-hidden="true" />
+        </IconButton>
       </div>
       <div className="grid gap-2.5 overflow-y-auto p-3">
         <StopsTimeline load={sel.load} />
@@ -521,9 +521,9 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
             <div className="rounded-lg border border-border bg-background/95 px-3 py-2 text-xs shadow-card">
               <div className="mb-1 flex items-center justify-between gap-3">
                 <span className="font-semibold">Legend</span>
-                <button type="button" onClick={toggleLegend} aria-label="Hide legend" className="grid size-5 cursor-pointer place-items-center rounded border-0 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground">
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
+                <IconButton label="Hide legend" size="icon-sm" onClick={toggleLegend} className="size-5 rounded text-muted-foreground hover:text-foreground [&_svg]:size-3.5">
+                  <X aria-hidden="true" />
+                </IconButton>
               </div>
               <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0">
                 {(["on_time", "late", "off", "waiting"] as const).map((k) => (

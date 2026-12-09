@@ -23,7 +23,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Checkbox, Input, Select } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
@@ -285,9 +285,9 @@ function RenewalDialog({ item, vehicles, members, myUserId, onClose, onSaved }: 
               <legend className="mb-1 text-sm font-medium">Email when due soon or expired</legend>
               <div className="grid max-h-36 gap-1.5 overflow-auto rounded-md border border-border p-2">
                 {members.map((m) => (
-                  <label key={m.id} className="flex items-center gap-2 text-sm">
+                  <CheckLabel key={m.id}>
                     <Checkbox name="notify" value={m.id} defaultChecked={item ? item.notifyUserIds.includes(m.id) : m.id === myUserId} /> {m.label}
-                  </label>
+                  </CheckLabel>
                 ))}
               </div>
             </fieldset>

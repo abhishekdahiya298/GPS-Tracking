@@ -23,7 +23,8 @@ import { DriverAvatar } from "../drivers/drivers-view";
 import { useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
 import type { GeofenceDto } from "@/lib/alerts";
@@ -1150,14 +1151,9 @@ export function LiveMap({
         }}
       >
         <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5" style={{ background: STATE_COLORS[selState] }} />
-        <button
-          type="button"
-          aria-label="Close vehicle details"
-          className="absolute right-2 top-2 z-[1] grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-background/70 text-muted-foreground hover:bg-background hover:text-foreground"
-          onClick={() => setSelected(null)}
-        >
-          <X className="size-4" aria-hidden="true" />
-        </button>
+        <IconButton label="Close vehicle details" size="icon-sm" className="absolute right-2 top-2 z-[1] size-7 bg-background/70 text-muted-foreground hover:bg-background hover:text-foreground" onClick={() => setSelected(null)}>
+          <X aria-hidden="true" />
+        </IconButton>
         {/* Header: opens the vehicle's full page. */}
         {(() => {
           const head = (
@@ -1407,26 +1403,7 @@ export function LiveMap({
             </Menu.Root>
           </div>
           <div className="flex-1" />
-          <div role="radiogroup" aria-label="Map style" className="pointer-events-auto flex gap-0.5 rounded-lg bg-background p-1 shadow-pop">
-            {styles.map((st) => {
-              const on = mapStyle === st.id;
-              return (
-                <button
-                  key={st.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => !on && switchStyle(st.id)}
-                  className={cn(
-                    "h-7 cursor-pointer rounded-md border-0 px-3 text-ui font-semibold transition-colors",
-                    on ? "bg-primary text-primary-foreground" : "bg-transparent text-foreground hover:bg-muted"
-                  )}
-                >
-                  {st.label}
-                </button>
-              );
-            })}
-          </div>
+          <Segmented label="Map style" size="md" solid className="pointer-events-auto p-1 shadow-pop" value={mapStyle} onChange={(id) => id !== mapStyle && switchStyle(id)} options={styles.map((st) => ({ value: st.id, label: st.label }))} />
         </div>
 
         {/* Right rail: zoom, north, my location, full screen. */}
@@ -1473,9 +1450,9 @@ export function LiveMap({
           <div className="pointer-events-none absolute inset-x-0 top-16 z-[1] flex justify-center">
             <span role="status" className="pointer-events-auto inline-flex animate-in items-center gap-2 rounded-full bg-foreground px-3 py-1.5 text-xs font-medium text-background shadow-pop">
               <LocateFixed className="size-3.5" aria-hidden="true" /> Following {deviceLabel(sel)}
-              <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-background underline" onClick={() => setFollow(false)}>
+              <Button variant="link" size="text" className="text-background underline" onClick={() => setFollow(false)}>
                 Stop
-              </button>
+              </Button>
             </span>
           </div>
         )}

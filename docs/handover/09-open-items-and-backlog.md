@@ -13,7 +13,10 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - **Dates**: `DateField` / `DateTimeField` (`components/app/date-field.tsx`) replace every browser date box (licence expiry, documents, maintenance, renewals, console maps, full-page load form). The guard test blocks `type="date"`.
 - **Segmented**: one either/or switch (`components/ui/segmented.tsx`) for density, This week/Today/All time, ranges, trips by vehicle/driver, plan menu places.
 - Drivers list has a phone card layout.
-- Next: raw `<label>`s onto `Field`, the custom buttons inside the map panels, a dark-mode pass by eye over maps and charts, segmented switches inside the live map and history panels.
+- **Form labels**: `Label` (field name) and `CheckLabel` (tick box / radio with text) in `components/ui/label.tsx` replace hand-styled `<label>`s across the app; the guard test blocks new hand-styled ones. Card-style pickers and upload boxes keep their own label on purpose.
+- **Map and history panels**: time range, replay speed and map style are `Segmented` (`solid` for the white bar over the map); panel actions, close and previous/next are `Button` / `IconButton`; in-sentence links are `<Button variant="link" size="text">`. Status tiles, vehicle cards, the Vehicles/Drivers switch, map zoom rail and play button stay custom.
+- **Dark mode**: checked by script on 17 pages (text contrast under 3:1 and sideways scroll, both now zero). Status colours used as text go through `ink()` (`lib/ink.ts`, strength `--ink-strength` in `globals.css`) so "Stopped" and "overdue" stay readable on dark cards; the dashboard map legend follows the theme.
+- Next: the same pass on the platform console pages and the public share/track pages; a few card-style radio pickers (signup, settings, console maps) could share one component.
 
 ## Load stops, pickup numbers, where it is now · 2026-12-08 (local review)
 

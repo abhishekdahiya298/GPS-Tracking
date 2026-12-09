@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Checkbox, Input, Select } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toaster";
 import type { AlertRuleDto } from "@/lib/alerts";
@@ -552,9 +552,9 @@ function NewRuleDialog({
               </Field>
             )}
           </div>
-          <label className="flex items-center gap-2 text-sm">
+          <CheckLabel>
             <Checkbox name="notifyEmail" /> Also send an email
-          </label>
+          </CheckLabel>
           {error && <Alert tone="danger">{error}</Alert>}
           <DialogFooter>
             <Button

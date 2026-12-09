@@ -38,4 +38,21 @@ describe("design guard", () => {
     const bad = SOURCES.filter(({ p }) => !p.startsWith("components/app/date-")).flatMap(({ p, s }) => [...s.matchAll(/type="(date|datetime-local)"/g)].map((m) => `${p}: ${m[0]} → DateField / DateTimeField`));
     expect(bad).toEqual([]);
   });
+
+  it("uses the shared Label / CheckLabel for form labels", () => {
+    const bad = SOURCES.filter(({ p }) => !p.startsWith("components/ui/")).flatMap(({ p, s }) =>
+      [...s.matchAll(/<label\b[^>]*className="([^"]*)"/g)]
+        .filter((m) => /^(grid gap-[\d.]+ |m-0 )?text-(sm|ui) font-(medium|semibold)$/.test(m[1]!) || /^flex (cursor-pointer )?items-(center|start) gap-2 text-sm$/.test(m[1]!))
+        .map((m) => `${p}: <label className="${m[1]}"> → Label / CheckLabel / Field`)
+    );
+    expect(bad).toEqual([]);
+  });
+
+  it("uses Button for text links and Segmented for either/or switches", () => {
+    const bad = SOURCES.filter(({ p }) => !p.startsWith("components/ui/")).flatMap(({ p, s }) => [
+      ...[...s.matchAll(/<button\b[^>]*className="[^"]*bg-transparent p-0[^"]*text-primary[^"]*"/g)].map(() => `${p}: hand-built text link → <Button variant="link" size="text">`),
+      ...[...s.matchAll(/"bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground/g)].map(() => `${p}: hand-built switch → <Segmented>`)
+    ]);
+    expect(bad).toEqual([]);
+  });
 });

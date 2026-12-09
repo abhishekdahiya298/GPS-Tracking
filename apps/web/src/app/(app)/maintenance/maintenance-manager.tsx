@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { DateField } from "@/components/app/date-field";
 import { AlertTriangle, CalendarCheck, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, History, Layers, Plus, Trash2, Wrench, X } from "lucide-react";
 import { FilterTiles } from "@/components/app/list-kit";
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox, Input, Select } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
@@ -203,7 +204,7 @@ export function MaintenanceManager(props: { initial: ItemDto[]; vehicles: Vehicl
                           </span>
                           <span className="grid min-w-0 leading-tight">
                             <b className="truncate text-ui text-foreground">{worst.name}</b>
-                            <span className="text-xs font-semibold" style={{ color: COLOR[worst.status.state] }}>
+                            <span className="text-xs font-semibold" style={{ color: ink(COLOR[worst.status.state]) }}>
                               {dueText(worst)}
                             </span>
                           </span>
@@ -388,9 +389,9 @@ function AddReminderDialog({ open, onOpenChange, vehicleId, vehicles, members, m
               <legend className="mb-1 text-sm font-medium">Email when due soon or overdue</legend>
               <div className="grid max-h-36 gap-1.5 overflow-auto rounded-md border border-border p-2">
                 {members.map((m) => (
-                  <label key={m.id} className="flex items-center gap-2 text-sm">
+                  <CheckLabel key={m.id}>
                     <Checkbox name="notify" value={m.id} defaultChecked={m.id === myUserId} /> {m.label}
-                  </label>
+                  </CheckLabel>
                 ))}
               </div>
             </fieldset>
@@ -498,7 +499,7 @@ function ServiceRow({ i, vehicle, active, every, due, canWrite, onOpen, onDone }
         <span className="h-1.5 overflow-hidden rounded-full bg-muted">
           <span className="block h-full rounded-full" style={{ width: `${used(i)}%`, background: c }} />
         </span>
-        <span className="truncate text-xs font-bold" style={{ color: c }}>
+        <span className="truncate text-xs font-bold" style={{ color: ink(c) }}>
           {due}
         </span>
       </span>
@@ -531,7 +532,7 @@ function ServiceRecord({ i, every, due, remaining, canWrite, onClose, onDone, on
         <div className="min-w-0 flex-1">
           <p className="m-0 truncate text-xs text-muted-foreground">{i.vehicleName}</p>
           <h2 className="m-0 truncate text-lg font-extrabold text-primary">{i.name}</h2>
-          <span className="mt-1 inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold" style={{ color: c, background: `color-mix(in srgb, ${c} 12%, var(--color-background))` }}>
+          <span className="mt-1 inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold" style={{ color: ink(c), background: `color-mix(in srgb, ${c} 12%, var(--color-background))` }}>
             {label} · {due}
           </span>
         </div>

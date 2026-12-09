@@ -7,6 +7,7 @@
  * keeping every ignition/motion change and reporting gap), with distance and top speed worked
  * out from all points, so a week or a month always shows from start to end.
  */
+import { ink } from "@/lib/ink";
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import maplibregl from "maplibre-gl";
 import { CalendarDays, ChevronLeft, ChevronRight, CircleStop, Clock, Gauge, History, Lock, Pause, Pencil, Play, Route, Timer, X } from "lucide-react";
@@ -17,7 +18,8 @@ import { DateRangeCalendar, daySpan, shortDay, type DayRange } from "@/component
 import { useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LocationPoint } from "@/lib/locations";
 import { placeText, useAddressState } from "@/lib/use-address";
@@ -62,7 +64,7 @@ function EventRow({ e, last, active, onPick }: { e: TimelineEvent; last: boolean
       <button type="button" onClick={onPick} className="min-w-0 cursor-pointer border-0 bg-transparent py-1.5 pr-1 text-left">
         <span className="flex items-baseline justify-between gap-2">
           <b className="truncate text-ui text-foreground">{title}</b>
-          <span className="shrink-0 text-xs font-bold" style={{ color: k.color }}>
+          <span className="shrink-0 text-xs font-bold" style={{ color: ink(k.color) }}>
             {hm(e.endMs - e.startMs)}
           </span>
         </span>
@@ -417,28 +419,19 @@ export function HistoryPanel({
         </Button>
       </div>
 
-      <div role="radiogroup" aria-label="Time range" className="grid grid-cols-5 gap-0.5 rounded-lg bg-muted p-0.5">
-        {(
-          [
-            ["24h", "24 h"],
-            ["today", "Today"],
-            ["yesterday", "Yesterday"],
-            ["7d", "7 days"],
-            ["custom", "Custom"]
-          ] as [Range, string][]
-        ).map(([v, l]) => (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={range === v}
-            onClick={() => pickRange(v)}
-            className={cn("h-7 cursor-pointer rounded-md border-0 px-0.5 text-xs font-semibold", range === v ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground hover:text-foreground")}
-          >
-            {l}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Time range"
+        fill
+        value={range === "day" ? "custom" : range}
+        onChange={pickRange}
+        options={[
+          { value: "24h", label: "24 h" },
+          { value: "today", label: "Today" },
+          { value: "yesterday", label: "Yesterday" },
+          { value: "7d", label: "7 days" },
+          { value: "custom", label: "Custom" }
+        ]}
+      />
 
       {editing ? (
         <DateRangeCalendar
@@ -486,9 +479,9 @@ export function HistoryPanel({
           <span className="flex-1">
             {plan?.planName ?? "Your plan"} shows {plan?.limits.historyDays && plan.limits.historyDays > 1 ? `the last ${plan.limits.historyDays} days` : "today only"}. Earlier trips come with a paid plan.
           </span>
-          <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-bold text-primary" onClick={() => requestUpgrade(["trip_history"])}>
+          <Button variant="link" size="text" className="font-bold" onClick={() => requestUpgrade(["trip_history"])}>
             Upgrade
-          </button>
+          </Button>
         </div>
       )}
 
@@ -587,20 +580,7 @@ export function HistoryPanel({
                 <span className="text-2xs text-muted-foreground">
                   {u.fmtDist((stats.cumKm[cursor] ?? 0) * kmScale, 0)} of {u.fmtDist(km, 0)}
                 </span>
-                <div role="radiogroup" aria-label="Replay speed" className="ml-auto flex gap-0.5 rounded-md bg-muted p-0.5">
-                  {SPEEDS.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      role="radio"
-                      aria-checked={speed === s}
-                      onClick={() => setSpeed(s)}
-                      className={cn("h-6 cursor-pointer rounded border-0 px-2 text-2xs font-bold", speed === s ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}
-                    >
-                      {s}×
-                    </button>
-                  ))}
-                </div>
+                <Segmented label="Replay speed" size="xs" className="ml-auto" value={speed} onChange={setSpeed} options={SPEEDS.map((s) => ({ value: s, label: `${s}×` }))} />
               </div>
             </div>
 
@@ -691,33 +671,23 @@ function TripHistoryPage(P: PageProps) {
       {/* Toolbar: vehicle, range, the window in words. */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-background p-2.5 shadow-card">
         {P.vehiclePicker}
-        <div role="radiogroup" aria-label="Time range" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
-          {(
-            [
-              ["24h", "Last 24 hours"],
-              ["today", "Today"],
-              ["yesterday", "Yesterday"],
-              ["7d", "Last 7 days"],
-              ["custom", "Custom"]
-            ] as [Range, string][]
-          ).map(([v, l]) => (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={P.range === v || (v === "custom" && P.range === "day")}
-              onClick={() => {
-                setOpenTrip(null);
-                setOpenDay(null);
-                P.pickRange(v);
-              }}
-              className={cn("inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border-0 px-3 text-ui font-semibold", P.range === v || (v === "custom" && P.range === "day") ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground hover:text-foreground")}
-            >
-              {v === "custom" && <CalendarDays className="size-3.5" aria-hidden="true" />}
-              {l}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Time range"
+          size="md"
+          value={P.range === "day" ? "custom" : P.range}
+          onChange={(v: Range) => {
+            setOpenTrip(null);
+            setOpenDay(null);
+            P.pickRange(v);
+          }}
+          options={[
+            { value: "24h", label: "Last 24 hours" },
+            { value: "today", label: "Today" },
+            { value: "yesterday", label: "Yesterday" },
+            { value: "7d", label: "Last 7 days" },
+            { value: "custom", label: "Custom", icon: CalendarDays }
+          ]}
+        />
         {P.steppable && (
           <span className="flex items-center gap-1">
             <Button variant="secondary" size="icon-sm" aria-label="Previous day" onClick={() => P.showDay(addDays(P.range === "today" ? P.todayKey : P.shownDay, -1))}>
@@ -747,9 +717,9 @@ function TripHistoryPage(P: PageProps) {
           <span className="flex-1">
             {P.plan?.planName ?? "Your plan"} shows {P.plan?.limits.historyDays && P.plan.limits.historyDays > 1 ? `the last ${P.plan.limits.historyDays} days` : "today only"}. Earlier trips come with a paid plan.
           </span>
-          <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-bold text-primary" onClick={() => P.requestUpgrade(["trip_history"])}>
+          <Button variant="link" size="text" className="font-bold" onClick={() => P.requestUpgrade(["trip_history"])}>
             Upgrade
-          </button>
+          </Button>
         </div>
       )}
       {P.error && <Alert tone="warning">{P.error}</Alert>}
@@ -785,9 +755,9 @@ function TripHistoryPage(P: PageProps) {
                 {l}
               </span>
             ))}
-            <button type="button" onClick={P.fitAll} className="pointer-events-auto inline-flex h-7 cursor-pointer items-center rounded-full border-0 bg-background/95 px-2.5 text-xs font-semibold text-primary shadow-card hover:bg-background">
+            <Button variant="secondary" size="sm" onClick={P.fitAll} className="pointer-events-auto h-7 rounded-full px-2.5 text-xs text-primary">
               Fit all
-            </button>
+            </Button>
             {P.overview && <span className="inline-flex h-7 items-center rounded-full bg-primary-soft px-2.5 text-xs font-semibold text-primary shadow-card">Simplified line · {track.length.toLocaleString("en-US")} of {P.overview.totalPoints.toLocaleString("en-US")} points</span>}
           </div>
 
@@ -801,9 +771,9 @@ function TripHistoryPage(P: PageProps) {
                   </p>
                   <TripPlaces track={track} e={trip} />
                 </div>
-                <button type="button" aria-label="Close trip" onClick={() => setOpenTrip(null)} className="grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-muted">
-                  <X className="size-4" aria-hidden="true" />
-                </button>
+                <IconButton label="Close trip" size="icon-sm" onClick={() => setOpenTrip(null)}>
+                  <X aria-hidden="true" />
+                </IconButton>
               </div>
               <div className="grid grid-cols-3 gap-2 p-3">
                 {[
@@ -872,13 +842,7 @@ function TripHistoryPage(P: PageProps) {
                   aria-valuetext={p ? `${t.dateTimeSec(p.recordedAt)}, ${u.fmtSpeed(p.speedKph)}` : undefined}
                 />
               </div>
-              <div role="radiogroup" aria-label="Replay speed" className="row-span-2 flex gap-0.5 rounded-lg bg-muted p-0.5">
-                {SPEEDS.map((sp) => (
-                  <button key={sp} type="button" role="radio" aria-checked={P.speed === sp} onClick={() => P.setSpeed(sp)} className={cn("h-7 cursor-pointer rounded-md border-0 px-2.5 text-xs font-bold", P.speed === sp ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}>
-                    {sp}×
-                  </button>
-                ))}
-              </div>
+              <Segmented label="Replay speed" className="row-span-2 self-center" value={P.speed} onChange={P.setSpeed} options={SPEEDS.map((sp) => ({ value: sp, label: `${sp}×` }))} />
               <div className="relative h-3.5 text-2xs text-muted-foreground">
                 {P.ticks.map((ms: number, i: number) => (
                   <span key={i} className="absolute -translate-x-1/2 whitespace-nowrap tabular-nums" style={{ left: `${P.pct(ms)}%` }}>
@@ -956,9 +920,9 @@ function TripHistoryPage(P: PageProps) {
                               </li>
                             ))}
                           <li className="px-3 py-2">
-                            <button type="button" onClick={() => P.showDay(d.day)} className="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-primary hover:underline">
+                            <Button variant="link" size="text" onClick={() => P.showDay(d.day)} className="text-xs font-semibold">
                               See every point for this day →
-                            </button>
+                            </Button>
                           </li>
                         </ol>
                       )}

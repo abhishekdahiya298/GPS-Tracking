@@ -118,7 +118,7 @@ export function FleetGlance({ offlineSeconds, className, mapClassName, initial =
       </CardHeader>
       <div ref={box} className={cn("relative bg-[#eef2f7] dark:bg-muted", mapClassName ?? "h-[300px] sm:h-[360px]")}>
         {visible ? <GlanceMap offlineSeconds={offlineSeconds} filter={filter} onDevices={setList} /> : <MapPlaceholder />}
-        <ul aria-label="Map legend" className="pointer-events-none absolute bottom-2 left-2 m-0 flex list-none flex-wrap gap-x-3 gap-y-1 rounded-lg bg-white/90 px-2.5 py-1.5 p-0 text-2xs font-medium text-foreground shadow-card backdrop-blur">
+        <ul aria-label="Map legend" className="pointer-events-none absolute bottom-2 left-2 m-0 flex list-none flex-wrap gap-x-3 gap-y-1 rounded-lg bg-background/90 px-2.5 py-1.5 text-2xs font-medium text-foreground shadow-card backdrop-blur">
           {LEGEND.map(([s, label]) => (
             <li key={s} className="flex items-center gap-1.5 px-0.5">
               <span aria-hidden="true" className="size-2 rounded-full" style={{ background: STATE_COLORS[s] }} />

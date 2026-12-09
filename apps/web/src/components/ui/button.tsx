@@ -21,7 +21,9 @@ export const buttonVariants = cva(
         md: "h-9 px-4",
         lg: "h-11 px-5 text-[15px]",
         icon: "h-9 w-9 p-0",
-        "icon-sm": "h-8 w-8 p-0"
+        "icon-sm": "h-8 w-8 p-0",
+        /** A link inside a sentence: no box, takes the size of the text around it. */
+        text: "h-auto p-0 [font-size:inherit] leading-[inherit]"
       }
     },
     defaultVariants: { variant: "primary", size: "md" }

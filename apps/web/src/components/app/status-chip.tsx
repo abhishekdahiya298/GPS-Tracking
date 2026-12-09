@@ -1,3 +1,4 @@
+import { ink } from "@/lib/ink";
 import { CircleDashed, CircleParking, CircleStop, Navigation, PowerOff, Radio, Timer, Unplug, WifiOff, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -26,7 +27,7 @@ export function StatusChip({ status, label, className }: { status: StatusKey; la
   return (
     <span
       className={cn("inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold", className)}
-      style={{ color: t.color, background: `color-mix(in srgb, ${t.color} 12%, var(--color-background))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${t.color} 26%, transparent)` }}
+      style={{ color: ink(t.color), background: `color-mix(in srgb, ${t.color} 12%, var(--color-background))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${t.color} 26%, transparent)` }}
     >
       <Icon className={cn("size-3.5", status === "moving" && "motion-safe:animate-pulse")} aria-hidden="true" />
       {label ?? t.label}

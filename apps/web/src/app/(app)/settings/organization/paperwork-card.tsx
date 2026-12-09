@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { Camera, FileText, Mail, Plus, ScanLine, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -155,14 +156,14 @@ export function PaperworkCard({ initial }: { initial: PaperworkSettings }) {
             </p>
           </section>
           <section id="load-emails" className="grid scroll-mt-24 gap-3 rounded-xl border border-border p-3">
-            <label className="grid gap-2 text-sm font-semibold">
+            <Label className="grid gap-2">
               Tracking alert emails
               <Select value={v.loadAlertEmail ?? "once"} onChange={e => setV({ ...v, loadAlertEmail: e.target.value as PaperworkSettings["loadAlertEmail"] })}>
                 <option value="off">Off</option>
                 <option value="once">Once per issue per load</option>
                 <option value="every">Every occurrence</option>
               </Select>
-            </label>
+            </Label>
             <p className="m-0 text-xs text-muted-foreground">Covers delays, lost signal, paused sharing and location turned off. In-app and push alerts stay on.</p>
             <b className="flex items-center gap-2 border-t border-border pt-3 text-sm">
               <Mail className="size-4 text-primary" aria-hidden="true" /> Load packet email

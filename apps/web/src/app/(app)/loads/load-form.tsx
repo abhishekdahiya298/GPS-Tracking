@@ -18,7 +18,7 @@ import { Checkbox, Input, Select, Textarea } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { PaperworkPicker } from "./paperwork-picker";
 import { DriverLookupNote } from "./driver-lookup";
-import { Field, Label } from "@/components/ui/label";
+import { Field, Label, CheckLabel } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import type { GeocodeResult } from "@/lib/geocode";
@@ -515,18 +515,18 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
             <span className="text-sm text-muted-foreground">{initial ? "Changes apply to tracking right away." : "Tracking starts as soon as you create the load."}</span>
           ) : (
             <div className="grid gap-2">
-              <label className="flex items-center gap-2 text-sm">
+              <CheckLabel>
                 <Checkbox checked={sendInvite} disabled={!smsAvailable} onChange={(e) => setSendInvite(e.target.checked)} />
                 {smsAvailable ? "Also text the driver a link to the app" : "Drivers with the app get a notification. Others: send the app link by WhatsApp after creating the load"}
-              </label>
+              </CheckLabel>
               {smsAvailable && sendInvite && (
-                <label className="flex items-start gap-2 text-sm">
+                <CheckLabel className="items-start">
                   <Checkbox required checked={driverConsent} onChange={(e) => setDriverConsent(e.target.checked)} className="mt-0.5" />
                   <span>
                     The driver agreed to receive a text from us about this load.
                     <span className="block text-xs text-muted-foreground">One text with a link to the RIO GPS app. They can reply STOP to opt out.</span>
                   </span>
-                </label>
+                </CheckLabel>
               )}
             </div>
           )}

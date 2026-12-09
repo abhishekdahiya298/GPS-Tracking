@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { Building2, Check, History, Loader2, MapPin, PenLine, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -187,9 +188,9 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
   if (value) {
     return (
       <div className="grid min-w-0 gap-0.5">
-        <label htmlFor={id} className="sr-only">
+        <Label htmlFor={id} className="sr-only">
           {label} name
-        </label>
+        </Label>
         <div className="relative">
           <PenLine className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input id={id} value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value.slice(0, 120) })} placeholder={value.address.split(",")[0]} className="pl-8 pr-9 font-semibold" autoComplete="off" title="Name on the load. Change it freely; the map spot stays." />
@@ -218,9 +219,9 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
 
   return (
     <div ref={box} className="relative grid min-w-0 gap-0.5">
-      <label htmlFor={id} className="sr-only">
+      <Label htmlFor={id} className="sr-only">
         {label}
-      </label>
+      </Label>
       <div className="relative">
         {busy ? <Loader2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden="true" /> : <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />}
         <Input

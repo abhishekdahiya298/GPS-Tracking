@@ -20,9 +20,9 @@ const SIZE = {
   md: "h-8 px-3 text-ui"
 } as const;
 
-export function Segmented<T extends string | number>({ value, options, onChange, label, size = "sm", fill, className }: { value: T; options: SegmentOption<T>[]; onChange: (v: T) => void; /** Accessible name of the group. */ label: string; size?: keyof typeof SIZE; /** Options share the full width. */ fill?: boolean; className?: string }) {
+export function Segmented<T extends string | number>({ value, options, onChange, label, size = "sm", fill, solid, className }: { value: T; options: SegmentOption<T>[]; onChange: (v: T) => void; /** Accessible name of the group. */ label: string; size?: keyof typeof SIZE; /** Options share the full width. */ fill?: boolean; /** On a white bar over the map: the chosen option is solid blue. */ solid?: boolean; className?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("gap-0.5 rounded-lg bg-muted p-0.5", fill ? "flex" : "inline-flex", className)}>
+    <div role="radiogroup" aria-label={label} className={cn("gap-0.5 rounded-lg p-0.5", solid ? "bg-background" : "bg-muted", fill ? "flex" : "inline-flex", className)}>
       {options.map((o) => {
         const on = o.value === value;
         const Icon = o.icon;
@@ -37,8 +37,8 @@ export function Segmented<T extends string | number>({ value, options, onChange,
             className={cn(
               "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border-0 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
               SIZE[size],
-              fill && "flex-1",
-              on ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground hover:text-foreground"
+              fill && "flex-1 px-1",
+              on ? (solid ? "bg-primary text-primary-foreground" : "bg-background text-primary shadow-card") : solid ? "bg-transparent text-foreground hover:bg-muted" : "bg-transparent text-muted-foreground hover:text-foreground"
             )}
           >
             {Icon && <Icon className="size-3.5" aria-hidden="true" />}

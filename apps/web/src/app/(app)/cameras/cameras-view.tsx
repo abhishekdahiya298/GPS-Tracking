@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { Cctv, Lock, Send, Truck } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/app/page-header";
@@ -92,21 +93,21 @@ export function CamerasView({ vehicles }: { vehicles: { id: string; name: string
                 </span>
               </div>
               <div className="grid gap-1">
-                <label htmlFor="cam-brand" className="text-ui font-semibold">
+                <Label htmlFor="cam-brand">
                   Camera brand
-                </label>
+                </Label>
                 <Input id="cam-brand" value={brand} onChange={(e) => setBrand(e.target.value)} maxLength={80} placeholder="The name on the camera or its app" aria-invalid={(!!error && !brand.trim()) || undefined} />
               </div>
               <div className="grid gap-1">
-                <label htmlFor="cam-trucks" className="text-ui font-semibold">
+                <Label htmlFor="cam-trucks">
                   Trucks with a camera
-                </label>
+                </Label>
                 <Input id="cam-trucks" type="number" min={1} inputMode="numeric" value={trucks} onChange={(e) => setTrucks(e.target.value)} placeholder={vehicles.length ? String(vehicles.length) : "6"} />
               </div>
               <div className="grid gap-1">
-                <label htmlFor="cam-notes" className="text-ui font-semibold">
+                <Label htmlFor="cam-notes">
                   Anything else? <span className="font-normal text-muted-foreground">(optional)</span>
-                </label>
+                </Label>
                 <Input id="cam-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Front and driver-facing cameras" />
               </div>
               {error && (

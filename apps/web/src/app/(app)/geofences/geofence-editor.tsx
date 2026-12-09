@@ -34,7 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import type { GeofenceDto } from "@/lib/alerts";
 import { api, errorMessage } from "@/lib/client/api";
@@ -638,7 +638,7 @@ export function GeofenceEditor({
                 <ColorPicker value={color} onChange={setColor} />
               </div>
               {mode.kind === "circle" && (
-                <label className="grid gap-1.5 text-sm font-medium">
+                <Label className="grid gap-1.5">
                   Radius: {fmtRadius(radius)}
                   <input
                     type="range"
@@ -650,7 +650,7 @@ export function GeofenceEditor({
                     className="accent-[var(--color-primary)]"
                     aria-valuetext={fmtRadius(radius)}
                   />
-                </label>
+                </Label>
               )}
               <div className="flex flex-wrap gap-2">
                 <Button disabled={!canSave} loading={busy} onClick={save}>

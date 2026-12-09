@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { DialogOverlay } from "@/components/ui/dialog";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, StopLabel, useStops, zoned } from "./intermediate-stops";
@@ -168,7 +169,6 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     }
   }
 
-  const label = "text-ui font-semibold";
   const followHint =
     follow === "vehicle" ? "The phone is the backup if the tracker goes quiet." : noPhone ? `${first} has no mobile number yet. Add it on the driver's profile.` : canTracker ? "Use the phone for a rental or a truck without a tracker." : `${driver.vehicle ? `${driver.vehicle.name} has no tracker, so` : "No truck yet, so"} the load follows ${first}'s phone.`;
   const textBox = (who: string, why: string) => (
@@ -194,14 +194,14 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
         <div className="min-w-0">
           <PlaceField id={`nl-${key}`} label={title} value={raw} onChange={isPickup ? setPickup : setDelivery} invalid={tried && !place} near={isPickup ? (driver.position ?? delivery) : (pickup ?? driver.position)} />
         </div>
-        <label htmlFor={`nl-${key}-no`} className="sr-only">
+        <Label htmlFor={`nl-${key}-no`} className="sr-only">
           {isPickup ? "Pickup number" : "Delivery number"} (optional)
-        </label>
+        </Label>
         <input id={`nl-${key}-no`} className={NUMBER_INPUT} value={isPickup ? pickupNumber : deliveryNumber} onChange={(e) => (isPickup ? setPickupNumber : setDeliveryNumber)(e.target.value)} maxLength={40} placeholder={isPickup ? "Pickup #" : "Delivery #"} />
         <div className="sm:col-span-2">
-          <label htmlFor={`nl-${key}-at`} className="sr-only">
+          <Label htmlFor={`nl-${key}-at`} className="sr-only">
             {isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
-          </label>
+          </Label>
           <DateTimeButton id={`nl-${key}-at`} value={at} today={todayAt(place)} h24={h24} placeholder={isPickup ? "Pickup time" : "Appointment"} onOpen={() => setPicking(key)} onClear={() => (isPickup ? setPickupAt("") : setDeliveryAt(""))} />
         </div>
       </div>
@@ -239,15 +239,15 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
             <div className="grid min-h-0 flex-1 content-start gap-3 px-5 py-4 overflow-y-auto">
               <div className="grid gap-3 sm:grid-cols-[150px_minmax(0,1fr)]">
                 <div className="grid gap-1">
-                  <label htmlFor="nl-ref" className={label}>
+                  <Label htmlFor="nl-ref">
                     Load #
-                  </label>
+                  </Label>
                   <Input id="nl-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={40} placeholder="L-2062" aria-invalid={(tried && !reference.trim()) || undefined} autoFocus />
                 </div>
                 <div className="grid gap-1">
-                  <label htmlFor="nl-customer" className={label}>
+                  <Label htmlFor="nl-customer">
                     Customer <span className="font-normal text-muted-foreground">(optional)</span>
-                  </label>
+                  </Label>
                   <Input id="nl-customer" value={customer} onChange={(e) => setCustomer(e.target.value)} maxLength={120} placeholder="Metro Foods" />
                 </div>
               </div>
@@ -316,22 +316,22 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 <>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="grid content-start gap-1">
-                      <label htmlFor="nl-phone" className={label}>
+                      <Label htmlFor="nl-phone">
                         Driver&apos;s mobile
-                      </label>
+                      </Label>
                       <PhoneInput id="nl-phone" name="driverPhone" autoComplete="off" onChange={setBPhone} />
                       <DriverLookupNote phone={bPhone} onName={(n) => setBName((cur) => cur || n)} />
                     </div>
                     <div className="grid content-start gap-1">
-                      <label htmlFor="nl-dname" className={label}>
+                      <Label htmlFor="nl-dname">
                         Driver name <span className="font-normal text-muted-foreground">(optional)</span>
-                      </label>
+                      </Label>
                       <Input id="nl-dname" value={bName} onChange={(e) => setBName(e.target.value)} maxLength={80} />
                     </div>
                     <div className="grid content-start gap-1">
-                      <label htmlFor="nl-carrier" className={label}>
+                      <Label htmlFor="nl-carrier">
                         Carrier <span className="font-normal text-muted-foreground">(optional)</span>
-                      </label>
+                      </Label>
                       <Input id="nl-carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} maxLength={120} placeholder="Singh Freight" />
                     </div>
                   </div>
@@ -351,7 +351,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 <>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="grid content-start gap-1">
-                      <span className={label} id="nl-follow">
+                      <span className="text-sm font-medium" id="nl-follow">
                         How we follow this load
                       </span>
                       <div role="radiogroup" aria-labelledby="nl-follow" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
@@ -382,9 +382,9 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                       <p className={cn("m-0 text-2xs", noPhone ? "text-danger" : "text-muted-foreground")}>{followHint}</p>
                     </div>
                     <div className="grid content-start gap-1">
-                      <label htmlFor="nl-notes" className={label}>
+                      <Label htmlFor="nl-notes">
                         Note for {first} <span className="font-normal text-muted-foreground">(optional)</span>
-                      </label>
+                      </Label>
                       <Input id="nl-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Dock 4, call 15 min before" />
                       <PaperworkPicker compact onChange={setPaperwork} />
                     </div>

@@ -5,6 +5,7 @@
  * one vehicle for up to the server's maximum range, so the trips are sorted
  * and paged in the browser without extra requests.
  */
+import { Label } from "@/components/ui/label";
 import { addDays, dateFormatter, startOfLocalDay, zoneLabel } from "@rio-gps/core/timezones";
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarRange, Clock, Download, Gauge, MapPinned, Milestone, Route, Timer, Truck, Lock } from "lucide-react";
 import { ColumnChart } from "@/components/app/charts";
@@ -204,7 +205,7 @@ export function TripReports({ devices, canSchedule: _canSchedule = false }: { de
 
       <Card className="mb-4">
         <div className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_auto] lg:items-end">
-          <label className="grid gap-1.5 text-sm font-medium">
+          <Label className="grid gap-1.5">
             <span className="inline-flex items-center gap-1.5">
               <Truck className="size-4 text-status-moving" aria-hidden="true" /> Vehicle
             </span>
@@ -215,7 +216,7 @@ export function TripReports({ devices, canSchedule: _canSchedule = false }: { de
                 </option>
               ))}
             </Select>
-          </label>
+          </Label>
           <div className="grid gap-1.5 text-sm font-medium">
             Dates
             <DateRangeButton

@@ -107,9 +107,9 @@ export function ChoosePlanDialog({ plan, onTalk, onClose }: { plan: PlanAccessDt
             )}
             <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3 text-ui text-muted-foreground">
               <span className="min-w-0 flex-1">Choosing sends a request; we call you and switch it on. No card needed.</span>
-              <button type="button" onClick={onTalk} className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-primary hover:underline">
+              <Button variant="link" size="text" onClick={onTalk} className="font-semibold">
                 Talk to us first
-              </button>
+              </Button>
             </div>
           </>
         )}

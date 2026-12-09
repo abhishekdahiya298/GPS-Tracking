@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { FEATURE_LABEL, LIMIT_NOUN, isFeature, type Feature, type LimitKey } from "@rio-gps/core/plan-features";
 import { CheckCircle2, Lock, Mail, MessageCircle, Phone, Sparkles } from "lucide-react";
 
@@ -187,15 +188,15 @@ export function RequestUpgradeDialog({ preset, contact, onClose }: { preset: Nee
             </fieldset>
             <div className="grid gap-3 sm:grid-cols-[110px_minmax(0,1fr)]">
               <div className="grid content-start gap-1">
-                <label htmlFor="up-trucks" className="text-ui font-semibold">
+                <Label htmlFor="up-trucks">
                   Trucks
-                </label>
+                </Label>
                 <Input id="up-trucks" type="number" min={1} inputMode="numeric" value={trucks} onChange={(e) => setTrucks(e.target.value)} placeholder="12" />
               </div>
               <div className="grid content-start gap-1">
-                <label htmlFor="up-phone" className="text-ui font-semibold">
+                <Label htmlFor="up-phone">
                   Your phone <span className="font-normal text-muted-foreground">(optional if we have it)</span>
-                </label>
+                </Label>
                 <PhoneInput id="up-phone" value={phone} onChange={setPhone} />
               </div>
             </div>
@@ -221,9 +222,9 @@ export function RequestUpgradeDialog({ preset, contact, onClose }: { preset: Nee
               ))}
             </div>
             <div className="grid gap-1">
-              <label htmlFor="up-msg" className="text-ui font-semibold">
+              <Label htmlFor="up-msg">
                 Anything else? <span className="font-normal text-muted-foreground">(optional)</span>
-              </label>
+              </Label>
               <Input id="up-msg" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={1000} placeholder="Adding 7 trucks in January, trackers on the trailers" />
             </div>
             {error && (

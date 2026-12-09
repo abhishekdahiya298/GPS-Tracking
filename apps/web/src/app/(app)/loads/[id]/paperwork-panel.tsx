@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { Bell, Camera, Check, Download, Eye, FileText, Mail, Send, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RelativeTime } from "@/components/app/local-time";
@@ -238,13 +239,13 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
             </div>
           )}
           {pw && canWrite && (
-            <label className="grid gap-1.5 text-sm font-semibold">
+            <Label className="grid gap-1.5">
               Send this packet to
               <textarea rows={2} className="w-full resize-y rounded-lg border border-border bg-background p-2 text-sm font-normal text-foreground"
                 placeholder="billing@example.com, customer@example.com" value={recipientText}
                 onChange={e => setAddresses(e.target.value)} />
               <span className="text-xs font-normal text-muted-foreground">Only the addresses above will receive this email. Separate addresses with commas.</span>
-            </label>
+            </Label>
           )}
           {pw?.packet.sentAt ? (
             <p className="m-0 flex items-center gap-1.5 text-success">

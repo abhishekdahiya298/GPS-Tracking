@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { LIMITS, type Feature } from "@rio-gps/core/plan-features";
 import { Lock, Package, Save, Sparkles, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -145,21 +146,21 @@ export function PlansTrial({ plans, signup, contact }: { plans: PlanDto[]; signu
             <span className="block text-ui text-muted-foreground">They get the paid plan of their type for free, then drop to its Free plan. Nothing is blocked.</span>
           </span>
         </div>
-        <label className="grid content-start gap-1 text-ui font-semibold">
+        <Label className="grid content-start gap-1">
           Trial length
           <span className="inline-flex items-center gap-1.5">
             <Input type="number" min={1} max={90} value={trialDays} disabled={!trialOn} onChange={(e) => setTrialDays(e.target.value)} className="h-9 w-20" />
             <span className="text-[12px] font-normal text-muted-foreground">days</span>
           </span>
-        </label>
-        <label className="grid content-start gap-1 text-ui font-semibold">
+        </Label>
+        <Label className="grid content-start gap-1">
           Remind before the end
           <span className="inline-flex items-center gap-1.5">
             <Input type="number" min={0} max={30} value={remind} disabled={!trialOn} onChange={(e) => setRemind(e.target.value)} className="h-9 w-20" />
             <span className="text-[12px] font-normal text-muted-foreground">days</span>
           </span>
-        </label>
-        <label className="grid content-start gap-1 text-ui font-semibold">
+        </Label>
+        <Label className="grid content-start gap-1">
           Carriers start on
           <Select value={fleetPlan} onChange={(e) => setFleetPlan(e.target.value)}>
             <option value="">The Fleet Free plan</option>
@@ -169,8 +170,8 @@ export function PlansTrial({ plans, signup, contact }: { plans: PlanDto[]; signu
               </option>
             ))}
           </Select>
-        </label>
-        <label className="grid content-start gap-1 text-ui font-semibold">
+        </Label>
+        <Label className="grid content-start gap-1">
           Brokers start on
           <Select value={brokerPlan} onChange={(e) => setBrokerPlan(e.target.value)}>
             <option value="">The Broker Free plan</option>
@@ -180,7 +181,7 @@ export function PlansTrial({ plans, signup, contact }: { plans: PlanDto[]; signu
               </option>
             ))}
           </Select>
-        </label>
+        </Label>
       </Card>
 
       <Card className="overflow-x-auto p-0">
