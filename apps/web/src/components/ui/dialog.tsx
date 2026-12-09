@@ -12,17 +12,33 @@ export const Dialog = D.Root;
 export const DialogTrigger = D.Trigger;
 export const DialogClose = D.Close;
 
-function Overlay() {
-  return <D.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in" />;
+/** The dimmed backdrop behind every dialog and sheet (one look across the app). */
+export const OVERLAY_CLASS = "fixed inset-0 z-50 bg-[#0a1838]/45 backdrop-blur-[2px] data-[state=open]:animate-fade";
+
+/**
+ * Dialog widths, so the same kind of popup is the same size everywhere:
+ * sm confirmations and short forms · md standard forms · lg two-column forms · xl big editors.
+ * Every size keeps within the screen (and 1366×768) and scrolls inside when content is long.
+ */
+export const DIALOG_SIZE = { sm: "max-w-[480px]", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-[880px]" } as const;
+export type DialogSize = keyof typeof DIALOG_SIZE;
+
+export function DialogOverlay() {
+  return <D.Overlay className={OVERLAY_CLASS} />;
 }
 
-export function DialogContent({ className, children, title, description, hideClose, ...props }: ComponentPropsWithoutRef<typeof D.Content> & { title: ReactNode; description?: ReactNode; hideClose?: boolean }) {
+function Overlay() {
+  return <DialogOverlay />;
+}
+
+export function DialogContent({ className, children, title, description, hideClose, size, ...props }: ComponentPropsWithoutRef<typeof D.Content> & { title: ReactNode; description?: ReactNode; hideClose?: boolean; /** Standard width; a className max-w still wins for one-off layouts. */ size?: DialogSize }) {
   return (
     <D.Portal>
       <Overlay />
       <D.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-border bg-background shadow-pop focus:outline-none data-[state=open]:animate-in",
+          "fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-border bg-background shadow-pop focus:outline-none data-[state=open]:animate-in",
+          DIALOG_SIZE[size ?? "md"],
           className
         )}
         {...(description ? {} : { "aria-describedby": undefined })}

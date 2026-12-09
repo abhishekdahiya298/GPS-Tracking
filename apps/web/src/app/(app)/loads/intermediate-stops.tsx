@@ -1,4 +1,5 @@
 "use client";
+import { DateTimeField } from "@/components/app/date-field";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -18,17 +19,17 @@ export const STOP_COLOR = { pickup: "#15803d", delivery: "#b91c1c" } as const;
 const iconButton = "grid size-7 cursor-pointer place-items-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-default disabled:opacity-35";
 /** One line per stop: label · place · pickup # / delivery # · time · actions. */
 export const STOP_GRID = "grid items-center gap-2 sm:grid-cols-[92px_minmax(0,1fr)_112px_168px_92px]";
-export const NUMBER_INPUT = "h-10 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground";
+export const NUMBER_INPUT = "h-10 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-ui text-foreground placeholder:text-muted-foreground";
 
 /** "PICKUP 2" with its dot, and the stop's time zone under it once a place is chosen. */
 export function StopLabel({ kind, title, zone }: { kind: StopKind; title: string; zone: string | null }) {
   return (
     <span className="grid gap-0 leading-tight">
-      <span className="flex items-center gap-2 whitespace-nowrap text-[11px] font-bold uppercase tracking-wide" style={{ color: STOP_COLOR[kind] }}>
+      <span className="flex items-center gap-2 whitespace-nowrap text-2xs font-bold uppercase tracking-wide" style={{ color: STOP_COLOR[kind] }}>
         <span aria-hidden="true" className="size-3 shrink-0 rounded-full border-[3px] bg-background" style={{ borderColor: STOP_COLOR[kind] }} />
         {title}
       </span>
-      {zone && <span className="pl-5 text-[10.5px] text-muted-foreground">Local · {zone}</span>}
+      {zone && <span className="pl-5 text-2xs text-muted-foreground">Local · {zone}</span>}
     </span>
   );
 }
@@ -95,7 +96,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
         {timeField ? (
           timeField({ id: r.id, label, place: r.place, tz: r.tz, at: r.at, zone: stopAbbr(zoned(r.place, r.tz), r.at, t.timeZone, r.was), clear: () => update(r.id, { at: "" }) })
         ) : (
-          <input type="datetime-local" aria-label={`${label} appointment`} className="h-10 w-full min-w-0 rounded-lg border border-border bg-background px-2 text-sm text-foreground" value={r.at} onChange={(e) => update(r.id, { at: e.target.value })} />
+          <DateTimeField title={`${label} appointment`} placeholder="Appointment" zone={stopAbbr(zoned(r.place, r.tz), r.at, t.timeZone, r.was)} value={r.at} onChange={(e) => update(r.id, { at: e.target.value })} />
         )}
         <span className="flex justify-end gap-1">
           <button type="button" className={iconButton} disabled={first} onClick={() => move(r.id, -1)} aria-label={`Move ${label} earlier`} title="Earlier">

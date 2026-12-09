@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox, Input, Select, Textarea } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { MODULE_LABEL, money, monthLabel, termsSummary } from "@/lib/plan-format";
@@ -54,7 +54,7 @@ export function CustomerPlanCard({ customerId, customerName, billing, archived =
           <>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="m-0 text-lg font-semibold leading-6 text-[#0a2463]">{plan.planName}</p>
+                <p className="m-0 text-lg font-semibold leading-6 text-navy dark:text-foreground">{plan.planName}</p>
                 <p className="m-0 mt-0.5 text-xs text-muted-foreground">
                   Since {time.date(plan.startedAt)}
                   {plan.changedByName ? ` · set by ${plan.changedByName}` : ""}
@@ -114,7 +114,7 @@ export function CustomerPlanCard({ customerId, customerName, billing, archived =
             )}
             <div className="flex items-baseline justify-between border-t border-border pt-2.5">
               <span className="font-medium">Estimated</span>
-              <span className="text-lg font-semibold tabular-nums text-[#0a2463]">{money(u.amounts.totalCents)}</span>
+              <span className="text-lg font-semibold tabular-nums text-navy dark:text-foreground">{money(u.amounts.totalCents)}</span>
             </div>
             {u.longLoads > 0 && <p className="m-0 text-xs text-warning">{u.longLoads} load(s) tracked longer than 14 days this month: worth a look before invoicing.</p>}
           </section>
@@ -213,7 +213,7 @@ function ChangePlanDialog({ customerId, customerName, current, plans, onClose, d
 
   return (
     <Dialog open onOpenChange={(o) => !busy && !o && onClose()}>
-      <DialogContent title="Change plan" description={`${customerName}. New terms apply from now; earlier months keep the terms they had.`} className="max-w-lg">
+      <DialogContent size="md" title="Change plan" description={`${customerName}. New terms apply from now; earlier months keep the terms they had.`}>
         <form onSubmit={submit} className="grid gap-4">
           <Field id="plan" label="Plan">
             <Select id="plan" value={d.planId} onChange={(e) => pick(e.target.value)}>
@@ -227,9 +227,9 @@ function ChangePlanDialog({ customerId, customerName, current, plans, onClose, d
           <fieldset className="m-0 grid gap-2 border-0 p-0">
             <legend className="mb-1 p-0 text-sm font-medium">Includes</legend>
             {(["gps", "loads"] as const).map((m) => (
-              <label key={m} className="flex items-center gap-2 text-sm">
+              <CheckLabel key={m}>
                 <Checkbox checked={d[m]} onChange={(e) => set({ [m]: e.target.checked })} /> {MODULE_LABEL[m]}
-              </label>
+              </CheckLabel>
             ))}
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -268,9 +268,9 @@ function ChangePlanDialog({ customerId, customerName, current, plans, onClose, d
               <fieldset className="m-0 grid grid-cols-1 gap-1 border-0 p-0 sm:grid-cols-2">
                 <legend className="mb-1 p-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Features</legend>
                 {FEATURES.map((f) => (
-                  <label key={f} className="flex items-center gap-2 text-sm">
+                  <CheckLabel key={f}>
                     <Checkbox checked={!d.locked.includes(f)} onChange={(e) => set({ locked: e.target.checked ? d.locked.filter((x) => x !== f) : [...d.locked, f] })} /> {FEATURE_LABEL[f]}
-                  </label>
+                  </CheckLabel>
                 ))}
               </fieldset>
             </div>

@@ -19,6 +19,25 @@ export function Label({
   );
 }
 
+/**
+ * A tick box or radio with its text beside it ("Email me a copy", one driver in a list).
+ * Wraps the input, so clicking the text ticks the box.
+ */
+export function CheckLabel({
+  className,
+  ...props
+}: LabelHTMLAttributes<HTMLLabelElement>) {
+  return (
+    <label
+      className={cn(
+        "flex cursor-pointer items-center gap-2 text-sm text-foreground",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 /** The browser's validity state as a sentence in RIO's voice (instead of its grey pop-up bubble). */

@@ -177,7 +177,7 @@ export function PlacesView({ places, canWrite }: { places: PlaceRow[]; canWrite:
       </Dialog>
 
       <Dialog open={removing !== null} onOpenChange={(o) => !o && setRemoving(null)}>
-        <DialogContent className="max-w-[480px]" title="Delete this place?" description={removing ? `${removing.name ?? removing.address} stops being suggested. Loads that used it keep their stops.` : undefined}>
+        <DialogContent size="sm" title="Delete this place?" description={removing ? `${removing.name ?? removing.address} stops being suggested. Loads that used it keep their stops.` : undefined}>
           <DialogFooter>
             <Button variant="secondary" onClick={() => setRemoving(null)} disabled={busy}>
               Cancel

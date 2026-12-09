@@ -187,7 +187,7 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
             ) : (
               groups.map((g) => (
                 <section key={g.key} aria-label={g.label} className="px-3 pb-2 pt-3 sm:px-4">
-                  <h2 className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{g.label}</h2>
+                  <h2 className="m-0 mb-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{g.label}</h2>
                   <ul className="m-0 grid list-none gap-2 p-0">
                     {g.items.map((e) => (
                       <AlertRow key={e.id} e={e} title={describeAlert(e, u)} timeLabel={g.label === "Today" ? <RelativeTime iso={e.occurredAt} /> : <span suppressHydrationWarning>{time.time(e.occurredAt)}</span>} canMap={canMap} canWrite={canWrite} busy={busy} onOpen={() => setDetail(e)} onAck={() => ack([e.id])} />
@@ -266,11 +266,11 @@ function AlertRow({ e, title, timeLabel, canMap, canWrite, busy, onOpen, onAck }
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-left text-foreground" aria-label={`Open alert: ${title}`}>
         <span className="flex flex-wrap items-center gap-1.5">
           {kindTile && (
-            <span className="inline-flex h-5 items-center rounded-full px-2 text-[11px] font-semibold" style={{ color: kindTile.color, background: `color-mix(in srgb, ${kindTile.color} 12%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${kindTile.color} 30%, transparent)` }}>
+            <span className="inline-flex h-5 items-center rounded-full px-2 text-2xs font-semibold" style={{ color: kindTile.color, background: `color-mix(in srgb, ${kindTile.color} 12%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${kindTile.color} 30%, transparent)` }}>
               {TYPE_LABEL[e.type] ?? kindTile.label}
             </span>
           )}
-          {unread && <span className="inline-flex h-5 items-center rounded-full bg-danger px-2 text-[11px] font-semibold text-white">New</span>}
+          {unread && <span className="inline-flex h-5 items-center rounded-full bg-danger px-2 text-2xs font-semibold text-white">New</span>}
         </span>
         <span className={cn("mt-1 block text-sm leading-snug", unread ? "font-semibold" : "font-medium")}>{title}</span>
         <span className="mt-0.5 block truncate text-xs text-muted-foreground">

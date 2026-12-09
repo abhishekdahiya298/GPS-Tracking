@@ -26,7 +26,7 @@ export default async function DriverLinkMoved() {
         <div className="mb-5 flex justify-center">
           <BrandMark className="h-12" />
         </div>
-        <h1 className="m-0 text-center text-2xl font-semibold tracking-tight text-[#0a2463] dark:text-foreground">Your load is in the RIO GPS app</h1>
+        <h1 className="m-0 text-center text-2xl font-semibold tracking-tight text-navy dark:text-foreground">Your load is in the RIO GPS app</h1>
         <p className="m-0 mt-2 text-center text-sm text-muted-foreground">Location for loads is shared from the app now, not from the browser. Sign in with your mobile number and accept the load there.</p>
         <a href="riogps://driver" className="mt-5 flex h-12 items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#1849c6,#0a2463)] text-[15px] font-semibold text-white no-underline shadow-pop">
           <Smartphone className="size-5" aria-hidden="true" /> Open the RIO GPS app

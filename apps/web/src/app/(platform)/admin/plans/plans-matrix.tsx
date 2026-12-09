@@ -1,4 +1,5 @@
 "use client";
+import { Segmented } from "@/components/ui/segmented";
 import {
   DEFAULT_MENU_LAYOUT,
   FEATURE_GROUPS,
@@ -140,13 +141,13 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
         return (
           <th key={p.id} className={cn("min-w-[112px] px-1 pb-2 pt-0 text-center align-bottom", changedPlans.includes(p) && "bg-primary/5", sel && "bg-primary/10")}>
             <button type="button" onClick={() => setPreview(p.id)} className="grid w-full cursor-pointer justify-items-center gap-0.5 border-0 bg-transparent pt-2" style={{ boxShadow: `inset 0 3px 0 ${fam.color}` }} title={tab === "menu" ? "Preview this plan's menu" : undefined}>
-              <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: fam.color }}>
+              <span className="text-3xs font-bold uppercase tracking-wide" style={{ color: fam.color }}>
                 {fam.title}
               </span>
-              <span className="max-w-full truncate text-[13px] font-bold">{p.name}</span>
+              <span className="max-w-full truncate text-ui font-bold">{p.name}</span>
             </button>
             {tab === "menu" && (
-              <Select aria-label={`${p.name}: menu style`} className="mt-1 h-7 w-full min-w-0 px-1.5 text-[11.5px]" value={d.menu} onChange={(e) => edit(p.id, (x) => ({ ...x, menu: e.target.value as PlanMenu, layout: { ...DEFAULT_MENU_LAYOUT[e.target.value as PlanMenu] } }))}>
+              <Select aria-label={`${p.name}: menu style`} className="mt-1 h-7 w-full min-w-0 px-1.5 text-2xs" value={d.menu} onChange={(e) => edit(p.id, (x) => ({ ...x, menu: e.target.value as PlanMenu, layout: { ...DEFAULT_MENU_LAYOUT[e.target.value as PlanMenu] } }))}>
                 {PLAN_MENUS.map((m) => (
                   <option key={m} value={m}>
                     {m === "full" ? "Full menu" : `${PLAN_MENU_LABEL[m]} menu`}
@@ -171,15 +172,15 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
               ["limits", "Limits & prices", LIMITS.length + 2]
             ] as const
           ).map(([k, label, n]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-3 text-[13px] font-semibold", tab === k ? "bg-background text-[#12357f] shadow-sm dark:text-foreground" : "bg-transparent text-muted-foreground hover:text-foreground")}>
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-3 text-ui font-semibold", tab === k ? "bg-background text-navy-2 shadow-sm dark:text-foreground" : "bg-transparent text-muted-foreground hover:text-foreground")}>
               {label}
-              <span className={cn("rounded-full px-1.5 text-[11px] font-bold", tab === k ? "bg-primary/10 text-primary" : "bg-border text-muted-foreground")}>{n}</span>
+              <span className={cn("rounded-full px-1.5 text-2xs font-bold", tab === k ? "bg-primary/10 text-primary" : "bg-border text-muted-foreground")}>{n}</span>
             </button>
           ))}
         </div>
         <div className="flex-1" />
         {extra.length > 0 && (
-          <label className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-muted-foreground">
+          <label className="inline-flex items-center gap-2 text-ui font-semibold text-muted-foreground">
             <Switch checked={showAll} onCheckedChange={setShowAll} label="Show console-only and old plans" />
             Console-only &amp; old plans ({extra.length})
           </label>
@@ -197,7 +198,7 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
 
       <div className={cn(tab === "menu" && "grid lg:grid-cols-[minmax(0,1fr)_224px]")}>
         <div className="max-h-[calc(100dvh-230px)] overflow-auto">
-          <table className="w-full border-separate border-spacing-0 text-[13px]">
+          <table className="w-full border-separate border-spacing-0 text-ui">
             <thead>{head}</thead>
             <tbody>
               {tab === "features" &&
@@ -218,7 +219,7 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
                                 return n;
                               })
                             }
-                            className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-left text-[11px] font-bold uppercase leading-tight tracking-wide text-[#334a74] hover:bg-muted dark:text-foreground"
+                            className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-left text-2xs font-bold uppercase leading-tight tracking-wide text-[#334a74] hover:bg-muted dark:text-foreground"
                           >
                             {isOpen ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}
                             {g.title}
@@ -226,7 +227,7 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
                         </th>
                         {shown.map((p) => (
                           <td key={p.id} className="px-1.5 py-1 text-center">
-                            <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-bold tabular-nums text-muted-foreground">
+                            <span className="rounded-full border border-border bg-background px-2 py-0.5 text-2xs font-bold tabular-nums text-muted-foreground">
                               {g.features.filter((f) => !drafts[p.id]!.locked.has(f)).length} of {g.features.length}
                             </span>
                           </td>
@@ -269,10 +270,10 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
                   <tr>
                     <th scope="row" className="sticky left-0 z-10 border-t border-border bg-card px-4 py-1.5 text-left font-semibold">
                       Dashboard
-                      <span className="block text-[11px] font-medium text-muted-foreground">Always first</span>
+                      <span className="block text-2xs font-medium text-muted-foreground">Always first</span>
                     </th>
                     {shown.map((p) => (
-                      <td key={p.id} className="border-t border-border px-1.5 py-1.5 text-center text-[11.5px] font-semibold text-muted-foreground">
+                      <td key={p.id} className="border-t border-border px-1.5 py-1.5 text-center text-2xs font-semibold text-muted-foreground">
                         Top · fixed
                       </td>
                     ))}
@@ -283,7 +284,7 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
                       <tr key={k} className="hover:bg-muted/30">
                         <th scope="row" className="sticky left-0 z-10 border-t border-border bg-card px-4 py-1 text-left font-semibold">
                           <span className="block leading-tight">{MENU_ITEM_LABEL[k]}</span>
-                          {feature ? <RuleSelect feature={feature} rules={rules} setRules={setRules} /> : <span className="block text-[11px] font-medium text-muted-foreground">{MENU_ITEM_NOTE[k]}</span>}
+                          {feature ? <RuleSelect feature={feature} rules={rules} setRules={setRules} /> : <span className="block text-2xs font-medium text-muted-foreground">{MENU_ITEM_NOTE[k]}</span>}
                         </th>
                         {shown.map((p) => {
                           const d = drafts[p.id]!;
@@ -292,11 +293,11 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
                             <td key={p.id} className="border-t border-border px-1.5 py-1 text-center">
                               {lockedHere && d.layout[k] !== "off" ? (
                                 rules[feature!] === "hide" ? (
-                                  <span className="inline-flex h-[26px] items-center rounded-full bg-muted px-2.5 text-[11.5px] font-bold text-muted-foreground ring-1 ring-border" title="Not in the plan and hidden">
+                                  <span className="inline-flex h-[26px] items-center rounded-full bg-muted px-2.5 text-2xs font-bold text-muted-foreground ring-1 ring-border" title="Not in the plan and hidden">
                                     Hidden
                                   </span>
                                 ) : (
-                                  <button type="button" onClick={() => edit(p.id, (x) => ({ ...x, layout: { ...x.layout, [k]: "off" } }))} className="inline-flex h-[26px] cursor-pointer items-center gap-1 rounded-full border-0 bg-orange-50 px-2.5 text-[11.5px] font-bold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-400/15 dark:text-orange-200" title="Not in the plan: in More with a lock. Click to leave it out.">
+                                  <button type="button" onClick={() => edit(p.id, (x) => ({ ...x, layout: { ...x.layout, [k]: "off" } }))} className="inline-flex h-[26px] cursor-pointer items-center gap-1 rounded-full border-0 bg-orange-50 px-2.5 text-2xs font-bold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-400/15 dark:text-orange-200" title="Not in the plan: in More with a lock. Click to leave it out.">
                                     <Lock className="size-3" aria-hidden="true" /> More
                                   </button>
                                 )
@@ -323,7 +324,7 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
                     <tr key={k}>
                       <th scope="row" className="sticky left-0 z-10 border-t border-border bg-card px-4 py-1 text-left font-semibold">
                         {LIMIT_LABEL[k]}
-                        <span className="block text-[11px] font-medium text-muted-foreground">{k === "historyDays" ? "Older trips hidden" : "Upgrade at the limit · empty = no limit"}</span>
+                        <span className="block text-2xs font-medium text-muted-foreground">{k === "historyDays" ? "Older trips hidden" : "Upgrade at the limit · empty = no limit"}</span>
                       </th>
                       {shown.map((p) => (
                         <td key={p.id} className="border-t border-border px-1.5 py-1">
@@ -335,7 +336,7 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
                   <tr>
                     <th scope="row" className="sticky left-0 z-10 border-t border-border bg-card px-4 py-1 text-left font-semibold">
                       Price customers see
-                      <span className="block text-[11px] font-medium text-muted-foreground">Empty = Free / Talk to us</span>
+                      <span className="block text-2xs font-medium text-muted-foreground">Empty = Free / Talk to us</span>
                     </th>
                     {shown.map((p) => (
                       <td key={p.id} className="border-t border-border px-1.5 py-1">
@@ -346,7 +347,7 @@ export function PlansMatrix({ plans, rules: initialRules }: { plans: PlanDto[]; 
                   <tr>
                     <th scope="row" className="sticky left-0 z-10 border-t border-border bg-card px-4 py-1 text-left font-semibold">
                       Who sees the plan
-                      <span className="block text-[11px] font-medium text-muted-foreground">Public = new sign-ups can start on it</span>
+                      <span className="block text-2xs font-medium text-muted-foreground">Public = new sign-ups can start on it</span>
                     </th>
                     {shown.map((p) => (
                       <td key={p.id} className="border-t border-border px-1.5 py-1">
@@ -384,9 +385,9 @@ function FeatureGroupRows({ children }: { children: React.ReactNode }) {
 
 function RuleSelect({ feature, rules, setRules }: { feature: Feature; rules: Record<Feature, FeatureRule>; setRules: (fn: (r: Record<Feature, FeatureRule>) => Record<Feature, FeatureRule>) => void }) {
   return (
-    <label className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+    <label className="mt-0.5 inline-flex items-center gap-1 text-2xs font-medium text-muted-foreground">
       Not in plan:
-      <select aria-label={`When ${FEATURE_LABEL[feature]} isn't in the plan`} value={rules[feature]} onChange={(e) => setRules((r) => ({ ...r, [feature]: e.target.value as FeatureRule }))} className="cursor-pointer border-0 bg-transparent p-0 text-[11px] font-bold text-orange-800 dark:text-orange-300">
+      <select aria-label={`When ${FEATURE_LABEL[feature]} isn't in the plan`} value={rules[feature]} onChange={(e) => setRules((r) => ({ ...r, [feature]: e.target.value as FeatureRule }))} className="cursor-pointer border-0 bg-transparent p-0 text-2xs font-bold text-orange-800 dark:text-orange-300">
         <option value="lock">Lock</option>
         <option value="hide">Hide</option>
       </select>
@@ -396,15 +397,7 @@ function RuleSelect({ feature, rules, setRules }: { feature: Feature; rules: Rec
 
 function PlaceSeg({ label, value, onChange, noOff }: { label: string; value: MenuPlace; onChange: (v: MenuPlace) => void; noOff?: boolean }) {
   const places: MenuPlace[] = noOff ? ["top", "more"] : ["top", "more", "off"];
-  return (
-    <span role="radiogroup" aria-label={label} className="inline-flex gap-px rounded-lg bg-muted p-0.5">
-      {places.map((pl) => (
-        <button key={pl} type="button" role="radio" aria-checked={value === pl} onClick={() => onChange(pl)} className={cn("h-[26px] min-w-[32px] cursor-pointer rounded-md border-0 px-1 text-[11.5px] font-semibold", value === pl ? "bg-background text-[#12357f] shadow-sm dark:text-foreground" : "bg-transparent text-muted-foreground hover:text-foreground")}>
-          {PLACE_LABEL[pl]}
-        </button>
-      ))}
-    </span>
-  );
+  return <Segmented label={label} size="xs" value={value} onChange={onChange} options={places.map((pl) => ({ value: pl, label: PLACE_LABEL[pl] }))} />;
 }
 
 /** What a customer on the plan sees, from the draft (before saving). */
@@ -429,8 +422,8 @@ function MenuPreview({ plan, draft, rules }: { plan: PlanDto; draft: Draft; rule
   return (
     <aside aria-label={`Menu preview for ${plan.name}`} className="grid content-start gap-2 border-t border-border bg-muted/30 p-3 lg:border-l lg:border-t-0">
       <div className="flex items-center justify-between gap-2">
-        <b className="text-[12.5px]">Preview</b>
-        <span className="truncate rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">{plan.name}</span>
+        <b className="text-ui">Preview</b>
+        <span className="truncate rounded-full bg-primary/10 px-2 py-0.5 text-2xs font-bold text-primary">{plan.name}</span>
       </div>
       <div className="grid gap-0.5 rounded-xl bg-[linear-gradient(180deg,#071a4a,#0a2463_60%,#0d2f80)] p-2">
         <Row label="Dashboard" on />
@@ -445,7 +438,7 @@ function MenuPreview({ plan, draft, rules }: { plan: PlanDto; draft: Draft; rule
           <Row key={k} label={MENU_ITEM_LABEL[k]} lock />
         ))}
       </div>
-      <p className="m-0 text-[11.5px] text-muted-foreground">Click a plan&apos;s name to preview its menu. Customers on the plan see it after you save.</p>
+      <p className="m-0 text-2xs text-muted-foreground">Click a plan&apos;s name to preview its menu. Customers on the plan see it after you save.</p>
     </aside>
   );
 }

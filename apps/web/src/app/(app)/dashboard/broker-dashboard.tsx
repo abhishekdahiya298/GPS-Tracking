@@ -70,7 +70,7 @@ const EVENT_ICON: Record<string, { icon: LucideIcon; cls: string }> = {
   invite_sent: { icon: Phone, cls: "bg-primary-soft text-primary" },
   accepted: { icon: CheckCircle2, cls: "bg-success-soft text-success" },
   declined: { icon: AlarmClock, cls: "bg-danger-soft text-danger" },
-  sharing_stopped: { icon: MapPinOff, cls: "bg-[#fff1e6] text-[#c2410c] dark:bg-[#c2410c]/15" },
+  sharing_stopped: { icon: MapPinOff, cls: "bg-[#fff1e6] text-status-idle dark:bg-status-idle/15" },
   sharing_resumed: { icon: Navigation, cls: "bg-success-soft text-success" },
   delivered: { icon: PackageCheck, cls: "bg-success-soft text-success" },
   cancelled: { icon: AlarmClock, cls: "bg-muted text-muted-foreground" },
@@ -191,7 +191,7 @@ export function BrokerDashboard({
                   <CheckCircle2 className="size-5" aria-hidden="true" />
                 </span>
                 <span>
-                  <span className="block font-semibold text-[#0a2463] dark:text-foreground">Every load is on track</span>
+                  <span className="block font-semibold text-navy dark:text-foreground">Every load is on track</span>
                   <span className="text-muted-foreground">Late, silent and unaccepted loads show up here first.</span>
                 </span>
               </p>
@@ -304,8 +304,8 @@ function TodayCard({ d, f, nowMs }: { d: LoadDashboard; f: ReturnType<typeof dat
             return (
               <li key={`${l.id}-${middleIndex ?? stop}`}>
                 <Link href={`/loads/${l.id}`} className="flex items-center gap-3 px-4 py-2.5 text-sm text-foreground no-underline hover:bg-primary-soft/40 sm:px-5">
-                  <span className={cn("w-[7.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums", Date.parse(at) < nowMs ? "text-muted-foreground" : "text-[#0a2463] dark:text-foreground")}>{stopTime(s, at, f.timeFormat, true)}</span>
-                  <span className={cn("size-3.5 shrink-0 rounded-full border-[3px]", stop === "pickup" ? "border-[#15803d]" : "border-[#c81e2b]")} aria-hidden="true" />
+                  <span className={cn("w-[7.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums", Date.parse(at) < nowMs ? "text-muted-foreground" : "text-navy dark:text-foreground")}>{stopTime(s, at, f.timeFormat, true)}</span>
+                  <span className={cn("size-3.5 shrink-0 rounded-full border-[3px]", stop === "pickup" ? "border-status-moving" : "border-[#c81e2b]")} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">
                       <strong className="font-semibold">{l.reference}</strong> · {stop === "pickup" ? "Pickup" : "Delivery"} · {shortPlace(s.name, s.address)}
@@ -338,9 +338,9 @@ function CarriersCard({ carriers }: { carriers: CarrierStat[] }) {
         <CardContent className="text-sm text-muted-foreground">Add the carrier on a load to see how each one is doing.</CardContent>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] border-collapse text-sm">
+          <table className="w-full border-collapse text-sm [&_td]:[overflow-wrap:anywhere]">
             <thead>
-              <tr className="border-y border-border bg-canvas/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <tr className="border-y border-border bg-canvas/60 text-left text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                 <th className="px-5 py-2 font-semibold">Carrier</th>
                 <th className="px-2 py-2 font-semibold">Loads</th>
                 <th className="px-2 py-2 font-semibold">On time</th>
@@ -351,12 +351,12 @@ function CarriersCard({ carriers }: { carriers: CarrierStat[] }) {
             <tbody className="divide-y divide-border">
               {carriers.map((c) => {
                 const pct = c.withAppointment > 0 ? Math.round((c.onTime / c.withAppointment) * 100) : null;
-                const bar = pct === null ? "" : pct >= 90 ? "bg-[#15803d]" : pct >= 75 ? "bg-[#d97706]" : "bg-[#c81e2b]";
+                const bar = pct === null ? "" : pct >= 90 ? "bg-status-moving" : pct >= 75 ? "bg-[#d97706]" : "bg-[#c81e2b]";
                 const tracker = c.byTracker * 2 >= c.loads;
                 const podsOk = c.delivered === 0 || c.pods >= c.delivered;
                 return (
                   <tr key={c.carrier}>
-                    <td className="max-w-[180px] truncate px-5 py-2.5 font-semibold text-[#0a2463] dark:text-foreground">{c.carrier}</td>
+                    <td className="max-w-[180px] truncate px-5 py-2.5 font-semibold text-navy dark:text-foreground">{c.carrier}</td>
                     <td className="px-2 py-2.5 tabular-nums">{c.loads}</td>
                     <td className="px-2 py-2.5">
                       {pct === null ? (

@@ -87,7 +87,7 @@ export function StatusDialog({ customer, action, onOpenChange, onDone }: { custo
 
   return (
     <Dialog open onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent title={`${c.title}: ${customer.name}`} className="max-w-lg" role={c.danger ? "alertdialog" : undefined}>
+      <DialogContent size="md" title={`${c.title}: ${customer.name}`} role={c.danger ? "alertdialog" : undefined}>
         <form onSubmit={submit} className="grid gap-4">
           <ul className="m-0 grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
             {c.effects.map((t) => (

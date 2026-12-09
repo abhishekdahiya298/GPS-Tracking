@@ -4,6 +4,7 @@
  * stored GPS history (/api/reports/activity) with the same trip engine as the Trip report;
  * this component only picks the parameters and presents the result.
  */
+import { Label } from "@/components/ui/label";
 import { addDays, dateFormatter, startOfLocalDay, zoneLabel } from "@rio-gps/core/timezones";
 import { CalendarRange, Download, Gauge, MapPinned, Search, Truck, Lock } from "lucide-react";
 import Link from "next/link";
@@ -240,7 +241,7 @@ export function ActivityReports({ type, devices, groups = [] }: { type: Activity
           }}
         >
           <div className={`grid gap-3 ${type === "mileage" ? "sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]" : "sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]"}`}>
-            <label className="grid gap-1.5 text-sm font-medium">
+            <Label className="grid gap-1.5">
               Vehicle
               <Select value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
                 <option value="all">All vehicles</option>
@@ -261,7 +262,7 @@ export function ActivityReports({ type, devices, groups = [] }: { type: Activity
                   ))}
                 </optgroup>
               </Select>
-            </label>
+            </Label>
             <div className="grid gap-1.5 text-sm font-medium">
               Dates
               <DateRangeButton
@@ -275,7 +276,7 @@ export function ActivityReports({ type, devices, groups = [] }: { type: Activity
               />
             </div>
             {(type === "stops" || type === "idling") && (
-              <label className="grid gap-1.5 text-sm font-medium">
+              <Label className="grid gap-1.5">
                 {type === "stops" ? "Stops longer than" : "Idling longer than"}
                 <Select value={String(minMinutes)} onChange={(e) => setMinMinutes(Number(e.target.value))}>
                   {[...new Set([2, 5, 10, 15, 30, 60, 120, 240, minMinutes])]
@@ -286,10 +287,10 @@ export function ActivityReports({ type, devices, groups = [] }: { type: Activity
                       </option>
                     ))}
                 </Select>
-              </label>
+              </Label>
             )}
             {type === "speeding" && (
-              <label className="grid gap-1.5 text-sm font-medium">
+              <Label className="grid gap-1.5">
                 Faster than ({u.speed})
                 <Input
                   type="number"
@@ -302,7 +303,7 @@ export function ActivityReports({ type, devices, groups = [] }: { type: Activity
                   aria-invalid={!limitOk}
                   onChange={(e) => setLimit(e.target.value === "" ? NaN : Number(e.target.value))}
                 />
-              </label>
+              </Label>
             )}
           </div>
           <div className="flex flex-wrap gap-2">

@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { Bell, Camera, Check, Download, Eye, FileText, Mail, Send, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RelativeTime } from "@/components/app/local-time";
@@ -169,7 +170,7 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
                                 <Trash2 className="size-3.5" aria-hidden="true" />
                               </button>
                             )}
-                            <span className="flex items-center gap-1 px-2 py-1 text-[11px] text-success">
+                            <span className="flex items-center gap-1 px-2 py-1 text-2xs text-success">
                               <Check className="size-3" aria-hidden="true" />
                               {d.method === "scan" ? "Scanned" : d.method === "camera" ? <Camera className="size-3" aria-hidden="true" /> : null} {t.time(d.at)}
                               {d.by === "team" && <span className="text-muted-foreground"> · team</span>}
@@ -187,8 +188,8 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
                         {i.missing ? "Missing" : i.mode === "required" ? (i.due ? "Missing" : "Required") : "Optional"}
                       </button>
                     )}
-                    <b className="truncate text-[12.5px]">{i.label}</b>
-                    {i.missing && <span className="text-[11px] font-semibold text-danger">Required</span>}
+                    <b className="truncate text-ui">{i.label}</b>
+                    {i.missing && <span className="text-2xs font-semibold text-danger">Required</span>}
                   </li>
                 ))}
               </ul>
@@ -238,13 +239,13 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
             </div>
           )}
           {pw && canWrite && (
-            <label className="grid gap-1.5 text-sm font-semibold">
+            <Label className="grid gap-1.5">
               Send this packet to
               <textarea rows={2} className="w-full resize-y rounded-lg border border-border bg-background p-2 text-sm font-normal text-foreground"
                 placeholder="billing@example.com, customer@example.com" value={recipientText}
                 onChange={e => setAddresses(e.target.value)} />
               <span className="text-xs font-normal text-muted-foreground">Only the addresses above will receive this email. Separate addresses with commas.</span>
-            </label>
+            </Label>
           )}
           {pw?.packet.sentAt ? (
             <p className="m-0 flex items-center gap-1.5 text-success">

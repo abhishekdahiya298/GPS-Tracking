@@ -88,7 +88,7 @@ export function TrackersView({ data, query, onlineSeconds, hideDemo }: { data: D
       {
         id: "name",
         header: "Tracker",
-        meta: { sortKey: "name" } as ColumnMeta,
+        meta: { sortKey: "name", width: "24%" } as ColumnMeta,
         cell: ({ row }) => {
           const t = row.original;
           const product = productName(t.model);
@@ -105,7 +105,7 @@ export function TrackersView({ data, query, onlineSeconds, hideDemo }: { data: D
       {
         id: "customer",
         header: "Where",
-        meta: { sortKey: "customer" } as ColumnMeta,
+        meta: { sortKey: "customer", width: "20%" } as ColumnMeta,
         cell: ({ row }) => {
           const c = row.original.customer;
           if (!c) return <span className="text-muted-foreground">{row.original.status === "retired" ? "Retired" : "RIO stock"}</span>;
@@ -144,13 +144,13 @@ export function TrackersView({ data, query, onlineSeconds, hideDemo }: { data: D
       {
         id: "lastSeen",
         header: "Last seen",
-        meta: { sortKey: "lastSeen", className: "whitespace-nowrap" } as ColumnMeta,
+        meta: { sortKey: "lastSeen", width: "13%", hideBelow: 700 } as ColumnMeta,
         cell: ({ row }) => (row.original.lastSeenAt ? <RelativeTime iso={row.original.lastSeenAt} /> : <span className="text-muted-foreground">Never</span>)
       },
       {
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
-        meta: { className: "w-0 whitespace-nowrap text-right" } as ColumnMeta,
+        meta: { className: "text-right", width: "56px" } as ColumnMeta,
         cell: ({ row }) => {
           const t = row.original;
           const act = (action: TrackerAction) => () => setActing({ t, action });
@@ -193,6 +193,7 @@ export function TrackersView({ data, query, onlineSeconds, hideDemo }: { data: D
       <FilterTiles label="Tracker status" value={query.state} options={STATES.map((s) => ({ ...s, count: data.counts[s.value] ?? 0 }))} onChange={(v) => set({ state: v === "all" ? null : v })} />
       <Card>
         <DataTable<PlatformTrackerRow>
+          fit
           columns={columns}
           data={data.items}
           getRowId={(t) => t.id}

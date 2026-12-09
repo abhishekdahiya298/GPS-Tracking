@@ -48,7 +48,7 @@ function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, 
 
 type Chip = "all" | "moving" | "idle" | "stopped" | "offline";
 const CHIPS: { key: Chip; label: string; on: string; off: string }[] = [
-  { key: "all", label: "All", on: "bg-[#0a2463] text-white border-[#0a2463]", off: "border-border text-foreground" },
+  { key: "all", label: "All", on: "bg-navy text-white border-navy", off: "border-border text-foreground" },
   { key: "moving", label: "Moving", on: "bg-[#166534] text-white border-[#166534]", off: "border-success/30 bg-success-soft text-success" },
   { key: "idle", label: "Idling", on: "bg-[#9a3412] text-white border-[#9a3412]", off: "border-warning/30 bg-warning-soft text-warning" },
   { key: "stopped", label: "Stopped", on: "bg-[#991b1b] text-white border-[#991b1b]", off: "border-danger/30 bg-danger-soft text-danger" },
@@ -95,7 +95,7 @@ export function FleetGlance({ offlineSeconds, className, mapClassName, initial =
             <Radio className="size-4" aria-hidden="true" />
           </span>
           <CardTitle>Fleet live map</CardTitle>
-          <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
+          <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">
             <span className="size-1.5 animate-pulse rounded-full bg-success motion-reduce:animate-none" aria-hidden="true" /> Live
           </span>
         </div>
@@ -111,14 +111,14 @@ export function FleetGlance({ offlineSeconds, className, mapClassName, initial =
               {c.label} {count(c.key)}
             </button>
           ))}
-          <Link href="/map" className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-[#0a2463] no-underline hover:bg-primary-soft/60 dark:text-foreground">
+          <Link href="/map" className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-navy no-underline hover:bg-primary-soft/60 dark:text-foreground">
             <Maximize2 className="size-3.5" aria-hidden="true" /> Full screen
           </Link>
         </div>
       </CardHeader>
       <div ref={box} className={cn("relative bg-[#eef2f7] dark:bg-muted", mapClassName ?? "h-[300px] sm:h-[360px]")}>
         {visible ? <GlanceMap offlineSeconds={offlineSeconds} filter={filter} onDevices={setList} /> : <MapPlaceholder />}
-        <ul aria-label="Map legend" className="pointer-events-none absolute bottom-2 left-2 m-0 flex list-none flex-wrap gap-x-3 gap-y-1 rounded-lg bg-white/90 px-2.5 py-1.5 p-0 text-[11px] font-medium text-foreground shadow-card backdrop-blur">
+        <ul aria-label="Map legend" className="pointer-events-none absolute bottom-2 left-2 m-0 flex list-none flex-wrap gap-x-3 gap-y-1 rounded-lg bg-background/90 px-2.5 py-1.5 text-2xs font-medium text-foreground shadow-card backdrop-blur">
           {LEGEND.map(([s, label]) => (
             <li key={s} className="flex items-center gap-1.5 px-0.5">
               <span aria-hidden="true" className="size-2 rounded-full" style={{ background: STATE_COLORS[s] }} />
@@ -139,8 +139,8 @@ export function FleetGlance({ offlineSeconds, className, mapClassName, initial =
                   className="flex w-36 flex-col rounded-lg border border-border border-l-4 bg-card px-2.5 py-1.5 text-foreground no-underline shadow-sm transition-transform hover:-translate-y-0.5"
                   style={{ borderLeftColor: STATE_COLORS[st as MapState] }}
                 >
-                  <span className="truncate text-xs font-semibold text-[#0a2463] dark:text-foreground">{deviceLabel(d)}</span>
-                  <span className="truncate text-[11px] text-muted-foreground">{sub}</span>
+                  <span className="truncate text-xs font-semibold text-navy dark:text-foreground">{deviceLabel(d)}</span>
+                  <span className="truncate text-2xs text-muted-foreground">{sub}</span>
                 </Link>
               </li>
             );

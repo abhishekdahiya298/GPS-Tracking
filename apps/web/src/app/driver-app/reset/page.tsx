@@ -12,7 +12,7 @@ export default function DriverResetPage() {
         <div className="mb-5 flex justify-center">
           <BrandMark className="h-12" />
         </div>
-        <h1 className="m-0 mb-2 text-center text-2xl font-semibold tracking-tight text-[#0a2463] dark:text-foreground">Choose a new password</h1>
+        <h1 className="m-0 mb-2 text-center text-2xl font-semibold tracking-tight text-navy dark:text-foreground">Choose a new password</h1>
         <p className="m-0 mb-4 text-center text-sm text-muted-foreground">For your RIO GPS driver account.</p>
         <ResetClient />
       </div>

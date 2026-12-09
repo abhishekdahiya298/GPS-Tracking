@@ -40,14 +40,14 @@ export function TrialBanner() {
   if (!plan || !trial?.soon || hidden) return null;
   const end = new Date(trial.endsAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#f5d58a] bg-[linear-gradient(90deg,#fff6db,#fffbea)] px-4 py-2 text-[13px] text-[#5b3d00] dark:border-warning/30 dark:bg-warning-soft dark:text-warning sm:px-6">
-      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#ffd166] text-[#0a2463]" aria-hidden="true">
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#f5d58a] bg-[linear-gradient(90deg,#fff6db,#fffbea)] px-4 py-2 text-ui text-[#5b3d00] dark:border-warning/30 dark:bg-warning-soft dark:text-warning sm:px-6">
+      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#ffd166] text-navy" aria-hidden="true">
         <Sparkles className="size-4" />
       </span>
       <span className="min-w-0 flex-1">
         <b>Your free trial ends on {end}.</b> Nothing stops after that: your account moves to the Free plan, with a shorter history. Choose a plan to keep everything.
       </span>
-      <button type="button" onClick={() => requestUpgrade()} className="inline-flex h-8 cursor-pointer items-center rounded-lg border-0 bg-[#12357f] px-3 text-[12.5px] font-bold text-white">
+      <button type="button" onClick={() => requestUpgrade()} className="inline-flex h-8 cursor-pointer items-center rounded-lg border-0 bg-navy-2 px-3 text-ui font-bold text-white">
         Choose a plan
       </button>
       <button
@@ -60,7 +60,7 @@ export function TrialBanner() {
           }
           setHidden(true);
         }}
-        className="h-8 cursor-pointer border-0 bg-transparent px-1 text-[12.5px] font-semibold text-current"
+        className="h-8 cursor-pointer border-0 bg-transparent px-1 text-ui font-semibold text-current"
       >
         Remind me later
       </button>
@@ -81,14 +81,14 @@ export function MenuPlanCard({ light = false }: { light?: boolean }) {
   const { plan, requestUpgrade } = usePlan();
   const trial = useTrial();
   if (!plan) return null;
-  const box = light ? "border-[#e3e8f2] bg-white text-[#0a2463] dark:border-border dark:bg-white/[0.04] dark:text-foreground" : "border-white/20 bg-white/[0.08] text-white";
+  const box = light ? "border-[#e3e8f2] bg-white text-navy dark:border-border dark:bg-white/[0.04] dark:text-foreground" : "border-white/20 bg-white/[0.08] text-white";
   if (trial) {
     const total = 30;
     const pct = Math.min(100, Math.max(4, ((total - trial.days) / total) * 100));
     return (
       <div className={cn("relative mx-3 mt-2 grid gap-1.5 rounded-xl border px-3 py-2.5", box)}>
-        <div className="flex items-center gap-2 text-[13px]">
-          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[#ffd166] text-[#0a2463]" aria-hidden="true">
+        <div className="flex items-center gap-2 text-ui">
+          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[#ffd166] text-navy" aria-hidden="true">
             <Sparkles className="size-3.5" />
           </span>
           <b>Free trial</b>
@@ -97,7 +97,7 @@ export function MenuPlanCard({ light = false }: { light?: boolean }) {
         <div className={cn("h-1.5 overflow-hidden rounded-full", light ? "bg-[#eef2f8]" : "bg-white/15")} aria-hidden="true">
           <div className="h-full rounded-full bg-[linear-gradient(90deg,#ffd166,#ff9f43)]" style={{ width: `${pct}%` }} />
         </div>
-        <button type="button" onClick={() => requestUpgrade()} className={cn("mt-0.5 h-8 cursor-pointer rounded-lg border-0 text-[12.5px] font-bold", light ? "bg-[#12357f] text-white" : "bg-white text-[#0a2463] hover:bg-[#e8effd]")}>
+        <button type="button" onClick={() => requestUpgrade()} className={cn("mt-0.5 h-8 cursor-pointer rounded-lg border-0 text-ui font-bold", light ? "bg-navy-2 text-white" : "bg-white text-navy hover:bg-[#e8effd]")}>
           See plans
         </button>
       </div>
@@ -107,14 +107,14 @@ export function MenuPlanCard({ light = false }: { light?: boolean }) {
   const days = plan.limits.historyDays;
   return (
     <div className={cn("relative mx-3 mt-2 grid gap-1.5 rounded-xl border px-3 py-2.5", box)}>
-      <div className="flex items-center gap-2 text-[13px]">
+      <div className="flex items-center gap-2 text-ui">
         <span className={cn("grid size-6 shrink-0 place-items-center rounded-md", light ? "bg-[#eef2f8]" : "bg-white/20")} aria-hidden="true">
           <Lock className="size-3.5" />
         </span>
         <b className="min-w-0 truncate">{plan.planName}</b>
-        {days ? <span className="ml-auto whitespace-nowrap text-[11.5px] opacity-75">{days}-day history</span> : null}
+        {days ? <span className="ml-auto whitespace-nowrap text-2xs opacity-75">{days}-day history</span> : null}
       </div>
-      <button type="button" onClick={() => requestUpgrade()} className="mt-0.5 inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg border-0 bg-[linear-gradient(135deg,#f59e0b,#d97706)] text-[12.5px] font-bold text-white">
+      <button type="button" onClick={() => requestUpgrade()} className="mt-0.5 inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg border-0 bg-[linear-gradient(135deg,#f59e0b,#d97706)] text-ui font-bold text-white">
         <Sparkles className="size-3.5" aria-hidden="true" /> Upgrade
       </button>
     </div>
@@ -139,7 +139,7 @@ export function PlanBadge() {
           type="button"
           onClick={() => requestUpgrade()}
           className={cn(
-            "inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[12.5px] font-bold",
+            "inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-ui font-bold",
             trial.soon ? "border-danger/35 bg-danger-soft text-danger" : "border-[#f5d58a] bg-[#fff6db] text-[#8a5a00] dark:border-warning/40 dark:bg-warning-soft dark:text-warning"
           )}
           title={`${plan.planName} free trial until ${new Date(trial.endsAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
@@ -148,7 +148,7 @@ export function PlanBadge() {
           <span className="hidden sm:inline">{trial.soon ? `Trial ends in ${trial.days} ${trial.days === 1 ? "day" : "days"}` : `Free trial · ${trial.days} days left`}</span>
           <span className="sm:hidden">{trial.days}d left</span>
         </button>
-        <button type="button" onClick={() => requestUpgrade()} className="hidden h-8 cursor-pointer items-center rounded-full border border-primary/25 bg-primary-soft px-3 text-[12.5px] font-bold text-primary md:inline-flex">
+        <button type="button" onClick={() => requestUpgrade()} className="hidden h-8 cursor-pointer items-center rounded-full border border-primary/25 bg-primary-soft px-3 text-ui font-bold text-primary md:inline-flex">
           {trial.soon ? "Choose a plan" : "See plans"}
         </button>
       </div>
@@ -167,7 +167,7 @@ export function PlanBadge() {
           <button
             type="button"
             className={cn(
-              "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] font-bold",
+              "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-ui font-bold",
               full ? "border-warning/40 bg-warning-soft text-warning" : "border-primary/25 bg-primary-soft text-primary"
             )}
             aria-label={`Your plan: ${plan.planName}. Show usage`}
@@ -185,7 +185,7 @@ export function PlanBadge() {
                 <Crown className="size-4" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Your plan</span>
+                <span className="block text-2xs font-bold uppercase tracking-wide text-muted-foreground">Your plan</span>
                 <b className="block truncate text-sm">{plan.planName}</b>
               </span>
             </div>
@@ -196,7 +196,7 @@ export function PlanBadge() {
                   const used = plan.usage[k];
                   return (
                     <div key={k} className="grid gap-1">
-                      <div className="flex items-baseline justify-between text-[12.5px]">
+                      <div className="flex items-baseline justify-between text-ui">
                         <span>{cap(LIMIT_NOUN[k])}</span>
                         <span className="tabular-nums">
                           <b>{used}</b> of {max}
@@ -212,10 +212,10 @@ export function PlanBadge() {
             )}
             {locked.length > 0 && (
               <div className="grid gap-1">
-                <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Not in your plan</span>
+                <span className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">Not in your plan</span>
                 <div className="flex flex-wrap gap-1">
                   {locked.slice(0, 8).map((f) => (
-                    <span key={f} className="inline-flex h-6 items-center gap-1 rounded-full bg-muted px-2 text-[11.5px] font-semibold text-muted-foreground">
+                    <span key={f} className="inline-flex h-6 items-center gap-1 rounded-full bg-muted px-2 text-2xs font-semibold text-muted-foreground">
                       <Lock className="size-3" aria-hidden="true" /> {FEATURE_LABEL[f]}
                     </span>
                   ))}
@@ -224,16 +224,16 @@ export function PlanBadge() {
             )}
           </div>
           <div className="grid grid-cols-2 gap-2 border-t border-border p-3">
-            <Link href="/settings/plan" className="inline-flex h-8 items-center justify-center rounded-md border border-border text-[13px] font-semibold text-foreground no-underline hover:bg-muted">
+            <Link href="/settings/plan" className="inline-flex h-8 items-center justify-center rounded-md border border-border text-ui font-semibold text-foreground no-underline hover:bg-muted">
               Compare plans
             </Link>
-            <button type="button" onClick={() => requestUpgrade()} className="inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border-0 bg-[linear-gradient(135deg,#1849c6,#0a2463)] text-[13px] font-semibold text-white">
+            <button type="button" onClick={() => requestUpgrade()} className="inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border-0 bg-[linear-gradient(135deg,#1849c6,#0a2463)] text-ui font-semibold text-white">
               <Sparkles className="size-3.5" aria-hidden="true" /> Upgrade
             </button>
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
-      <button type="button" onClick={() => requestUpgrade()} className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border-0 bg-[linear-gradient(135deg,#f59e0b,#d97706)] px-3 text-[12.5px] font-bold text-white shadow-sm hover:brightness-105">
+      <button type="button" onClick={() => requestUpgrade()} className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border-0 bg-[linear-gradient(135deg,#f59e0b,#d97706)] px-3 text-ui font-bold text-white shadow-sm hover:brightness-105">
         <Sparkles className="size-3.5" aria-hidden="true" /> Upgrade
       </button>
     </div>

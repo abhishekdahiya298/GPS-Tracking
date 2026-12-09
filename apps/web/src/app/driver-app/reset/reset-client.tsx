@@ -1,5 +1,6 @@
 "use client";
 
+import { Label } from "@/components/ui/label";
 import { MIN_PASSWORD_LENGTH } from "@rio-gps/core";
 import { CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -51,9 +52,9 @@ export function ResetClient() {
   if (token === null) return <Alert tone="warning">Open the link from your email. It works for 1 hour.</Alert>;
   return (
     <form onSubmit={submit} className="grid gap-3">
-      <label htmlFor="np" className="text-sm font-medium">
+      <Label htmlFor="np">
         New password
-      </label>
+      </Label>
       <div className="relative">
         <Input id="np" type={show ? "text" : "password"} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} minLength={MIN_PASSWORD_LENGTH} maxLength={128} className="h-11 pr-11" autoFocus />
         <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0 grid w-11 cursor-pointer place-items-center border-0 bg-transparent text-muted-foreground">

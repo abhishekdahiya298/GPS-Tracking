@@ -162,7 +162,7 @@ export function ShareView() {
             <Truck className="size-5" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="m-0 truncate text-[17px] font-semibold text-[#0a2463] dark:text-foreground">{view.vehicleName}</h1>
+            <h1 className="m-0 truncate text-[17px] font-semibold text-navy dark:text-foreground">{view.vehicleName}</h1>
             <p className="m-0 truncate text-xs text-muted-foreground">Shared live location</p>
           </div>
           <span className="inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-semibold" style={{ color: chip.color, background: `color-mix(in srgb, ${chip.color} 12%, transparent)` }}>
@@ -174,7 +174,7 @@ export function ShareView() {
             Position from {ago(now - Date.parse(loc.recordedAt))} <span className="text-muted-foreground">({f.time(loc.recordedAt)} {f.abbr(loc.recordedAt)})</span>
           </p>
         )}
-        <p className="m-0 mt-2 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
+        <p className="m-0 mt-2 flex items-center justify-between gap-2 text-2xs text-muted-foreground">
           <span>
             Live location · link expires {f.dateTime(view.expiresAt)} {f.abbr(view.expiresAt)}
           </span>

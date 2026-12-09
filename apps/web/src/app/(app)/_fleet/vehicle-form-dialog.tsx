@@ -168,7 +168,7 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, onSaved, onPape
                     <label
                       key={t}
                       className={cn(
-                        "flex cursor-pointer flex-col items-center gap-0.5 rounded-lg border px-1 py-1 text-center text-[10.5px] leading-tight transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
+                        "flex cursor-pointer flex-col items-center gap-0.5 rounded-lg border px-1 py-1 text-center text-2xs leading-tight transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
                         type === t ? "border-primary bg-primary-soft text-foreground" : "border-border text-muted-foreground hover:bg-muted"
                       )}
                     >
