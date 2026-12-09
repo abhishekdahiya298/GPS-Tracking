@@ -5,15 +5,16 @@ import { writeAudit } from "./audit";
 import { AppError, NotFoundError } from "./errors";
 import { logger } from "./logger";
 import { assertRateLimit } from "./rate-limit";
-import { getSimUsage } from "./sim-usage";
+import { getSimEvidence, getSimUsage } from "./sim-usage";
 import type { SimUsage } from "./sim-usage-model";
-import { hourlyBuckets, healthChecks, overallVerdict, toDiagReport, TRACKER_COMMANDS, commandPayload, type DiagReport, type HealthCheck, type HourBucket, type Level, type TrackerCommandId } from "./tracker-diagnostics-model";
+import { hourlyBuckets, healthChecks, overallVerdict, toDiagReport, TRACKER_COMMANDS, commandPayload, type DiagReport, type HealthCheck, type HourBucket, type Level, type SimEvidence, type TrackerCommandId } from "./tracker-diagnostics-model";
 
 /**
  * Tracker diagnostics for super admins (Platform console → Trackers → a tracker).
  *
  * Read-only and on demand: it reads Traccar's stored reports through Traccar's REST API only
- * when the page asks, for a bounded time range, and never touches the live position path
+ * when the page asks, for a bounded time range (plus, for a tracker silent for that whole range,
+ * its last day of reports before the silence), and never touches the live position path
  * (Traccar webhook → ingest → Redis → maps). Commands are limited to an allowlist (no setting changes),
  * rate limited per tracker and written to the audit log.
  */
@@ -22,6 +23,8 @@ import { hourlyBuckets, healthChecks, overallVerdict, toDiagReport, TRACKER_COMM
 export const MAX_HOURS = 72;
 /** Most reports returned to the page (newest kept). ~1 per minute for 72 h fits. */
 export const MAX_REPORTS = 5_000;
+/** For a tracker silent longer than the time range: how far before its last report to read. */
+export const BEFORE_SILENCE_HOURS = 24;
 /** Commands per tracker per minute. */
 const COMMANDS_PER_MINUTE = 10;
 
@@ -65,12 +68,19 @@ export interface TrackerDiagnostics {
   range: { from: string; to: string; hours: number };
   /** Traccar's view; `error` when it couldn't be read (the rest of the page still works). */
   traccar: { connected: boolean; lastMessageAt: string | null; protocol: string | null; error: string | null };
-  verdict: { level: Level; title: string; detail: string };
+  verdict: { level: Level; title: string; detail: string; action?: string };
   checks: HealthCheck[];
   latest: DiagReport | null;
   buckets: HourBucket[];
   /** Newest first, at most 60. */
   recent: DiagReport[];
+  /**
+   * Set when the tracker has been silent for the whole time range: `recent`, `latest` and the
+   * health cards then come from its last reports before it went silent (ending at this instant).
+   */
+  beforeSilence: { until: string } | null;
+  /** What the SIM provider has seen since the tracker went silent (only looked up for silent trackers). */
+  simSince: SimEvidence | null;
   /** Command replies in the range, newest first. */
   replies: { at: string; text: string }[];
   totals: { reports: number; fixes: number; truncated: boolean };
@@ -144,6 +154,8 @@ export async function getTrackerDiagnostics(id: string, hours: number, offlineSe
   const tracker = await loadTracker(id);
 
   let reports: DiagReport[] = [];
+  let lastReports: DiagReport[] | null = null;
+  let beforeSilence: TrackerDiagnostics["beforeSilence"] = null;
   let truncated = false;
   const tc: TrackerDiagnostics["traccar"] = { connected: false, lastMessageAt: null, protocol: null, error: null };
   try {
@@ -162,7 +174,21 @@ export async function getTrackerDiagnostics(id: string, hours: number, offlineSe
         truncated = true;
         reports = reports.slice(-MAX_REPORTS);
       }
-      tc.protocol = reports.find((r) => r.protocol)?.protocol ?? null;
+      // Silent for the whole range: read its last day of reports instead, to explain the silence.
+      const lastHeard = [tracker.lastSeenAt, tc.lastMessageAt].filter((v): v is string => !!v).sort().pop();
+      if (!reports.some((r) => r.result === null) && lastHeard && Date.parse(lastHeard) < from.getTime()) {
+        const until = new Date(Date.parse(lastHeard) + 10 * 60_000);
+        const before = (await client.listPositions(device.id, new Date(until.getTime() - BEFORE_SILENCE_HOURS * 3_600_000), until))
+          .map(toDiagReport)
+          .filter((r): r is DiagReport => r !== null)
+          .sort((a, b) => reportTime(a) - reportTime(b))
+          .slice(-MAX_REPORTS);
+        if (before.some((r) => r.result === null)) {
+          lastReports = before;
+          beforeSilence = { until: lastHeard };
+        }
+      }
+      tc.protocol = (lastReports ?? reports).find((r) => r.protocol)?.protocol ?? null;
     }
   } catch (err) {
     tc.error = err instanceof AppError ? err.message : "Couldn't read Traccar right now. Try again in a moment.";
@@ -181,7 +207,11 @@ export async function getTrackerDiagnostics(id: string, hours: number, offlineSe
   const newestFixInRange = [...reports].reverse().find((r) => r.fix)?.at ?? null;
   const lastFixAt = [newestFixInRange, tracker.lastFix?.at ?? null].filter((v): v is string => !!v).sort().pop() ?? null;
   const lastSeenAt = [tracker.lastSeenAt, tc.lastMessageAt].filter((v): v is string => !!v).sort().pop() ?? null;
-  const checks = healthChecks({ now: now.getTime(), lastSeenAt, reports, lastFixAt, offlineSeconds, isTrailer: tracker.vehicle?.type === "trailer" });
+  // A silent tracker: ask the SIM provider what it has seen since (stuck tracker vs. off vs. paused SIM).
+  const silent = lastSeenAt !== null && now.getTime() - Date.parse(lastSeenAt) > offlineSeconds * 1000;
+  const simSince = silent && tracker.sim ? await getSimEvidence(tracker.sim.iccid, tracker.sim.provider, new Date(lastSeenAt), now) : null;
+  const shown = lastReports ?? reports;
+  const checks = healthChecks({ now: now.getTime(), lastSeenAt, reports: shown, lastFixAt, offlineSeconds, isTrailer: tracker.vehicle?.type === "trailer", beforeSilence: beforeSilence !== null, sim: simSince });
 
   return {
     tracker,
@@ -190,10 +220,12 @@ export async function getTrackerDiagnostics(id: string, hours: number, offlineSe
     verdict: overallVerdict(checks),
     checks,
     // Newest real report: a command reply is stored as a position with only the reply text.
-    latest: [...reports].reverse().find((r) => r.result === null) ?? reports[reports.length - 1] ?? null,
+    latest: [...shown].reverse().find((r) => r.result === null) ?? shown[shown.length - 1] ?? null,
     buckets: hourlyBuckets(reports, from, to),
     // Tracker reports only; command replies are listed under Replies.
-    recent: reports.filter((r) => r.result === null).slice(-60).reverse(),
+    recent: shown.filter((r) => r.result === null).slice(-60).reverse(),
+    beforeSilence,
+    simSince,
     replies: reports
       .filter((r) => r.result)
       .reverse()

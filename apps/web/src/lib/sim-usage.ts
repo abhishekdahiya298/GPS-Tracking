@@ -1,6 +1,7 @@
 import { getDb } from "@rio-gps/db";
 import { sql } from "drizzle-orm";
-import { fetchHologramDailyUsage, isHologramConfigured } from "./hologram";
+import { fetchHologramDailyUsage, fetchHologramSessions, isHologramConfigured } from "./hologram";
+import type { SimEvidence } from "./tracker-diagnostics-model";
 import { logger } from "./logger";
 import { summarise, type Pricing, type SimUsage } from "./sim-usage-model";
 
@@ -23,6 +24,8 @@ interface Provider {
   configured(): boolean;
   pricing(): Pricing;
   dailyUsage(from: Date, to: Date): Promise<{ iccid: string; date: string; bytes: number }[]>;
+  /** What the provider saw from one SIM since an instant (null: SIM not found there). */
+  sessionsSince?(iccid: string, since: Date): Promise<SimEvidence | null>;
 }
 
 const centsFromEnv = (name: string, fallback: number) => {
@@ -37,7 +40,8 @@ const PROVIDERS: Provider[] = [
     name: "Hologram",
     configured: isHologramConfigured,
     pricing: () => ({ perSimMonthCents: centsFromEnv("HOLOGRAM_PRICE_PER_SIM_CENTS", 100), perMbCents: centsFromEnv("HOLOGRAM_PRICE_PER_MB_CENTS", 3), plan: "Global G3 Standard Flat Rate" }),
-    dailyUsage: fetchHologramDailyUsage
+    dailyUsage: fetchHologramDailyUsage,
+    sessionsSince: fetchHologramSessions
   }
 ];
 
@@ -54,6 +58,30 @@ let inflight: Promise<{ data: Map<string, SimUsage>; errors: string[] }> | null 
 export function clearSimUsageCacheForTests() {
   cache = null;
   inflight = null;
+  evidenceCache.clear();
+}
+
+const EVIDENCE_CACHE_MS = 5 * 60_000;
+const evidenceCache = new Map<string, { at: number; since: number; data: SimEvidence | null }>();
+
+/**
+ * What the SIM provider has seen from a SIM since its tracker went silent (data sessions and
+ * bytes), for the tracker diagnostics. Cached 5 minutes per SIM; null when the provider has no
+ * such lookup, isn't connected, or can't be reached (diagnostics then work without it).
+ */
+export async function getSimEvidence(iccid: string, provider: string | null, since: Date, now = new Date()): Promise<SimEvidence | null> {
+  const p = PROVIDERS.find((x) => x.id === (provider ?? "hologram"));
+  if (!p?.sessionsSince || !p.configured()) return null;
+  const hit = evidenceCache.get(iccid);
+  if (hit && now.getTime() - hit.at < EVIDENCE_CACHE_MS && hit.since === since.getTime()) return hit.data;
+  try {
+    const data = await p.sessionsSince(iccid, since);
+    evidenceCache.set(iccid, { at: now.getTime(), since: since.getTime(), data });
+    return data;
+  } catch (err) {
+    logger.warn("sim_evidence.failed", { provider: p.id }, err);
+    return null;
+  }
 }
 
 /** Usage for every SIM of every configured provider (cached 30 min). Errors are reported, not thrown. */

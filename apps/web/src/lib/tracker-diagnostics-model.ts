@@ -169,6 +169,22 @@ export interface HealthCheck {
   level: Level;
   value: string;
   detail: string;
+  /** What to do about it, when there is something to do. */
+  action?: string;
+}
+
+/** What the SIM provider saw from this SIM since the tracker went silent. */
+export interface SimEvidence {
+  /** The SIM's state at the provider (RIO's words: active, suspended, cancelled, inventory). */
+  status: string | null;
+  /** Data sessions that started or were open after the last report. */
+  sessions: number;
+  /** Bytes in those sessions. */
+  bytes: number;
+  /** End of the newest session (ISO), or its start when it is still open. */
+  lastSessionAt: string | null;
+  /** Mobile network of the newest session ("Verizon Wireless"). */
+  network: string | null;
 }
 
 export interface DiagnoseInput {
@@ -182,6 +198,13 @@ export interface DiagnoseInput {
   offlineSeconds: number;
   /** Trailers have no power of their own when unhooked; 0 V is normal for them. */
   isTrailer?: boolean;
+  /**
+   * True when `reports` are the last ones before the tracker went silent (the time range itself
+   * was empty): the cards then show last known values.
+   */
+  beforeSilence?: boolean;
+  /** SIM provider's view since the silence began (null: not available). */
+  sim?: SimEvidence | null;
 }
 
 /** Voltage under which a vehicle's external power counts as cut. */
@@ -212,6 +235,94 @@ export function ago(ms: number): string {
   return `${Math.floor(h / 24)} d ${h % 24} h`;
 }
 
+const volts = (v: number) => `${v.toFixed(1)} V`;
+
+/**
+ * Why a tracker stopped reporting, from its last reports and what the SIM provider has seen since.
+ * Power first (the usual cause), then what it was doing, then the SIM:
+ * - truck power gone or running flat → the tracker's own battery ran out
+ * - it had power → the SIM still connects but sends nothing (tracker stuck: restart by SMS),
+ *   the SIM is paused, or the SIM hasn't connected at all (off, removed, no coverage)
+ */
+export function silenceCause(input: DiagnoseInput): { level: Level; detail: string; action?: string } {
+  const real = input.reports.filter((r) => r.result === null);
+  const last = real[real.length - 1] ?? null;
+  const lastOf = (pick: (r: DiagReport) => number | null) => {
+    for (let i = real.length - 1; i >= 0; i--) {
+      const v = pick(real[i]!);
+      if (v !== null) return v;
+    }
+    return null;
+  };
+  const ext = lastOf((r) => r.externalV);
+  const bat = lastOf((r) => r.batteryV);
+  const firstExt = real.find((r) => r.externalV !== null)?.externalV ?? null;
+  const batteryNote = bat !== null ? (bat < 3.7 ? ` Its own battery was nearly empty (${bat.toFixed(2)} V).` : ` Its own battery was at ${bat.toFixed(2)} V, which lasts a day or two without power.`) : "";
+  const sim = input.sim ?? null;
+  const silentMs = input.lastSeenAt ? input.now - Date.parse(input.lastSeenAt) : 0;
+
+  if (input.isTrailer) {
+    if (ext !== null && ext < EXTERNAL_POWER_MIN_V)
+      return bat !== null && bat < 3.7
+        ? { level: "bad", detail: `Not reporting. The trailer is unhooked and the tracker's own battery ran down (${bat.toFixed(2)} V).`, action: "It reports again by itself once the trailer is hooked to a tractor for a few hours." }
+        : { level: "bad", detail: `Not reporting. The trailer was unhooked at its last report${bat !== null ? ` with its battery at ${bat.toFixed(2)} V` : ""}; it should still check in every 4 hours.`, action: simAction(sim, silentMs) ?? "If it stays silent, hook it to a tractor to charge it, then check its settings." };
+  } else if (ext !== null && ext < EXTERNAL_POWER_MIN_V) {
+    return {
+      level: "bad",
+      detail: `Not reporting. The truck's power to the tracker was gone at its last report (${volts(ext)}), so the tracker ran on its own battery until that was empty.${batteryNote}`,
+      action: "Check the truck battery, the battery switch and the tracker's power wire. It reports again by itself once it has power."
+    };
+  } else if (ext !== null && ext < VEHICLE_BATTERY_LOW_V) {
+    const falling = firstExt !== null && firstExt - ext >= 0.3;
+    return {
+      level: "bad",
+      detail: `Not reporting. The truck battery was ${falling ? `running flat (${volts(firstExt!)} down to ${volts(ext)})` : `low (${volts(ext)})`} at its last reports, so it has most likely died and taken the tracker with it.${batteryNote}`,
+      action: "Charge or replace the truck battery and look for what drains it while parked. The tracker reports again by itself once it has power."
+    };
+  }
+
+  // It had power (or the voltage is unknown): look at what it was doing and at the SIM.
+  const driving = last !== null && (last.speedKph >= 5 || last.ignition === true);
+  const source = input.isTrailer ? "tractor" : "truck";
+  const what = !last
+    ? "Not reporting."
+    : driving
+      ? `Not reporting. It stopped ${last.speedKph >= 5 ? `while driving at ${Math.round(last.speedKph)} km/h` : "with the engine running"}${ext !== null ? ` with full ${source} power (${volts(ext)})` : ""}, so this is not a power problem.`
+      : `Not reporting. At its last report it was ${input.isTrailer ? "hooked and standing" : "parked"}${ext !== null ? ` with ${source} power fine (${volts(ext)})` : ""}.`;
+  if (sim?.status === "suspended" || sim?.status === "cancelled")
+    return { level: "bad", detail: `${what} Its SIM is ${sim.status === "suspended" ? "paused" : "closed"} at the SIM provider, so it has no data connection.`, action: sim.status === "suspended" ? "Resume the SIM at the SIM provider. The tracker reconnects by itself." : "Put an active SIM in the tracker." };
+  if (sim && sim.sessions > 0 && sim.bytes < 2_000)
+    return {
+      level: "bad",
+      detail: `${what} Its SIM is still connecting to the mobile network (${sim.sessions} session${sim.sessions === 1 ? "" : "s"} since${sim.network ? `, last on ${sim.network}` : ""}) but has sent ${sim.bytes === 0 ? "no data at all" : "almost no data"}: the tracker is switched on and stuck.`,
+      action: "Restart it by SMS from the SIM provider: send “cpureset” (with the SMS login and password in front if the settings file has them, otherwise two spaces). Pulling the fuse does not restart it: it has its own battery."
+    };
+  if (sim && sim.sessions > 0)
+    return {
+      level: "bad",
+      detail: `${what} Its SIM is online and has used data since (${Math.round(sim.bytes / 1000)} KB), but nothing reached RIO: its server settings (APN, tracker.riogps.com, port) are wrong, or it is talking to another server.`,
+      action: "Run “Check settings” as soon as it answers, or push the RIO settings file again in FOTA WEB."
+    };
+  if (sim && sim.sessions === 0)
+    return {
+      level: "bad",
+      detail: `${what} Its SIM has not connected to any mobile network since. ${driving && silentMs < 2 * 3_600_000 ? "It is probably driving through an area without coverage; it stores its points and uploads them later." : "The tracker is switched off, unplugged, damaged, or in a place with no coverage at all."}`,
+      action: driving && silentMs < 2 * 3_600_000 ? undefined : "Ask the driver or the yard to check that the tracker is still plugged in and its light blinks."
+    };
+  return {
+    level: "bad",
+    detail: `${what} ${driving ? "That points to lost mobile coverage, a stuck tracker or a SIM problem." : "Either the battery switch was turned off after that report, or the tracker or its SIM has a fault."}`,
+    action: "Check the SIM's sessions at the SIM provider: sessions with 0 bytes mean the tracker is stuck (restart by SMS “cpureset”); no sessions mean it is off or out of coverage."
+  };
+}
+
+function simAction(sim: SimEvidence | null, _silentMs: number): string | undefined {
+  if (!sim) return undefined;
+  if (sim.status === "suspended") return "Its SIM is paused at the SIM provider: resume it.";
+  if (sim.sessions > 0 && sim.bytes < 2_000) return "Its SIM still connects but sends nothing: restart the tracker by SMS “cpureset” from the SIM provider.";
+  return undefined;
+}
+
 /** The five health checks, each with a plain-language explanation. */
 export function healthChecks(input: DiagnoseInput): HealthCheck[] {
   const { now, reports } = input;
@@ -220,10 +331,7 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
   const seenMs = input.lastSeenAt ? now - Date.parse(input.lastSeenAt) : null;
   const online = seenMs !== null && seenMs <= input.offlineSeconds * 1000;
 
-  // Last power readings, for explaining a silent tracker.
-  const lastBat = [...reports].reverse().find((r) => r.batteryV !== null)?.batteryV ?? null;
-  const lastExt = [...reports].reverse().find((r) => r.externalV !== null)?.externalV ?? null;
-  const flat = lastBat !== null && lastBat < 3.7 && lastExt !== null && lastExt < EXTERNAL_POWER_MIN_V;
+  const cause = !online && seenMs !== null ? silenceCause(input) : null;
   const connection: HealthCheck =
     seenMs === null
       ? { id: "connection", label: "Connection", level: "unknown", value: "Never", detail: "This tracker has never reported to RIO." }
@@ -238,15 +346,7 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
                 ? `Parked: it checks in every 4 hours to save data and battery${seenMs < PARKED_REPORT_MS ? `, next within about ${ago(PARKED_REPORT_MS - seenMs)}` : ""}. It reports at once when it moves.`
                 : "Reporting normally to the server."
           }
-        : {
-            id: "connection",
-            label: "Connection",
-            level: "bad",
-            value: agoText(seenMs),
-            detail: flat
-              ? `Not reporting. Its internal battery was nearly empty (${lastBat!.toFixed(2)} V) with no ${input.isTrailer ? "tractor" : "vehicle"} power, so it has most likely switched off. It reports again once ${input.isTrailer ? "hooked to a tractor" : "the vehicle has power"}.`
-              : "Not reporting. It is switched off, without power and battery, or without cell signal."
-          };
+        : { id: "connection", label: "Connection", level: cause!.level, value: agoText(seenMs), detail: cause!.detail, action: cause!.action };
 
   const fixMs = input.lastFixAt ? now - Date.parse(input.lastFixAt) : null;
   let gps: HealthCheck;
@@ -312,14 +412,19 @@ export function healthChecks(input: DiagnoseInput): HealthCheck[] {
         ? { id: "signal", label: "Cell signal", level: "warn", value: `${s} of 5`, detail: "Weak. Reports may be delayed." }
         : { id: "signal", label: "Cell signal", level: "ok", value: `${s} of 5`, detail: "Good enough to report." };
 
-  return [connection, gps, power, battery, signal];
+  const cards = [connection, gps, power, battery, signal];
+  // The time range was empty: the values are the last ones before it went silent, not "now".
+  if (input.beforeSilence && !online)
+    return cards.map((c) => (c.id === "connection" || c.level === "unknown" ? c : { ...c, level: c.level === "ok" ? ("unknown" as Level) : c.level, detail: `Last known, ${latest ? agoText(now - Date.parse(latest.at)) : "before it went silent"}. ${c.detail}` }));
+  return cards;
 }
 
 /** One-line summary for the top of the page: the worst finding, or "healthy". */
-export function overallVerdict(checks: HealthCheck[]): { level: Level; title: string; detail: string } {
+export function overallVerdict(checks: HealthCheck[]): { level: Level; title: string; detail: string; action?: string } {
   const bad = checks.filter((c) => c.level === "bad");
   const warn = checks.filter((c) => c.level === "warn");
-  if (bad.length) return { level: "bad", title: `Needs attention: ${bad.map((c) => c.label).join(", ")}`, detail: [...bad, ...warn].map((c) => c.detail).join(" ") };
+  const action = [...bad, ...warn].map((c) => c.action).filter(Boolean).join(" ") || undefined;
+  if (bad.length) return { level: "bad", title: `Needs attention: ${bad.map((c) => c.label).join(", ")}`, detail: [...bad, ...warn].map((c) => c.detail).join(" "), action };
   if (warn.length) return { level: "warn", title: `Check: ${warn.map((c) => c.label).join(", ")}`, detail: warn.map((c) => c.detail).join(" ") };
   if (checks.every((c) => c.level === "unknown")) return { level: "unknown", title: "No data yet", detail: "Nothing has been received from this tracker in this time range." };
   return { level: "ok", title: "Healthy", detail: "Reporting, with GPS, power and signal all fine." };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { POWER_CUT_VOLTS } from "./freshness.js";
-import { isVehiclePowerCut, vehicleLiveState, type VehicleLiveInput } from "./vehicle-status.js";
+import { isVehiclePowerCut, phoneVehicleState, vehicleLiveState, type VehicleLiveInput } from "./vehicle-status.js";
 
 const now = Date.parse("2026-12-09T04:30:00Z");
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -73,5 +73,25 @@ describe("isVehiclePowerCut", () => {
     expect(isVehiclePowerCut(null, false)).toBe(false);
     expect(isVehiclePowerCut(undefined, false)).toBe(false);
     expect(isVehiclePowerCut(0, true)).toBe(false);
+  });
+});
+
+describe("phoneVehicleState (a truck followed by its driver's phone)", () => {
+  const phone = (checkIn: number, fixAge: number | null, speed = 0) => phoneVehicleState({ lastCheckInAt: ago(checkIn), fix: fixAge === null ? null : { recordedAt: ago(fixAge), speedKph: speed } }, now);
+  it("moving only from a position of the last 10 minutes", () => {
+    expect(phone(0, 0, 104)).toBe("moving");
+    expect(phone(2, 2, 106)).toBe("moving");
+    expect(phone(9, 9, 60)).toBe("moving");
+  });
+  it("an older driving position with the phone still checking in is Stopped, not No signal (TRUCK-201, 9 Dec)", () => {
+    expect(phone(18, 18, 106)).toBe("stopped");
+    expect(phone(1, 25, 106)).toBe("stopped"); // parked phone: checks in, no new position
+    expect(phone(5, 5, 0)).toBe("stopped");
+    expect(phone(3, null)).toBe("stopped");
+  });
+  it("No signal after 30 minutes without a check-in (same as the Drivers page)", () => {
+    expect(phone(29, 29, 7)).toBe("stopped");
+    expect(phone(31, 31, 7)).toBe("offline");
+    expect(phone(136, 136, 7.4)).toBe("offline"); // TRUCK-04
   });
 });

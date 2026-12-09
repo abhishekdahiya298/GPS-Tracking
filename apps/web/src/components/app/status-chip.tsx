@@ -1,5 +1,5 @@
 import { ink } from "@/lib/ink";
-import { CircleDashed, CircleParking, CircleStop, Navigation, PowerOff, Radio, Timer, Unplug, WifiOff, ZapOff, type LucideIcon } from "lucide-react";
+import { CircleDashed, CircleParking, CircleStop, Navigation, PowerOff, Radio, Smartphone, Timer, Unplug, WifiOff, ZapOff, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 /**
@@ -15,6 +15,7 @@ export const STATUS_THEME = {
   offline: { label: "No signal", color: "#64748b", icon: WifiOff },
   never_seen: { label: "No data yet", color: "#64748b", icon: CircleDashed },
   inactive: { label: "Tracker off", color: "#64748b", icon: PowerOff },
+  phone: { label: "Driver's phone", color: "#0e7490", icon: Smartphone },
   no_device: { label: "No device", color: "#0369a1", icon: Unplug },
   online: { label: "Online", color: "#15803d", icon: Radio },
   retired: { label: "Retired", color: "#475569", icon: PowerOff }
@@ -24,7 +25,8 @@ export type StatusKey = keyof typeof STATUS_THEME;
 /** A plain sentence for the statuses that need explaining (shown on hover). */
 const STATUS_HELP: Partial<Record<StatusKey, string>> = {
   power_cut: "The truck's power to the tracker is cut: its battery is flat or switched off, or the tracker's wire is loose. The tracker runs on its own small battery until that is empty.",
-  offline: "The tracker has stopped reporting while the truck still had power: no mobile coverage, or a tracker or SIM fault.",
+  offline: "It has stopped reporting: no mobile coverage, or a tracker, SIM or phone problem. A truck whose power is gone shows Power cut instead.",
+  phone: "This vehicle has no GPS tracker. Its position comes from the driver's phone while the driver app is on. A GPS tracker reports every minute by itself, with engine and power status, with or without a driver.",
   parked: "The trailer is unhooked: its tracker has no power from a tractor and is saving its battery."
 };
 

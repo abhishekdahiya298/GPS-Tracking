@@ -2,10 +2,18 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
-## Vehicle status: Power cut · 2026-12-09 (PR open, not deployed)
+## Tracker diagnostics: why a tracker went silent · 2026-12-09 (PR open)
+
+- Console → Trackers → a tracker: for a tracker silent longer than the chosen time range the page now reads its last day of reports before the silence (`BEFORE_SILENCE_HOURS`), shows them as "Last reports before it went silent" with last known power, battery, GPS and signal, and gives one cause with "What to do" (`silenceCause` in `lib/tracker-diagnostics-model.ts`): truck power gone, truck battery running flat, own battery empty, unhooked trailer, or (with power) what the SIM provider has seen since.
+- SIM evidence (`getSimEvidence` in `lib/sim-usage.ts`, Hologram `/usage/data` by link id, cached 5 min, only for silent trackers): sessions with almost no bytes → tracker stuck, restart by SMS `cpureset`; data used but nothing at RIO → wrong server settings; no sessions → off, unplugged or no coverage; SIM paused or closed.
+- Still open: a "Restart by SMS" button (Hologram can send the SMS; needs the SMS login and password of the settings files stored as server settings); the same evidence for other SIM providers.
+
+## Vehicle status: Power cut · 2026-12-09 (merged PR #133, Deploy #88)
 
 - Web: Vehicles list, vehicle page, dashboard (attention list + donut slice) and live map pill use one rule, `packages/core/src/vehicle-status.ts`. New status **Power cut** with its own Vehicles filter tile; the Vehicles list also gained the map's rules it lacked (driving and silent 15 min → No signal; an old driving fix is never "Moving").
 - Ingest: a report without a position now updates the stored vehicle voltage (nothing else), so a sleeping FTM164 in a truck shows Power cut when its battery is switched off.
+- Tracker and phone are kept apart on the Vehicles list and vehicle page (PR open, 9 Dec): tracker statuses (Moving, Idling, Stopped, Power cut, No signal) and their filter counts are for vehicles with a GPS tracker only. A vehicle with no tracker that is followed by its driver's phone has the status **Driver's phone · Driving / Stopped / No signal** (`state: "phone"` + `phoneState`, Drivers page rule `phoneVehicleState`: position from the last 10 min at 5 km/h → driving; still checking in → stopped; 30 min without a check-in → no signal) and its own "Driver's phone" filter tile. A tracker on the same vehicle always wins. This also fixes a one-hour regression after Deploy #88, where the tracker rule "driving and silent 15 min" turned three phone-followed trucks to "No signal".
+- Selling point to build on: the "Driver's phone" tile is the list of trucks to offer a tracker to. Charging for drivers after the trial needs no code: Console → Plans → `drivers` limit and the `gps_trackers` feature lock per plan.
 - Still open: the phone app keeps its own status rule until its next build (`apps/mobile/src/fleet/model.ts` → use `vehicleLiveState`, add the Power cut colour and sprite); a map icon colour for Power cut (the pill says it, the icon stays grey or red).
 - Hardware found the same day: TRUCK-202 (FTM880 …6115, firmware 2.1.4) stopped sending on 8 Dec 03:42 UTC while driving; Hologram shows the SIM connected with 0 bytes per session since then and FOTA WEB last saw it at the same time. It needs a restart (SMS `cpureset` with the owner's SMS login, or the driver pulling the tracker's fuse for a minute). Ask Teltonika about FTM880 firmware above 2.1.4.
 

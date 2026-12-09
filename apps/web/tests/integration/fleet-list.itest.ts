@@ -8,7 +8,7 @@ import { ingestPosition } from "@/lib/ingest";
 import { GET as vehicleGET } from "@/app/api/vehicles/[id]/route";
 import { GET as devicesGET } from "@/app/api/devices/route";
 import { GET as vehiclesGET } from "@/app/api/vehicles/route";
-import { vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { phoneVehicleState, vehicleLiveState } from "@rio-gps/core/vehicle-status";
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
@@ -174,6 +174,66 @@ describe("vehicles list (server-side)", () => {
     } finally {
       await db.update(schema.vehicles).set({ type: "truck" }).where(eq(schema.vehicles.id, vid["Truck 02"]!));
       await db.update(schema.gpsDevices).set({ lastSeenAt: new Date() }).where(eq(schema.gpsDevices.imei, imei));
+      await db.update(schema.currentLocations).set({ speedKph: before!.speedKph, ignition: before!.ignition, recordedAt: before!.recordedAt, rawPayload: before!.rawPayload }).where(eq(schema.currentLocations.deviceId, dev!.id));
+    }
+  });
+
+  it("a truck followed by its driver's phone is kept apart from tracker statuses (state \"phone\" + phoneState)", async () => {
+    const db = getDb();
+    const imei = "860000000000022"; // Truck 02's device, turned into a driver's phone for this test
+    const [dev] = await db.select({ id: schema.gpsDevices.id, organizationId: schema.gpsDevices.organizationId, providerId: schema.gpsDevices.providerId }).from(schema.gpsDevices).where(eq(schema.gpsDevices.imei, imei));
+    const [before] = await db.select().from(schema.currentLocations).where(eq(schema.currentLocations.deviceId, dev!.id));
+    const [driver] = await db.insert(schema.drivers).values({ organizationId: dev!.organizationId!, name: "Phone Driver", phoneDeviceId: dev!.id }).returning();
+    await db.insert(schema.driverAppStatus).values({ driverId: driver!.id, organizationId: dev!.organizationId!, signedIn: true });
+    await db.update(schema.gpsDevices).set({ kind: "phone" }).where(eq(schema.gpsDevices.id, dev!.id));
+    const min = 60_000;
+    // [last position (min ago), speed, last check-in without a position (min ago, null = none)]
+    const cases: [number, number, number | null][] = [
+      [0, 104, null], // driving now
+      [9, 60, null],
+      [18, 106, null], // TRUCK-201 on 9 Dec: the tracker rule (driving and silent 15 min) called this "No signal"
+      [25, 106, 1], // parked phone: checks in, no new position
+      [31, 7, null], // no check-in for 30 min
+      [136, 7.4, null], // TRUCK-04
+      [136, 7.4, 5], // old position, but the phone checked in 5 min ago
+      [5, 0, null]
+    ];
+    const expected = ["moving", "moving", "stopped", "stopped", "offline", "offline", "stopped", "stopped"];
+    let tracker: string | null = null;
+    try {
+      const got: string[] = [];
+      for (const [fixAge, speed, checkIn] of cases) {
+        const now = Date.now();
+        const recordedAt = new Date(now - fixAge * min);
+        await db.update(schema.gpsDevices).set({ lastSeenAt: recordedAt }).where(eq(schema.gpsDevices.id, dev!.id));
+        await db.update(schema.currentLocations).set({ speedKph: speed, ignition: null, recordedAt, rawPayload: { externalPowerV: 0 } }).where(eq(schema.currentLocations.deviceId, dev!.id));
+        await db.update(schema.driverAppStatus).set({ lastReportAt: checkIn === null ? null : new Date(now - checkIn * min) }).where(eq(schema.driverAppStatus.driverId, driver!.id));
+        const d = await json(await get((r) => vehicleGET(r, { params: Promise.resolve({ id: vid["Truck 02"]! }) }), "/", "viewer"));
+        // Never a tracker status (no "No signal", no "Power cut" from a phone): always "phone".
+        expect(d.state).toBe("phone");
+        got.push(d.phoneState);
+        const lastCheckInAt = new Date(now - Math.min(fixAge, checkIn ?? fixAge) * min);
+        expect([fixAge, speed, checkIn, d.phoneState]).toEqual([fixAge, speed, checkIn, phoneVehicleState({ lastCheckInAt, fix: { recordedAt, speedKph: speed } }, now)]);
+      }
+      expect(got).toEqual(expected);
+
+      // Its own filter and count; tracker counts don't include it.
+      const list = await json(await get(vehiclesGET, "/api/vehicles?state=phone", "viewer"));
+      expect(list.items.map((v: { name: string; state: string; phoneState: string }) => [v.name, v.state, v.phoneState])).toEqual([["Truck 02", "phone", "stopped"]]);
+      expect(list.counts).toMatchObject({ phone: 1, moving: 1 });
+      expect(list.counts.stopped ?? 0).toBe(0);
+      expect(list.counts.offline ?? 0).toBe(0);
+
+      // A tracker on the same truck always wins over the phone, even when the phone was heard from last.
+      tracker = (await db.insert(schema.gpsDevices).values({ organizationId: dev!.organizationId!, providerId: dev!.providerId, externalDeviceId: "860000000000055", imei: "860000000000055", model: "FTM880", lastSeenAt: new Date(Date.now() - 20 * min) }).returning())[0]!.id;
+      await db.insert(schema.deviceAssignments).values({ organizationId: dev!.organizationId!, deviceId: tracker, vehicleId: vid["Truck 02"]! });
+      await db.insert(schema.currentLocations).values({ deviceId: tracker, organizationId: dev!.organizationId!, latitude: 34, longitude: -118, speedKph: 0, ignition: false, recordedAt: new Date(Date.now() - 20 * min), receivedAt: new Date(), rawPayload: { externalPowerV: 12.6 } });
+      const both = await json(await get((r) => vehicleGET(r, { params: Promise.resolve({ id: vid["Truck 02"]! }) }), "/", "viewer"));
+      expect(both).toMatchObject({ state: "stopped", phoneState: null, device: { model: "FTM880" } });
+    } finally {
+      if (tracker) await db.delete(schema.gpsDevices).where(eq(schema.gpsDevices.id, tracker));
+      await db.delete(schema.drivers).where(eq(schema.drivers.id, driver!.id));
+      await db.update(schema.gpsDevices).set({ kind: "tracker", lastSeenAt: new Date() }).where(eq(schema.gpsDevices.id, dev!.id));
       await db.update(schema.currentLocations).set({ speedKph: before!.speedKph, ignition: before!.ignition, recordedAt: before!.recordedAt, rawPayload: before!.rawPayload }).where(eq(schema.currentLocations.deviceId, dev!.id));
     }
   });

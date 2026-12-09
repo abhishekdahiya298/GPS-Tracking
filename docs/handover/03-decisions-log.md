@@ -81,6 +81,7 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 | 2026-11-19 | Kingwo NT28E accepted for testing (upro protocol, port 5095). | Owner. |
 | 2026-10-22 | New units always point to `tracker.riogps.com:5027`. | Domain move to riogps.com. |
 | 2026-12-09 | "Power cut" is a vehicle status (trucks only): voltage under 8 V while standing, and it stays after the tracker goes silent. "No signal" only when a truck with power stops reporting. | Owner: a truck with a tracker should say Moving, Idling, Stopped or Power cut; "No signal" for a truck whose battery was switched off looked like a RIO fault. On 9 Dec, TRUCK-15 and TRUCK-205 were silent because their truck power was gone; TRUCK-202 was a real tracker fault and stays "No signal". |
+| 2026-12-09 | Vehicles: tracker status and driver-phone status are separate. A truck without a tracker shows "Driver's phone · …", never a tracker status; tracker counts are trackers only. | Owner: the GPS tracker is the paid, more accurate product; phone tracking through the driver app is the free start (drivers to be charged after the trial through plan limits). Mixing them hid what a tracker adds and made phone gaps look like tracker faults. |
 
 ## Process (how the owner wants work done)
 
