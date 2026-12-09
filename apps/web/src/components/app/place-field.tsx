@@ -261,6 +261,17 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
               setOpen(false);
             }
           }}
+          onPaste={(e) => {
+            // A stop copied from a rate confirmation comes on several lines; a text box would glue them
+            // together ("TEB32651 Oldmans…"), so the lines are kept apart with commas.
+            const text = e.clipboardData.getData("text");
+            if (!/[\r\n]/.test(text)) return;
+            e.preventDefault();
+            const joined = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(", ");
+            setQ(joined.slice(0, 2_000));
+            setOpen(true);
+            setActive(0);
+          }}
           placeholder={placeholder}
           aria-invalid={invalid || undefined}
           className="pl-9"

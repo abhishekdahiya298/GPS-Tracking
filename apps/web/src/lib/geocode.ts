@@ -135,9 +135,20 @@ async function fromMapLink(q: string, fetchImpl: typeof fetch, owner: UsageOwner
   return found?.town ? { ...place, label: `${found.town.name}, ${found.town.region} (${place.label})` } : place;
 }
 
+/** The address search (Enter / "Search addresses"): a pasted link, a pasted stop with a name, US street numbers. */
 export async function geocode(q: string, fetchImpl: typeof fetch = fetch, owner: UsageOwner | null = null): Promise<GeocodeResult[]> {
   const linked = await fromMapLink(q.slice(0, 2_000), fetchImpl, owner);
   if (linked) return [linked];
+  const stop = splitStopText(q);
+  const [main, census, named] = await Promise.all([
+    osmGeocode(stop.address, fetchImpl, owner),
+    usCensusLookup(stop.address, fetchImpl),
+    stop.name ? osmGeocode(`${stop.name} ${stop.place}`.trim(), fetchImpl, owner).then((r) => r.map((x) => ({ ...x, kind: "place" as const }))) : Promise.resolve([] as GeocodeResult[])
+  ]);
+  return rankStopResults(stop, main, census, named).slice(0, 8);
+}
+
+async function osmGeocode(q: string, fetchImpl: typeof fetch, owner: UsageOwner | null): Promise<GeocodeResult[]> {
   const query = q.trim().replace(/\s+/g, " ").slice(0, 200);
   if (query.length < 3) return [];
   const coords = parseCoordinates(query);
@@ -280,6 +291,22 @@ async function photonSuggestions(query: string, fetchImpl: typeof fetch, near: N
 export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, waitMs = 1_800, nearIn: Near | null = null, owner: UsageOwner | null = null): Promise<{ live: boolean; results: GeocodeResult[] }> {
   const linked = await fromMapLink(q.slice(0, 2_000), fetchImpl, owner);
   if (linked) return { live: true, results: [linked] };
+  const stop = splitStopText(q);
+  // Plain typing ("toronto", "6300 kennedy"): the usual type-ahead, unchanged.
+  if (!stop.name && !stop.us) return basicSuggest(q, fetchImpl, waitMs, nearIn, owner);
+  const street = stop.number ? stop.address.replace(stop.number, "").trim() : null;
+  const [main, census, named, streetOnly] = await Promise.all([
+    basicSuggest(stop.address, fetchImpl, waitMs, nearIn, owner),
+    usCensusLookup(stop.address, fetchImpl),
+    // Sites are found by name ("Amazon ABE8"); the full search knows businesses better than type-ahead.
+    stop.name ? osmGeocode(`${stop.name} ${stop.place}`.trim(), fetchImpl, owner).then((r) => r.map((x) => ({ ...x, kind: "place" as const }))) : Promise.resolve([] as GeocodeResult[]),
+    // The street itself, for when nobody knows that house number.
+    street ? basicSuggest(street, fetchImpl, waitMs, nearIn, owner).then((r) => r.results.filter((x) => x.kind !== "town")) : Promise.resolve([] as GeocodeResult[])
+  ]);
+  return { live: main.live, results: rankStopResults(stop, [...main.results, ...streetOnly], census, named).slice(0, 8) };
+}
+
+async function basicSuggest(q: string, fetchImpl: typeof fetch, waitMs: number, nearIn: Near | null, owner: UsageOwner | null): Promise<{ live: boolean; results: GeocodeResult[] }> {
   const near = nearIn && Number.isFinite(nearIn.latitude) && Number.isFinite(nearIn.longitude) ? { latitude: Math.round(nearIn.latitude * 10) / 10, longitude: Math.round(nearIn.longitude * 10) / 10 } : null;
   const query = q.trim().replace(/\s+/g, " ").slice(0, 200);
   if (query.length < 2) return { live: true, results: [] };
@@ -322,4 +349,157 @@ export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, 
   const same = (a: GeocodeResult, b: GeocodeResult) => Math.abs(a.latitude - b.latitude) < 0.05 && Math.abs(a.longitude - b.longitude) < 0.05;
   const others = live.filter((r) => !(r.kind === "town" && towns.some((t) => same(t, r))));
   return { live: true, results: [...towns, ...others].slice(0, 8) };
+}
+
+// ---------- stops pasted from a rate confirmation ----------
+
+const US_STATES = new Set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR".split(" "));
+/** Words that put a number in a road's name ("Highway 7", "County Road 42"), not a house number. */
+const ROAD_WORD = /(?:^|\s)(?:highway|hwy|route|rte|rr|road|rd|street|st|avenue|ave|county road|cr|interstate|i|us|sr|unit|suite|ste|apt|exit|lot|dock|door|building|bldg|po box|box)\.?$/i;
+
+const STREET_TYPE = /^(?:st|street|rd|road|ave|av|avenue|blvd|boulevard|dr|drive|ln|lane|ct|court|pl|place|pkwy|parkway|hwy|highway|way|cir|circle|ter|terrace|trl|trail|crk|creek|pike|tpke|turnpike|expy|expressway|fwy|freeway)\.?$/i;
+
+export interface StopText {
+  /** Company or site in front of the street ("TEB3", "ABE8 Amazon"), or null. */
+  name: string | null;
+  /** From the house number on ("2651 Oldmans Crk Rd, Swedesboro, NJ, 08085"). */
+  address: string;
+  /** Town, state and ZIP part, to search the name near ("Swedesboro, NJ, 08085"). */
+  place: string;
+  /** House number, when there is one. */
+  number: string | null;
+  /** A US street address the Census address service can place exactly. */
+  us: boolean;
+}
+
+/**
+ * A stop as dispatchers paste it from a rate confirmation: "TEB3 2651 Oldmans Crk Rd Swedesboro,
+ * NJ, 08085", often on several lines. The name in front stops address services finding anything,
+ * so it is split off (and kept as the stop's name).
+ */
+export function splitStopText(q: string): StopText {
+  const text = q.replace(/[\r\n\t]+/g, ", ").replace(/\s+/g, " ").replace(/\s*,\s*(,\s*)+/g, ", ").replace(/^[\s,]+|[\s,]+$/g, "").slice(0, 300);
+  const re = /(?:^|[\s,])(\d{1,6}[A-Za-z]?)\s+(?=[A-Za-z])/g;
+  let name: string | null = null;
+  let address = text;
+  let number: string | null = null;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const at = m.index + (m[0].length - m[0].trimStart().length);
+    const before = text.slice(0, at).replace(/[\s,]+$/, "");
+    if (ROAD_WORD.test(before)) continue;
+    number = m[1]!;
+    if (at > 0 && /[A-Za-z]/.test(before)) {
+      name = before.slice(0, 120);
+      address = text.slice(at);
+    }
+    break;
+  }
+  const comma = address.indexOf(",");
+  const zip = /\b\d{5}(?:-\d{4})?\b/.exec(address.slice(number ? number.length : 0));
+  const state = [...address.matchAll(/\b([A-Z]{2})\b/g)].map((x) => x[1]!).find((c) => US_STATES.has(c));
+  // The town: after the street type in the first part ("…Rowland St City of Industry"), then what follows the comma.
+  const street = comma > 0 ? address.slice(0, comma) : address;
+  const words = street.split(" ");
+  let cut = -1;
+  words.forEach((w, i) => {
+    if (i > 0 && STREET_TYPE.test(w)) cut = i;
+  });
+  const town = cut >= 0 ? words.slice(cut + 1).join(" ") : "";
+  const place = [town, comma > 0 ? address.slice(comma + 1).trim() : ""].filter(Boolean).join(", ");
+  const us = !!number && !!(zip || state) && !/\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/i.test(address);
+  // Keep the name only when the rest really is an address (a town, state or ZIP after the street).
+  if (name && !(comma > 0 || zip || state)) return { name: null, address: text, place: "", number, us: false };
+  return { name, address, place, number, us };
+}
+
+const SUFFIX: Record<string, string> = { ln: "LN", lane: "LN", st: "ST", street: "ST", rd: "RD", road: "RD", ave: "AVE", av: "AVE", avenue: "AVE", blvd: "BLVD", boulevard: "BLVD", dr: "DR", drive: "DR", ct: "CT", court: "CT", pl: "PL", place: "PL", pkwy: "PKWY", parkway: "PKWY", hwy: "HWY", highway: "HWY", way: "WAY", cir: "CIR", circle: "CIR", ter: "TER", terrace: "TER", trl: "TRL", trail: "TRL", crk: "CRK", creek: "CRK" };
+/** The street type the dispatcher typed (Ln, St…), to notice when the address service matched another street. */
+function typedSuffix(address: string): string | null {
+  const street = address.split(",")[0] ?? "";
+  const words = street.toLowerCase().replace(/\./g, "").split(/\s+/).reverse();
+  for (const w of words) if (SUFFIX[w] && SUFFIX[w] !== "CRK") return SUFFIX[w]!;
+  return null;
+}
+
+const title = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/\b(Ne|Nw|Se|Sw|Po)\b/g, (c) => c.toUpperCase());
+
+/**
+ * US Census Bureau address service (free, no key): knows house-number ranges on every US street,
+ * so "2651 Oldmans Crk Rd" lands on the right spot where OpenStreetMap has no such number.
+ */
+export async function usCensusLookup(address: string, fetchImpl: typeof fetch = fetch): Promise<(GeocodeResult & { suffix: string | null })[]> {
+  const stop = splitStopText(address);
+  if (!stop.us) return [];
+  const one = stop.address.slice(0, 200);
+  const key = `geocensus:v1:${one.toLowerCase()}`;
+  try {
+    const hit = await (await getReadyRedisPublisher()).get(key);
+    if (hit) return JSON.parse(hit) as (GeocodeResult & { suffix: string | null })[];
+  } catch {
+    // cache is optional
+  }
+  let found: (GeocodeResult & { suffix: string | null })[] = [];
+  try {
+    const url = `https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?${new URLSearchParams({ address: one, benchmark: "Public_AR_Current", format: "json" })}`;
+    const res = await fetchImpl(url, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(3_500) });
+    if (!res.ok) return [];
+    type Match = { matchedAddress?: string; coordinates?: { x?: number; y?: number }; addressComponents?: { suffixType?: string; zip?: string; state?: string; city?: string } };
+    const matches = ((await res.json()) as { result?: { addressMatches?: Match[] } }).result?.addressMatches ?? [];
+    found = matches
+      .filter((m) => Number.isFinite(m.coordinates?.x) && Number.isFinite(m.coordinates?.y) && m.matchedAddress)
+      .slice(0, 3)
+      .map((m) => {
+        // "2651 OLDMANS CREEK RD, SWEDESBORO, NJ, 08085" -> "2651 Oldmans Creek Rd, Swedesboro, NJ 08085"
+        const parts = m.matchedAddress!.split(",").map((x) => x.trim());
+        const zip = parts.length >= 4 ? parts.pop()! : "";
+        const st = parts.length >= 3 ? parts.pop()! : "";
+        const label = `${parts.map(title).join(", ")}, ${st}${zip ? ` ${zip}` : ""}, United States`;
+        return { label, latitude: m.coordinates!.y!, longitude: m.coordinates!.x!, kind: "address" as const, suffix: m.addressComponents?.suffixType?.toUpperCase() || null };
+      });
+  } catch (err) {
+    logger.warn("geocode.census_failed", {}, err);
+    return [];
+  }
+  try {
+    await (await getReadyRedisPublisher()).set(key, JSON.stringify(found), "EX", found.length ? CACHE_SECONDS : 3_600);
+  } catch {
+    // ignore
+  }
+  return found;
+}
+
+/**
+ * One list for a pasted stop: the exact street number first (Census when its street matches what
+ * was typed, or an OpenStreetMap address with that number), then the street, then places with the
+ * pasted name nearby. The pasted name becomes the stop's name on address results.
+ */
+export function rankStopResults(stop: StopText, main: GeocodeResult[], census: (GeocodeResult & { suffix?: string | null })[], named: GeocodeResult[]): GeocodeResult[] {
+  const typed = typedSuffix(stop.address);
+  const houseOf = (r: GeocodeResult) => /^(\d{1,6}[A-Za-z]?)\s/.exec(r.label)?.[1] ?? null;
+  const sameStreet = (c: { suffix?: string | null }) => !typed || !c.suffix || c.suffix === typed;
+  const withName = (r: GeocodeResult): GeocodeResult => (stop.name && r.kind !== "place" && r.kind !== "town" && !r.name ? { ...r, name: stop.name } : r);
+  const plain = (r: GeocodeResult & { suffix?: string | null }): GeocodeResult => {
+    const { suffix: _s, ...rest } = r;
+    void _s;
+    return rest;
+  };
+  const exactCensus = census.filter(sameStreet).map(plain);
+  // Same house number on another street type ("309 Cedar St" for "309 Cedar Ln") is a different place: left out.
+  const otherStreet = (r: GeocodeResult) => !!typed && !!houseOf(r) && !!typedSuffix(r.label) && typedSuffix(r.label) !== typed;
+  const kept = main.filter((r) => !otherStreet(r));
+  const exactOsm = kept.filter((r) => stop.number && houseOf(r) === stop.number);
+  const otherOsm = kept.filter((r) => !exactOsm.includes(r) && !(stop.number && houseOf(r) && houseOf(r) !== stop.number && exactCensus.length));
+  // A Census answer on another street ("309 Cedar St" for "309 Cedar Ln") is a different place: left out.
+  const otherCensus: GeocodeResult[] = [];
+  const out: GeocodeResult[] = [];
+  const near = (a: GeocodeResult, b: GeocodeResult) => Math.abs(a.latitude - b.latitude) < 0.0008 && Math.abs(a.longitude - b.longitude) < 0.0008;
+  // The same street in several pieces shows once.
+  const dup = (o: GeocodeResult, r: GeocodeResult) => near(o, r) || (!houseOf(r) && o.label === r.label);
+  const nameMatches = named.filter((r) => r.name);
+  for (const r of [...exactCensus, ...exactOsm].map(withName)) if (!out.some((o) => dup(o, r))) out.push(r);
+  // A site found by its own name ("Amazon Fulfillment Center ABE8") beats the bare street.
+  for (const r of nameMatches) if (!out.some((o) => dup(o, r))) out.push(r);
+  for (const r of [...otherOsm, ...otherCensus].map(withName)) if (!out.some((o) => dup(o, r))) out.push(r);
+  for (const r of named) if (!out.some((o) => dup(o, r))) out.push(r);
+  return out;
 }
