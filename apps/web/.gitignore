@@ -1,1 +1,5 @@
 .data/
+e2e/.auth/
+e2e/.report/
+e2e/.results/
+e2e/results.json

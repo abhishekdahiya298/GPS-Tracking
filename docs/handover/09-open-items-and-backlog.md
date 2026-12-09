@@ -2,6 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## New load page fixed, and Playwright tests in the repo · 2026-12-10 (combined PR with #157, #158, #159)
+- `/loads/new` (the dashboard's "New load" link) re-rendered in a loop in the production build (thousands of times a second), so picking a delivery and "Create & assign" did not work. The form now tells the page about the stops only when one really changes, and the page keeps its state when nothing moved.
+- After "Create & assign" the page now opens the new load (it went back to the list before: `onClose` ran right after `onCreated`).
+- Playwright suite in `apps/web/e2e` (`pnpm --filter @rio-gps/web test:e2e`, needs a running app and the demo seed): sign-in, fleet, drivers, devices status, loads (list, popup, multi-stop, edit, page), settings, roles and plans. Local run 2026-12-10: all pass; the Loads list test can be slow when the sign-in rate limit kicks in.
+- Not covered by CI yet (needs Postgres + seed + browser in the CI job): next step.
+
 ## Drivers page: why "No signal" · 2026-12-09 (PR open)
 
 - Under "No signal" the row now says why, from what the phone last reported, and what to ask the driver (hover): battery ≤ 10 % and not charging → ran flat; "While using" → set "Always" / "Allow all the time"; Android → battery saver, set Battery "Unrestricted"; iPhone on Always → most likely swiped closed, off or no internet. Rule: `noSignalReason` in `packages/core/src/driver-status.ts`; the row carries `app.permission` and `app.platform`.

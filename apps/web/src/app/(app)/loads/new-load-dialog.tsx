@@ -92,7 +92,16 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const [bName, setBName] = useState("");
   const stopsCb = useRef(onStops);
   stopsCb.current = onStops;
-  useEffect(() => stopsCb.current?.(pickup, delivery, extra.rows.flatMap(r => r.place ? [r.place] : [])), [pickup, delivery, extra.rows]);
+  // Tell the page (map preview) only when a stop really changed. extra.rows is a new array on every
+  // render, so calling on every run made /loads/new re-render in a loop and ignore Create & assign.
+  const sentStops = useRef("");
+  useEffect(() => {
+    const middle = extra.rows.flatMap((r) => (r.place ? [r.place] : []));
+    const key = JSON.stringify([pickup, delivery, middle]);
+    if (key === sentStops.current) return;
+    sentStops.current = key;
+    stopsCb.current?.(pickup, delivery, middle);
+  }, [pickup, delivery, extra.rows]);
   const pickedStop = typeof picking === "number" ? extra.rows.find((r) => r.id === picking) : undefined;
   const rawForTime = pickedStop ? pickedStop.place : picking === "pickup" ? pickup : delivery;
   const tzForTime = pickedStop ? pickedStop.tz : picking === "pickup" ? pickupTz : deliveryTz;
