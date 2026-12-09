@@ -251,13 +251,13 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                   <Label htmlFor="nl-ref">
                     Load #
                   </Label>
-                  <Input id="nl-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={40} placeholder="L-2062" aria-invalid={(tried && !reference.trim()) || undefined} autoFocus />
+                  <Input id="nl-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={40} placeholder="e.g. L-2062" aria-invalid={(tried && !reference.trim()) || undefined} autoFocus />
                 </div>
                 <div className="grid gap-1">
                   <Label htmlFor="nl-customer">
                     Customer <span className="font-normal text-muted-foreground">(optional)</span>
                   </Label>
-                  <Input id="nl-customer" value={customer} onChange={(e) => setCustomer(e.target.value)} maxLength={120} placeholder="Metro Foods" />
+                  <Input id="nl-customer" value={customer} onChange={(e) => setCustomer(e.target.value)} maxLength={120} placeholder="e.g. Metro Foods" />
                 </div>
               </div>
 
@@ -285,6 +285,13 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                       setDeliveryAt("");
                       setDeliveryNumber("");
                       setDeliveryTz(null);
+                      // The new last stop starts empty: show it and put the cursor in its address box,
+                      // so it reads as "type the next delivery", not as a blank form.
+                      setTimeout(() => {
+                        const el = document.getElementById("nl-delivery");
+                        el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                        el?.focus({ preventScroll: true });
+                      }, 0);
                     }}
                   />
                   {extra.canPopDelivery && (

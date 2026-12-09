@@ -441,7 +441,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
             <Input id="deliveryNumber" name="deliveryNumber" maxLength={40} defaultValue={initial?.deliveryNumber ?? ""} placeholder="Appt 4471" />
           </Field>
           <Field id="customerName" label="Customer">
-            <Input id="customerName" name="customerName" maxLength={120} defaultValue={initial?.customerName ?? ""} placeholder="Metro Foods" />
+            <Input id="customerName" name="customerName" maxLength={120} defaultValue={initial?.customerName ?? ""} placeholder="e.g. Metro Foods" />
           </Field>
           <Field id="carrierName" label="Carrier">
             <Input id="carrierName" name="carrierName" maxLength={120} defaultValue={initial?.carrierName ?? ""} />
@@ -492,6 +492,11 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
                   extra.addDelivery({ place: delivery.latitude !== null && delivery.longitude !== null ? { name: delivery.name, address: delivery.address, latitude: delivery.latitude, longitude: delivery.longitude } : null, at: delivery.appointment, number: numEl?.value ?? "", tz: delivery.timeZone ?? null });
                   if (numEl) numEl.value = "";
                   setDelivery({ ...emptyStop(), radiusM: delivery.radiusM });
+                  setTimeout(() => {
+                    const el = document.getElementById("delivery-search");
+                    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+                    el?.focus({ preventScroll: true });
+                  }, 0);
                 }}
               />
               {extra.canPopDelivery && (
