@@ -1,7 +1,9 @@
 import type { TenantContext } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
+import { stopTime } from "@rio-gps/core/stop-time";
+import { dateFormatter } from "@rio-gps/core/timezones";
+import { displayPhone } from "@rio-gps/core/phone";
 import { z } from "zod";
 import { carrierIds, FUEL_RECEIPT } from "./fuel-receipts";
 import { writeAudit } from "./audit";
@@ -10,6 +12,8 @@ import { notifyDriverPhone } from "./driver-loads";
 import { sendEmail, isEmailEnabled } from "./email";
 import { getServerEnv } from "./env";
 import { NotFoundError, ValidationError } from "./errors";
+import { LOAD_STATUS_META } from "./load-meta";
+import { renderLoadPacket, type PacketData } from "./load-packet-pdf";
 import { logger } from "./logger";
 
 /**
@@ -324,21 +328,11 @@ export async function documentFile(organizationId: string, loadId: string, docum
 
 // ---------- the load packet ----------
 
-/** Helvetica only knows Western European characters: keep the text readable in the PDF. */
-function pdfText(s: string): string {
-  return s
-    .replace(/[→⟶]/g, "->")
-    .replace(/[·•]/g, "-")
-    .replace(/[“”]/g, '"')
-    .replace(/[‘’]/g, "'")
-    .replace(/[–—]/g, "-")
-    .replace(/[^\x20-\x7e\xa0-\xff]/g, "");
-}
-
+/** Gathers one load's facts and files; the layout lives in load-packet-pdf.ts. */
 export async function buildLoadPacket(organizationId: string, loadId: string): Promise<{ pdf: Buffer; filename: string; reference: string }> {
   const db = getDb();
   const [l] = await db
-    .select({ l: schema.loads, org: schema.organizations.name, tz: schema.organizations.timeZone, vehicle: schema.vehicles.name })
+    .select({ l: schema.loads, org: schema.organizations.name, tz: schema.organizations.timeZone, timeFormat: schema.organizations.timeFormat, units: schema.organizations.unitSystem, vehicle: schema.vehicles.name })
     .from(schema.loads)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.loads.organizationId))
     .leftJoin(schema.vehicles, eq(schema.vehicles.id, schema.loads.vehicleId))
@@ -346,76 +340,61 @@ export async function buildLoadPacket(organizationId: string, loadId: string): P
   if (!l) throw new NotFoundError("Load not found");
   const pw = await loadPaperwork(organizationId, loadId);
   const docs = await documentsOf(organizationId, [loadId]);
-  const events = await db.select().from(schema.loadEvents).where(eq(schema.loadEvents.loadId, loadId)).orderBy(asc(schema.loadEvents.at));
   const tz = l.tz ?? "America/Toronto";
-  const when = (d: Date | string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(d));
-
-  const pdf = await PDFDocument.create();
-  pdf.setTitle(`Load ${l.l.reference}`);
-  pdf.setProducer("RIO GPS");
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const W = 612;
-  const H = 792;
-  let page = pdf.addPage([W, H]);
-  let y = H - 56;
-  const line = (text: string, opts: { f?: PDFFont; size?: number; color?: [number, number, number]; x?: number; gap?: number } = {}) => {
-    const size = opts.size ?? 11;
-    if (y < 60) {
-      page = pdf.addPage([W, H]);
-      y = H - 56;
-    }
-    page.drawText(pdfText(text), { x: opts.x ?? 48, y, size, font: opts.f ?? font, color: rgb(...(opts.color ?? [0.06, 0.09, 0.16])), maxWidth: W - 96 });
-    y -= opts.gap ?? size + 7;
-  };
-  page.drawRectangle({ x: 0, y: H - 8, width: W, height: 8, color: rgb(0.04, 0.14, 0.39) });
-  line(l.org, { f: bold, size: 12, color: [0.36, 0.39, 0.46] });
-  line(`Load ${l.l.reference}`, { f: bold, size: 22, gap: 30 });
-  line(`Pickup: ${[l.l.pickupName, l.l.pickupAddress].filter(Boolean).join(", ")}`);
-  l.l.intermediateStops.forEach((stop, i) => line(`Stop ${i + 2} (${stop.kind}): ${[stop.name, stop.address].filter(Boolean).join(", ")}`));
-  line(`Delivery: ${[l.l.deliveryName, l.l.deliveryAddress].filter(Boolean).join(", ")}`);
-  line(`Driver: ${l.l.driverName ?? "-"}${l.l.driverPhone ? ` (${l.l.driverPhone})` : ""}${l.vehicle ? `   Truck: ${l.vehicle}` : ""}`);
-  line(`Status: ${l.l.status.replace(/_/g, " ")}${l.l.endedAt ? ` (${when(l.l.endedAt)})` : ""}`, { gap: 26 });
-
-  line("Timeline", { f: bold, size: 14, gap: 20 });
-  for (const e of events.filter((e) => !["updated"].includes(e.type))) line(`${when(e.at)}   ${e.type.replace(/_/g, " ")}`, { size: 10, gap: 15 });
-  y -= 10;
-  line("Paperwork", { f: bold, size: 14, gap: 20 });
-  for (const i of pw.items) {
-    const status = i.docs.length ? `${i.docs.length} file${i.docs.length > 1 ? "s" : ""}` : i.missing ? "MISSING" : i.mode === "required" ? "not yet" : "not sent";
-    line(`${i.stop === "pickup" ? "Pickup" : "Delivery"} - ${i.label}${i.mode === "required" ? " (required)" : ""}: ${status}`, { size: 10, gap: 15, color: i.missing ? [0.73, 0.11, 0.11] : undefined });
-  }
-
-  // Each document on its own page(s), with what it is and when/where it was taken.
+  const company = dateFormatter(tz, l.timeFormat);
+  const when = (d: Date | string) => `${company.dateTime(d)} ${company.abbr(d)}`;
+  /** Appointments read in the stop's own local time, as on the load page. */
+  const appt = (place: { latitude: number; longitude: number; timeZone?: string | null }, at: Date | string | null) => (at ? stopTime({ ...place, timeZone: place.timeZone ?? undefined }, at, l.timeFormat) : null);
+  const load = l.l;
+  const stops: PacketData["stops"] = [
+    { kind: "pickup", name: load.pickupName, address: load.pickupAddress, appointment: appt({ latitude: load.pickupLat, longitude: load.pickupLon, timeZone: load.pickupTimeZone }, load.pickupAppointmentAt), number: load.pickupNumber },
+    ...load.intermediateStops.map((s) => ({ kind: s.kind, name: s.name, address: s.address, appointment: appt(s, s.appointmentAt), number: s.number ?? null })),
+    { kind: "delivery", name: load.deliveryName, address: load.deliveryAddress, appointment: appt({ latitude: load.deliveryLat, longitude: load.deliveryLon, timeZone: load.deliveryTimeZone }, load.deliveryAppointmentAt), number: load.deliveryNumber }
+  ];
+  const meta = LOAD_STATUS_META[load.status];
+  const distance = load.routeDistanceM ? (l.units === "metric" ? `${Math.round(load.routeDistanceM / 1000).toLocaleString("en-US")} km` : `${Math.round(load.routeDistanceM / 1609.344).toLocaleString("en-US")} mi`) : null;
+  const files: PacketData["documents"] = [];
   for (const d of docs) {
-    const label = pw.items.find((i) => i.key === d.itemKey)?.label ?? "Other document";
-    const caption = `${label} - ${when(d.at)}${d.byName ? ` - ${d.byName}` : ""}${d.latitude != null && d.longitude != null ? ` - ${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}` : ""}`;
+    const title = pw.items.find((i) => i.key === d.itemKey)?.label ?? "Other document";
+    const metaLine = [d.stop === "pickup" ? "Pickup" : d.stop === "delivery" ? "Delivery" : null, when(d.at), d.byName ? `by ${d.byName}` : null, d.latitude != null && d.longitude != null ? `at ${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}` : null].filter(Boolean).join(" - ");
+    let data: Uint8Array | null = null;
     try {
-      const data = await getDocument(d.fileKey);
-      if (d.contentType === "application/pdf") {
-        const src = await PDFDocument.load(data, { ignoreEncryption: true });
-        const pages = await pdf.copyPages(src, src.getPageIndices().slice(0, 20));
-        pages.forEach((p, i) => {
-          pdf.addPage(p);
-          if (i === 0) p.drawText(pdfText(caption), { x: 24, y: 12, size: 8, font, color: rgb(0.36, 0.39, 0.46) });
-        });
-      } else if (d.contentType === "image/jpeg" || d.contentType === "image/png") {
-        const img = d.contentType === "image/jpeg" ? await pdf.embedJpg(data) : await pdf.embedPng(data);
-        const p = pdf.addPage([W, H]);
-        const scale = Math.min((W - 72) / img.width, (H - 110) / img.height, 1);
-        p.drawText(pdfText(caption), { x: 36, y: H - 40, size: 10, font: bold, color: rgb(0.06, 0.09, 0.16) });
-        p.drawImage(img, { x: (W - img.width * scale) / 2, y: (H - 60 - img.height * scale) / 2 + 10, width: img.width * scale, height: img.height * scale });
-      } else {
-        const p: PDFPage = pdf.addPage([W, H]);
-        p.drawText(pdfText(`${caption}: ${d.contentType.split("/")[1]?.toUpperCase()} photo, open it in RIO GPS.`), { x: 36, y: H - 40, size: 10, font });
-      }
+      data = await getDocument(d.fileKey);
     } catch (err) {
       logger.error("paperwork.packet_file_failed", { loadId, documentId: d.id }, err);
     }
+    files.push({ title, meta: metaLine, contentType: d.contentType, data });
   }
-  const bytes = Buffer.from(await pdf.save());
-  const safeRef = l.l.reference.replace(/[^\w.-]+/g, "-");
-  return { pdf: bytes, filename: `${safeRef}-packet.pdf`, reference: l.l.reference };
+  const pdf = await renderLoadPacket({
+    org: l.org,
+    reference: load.reference,
+    status: {
+      label: meta?.label ?? load.status,
+      tone: load.status === "cancelled" ? "neutral" : load.status === "delivered" || load.status === "in_transit" ? "success" : "info",
+      detail: load.endedAt ? `${load.status === "cancelled" ? "Cancelled" : "Completed"} ${when(load.endedAt)}` : null
+    },
+    details: [
+      { label: "Customer", value: load.customerName },
+      { label: "Carrier", value: load.carrierName },
+      { label: "Driver", value: load.driverName },
+      { label: "Driver phone", value: load.driverPhone ? displayPhone(load.driverPhone) : null },
+      { label: "Truck", value: l.vehicle },
+      { label: "Route distance", value: distance }
+    ],
+    notes: load.notes,
+    stops,
+    paperwork: pw.items.map((i) => ({
+      stop: i.stop === "pickup" ? "Pickup" : "Delivery",
+      label: i.label,
+      required: i.mode === "required",
+      status: i.docs.length ? "received" : i.missing ? "missing" : i.mode === "required" ? "waiting" : "not_sent",
+      files: i.docs.length
+    })),
+    documents: files,
+    generatedAt: when(new Date())
+  });
+  const safeRef = load.reference.replace(/[^\w.-]+/g, "-");
+  return { pdf: Buffer.from(pdf), filename: `${safeRef}-packet.pdf`, reference: load.reference };
 }
 
 /** Who gets the packet: the company's list, plus the person who created the load when chosen. */
