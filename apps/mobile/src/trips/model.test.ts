@@ -28,7 +28,7 @@ describe("days in the organization's time zone", () => {
     expect(dayLabel("2026-10-01", "2026-10-09")).toBe("Thu, Oct 1, 2026");
   });
   it("writes durations", () => {
-    expect([0, 45, 60, 125, 59.6].map(durationText)).toEqual(["0 min", "45 min", "1 h 00 min", "2 h 05 min", "1 h 00 min"]);
+    expect([0, 45, 60, 125, 59.6].map(durationText)).toEqual(["0 min", "45 min", "1 h", "2 h 5 min", "1 h"]);
     expect(durationText(3360)).toBe("2 d 8 h");
   });
 });

@@ -193,7 +193,7 @@ async function retryPending(): Promise<number> {
       // server) is shown on the Paperwork screen with the reason instead of vanishing.
       if (retryable(e) && item.tries < 200) left.push({ ...item, tries: item.tries + 1 });
       else {
-        await addFailed(item, e instanceof Error ? e.message : "The upload didn't go through.");
+        await addFailed(item, e instanceof Error ? e.message : "");
         forget(item);
       }
     }
@@ -201,3 +201,4 @@ async function retryPending(): Promise<number> {
   await writeQueue(left);
   return sent;
 }
+

@@ -192,7 +192,7 @@ function BrokerLoads() {
       <View style={styles.tiles}>
         <CountTile value={counts.onTime} label="On time" tone="good" onPress={() => setFilter("active")} />
         <CountTile value={counts.late} label="Late" tone="bad" onPress={() => setFilter("attention")} />
-        <CountTile value={counts.off} label="GPS off" tone="bad" onPress={() => setFilter("attention")} />
+        <CountTile value={counts.off} label="No signal" tone="bad" onPress={() => setFilter("attention")} />
         <CountTile value={counts.waiting} label="Not started" tone="warn" onPress={() => setFilter("waiting")} />
       </View>
       <SearchBox value={search} onChangeText={setSearch} placeholder="Load #, carrier, driver or city" label="Search loads" />

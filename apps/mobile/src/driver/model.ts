@@ -235,3 +235,10 @@ export function canFinish(load: DriverLoad) {
   const count = load.intermediateStops?.length ?? 0;
   return (!count || (load.stopIndex ?? 0) > count) && (load.status === "in_transit" || load.status === "at_delivery");
 }
+
+/** The reason after "1 upload didn't go through": ": <reason>." with a full stop, or just "." when unknown. */
+export function failReason(reason: string | null | undefined): string {
+  const r = (reason ?? "").trim().replace(/[.!?]+$/, "");
+  if (!r || /didn.t go through/i.test(r)) return ".";
+  return `: ${r}.`;
+}

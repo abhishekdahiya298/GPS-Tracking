@@ -51,7 +51,7 @@ function BrokerMapInner() {
           <View style={styles.counts}>
             <ToneChip label={`On time ${counts.onTime}`} tone="good" />
             <ToneChip label={`Late ${counts.late}`} tone="bad" />
-            <ToneChip label={`GPS off ${counts.off}`} tone="bad" />
+            <ToneChip label={`No signal ${counts.off}`} tone="bad" />
             <ToneChip label={`Not started ${counts.waiting}`} tone="warn" />
           </View>
         ) : (

@@ -31,7 +31,7 @@ describe("loadState", () => {
     expect(loadState(load({ stale: true, trackingMode: "phone" }))).toEqual({ label: "Location off", tone: "bad", attention: true });
     expect(loadState(load({ stale: true }))).toMatchObject({ label: "No signal" });
     expect(loadState(load({ sharingStopped: true }))).toMatchObject({ label: "Sharing stopped", attention: true });
-    expect(loadState(load({ eta: { target: "delivery", at: "2026-12-03T15:00:00Z", distanceM: 1000, lateByMinutes: 20, late: true } }))).toMatchObject({ label: "Late", tone: "bad" });
+    expect(loadState(load({ eta: { target: "delivery", at: "2026-12-03T15:00:00Z", distanceM: 1000, lateByMinutes: 20, late: true } }))).toMatchObject({ label: "About 20 min late", tone: "bad" });
   });
   it("names each stage", () => {
     expect(loadState(load({ status: "invited", trackingMode: "phone" })).label).toBe("Waiting for driver");
@@ -124,7 +124,7 @@ describe("driverState", () => {
     expect(driverState({ ...base, app: { ...base.app, state: "stale", lastReportAt: ago(259) } }, now).label).toBe("No signal · 4 h 19 min");
     expect(driverState({ ...base, app: { ...base.app, state: "location_off" } }, now).label).toBe("Location off");
     expect(driverState({ ...base, app: { ...base.app, state: "no_app" }, where: null }, now).label).toBe("Waiting for app");
-    expect(driverState({ ...base, link: { state: "pending", at: null } }, now).label).toBe("Invite not accepted");
+    expect(driverState({ ...base, link: { state: "pending", at: null } }, now).label).toBe("Waiting for app");
   });
 });
 

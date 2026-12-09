@@ -2,6 +2,14 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## App wording matches the website and canvas · 2026-12-10 (PR open, needs a store build)
+- One duration style everywhere ("1 h 5 min", "2 h"): trips, loads, late and no-location alerts.
+- Loads list shows how late ("About 25 min late"), like the load page.
+- Lost signal on loads says "No signal" (was "GPS off"); a driver who hasn't joined says "Waiting for app" (the website's words).
+- Paperwork: the failed-upload reason always ends with a full stop and never repeats itself; the "Upload pending" note says it keeps trying while the screen is open.
+- Truck documents: expiry in plain words with the same colours as the driver's own documents (Expired / Expires in N days / Valid until …), not a raw date.
+- Navigate with: one title (section reads "The Navigate button opens"); theme blue. Trip history: same title while opening.
+
 ## Edit a load under way: add pickups and deliveries · 2026-12-10 (PR open)
 - Owner report: after pickup, Edit load had no "Add pickup" / "Add delivery" and the server refused stop changes ("Change the stop order before the first pickup").
 - Now: the first pickup and the stops already reached are shown as they happened and can't change; stops still ahead can be added, removed and reordered (popup and full edit page). Rule in `packages/core` `reachedExtraStops(status, stopIndex, count)`; the API checks the reached stops are unchanged.
