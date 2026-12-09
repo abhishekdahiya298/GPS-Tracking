@@ -207,9 +207,10 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <p className="m-0 flex min-w-0 items-center gap-1 text-2xs text-muted-foreground">
-          <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />
-          <span className="truncate" title={value.address}>
+        <p className="m-0 flex min-w-0 items-start gap-1 text-2xs text-muted-foreground">
+          <Check className="mt-px size-3.5 shrink-0 text-success" aria-hidden="true" />
+          {/* The whole address, wrapped: a cut-off street or postal code is how wrong stops get booked. */}
+          <span className="min-w-0 break-words" title={value.address}>
             {value.address}
           </span>
         </p>
@@ -351,7 +352,7 @@ function TwoLines({ o, q }: { o: Option; q: string }) {
       <span className="block truncate font-medium text-foreground/90">
         <Marked text={main} q={q} />
       </span>
-      {rest && <span className="block truncate text-2xs text-muted-foreground">{rest}</span>}
+      {rest && <span className="block break-words text-2xs text-muted-foreground">{rest}</span>}
     </>
   );
 }

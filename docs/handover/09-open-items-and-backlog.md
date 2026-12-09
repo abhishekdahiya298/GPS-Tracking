@@ -14,6 +14,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - The driver never sees them: they are left out of driver paperwork lists, the driver app's paperwork answer, the driver's document history and the shipment timeline (no `paperwork_added` event), and they do not trigger the automatic packet.
 - Each file has an **In packet** switch (`load_documents.include_in_packet`, migration 0056, additive, default off; `PATCH /api/loads/[id]/documents/[docId]`). Files switched on are listed on the packet's first page and added before the driver's documents.
 - UI: "Company documents" block in Load → Paperwork, and a Documents card beside the form on Edit load (`loads/[id]/company-documents.tsx`).
+- 2026-12-09 fix: the first stop added in Edit load (id 0) never opened its calendar (`picking && …` treated 0 as closed; now `picking !== null`). Stop rows size by the Stops box (container query): on the Edit load page the place gets its own line so names and addresses show in full; addresses wrap instead of being cut with “…”.
 - Local: the workspace's Start button now applies database changes (`pnpm db:migrate`) after Docker is up.
 - Still open: no company documents when creating a load (the load has no id yet; add them from Edit or the load page); the phone app has no screen for them, by design.
 
