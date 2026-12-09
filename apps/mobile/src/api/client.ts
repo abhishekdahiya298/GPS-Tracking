@@ -12,7 +12,7 @@ export interface TokenStore {
   clear(): Promise<void>;
 }
 
-export type ApiErrorKind = "network" | "timeout" | "unauthorized" | "forbidden" | "not_found" | "rate_limited" | "update_required" | "server" | "bad_response";
+export type ApiErrorKind = "network" | "timeout" | "unauthorized" | "forbidden" | "not_found" | "rate_limited" | "update_required" | "server" | "bad_response" | "local";
 
 export class ApiError extends Error {
   constructor(
@@ -63,6 +63,12 @@ function kindForStatus(status: number): ApiErrorKind {
   return status >= 500 ? "server" : "bad_response";
 }
 
+/** True for a fetch failure that happened while reading or encoding the upload, not on the network. */
+export function localUploadError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : "";
+  return /FormData|form part|bytes|Blob|no such file|not exist|ENOENT|couldn.t be opened|unable to read/i.test(msg);
+}
+
 export function buildUrl(baseUrl: string, path: string, opts: Pick<RequestOptions, "query" | "area"> = {}): string {
   const prefix = opts.area === "auth" ? "/api/auth" : "/api/v1";
   const url = `${baseUrl.replace(/\/+$/, "")}${prefix}/${path.replace(/^\/+/, "")}`;
@@ -101,8 +107,11 @@ export function createApiClient(options: ApiClientOptions) {
         // Never attach cookies: the server only accepts a phone's write when none are present.
         credentials: "omit"
       });
-    } catch {
+    } catch (err) {
       if (controller.signal.aborted) throw new ApiError("timeout", "The server took too long to answer.");
+      // An upload that could not be put together on the phone (file gone, unreadable, wrong form
+      // part) never reached the network: say so, so it is not retried forever as "no signal".
+      if (form && localUploadError(err)) throw new ApiError("local", `The file couldn't be read on this phone. Choose it again. (${(err as Error).message})`);
       throw new ApiError("network", "Can't reach the server. Check your connection.");
     } finally {
       clearTimeout(timer);
@@ -118,9 +127,12 @@ export function createApiClient(options: ApiClientOptions) {
       let code: string | null = null;
       try {
         const body = (await response.json()) as { error?: unknown; message?: unknown; code?: unknown };
-        const text = typeof body.message === "string" ? body.message : typeof body.error === "string" ? body.error : null;
+        // Our API sends {"error":{"code","message"}}; the sign-in library sends {"message","code"}.
+        const nested = body.error && typeof body.error === "object" ? (body.error as { message?: unknown; code?: unknown }) : null;
+        const text = typeof body.message === "string" ? body.message : typeof nested?.message === "string" ? nested.message : typeof body.error === "string" ? body.error : null;
         if (text) message = text;
         if (typeof body.code === "string") code = body.code;
+        else if (typeof nested?.code === "string") code = nested.code;
       } catch {
         // no readable error body
       }

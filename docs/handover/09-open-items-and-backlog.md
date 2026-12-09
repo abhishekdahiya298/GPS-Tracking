@@ -48,6 +48,14 @@ Found while testing the app in the iPhone simulator (owner of Demo · RIO Fleet,
 - "Cancel" on New load and Edit load was hard to read in dark mode (iOS 26 glass pill); it now has its own pill.
 - The plan (locks, broker/carrier menu, trial reminder) is fetched again 15 s after a failed first try; before, a slow first answer left it missing until the app restarted. Seen: Demo · Free Basic showed no trial reminder until restart; after the fix "Your free trial ends in 3 days · See plans" shows on Overview.
 
+## Driver paperwork upload: why nothing arrived, and no more silent failures · 2026-12-09 (PR open, needs a store build)
+
+- Production check (Rio Panjeta Trucking, 9 Dec): every load document was uploaded by the office; none ever came from a driver's phone.
+- Cause (most likely): the store builds drivers have predate the 7 Dec fix. Their upload part ({uri,name,type}) can't be encoded by Expo SDK 57's fetch, the error was treated as "no signal", and the capture was retried silently forever ("Upload pending").
+- Current main uploads fine: tested in the iPhone simulator against local (driver +1 647 555 0119, Seal photo on PO-4466 → "1 sent").
+- This PR: the app shows the server's real error message (`{"error":{"message"}}` was read as "Request failed (400)" app-wide); a file that can't be read is a "local" error, not "network"; queued captures are copied into the app's own folder; uploads the server refuses are listed on the Paperwork screen with the reason; 429 stays queued; the Paperwork screen retries every minute while open.
+- Owner: build and release the app from main so drivers get the fix.
+
 ## Settings pages simpler · 2026-12-09 (PR open)
 
 - Settings → Company and My account now use one list of sections on the left (icon, title, a one-line summary of the current choice) and show one section at a time on the right; the open section is kept in the link (`?s=map`). Component: `components/app/settings-sections.tsx`.
