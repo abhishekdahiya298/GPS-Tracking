@@ -113,7 +113,7 @@ export function DateTimePanel({
   const isSlot = SLOTS.includes(time);
 
   return (
-    <div role="dialog" aria-label={title} className="grid w-[360px] max-w-[calc(100vw-2rem)] grid-cols-[minmax(0,1fr)] gap-2.5 overflow-hidden rounded-2xl border border-border bg-background p-3 shadow-pop">
+    <div role="dialog" aria-label={title} className="grid w-[360px] max-w-[calc(100vw-2rem)] grid-cols-[minmax(0,1fr)] gap-2.5 overflow-clip rounded-2xl border border-border bg-background p-3 shadow-pop">
       <div className="flex items-center gap-2">
         <CalendarDays className="size-4 text-primary" aria-hidden="true" />
         <b className="flex-1 text-sm text-navy dark:text-foreground">{title}</b>
@@ -186,7 +186,8 @@ export function DateTimePanel({
         </div>
         {!isSlot && <p className="m-0 text-2xs text-muted-foreground">Exact time: {fmtClock(time, h24)}</p>}
       </div>
-      <div className="flex items-center gap-2 border-t border-border pt-2.5">
+      {/* Done stays in view on short screens (a laptop at 505 px tall hid it under the time list). */}
+      <div className="sticky bottom-0 z-10 -mx-3 -mb-3 flex items-center gap-2 border-t border-border bg-background px-3 pb-3 pt-2.5">
         <span className="min-w-0 flex-1 text-[12px] leading-tight">
           <b className="block truncate">{fmtWhen(`${day}T${time}`, today, h24)}</b>
           <span className="text-muted-foreground">{zone} time{zonePick && <YourTime wall={`${day}T${time}`} zone={zonePick.chosen ?? zonePick.auto} viewer={zonePick.viewer} h24={h24} />}</span>
