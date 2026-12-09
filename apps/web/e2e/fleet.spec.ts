@@ -587,7 +587,7 @@ test.describe("Reports & trips", () => {
     await page.getByRole("button", { name: "Manage" }).first().click();
     test.info().annotations.push({ type: "device-menu", description: (await page.getByRole("menuitem").allInnerTexts()).join(" | ") });
     await page.keyboard.press("Escape");
-    for (const r of ["Online", "No signal", "All devices"]) { await page.getByRole("radio", { name: new RegExp(r) }).first().click(); await page.waitForTimeout(400); }
+    for (const r of ["Moving", "Stopped", "No signal", "All devices"]) { await page.getByRole("radio", { name: new RegExp(r) }).first().click(); await page.waitForTimeout(400); }
   });
 });
 
