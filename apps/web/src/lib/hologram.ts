@@ -121,6 +121,38 @@ export async function fetchHologramDailyUsage(from: Date, to: Date): Promise<{ i
   return out;
 }
 
+/**
+ * Data sessions of one SIM since an instant (newest first, at most 200): how many, how many bytes,
+ * and the newest one's time and network. Used to tell a stuck tracker (sessions with 0 bytes)
+ * from one that is off or out of coverage (no sessions).
+ */
+export async function fetchHologramSessions(iccid: string, since: Date): Promise<{ status: SimStatus; sessions: number; bytes: number; lastSessionAt: string | null; network: string | null } | null> {
+  const auth = hologramAuth();
+  const env = getServerEnv();
+  const sim = (await fetchHologramSims()).find((s) => s.iccid === iccid);
+  if (!sim?.linkId) return null;
+  const q = new URLSearchParams({ limit: "200", linkid: sim.linkId, timestart: String(Math.floor(since.getTime() / 1000)) });
+  if (env.HOLOGRAM_ORG_ID) q.set("orgid", env.HOLOGRAM_ORG_ID);
+  const res = await (fetchImpl ?? fetch)(`${BASE}/usage/data?${q}`, { headers: { Authorization: auth, Accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+  if (res.status === 401 || res.status === 403) throw new AppError("HOLOGRAM_AUTH", 502, "Hologram refused the API key. Check HOLOGRAM_API_KEY (and HOLOGRAM_ORG_ID).");
+  if (!res.ok) throw new AppError("HOLOGRAM_UNAVAILABLE", 502, `Hologram answered ${res.status}; try again later.`);
+  const body = (await res.json()) as { data?: { linkid?: number; bytes?: number; session_begin?: string; timestamp?: string; network_name?: string }[] };
+  const utc = (v: string | undefined) => (v ? Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v : `${v.replace(" ", "T")}Z`) : NaN);
+  // Only this SIM's sessions that ended (or are still open) after the instant.
+  const rows = (body.data ?? [])
+    .filter((r) => r.linkid == null || String(r.linkid) === sim.linkId)
+    .map((r) => ({ bytes: Number(r.bytes) || 0, end: Number.isFinite(utc(r.timestamp)) ? utc(r.timestamp) : utc(r.session_begin), network: r.network_name ?? null }))
+    .filter((r) => Number.isFinite(r.end) && r.end > since.getTime())
+    .sort((a, b) => b.end - a.end);
+  return {
+    status: mapHologramState(sim.state),
+    sessions: rows.length,
+    bytes: rows.reduce((n, r) => n + r.bytes, 0),
+    lastSessionAt: rows[0] ? new Date(rows[0].end).toISOString() : null,
+    network: rows[0]?.network ?? null
+  };
+}
+
 /** Every SIM in the Hologram organization (all pages). */
 export async function fetchHologramSims(): Promise<HologramSim[]> {
   const env = getServerEnv();

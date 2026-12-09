@@ -224,6 +224,12 @@ function Verdict({ data }: { data: TrackerDiagnostics }) {
       <div className="min-w-0">
         <p className={cn("m-0 text-base font-semibold", L.text)}>{v.title}</p>
         <p className="m-0 mt-0.5 text-sm text-foreground/85">{v.detail}</p>
+        {v.action && (
+          <p className="m-0 mt-1.5 text-sm font-medium text-foreground">
+            <span className="font-semibold">What to do: </span>
+            {v.action}
+          </p>
+        )}
         {data.traccar.error && (
           <p className="m-0 mt-1 text-sm text-danger">
             Traccar: {data.traccar.error}
@@ -257,6 +263,11 @@ function CheckCard({ check }: { check: HealthCheck }) {
       <p className="m-0 text-xs leading-snug text-muted-foreground">
         {check.detail}
       </p>
+      {check.action && (
+        <p className="m-0 text-xs font-medium leading-snug text-foreground">
+          {check.action}
+        </p>
+      )}
     </Card>
   );
 }
@@ -882,6 +893,16 @@ function About({ data }: { data: TrackerDiagnostics }) {
                 ],
                 ["Status", t.sim.status],
                 ["Plan", t.sim.plan ?? "—"],
+                ...(data.simSince
+                  ? ([
+                      [
+                        "Since it went silent",
+                        data.simSince.sessions === 0
+                          ? "No connection to any mobile network"
+                          : `${data.simSince.sessions} session${data.simSince.sessions === 1 ? "" : "s"} · ${formatBytes(data.simSince.bytes)}${data.simSince.network ? ` · last on ${data.simSince.network}` : ""}${data.simSince.lastSessionAt ? ` · ${agoText(Date.now() - Date.parse(data.simSince.lastSessionAt))}` : ""}`
+                      ]
+                    ] as [string, ReactNode][])
+                  : []),
                 ...(data.simUsage
                   ? ([
                       ["Data this month", `${formatBytes(data.simUsage.monthBytes)} · ${formatBytes(data.simUsage.avgDayBytes)}/day`],
@@ -963,10 +984,11 @@ function RecentReports({ data }: { data: TrackerDiagnostics }) {
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-baseline justify-between gap-2 p-4 pb-2">
-        <h2 className="m-0 text-base font-semibold">Recent reports</h2>
+        <h2 className="m-0 text-base font-semibold">{data.beforeSilence ? "Last reports before it went silent" : "Recent reports"}</h2>
         <p className="m-0 text-[13px] text-muted-foreground">
-          Straight from the tracker, including the ones without GPS that never
-          reach the map.
+          {data.beforeSilence
+            ? `Nothing in this time range: these are its last reports, up to ${time.dateTime(data.beforeSilence.until)}.`
+            : "Straight from the tracker, including the ones without GPS that never reach the map."}
         </p>
       </div>
       {rows.length === 0 ? (

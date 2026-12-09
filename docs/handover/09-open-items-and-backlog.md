@@ -2,7 +2,13 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
-## Vehicle status: Power cut · 2026-12-09 (PR open, not deployed)
+## Tracker diagnostics: why a tracker went silent · 2026-12-09 (PR open)
+
+- Console → Trackers → a tracker: for a tracker silent longer than the chosen time range the page now reads its last day of reports before the silence (`BEFORE_SILENCE_HOURS`), shows them as "Last reports before it went silent" with last known power, battery, GPS and signal, and gives one cause with "What to do" (`silenceCause` in `lib/tracker-diagnostics-model.ts`): truck power gone, truck battery running flat, own battery empty, unhooked trailer, or (with power) what the SIM provider has seen since.
+- SIM evidence (`getSimEvidence` in `lib/sim-usage.ts`, Hologram `/usage/data` by link id, cached 5 min, only for silent trackers): sessions with almost no bytes → tracker stuck, restart by SMS `cpureset`; data used but nothing at RIO → wrong server settings; no sessions → off, unplugged or no coverage; SIM paused or closed.
+- Still open: a "Restart by SMS" button (Hologram can send the SMS; needs the SMS login and password of the settings files stored as server settings); the same evidence for other SIM providers.
+
+## Vehicle status: Power cut · 2026-12-09 (merged PR #133, Deploy #88)
 
 - Web: Vehicles list, vehicle page, dashboard (attention list + donut slice) and live map pill use one rule, `packages/core/src/vehicle-status.ts`. New status **Power cut** with its own Vehicles filter tile; the Vehicles list also gained the map's rules it lacked (driving and silent 15 min → No signal; an old driving fix is never "Moving").
 - Ingest: a report without a position now updates the stored vehicle voltage (nothing else), so a sleeping FTM164 in a truck shows Power cut when its battery is switched off.

@@ -1,9 +1,13 @@
 import "./setup-env";
+// Hologram switched on for this file (before any app module reads the settings); its API is faked below.
+process.env.HOLOGRAM_API_KEY = "k".repeat(32);
 import { closeDb, getDb, schema } from "@rio-gps/db";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
+import { setHologramFetchForTests } from "@/lib/hologram";
+import { clearSimUsageCacheForTests } from "@/lib/sim-usage";
 import { setTraccarDiagnosticsForTests } from "@/lib/tracker-diagnostics";
 import { GET as diagGET } from "@/app/api/admin/trackers/[id]/diagnostics/route";
 import { POST as commandPOST } from "@/app/api/admin/trackers/[id]/command/route";
@@ -130,6 +134,76 @@ describe("tracker diagnostics (Platform console)", () => {
     const statuses: number[] = [];
     for (let i = 0; i < 21; i++) statuses.push((await commandPOST(post("root", { command: "getinfo" }), p(trackerId))).status);
     expect(statuses).toContain(429);
+  });
+
+  it("a tracker silent for days: shows its last reports and says why (TRUCK-202: SIM connects, 0 bytes)", async () => {
+    const db = getDb();
+    const ICCID = "89464278206211323134";
+    const silentSince = new Date(Date.now() - 3 * 24 * 3_600_000); // outside every time range
+    const minBefore = (m: number) => new Date(silentSince.getTime() - m * 60_000).toISOString();
+    const driving = (m: number, speedKnots: number) => ({ deviceTime: minBefore(m), fixTime: minBefore(m), serverTime: minBefore(m), valid: true, latitude: 34.57, longitude: -117.27, speed: speedKnots, protocol: "teltonika", attributes: { sat: 34, io69: 1, power: 14.32, battery: 3.997, ignition: true, motion: true, rssi: 4 } });
+    await db.update(schema.gpsDevices).set({ lastSeenAt: silentSince, model: "FTM880" }).where(eq(schema.gpsDevices.id, trackerId));
+    await db.insert(schema.simCards).values({ iccid: ICCID, status: "active", provider: "hologram", deviceId: trackerId });
+    const windows: [string, string][] = [];
+    const hologramCalls: string[] = [];
+    setTraccarDiagnosticsForTests({
+      async findDeviceByUniqueId() {
+        return { id: 3, status: "offline", lastUpdate: silentSince.toISOString() };
+      },
+      async listPositions(_id, from, to) {
+        windows.push([from.toISOString(), to.toISOString()]);
+        // Nothing in the page's range; the last day before the silence has the drive.
+        return to.getTime() > silentSince.getTime() + 3_600_000 ? [] : [driving(2, 50), driving(1, 52), driving(0, 53.5)];
+      },
+      async sendCommand() {
+        return "queued";
+      }
+    });
+    setHologramFetchForTests((async (url: string) => {
+      hologramCalls.push(url);
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } });
+      const u = new URL(url);
+      if (u.pathname.endsWith("/devices")) return json({ success: true, continues: false, data: [{ id: 5628637, name: "GPS-864361078566115", links: { cellular: [{ id: 6300465, sim: ICCID, state: "LIVE" }] } }] });
+      if (u.pathname.endsWith("/usage/data/daily")) return json({ success: true, continues: false, data: [] });
+      // Sessions since the silence: on the network, zero bytes (one older session is ignored).
+      const t = (h: number) => new Date(silentSince.getTime() + h * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
+      return json({ success: true, data: [
+        { linkid: 6300465, bytes: 0, session_begin: t(20), timestamp: t(26), network_name: "T-Mobile USA, Inc" },
+        { linkid: 6300465, bytes: 0, session_begin: t(4), timestamp: t(10), network_name: "Verizon Wireless" },
+        { linkid: 6300465, bytes: 102_000, session_begin: t(-3), timestamp: t(-0.1), network_name: "T-Mobile USA, Inc" }
+      ] });
+    }) as typeof fetch);
+    clearSimUsageCacheForTests();
+    try {
+      const d = await (await diagGET(get("root", "?hours=24"), p(trackerId))).json();
+      // The page's range, then one extra read: the last day before it went silent.
+      expect(windows).toHaveLength(2);
+      expect(Date.parse(windows[1]![1])).toBeLessThan(silentSince.getTime() + 3_600_000);
+      expect(d.beforeSilence.until).toBe(silentSince.toISOString());
+      expect(d.totals.reports).toBe(0);
+      expect(d.recent).toHaveLength(3);
+      expect(d.recent[0].speedKph).toBeGreaterThan(95);
+      expect(d.simSince).toMatchObject({ status: "active", sessions: 2, bytes: 0, network: "T-Mobile USA, Inc" });
+      expect(hologramCalls.find((c) => c.includes("/usage/data?") && c.includes("linkid=6300465"))).toBeTruthy();
+      const conn = d.checks.find((c: { id: string }) => c.id === "connection");
+      expect(conn.level).toBe("bad");
+      expect(conn.detail).toContain("while driving at 99 km/h");
+      expect(conn.detail).toContain("2 sessions");
+      expect(conn.action).toContain("cpureset");
+      expect(d.verdict.action).toContain("cpureset");
+      // Last known values, not "now".
+      expect(d.checks.find((c: { id: string }) => c.id === "power")).toMatchObject({ value: "14.3 V", level: "unknown" });
+
+      // Hologram down: the page still works and explains what it can.
+      setHologramFetchForTests((async () => new Response("no", { status: 500 })) as typeof fetch);
+      clearSimUsageCacheForTests();
+      const d2 = await (await diagGET(get("root", "?hours=24"), p(trackerId))).json();
+      expect(d2.simSince).toBeNull();
+      expect(d2.checks[0].detail).toContain("not a power problem");
+    } finally {
+      setHologramFetchForTests(null);
+      await db.delete(schema.simCards).where(eq(schema.simCards.iccid, ICCID));
+    }
   });
 
   it("answers 404 for an unknown or invalid tracker id", async () => {

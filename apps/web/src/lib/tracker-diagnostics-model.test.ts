@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkConfig, commandPayload, healthChecks, hourlyBuckets, overallVerdict, parseParams, parseReply, replyKind, standardFile, toDiagReport, TrackerCommandSchema, type DiagReport } from "./tracker-diagnostics-model";
+import { checkConfig, commandPayload, healthChecks, hourlyBuckets, overallVerdict, parseParams, parseReply, replyKind, standardFile, toDiagReport, TrackerCommandSchema, type DiagReport, silenceCause, type SimEvidence } from "./tracker-diagnostics-model";
 
 const now = Date.parse("2026-11-26T18:50:00Z");
 const raw = (over: Record<string, unknown> = {}, attrs: Record<string, unknown> = {}) => ({
@@ -107,7 +107,7 @@ describe("health checks", () => {
     const checks = healthChecks({ ...base, lastSeenAt: "2026-11-26T10:00:00Z", lastFixAt: null, reports: [r], isTrailer: true });
     expect(checks[0]!.level).toBe("bad");
     expect(checks[0]!.detail).toContain("3.62 V");
-    expect(checks[0]!.detail).toContain("hooked to a tractor");
+    expect(checks[0]!.action).toContain("hooked to a tractor");
   });
 
   it("flags a low internal battery and weak signal", () => {
@@ -248,3 +248,68 @@ describe("moving means moving after the last fix", () => {
   });
 });
 
+
+describe("why a tracker went silent (real cases, 9 Dec 2026)", () => {
+  const now = Date.parse("2026-12-09T04:30:00Z");
+  const rep = (at: string, over: Partial<DiagReport>): DiagReport => ({ at, receivedAt: at, fix: true, latitude: 34.5, longitude: -117.2, speedKph: 0, course: null, satellites: 30, hdop: null, gnssState: 1, externalV: 12.6, batteryV: 4.0, ignition: false, motion: false, signal: 4, result: null, protocol: "teltonika", ...over });
+  const cause = (reports: DiagReport[], sim: SimEvidence | null, isTrailer = false) => silenceCause({ now, lastSeenAt: reports[reports.length - 1]!.at, reports, lastFixAt: null, offlineSeconds: 16_200, isTrailer, sim });
+  const noSim: SimEvidence = { status: "active", sessions: 0, bytes: 0, lastSessionAt: null, network: null };
+
+  it("TRUCK-202: driving with full power, SIM still connecting with 0 bytes → stuck tracker, restart by SMS", () => {
+    const c = cause([rep("2026-12-08T03:41:00Z", { speedKph: 93, ignition: true, externalV: 14.32 }), rep("2026-12-08T03:42:04Z", { speedKph: 99, ignition: true, externalV: 14.32 })], { status: "active", sessions: 14, bytes: 0, lastSessionAt: "2026-12-09T03:02:54Z", network: "T-Mobile USA, Inc" });
+    expect(c.detail).toContain("driving at 99 km/h");
+    expect(c.detail).toContain("not a power problem");
+    expect(c.detail).toContain("14 sessions");
+    expect(c.detail).toContain("stuck");
+    expect(c.action).toContain("cpureset");
+  });
+
+  it("TRUCK-205: truck battery ran flat and died", () => {
+    const c = cause([rep("2026-12-03T13:58:00Z", { externalV: 8.3 }), rep("2026-12-03T17:58:00Z", { externalV: 7.1 }), rep("2026-12-03T21:58:00Z", { externalV: 6.0 })], noSim);
+    expect(c.detail).toContain("power to the tracker was gone");
+    expect(c.detail).toContain("6.0 V");
+    expect(c.action).toContain("truck battery");
+  });
+
+  it("a truck battery that was falling but not yet cut", () => {
+    const c = cause([rep("2026-12-03T13:58:00Z", { externalV: 11.6 }), rep("2026-12-03T21:58:00Z", { externalV: 9.2 })], null);
+    expect(c.detail).toContain("running flat (11.6 V down to 9.2 V)");
+    expect(c.action).toContain("Charge or replace");
+  });
+
+  it("TRUCK-15: no truck power and its own battery nearly empty", () => {
+    const c = cause([rep("2026-12-07T10:22:00Z", { externalV: 0, batteryV: 3.618 }), rep("2026-12-07T11:22:00Z", { externalV: 0, batteryV: 3.604 })], noSim);
+    expect(c.detail).toContain("0.0 V");
+    expect(c.detail).toContain("nearly empty (3.60 V)");
+  });
+
+  it("parked with power, SIM never connected since: off, unplugged or no coverage", () => {
+    const c = cause([rep("2026-12-05T10:36:00Z", {})], noSim);
+    expect(c.detail).toContain("parked with truck power fine (12.6 V)");
+    expect(c.detail).toContain("has not connected to any mobile network");
+    expect(c.action).toContain("plugged in");
+  });
+
+  it("a paused SIM, a tracker talking to another server, and no SIM information", () => {
+    expect(cause([rep("2026-12-05T10:36:00Z", {})], { ...noSim, status: "suspended" }).action).toContain("Resume the SIM");
+    expect(cause([rep("2026-12-05T10:36:00Z", {})], { status: "active", sessions: 9, bytes: 480_000, lastSessionAt: null, network: null }).detail).toContain("server settings");
+    expect(cause([rep("2026-12-05T10:36:00Z", { speedKph: 80, ignition: true, externalV: 14 })], null).action).toContain("0 bytes");
+  });
+
+  it("an unhooked trailer whose battery still had charge should have kept checking in", () => {
+    const c = cause([rep("2026-12-05T10:36:00Z", { externalV: 0, batteryV: 3.95 })], { status: "active", sessions: 6, bytes: 0, lastSessionAt: null, network: null }, true);
+    expect(c.detail).toContain("unhooked");
+    expect(c.action).toContain("cpureset");
+  });
+
+  it("cards show last known values when the time range was empty", () => {
+    const reports = [rep("2026-12-03T21:58:00Z", { externalV: 6.0 })];
+    const checks = healthChecks({ now, lastSeenAt: reports[0]!.at, reports, lastFixAt: reports[0]!.at, offlineSeconds: 16_200, beforeSilence: true, sim: noSim });
+    expect(checks[0]).toMatchObject({ id: "connection", level: "bad" });
+    expect(checks[0]!.action).toContain("truck battery");
+    expect(checks.find((c) => c.id === "gps")).toMatchObject({ level: "unknown", value: "30 satellites" });
+    expect(checks.find((c) => c.id === "gps")!.detail).toContain("Last known, 5 d");
+    expect(checks.find((c) => c.id === "power")).toMatchObject({ level: "bad", value: "6.0 V" });
+    expect(overallVerdict(checks).action).toContain("truck battery");
+  });
+});
