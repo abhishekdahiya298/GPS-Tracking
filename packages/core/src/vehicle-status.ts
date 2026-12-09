@@ -12,9 +12,11 @@
  * - offline ("No signal"): a truck whose tracker stopped reporting while it still had truck
  *   power: a dead zone, or a tracker or SIM fault. The only status that means "we don't know".
  *
- * The caller handles "no tracker", "tracker switched off" and "never reported".
+ * The caller handles "no tracker", "tracker switched off" and "never reported". A vehicle
+ * followed by a driver's phone uses phoneVehicleState below, not these rules.
  */
-import { DEFAULT_OFFLINE_SECONDS, DRIVING_KPH, POWER_CUT_VOLTS, isFixStale, isSilent, maxFixAgeFor } from "./freshness.js";
+import { DRIVER_FRESH_MS, DRIVER_MOVING_KPH } from "./driver-status.js";
+import { DEFAULT_OFFLINE_SECONDS, DRIVING_KPH, POWER_CUT_VOLTS, fixAgeSeconds, isFixStale, isSilent, maxFixAgeFor } from "./freshness.js";
 
 export type VehicleLiveState = "moving" | "idle" | "stopped" | "power_cut" | "parked" | "offline";
 
@@ -44,6 +46,22 @@ export function vehicleLiveState(d: VehicleLiveInput, nowMs: number, offlineSeco
   }
   if (cut) return "power_cut";
   return d.fix?.ignition === true ? "idle" : "stopped";
+}
+
+/** A phone that hasn't checked in for this long is "No signal" (the Drivers page uses the same 30 minutes). */
+export const PHONE_SILENT_SECONDS = 30 * 60;
+
+/**
+ * A vehicle followed by its driver's phone instead of a tracker. The tracker rules don't fit a
+ * phone: it reports irregularly, saves battery when parked (checks in without a new position)
+ * and has no ignition or vehicle voltage. Same rule as the Drivers page (driver-status.ts):
+ * moving = a position from the last 10 minutes at 5 km/h or more; stopped = the phone still
+ * checks in; offline ("No signal") = no check-in for 30 minutes.
+ */
+export function phoneVehicleState(d: { lastCheckInAt: string | Date; fix: { recordedAt: string | Date; speedKph: number | null } | null }, nowMs: number): "moving" | "stopped" | "offline" {
+  if (fixAgeSeconds(d.lastCheckInAt, nowMs) > PHONE_SILENT_SECONDS) return "offline";
+  if (d.fix && (d.fix.speedKph ?? 0) >= DRIVER_MOVING_KPH && fixAgeSeconds(d.fix.recordedAt, nowMs) * 1000 < DRIVER_FRESH_MS) return "moving";
+  return "stopped";
 }
 
 export const VEHICLE_LIVE_LABEL: Record<VehicleLiveState, string> = {
