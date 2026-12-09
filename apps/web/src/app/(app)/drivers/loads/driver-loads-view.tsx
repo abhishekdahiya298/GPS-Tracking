@@ -6,14 +6,14 @@ import { stopTime, etaStop } from "@rio-gps/core/stop-time";
  * paperwork. Every action opens as a popup on this screen (quick view, change driver, paperwork,
  * share link, edit, cancel) and closing it leaves the list exactly where it was.
  */
-import { Copy, Download, Eye, FileText, Fuel, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
+import { CalendarClock, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { loadsCsv } from "@/lib/load-csv";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/app/data-table";
-import { FilterChips, type ChipTone } from "@/components/app/filter-chips";
+import { FilterTiles } from "@/components/app/list-kit";
 import { RelativeTime } from "@/components/app/local-time";
 import { PageHeader } from "@/components/app/page-header";
 import { SearchInput } from "@/components/app/search-input";
@@ -40,14 +40,14 @@ type Popup = { kind: "quick" | "driver" | "paperwork" | "share" | "edit" | "canc
 const ENDED = ["delivered", "cancelled", "declined"];
 const noDriver = needsDriver;
 
-const CHIPS: { k: Chip; label: string; tone: ChipTone }[] = [
-  { k: "all", label: "All", tone: "navy" },
-  { k: "road", label: "On the road", tone: "green" },
-  { k: "pickup", label: "At pickup", tone: "amber" },
-  { k: "nodriver", label: "Needs a driver", tone: "red" },
-  { k: "later", label: "Starts later", tone: "gray" },
-  { k: "delivered", label: "Delivered", tone: "green" },
-  { k: "paperwork", label: "Paperwork missing", tone: "red" }
+const CHIPS: { k: Chip; label: string; icon: LucideIcon; color: string }[] = [
+  { k: "all", label: "All loads", icon: Layers, color: "#133a8f" },
+  { k: "road", label: "On the road", icon: Navigation, color: "#15803d" },
+  { k: "pickup", label: "At pickup", icon: PackageOpen, color: "#c2410c" },
+  { k: "nodriver", label: "Needs a driver", icon: UserX, color: "#b91c1c" },
+  { k: "later", label: "Starts later", icon: CalendarClock, color: "#64748b" },
+  { k: "delivered", label: "Delivered", icon: PackageCheck, color: "#15803d" },
+  { k: "paperwork", label: "Paperwork missing", icon: FileWarning, color: "#b91c1c" }
 ];
 
 const STATUS_PILL: Record<string, string> = {
@@ -62,7 +62,7 @@ const STATUS_PILL: Record<string, string> = {
 };
 
 
-export function DriverLoadsView({ data, query, canWrite, canManageEmails, tabs, notice, broker }: { data: LoadListPage; query: LoadListQuery; canWrite: boolean; canManageEmails?: boolean; tabs?: ReactNode; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string } }) {
+export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice, broker }: { data: LoadListPage; query: LoadListQuery; canWrite: boolean; canManageEmails?: boolean; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string } }) {
   const router = useRouter();
   const t = useTime();
   const u = useUnits();
@@ -421,10 +421,9 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, tabs, 
           </>
         }
       />
-      {tabs}
       {notice}
-      <div className="mb-3 flex flex-wrap items-center gap-1.5">
-        <FilterChips label="Filter loads" className="" value={chip} onChange={(k) => set({ chip: k === "all" ? null : k })} options={CHIPS.map((c) => ({ value: c.k, label: c.label, count: counts[c.k], tone: c.tone }))} />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <FilterTiles label="Filter loads" className="" keep={1} value={chip} onChange={(k) => set({ chip: k === "all" ? null : k })} options={CHIPS.map((c) => ({ value: c.k, label: c.label, count: counts[c.k], icon: c.icon, color: c.color }))} />
         <div role="radiogroup" aria-label="When" className="ml-auto flex gap-1 rounded-full border border-border bg-background p-0.5">
           {(
             [

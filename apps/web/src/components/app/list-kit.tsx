@@ -21,10 +21,10 @@ export interface TileOption<T extends string> {
 }
 
 /** One row of compact, colour-coded filter tiles (count + label). Acts as a radio group. */
-export function FilterTiles<T extends string>({ value, options, onChange, label }: { value: T; options: TileOption<T>[]; onChange: (v: T) => void; label: string }) {
+export function FilterTiles<T extends string>({ value, options, onChange, label, keep, className = "mb-3" }: { value: T; options: TileOption<T>[]; onChange: (v: T) => void; label: string; /** Long filter lists: tiles after the first `keep` hide while their count is 0. */ keep?: number; className?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="mb-3 flex flex-wrap gap-2">
-      {options.map((o) => {
+    <div role="radiogroup" aria-label={label} className={cn("flex flex-wrap gap-2", className)}>
+      {options.filter((o, i) => keep === undefined || i < keep || o.count > 0 || o.value === value).map((o) => {
         const on = o.value === value;
         const Icon = o.icon;
         return (

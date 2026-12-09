@@ -1,5 +1,5 @@
 "use client";
-import { Bell, FileBarChart, Lock, Settings, Truck, type LucideIcon } from "lucide-react";
+import { Bell, FileBarChart, Lock, Settings, Truck, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
@@ -7,11 +7,11 @@ import { cn } from "@/lib/cn";
 
 /**
  * Pages that share one menu item (C18 / A04–A31): Vehicles · GPS devices · Maintenance ·
- * Renewals, Alerts · Zones, Reports · Emailed reports, Settings' tabs. Their segment layout sets
+ * Renewals, Drivers · Loads, Alerts · Zones, Reports · Emailed reports, Settings' tabs. Their segment layout sets
  * the group; every page in it then opens with the group's title and icon and the same tab bar
  * under the header, so the side menu stays short and the screens all start the same way.
  */
-export type TabGroupIcon = "truck" | "bell" | "reports" | "settings";
+export type TabGroupIcon = "truck" | "users" | "bell" | "reports" | "settings";
 export interface PageTab {
   href: string;
   label: string;
@@ -24,7 +24,7 @@ export interface TabGroup {
   tabs: PageTab[];
 }
 
-const ICON: Record<TabGroupIcon, LucideIcon> = { truck: Truck, bell: Bell, reports: FileBarChart, settings: Settings };
+const ICON: Record<TabGroupIcon, LucideIcon> = { truck: Truck, users: Users, bell: Bell, reports: FileBarChart, settings: Settings };
 const Ctx = createContext<TabGroup | null>(null);
 
 export function PageTabsProvider({ group, children }: { group: TabGroup; children: ReactNode }) {

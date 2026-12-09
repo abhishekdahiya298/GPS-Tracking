@@ -1,7 +1,7 @@
 "use client";
 import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverStatus, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Archive, ArchiveRestore, ArrowRight, Car, ChevronDown, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, Car, ChevronDown, Hourglass, Layers, MapPinOff, PackageOpen, SmartphoneNfc, Unplug, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AssignLoadDialog } from "./assign-load-dialog";
 import { NewLoadDialog } from "../loads/new-load-dialog";
@@ -12,7 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
-import { FilterChips } from "@/components/app/filter-chips";
+import { FilterTiles } from "@/components/app/list-kit";
 import { DataTable, type ColumnMeta } from "@/components/app/data-table";
 import { RelativeTime } from "@/components/app/local-time";
 import { PageHeader } from "@/components/app/page-header";
@@ -107,7 +107,7 @@ export function DriverAvatar({ name, className = "size-9 text-sm" }: { name: str
 }
 
 /** Drivers and the vehicle each one drives now, with quick assign / reassign. */
-export function DriversView({ data, query, can, vehicles, joinCode = null, openInvite = false, companyName, smsReady, tabs }: { data: Data; query: DriverListQuery; can: Can; vehicles: VehicleOption[]; joinCode?: string | null; openInvite?: boolean; companyName: string; smsReady: boolean; tabs?: ReactNode }) {
+export function DriversView({ data, query, can, vehicles, joinCode = null, openInvite = false, companyName, smsReady }: { data: Data; query: DriverListQuery; can: Can; vehicles: VehicleOption[]; joinCode?: string | null; openInvite?: boolean; companyName: string; smsReady: boolean }) {
   const [invite, setInvite] = useState<null | { prefill?: { id: string; name: string; phone: string | null }[] }>(openInvite ? {} : null);
   const u = useUnits();
   const router = useRouter();
@@ -475,25 +475,23 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           </>
         }
       />
-      {tabs}
       {invite && <InviteDriversDialog companyName={companyName} code={joinCode} vehicles={vehicles} smsReady={smsReady} prefill={invite.prefill} onClose={() => setInvite(null)} onDone={refresh} />}
-      <FilterChips
+      <FilterTiles
         keep={3}
         label="Filter drivers"
         value={query.state}
         onChange={(state) => set({ state: state === "active" ? null : state })}
         options={[
-          { value: "active", label: "Active", count: c.active ?? 0, tone: "navy" },
-          { value: "all", label: "All records", count: c.all ?? 0, tone: "navy" },
-          { value: "inactive", label: "Archived", count: c.inactive ?? 0, tone: "gray" },
-          { value: "driving", label: "Driving", count: c.driving ?? 0, tone: "green" },
-          ...(can.loads ? [{ value: "no_load" as const, label: "No load", count: c.no_load ?? 0, tone: "amber" as const }] : []),
-          { value: "location_off", label: "Location off", count: c.location_off ?? 0, tone: "red" },
-          { value: "license", label: "Licence due", count: c.license ?? 0, tone: "red" },
-          { value: "unassigned", label: "No vehicle", count: c.unassigned ?? 0, tone: "amber" },
-          { value: "pending", label: "Pending", count: c.pending ?? 0, tone: "gray" },
-          { value: "no_app", label: "No app yet", count: c.no_app ?? 0, tone: "gray" },
-
+          { value: "active", label: "Active", count: c.active ?? 0, icon: Users, color: "#133a8f" },
+          { value: "all", label: "All records", count: c.all ?? 0, icon: Layers, color: "#133a8f" },
+          { value: "inactive", label: "Archived", count: c.inactive ?? 0, icon: Archive, color: "#64748b" },
+          { value: "driving", label: "Driving", count: c.driving ?? 0, icon: Navigation, color: "#15803d" },
+          ...(can.loads ? [{ value: "no_load" as const, label: "No load", count: c.no_load ?? 0, icon: PackageOpen, color: "#c2410c" }] : []),
+          { value: "location_off", label: "Location off", count: c.location_off ?? 0, icon: MapPinOff, color: "#b91c1c" },
+          { value: "license", label: "Licence due", count: c.license ?? 0, icon: IdCard, color: "#b91c1c" },
+          { value: "unassigned", label: "No vehicle", count: c.unassigned ?? 0, icon: Unplug, color: "#c2410c" },
+          { value: "pending", label: "Pending", count: c.pending ?? 0, icon: Hourglass, color: "#64748b" },
+          { value: "no_app", label: "No app yet", count: c.no_app ?? 0, icon: SmartphoneNfc, color: "#64748b" }
         ]}
       />
       {picked.length > 0 && (
