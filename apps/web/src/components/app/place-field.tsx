@@ -117,14 +117,16 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
   }, [open]);
 
   const s = q.trim();
+  // A pasted map link is not something to "search" or "use as typed": the place read from it is the only choice.
+  const link = /^https?:\/\//i.test(s);
   const options: Option[] = [
     ...saved.map((p, i) => ({ key: `s${i}`, kind: "saved" as const, name: p.name, label: p.address, latitude: p.latitude, longitude: p.longitude })),
     ...(found ?? []).filter((r) => !saved.some((p) => p.address === r.label)).map((r, i) => ({ key: `a${i}`, kind: "address" as const, what: r.kind, name: r.name ?? null, label: r.label, latitude: r.latitude, longitude: r.longitude })),
     ...google.filter((g) => !saved.some((p) => p.address === g.label)).map((g, i) => ({ key: `g${i}`, kind: "google" as const, what: g.kind, name: g.name ?? null, label: g.label, googlePlaceId: g.googlePlaceId })),
     // Search the full address (like pressing Enter) when type-ahead has no street for it, e.g. a
     // house number the suggestion index doesn't know ("6300 kennedy rd").
-    ...(s.length >= 3 && !google.length && (!live || (!busy && !(found ?? []).some((r) => r.kind !== "town"))) ? [{ key: "search", kind: "search" as const, name: null, label: s }] : []),
-    ...(s.length >= 3 ? [{ key: "typed", kind: "typed" as const, name: s, label: s }] : [])
+    ...(s.length >= 3 && !link && !google.length && (!live || (!busy && !(found ?? []).some((r) => r.kind !== "town"))) ? [{ key: "search", kind: "search" as const, name: null, label: s }] : []),
+    ...(s.length >= 3 && !link ? [{ key: "typed", kind: "typed" as const, name: s, label: s }] : [])
   ];
 
   function pickPlace(p: Place) {
@@ -168,7 +170,7 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
         setFound(r.results);
         setOpen(true);
         setActive(saved.length);
-        if (r.results.length === 0) setErr(keepName ? "No address matches. Add the street or city, or type coordinates (43.65, -79.38)." : "No match. Add the city, or type coordinates.");
+        if (r.results.length === 0) setErr(keepName ? "No address matches. Add the street or city, or paste the place's Google Maps link." : "No match. Add the city, or paste the place's Google Maps link.");
       }
     } catch (e) {
       setErr(errorMessage(e));

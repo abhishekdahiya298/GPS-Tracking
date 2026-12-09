@@ -78,7 +78,66 @@ export async function waitForSlot(): Promise<boolean> {
   }
 }
 
+/**
+ * A Google Maps link pasted into the address box: the pin's position and the place name are read
+ * from the link itself, so any business Google knows can be added without a paid search.
+ * Full links ("…/maps/place/Name/@36.2,-115.1,17z/data=…!3d36.24!4d-115.11", "?q=36.2,-115.1").
+ */
+export function parseMapLink(q: string): GeocodeResult | null {
+  let url: URL;
+  try {
+    url = new URL(q.trim());
+  } catch {
+    return null;
+  }
+  if (!/(^|\.)google\.[a-z.]+$/i.test(url.hostname) && url.hostname !== "maps.apple.com") return null;
+  const text = decodeURIComponent(url.pathname + url.search);
+  // The pin (!3d…!4d…) is the place; "@lat,lng" is only where the map was centred.
+  const pin = /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(text) ?? /[?&](?:q|ll|query|destination|daddr)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/.exec(text) ?? /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.exec(text);
+  if (!pin) return null;
+  const latitude = Number(pin[1]);
+  const longitude = Number(pin[2]);
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  const named = /\/place\/([^/@]+)/.exec(url.pathname);
+  const name = named ? decodeURIComponent(named[1]!).replace(/\+/g, " ").trim().slice(0, 120) : null;
+  // A dropped pin has its coordinates as the "name".
+  return { label: `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`, name: name && !/^-?\d/.test(name) ? name : null, latitude, longitude, kind: "place" };
+}
+
+/** Short share links (maps.app.goo.gl/…) only say where they lead: follow them, on Google's hosts only. */
+async function expandMapLink(q: string, fetchImpl: typeof fetch): Promise<string> {
+  let next = q.trim();
+  for (let hop = 0; hop < 3; hop++) {
+    let url: URL;
+    try {
+      url = new URL(next);
+    } catch {
+      return next;
+    }
+    if (url.protocol !== "https:" || !["maps.app.goo.gl", "goo.gl", "g.co"].includes(url.hostname)) return next;
+    const res = await fetchImpl(url, { redirect: "manual", headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(3_000) }).catch(() => null);
+    const to = res?.headers.get("location");
+    if (!to) return next;
+    next = to;
+  }
+  return next;
+}
+
+/** A pasted map link as a stop: the place from the link, with its street address when we can read it. */
+async function fromMapLink(q: string, fetchImpl: typeof fetch, owner: UsageOwner | null): Promise<GeocodeResult | null> {
+  if (!/^https:\/\//i.test(q.trim())) return null;
+  const place = parseMapLink(await expandMapLink(q, fetchImpl));
+  if (!place) return null;
+  const { reverseGeocode } = await import("./reverse-geocode");
+  const found = await reverseGeocode(place.latitude, place.longitude, fetchImpl, 2_500, owner).catch(() => null);
+  if (found?.address?.label) return { ...place, label: found.address.label };
+  // The street address isn't in yet (the address service answers one spot a second): say the town at least.
+  return found?.town ? { ...place, label: `${found.town.name}, ${found.town.region} (${place.label})` } : place;
+}
+
 export async function geocode(q: string, fetchImpl: typeof fetch = fetch, owner: UsageOwner | null = null): Promise<GeocodeResult[]> {
+  const linked = await fromMapLink(q.slice(0, 2_000), fetchImpl, owner);
+  if (linked) return [linked];
   const query = q.trim().replace(/\s+/g, " ").slice(0, 200);
   if (query.length < 3) return [];
   const coords = parseCoordinates(query);
@@ -219,6 +278,8 @@ async function photonSuggestions(query: string, fetchImpl: typeof fetch, near: N
  * with one ("6300 kennedy"), towns first otherwise. Cached 7 days per text.
  */
 export async function suggestPlaces(q: string, fetchImpl: typeof fetch = fetch, waitMs = 1_800, nearIn: Near | null = null, owner: UsageOwner | null = null): Promise<{ live: boolean; results: GeocodeResult[] }> {
+  const linked = await fromMapLink(q.slice(0, 2_000), fetchImpl, owner);
+  if (linked) return { live: true, results: [linked] };
   const near = nearIn && Number.isFinite(nearIn.latitude) && Number.isFinite(nearIn.longitude) ? { latitude: Math.round(nearIn.latitude * 10) / 10, longitude: Math.round(nearIn.longitude * 10) / 10 } : null;
   const query = q.trim().replace(/\s+/g, " ").slice(0, 200);
   if (query.length < 2) return { live: true, results: [] };

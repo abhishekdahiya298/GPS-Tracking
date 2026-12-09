@@ -2,6 +2,9 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Owner's list of 2026-12-09 (Notes: "Load app…") · in progress
+
+- **Address search misses businesses**: production runs the free search (OpenStreetMap/Photon); Google place search exists but needs `RIO_GOOGLE_MAPS_KEY` + `RIO_GOOGLE_MAPS_BROWSER_KEY` on the server and the Google package on the customer (owner: Google Cloud billing). Free fix shipped: paste a Google Maps link (full or `maps.app.goo.gl`) into the stop search; the pin and place name are read from the link (`parseMapLink` in `lib/geocode.ts`), the street address comes from our reverse lookup. Short links are followed on Google's short-link hosts only.
 ## Drivers page: truck tracker decides the driver's status · 2026-12-09 (PR open)
 
 - Problem: drivers in trucks with a live tracker showed "No signal" when their phone went quiet (TRUCK-203: tracker "just now", driver row "No signal · 3 h 53 min").
