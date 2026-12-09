@@ -11,7 +11,7 @@ import { alertMeta } from "@/lib/alert-meta";
 import { listEvents } from "@/lib/alerts";
 import { cn } from "@/lib/cn";
 import { offlineThresholdSeconds } from "@/lib/env";
-import { FLEET_STATE_META, fleetState, type FleetState } from "@/lib/fleet-status";
+import { FLEET_STATE_META, drivingOnOwnBattery, fleetState, type FleetState } from "@/lib/fleet-status";
 import { durationMin, relativeTime } from "@/lib/format";
 import { listCurrentLocations, type CurrentDeviceLocation } from "@/lib/locations";
 import { dueCounts } from "@/lib/maintenance";
@@ -159,6 +159,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     attention.push({ key: "maint", tone: maint.overdue ? "red" : "amber", icon: Wrench, title: maint.overdue ? `${maint.overdue} service item${maint.overdue === 1 ? "" : "s"} overdue` : `${maint.dueSoon} service item${maint.dueSoon === 1 ? "" : "s"} due soon`, word: "Maintenance", sub: maint.overdue && maint.dueSoon ? `${maint.dueSoon} more due soon` : "", href: "/maintenance", action: { label: "Plan service", href: "/maintenance" } });
   if (open("maintenance") && renewals && (renewals.overdue > 0 || renewals.dueSoon > 0))
     attention.push({ key: "renew", tone: renewals.overdue ? "red" : "amber", icon: CalendarClock, title: renewals.overdue ? `${renewals.overdue} renewal${renewals.overdue === 1 ? "" : "s"} expired` : `${renewals.dueSoon} renewal${renewals.dueSoon === 1 ? "" : "s"} due soon`, word: "Renewals", sub: "Plates, insurance, licences", href: "/maintenance/renewals", action: { label: "Update", href: "/maintenance/renewals" } });
+  // Driving, but the tracker gets no truck power: its wire or fuse is off and it dies within hours.
+  for (const { d } of states.filter((x) => x.s === "moving" && drivingOnOwnBattery(x.d, fixOpts)))
+    attention.push({ key: `own-${d.deviceId}`, tone: "red", icon: ZapOff, title: d.vehicle?.name ?? deviceDisplayName(d.name, d.model), word: "No truck power", sub: "Driving on the tracker's own battery: check its power wire and fuse", href: `/map?focus=${d.deviceId}`, action: { label: "View", href: `/map?focus=${d.deviceId}` } });
   // Trucks whose own power to the tracker is gone: someone has to check the battery or the wire.
   const powerCut = states.filter((x) => x.s === "power_cut");
   for (const { d } of powerCut.slice(0, 2))

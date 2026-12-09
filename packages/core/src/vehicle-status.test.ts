@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { POWER_CUT_VOLTS } from "./freshness.js";
-import { isVehiclePowerCut, phoneVehicleState, vehicleLiveState, type VehicleLiveInput } from "./vehicle-status.js";
+import { isDrivingOnOwnBattery, isVehiclePowerCut, phoneVehicleState, vehicleLiveState, type VehicleLiveInput } from "./vehicle-status.js";
 
 const now = Date.parse("2026-12-09T04:30:00Z");
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -62,6 +62,23 @@ describe("vehicleLiveState", () => {
 
   it("reports without any position yet count as stopped", () => {
     expect(state({ towed: false, lastSeenAt: ago(2), fix: null, powerV: 12.5 })).toBe("stopped");
+  });
+});
+
+describe("isDrivingOnOwnBattery (tracker not wired to truck power)", () => {
+  it("a truck driving with 0 V to the tracker: the wiring, not the battery", () => {
+    const d = truck({ seen: 1, speed: 104, ignition: false, powerV: 0 });
+    expect(state(d)).toBe("moving");
+    expect(isDrivingOnOwnBattery(d, now, 16_200)).toBe(true);
+  });
+  it("not with truck power, not when standing (that is Power cut), not for trailers, not when silent", () => {
+    expect(isDrivingOnOwnBattery(truck({ seen: 1, speed: 104, ignition: true, powerV: 14.2 }), now, 16_200)).toBe(false);
+    expect(isDrivingOnOwnBattery(truck({ seen: 1, speed: 0, powerV: 0 }), now, 16_200)).toBe(false);
+    expect(isDrivingOnOwnBattery(truck({ seen: 1, speed: 90, powerV: 0, towed: true }), now, 16_200)).toBe(false);
+    expect(isDrivingOnOwnBattery(truck({ seen: 60, speed: 90, powerV: 0 }), now, 16_200)).toBe(false);
+  });
+  it("unknown voltage never warns", () => {
+    expect(isDrivingOnOwnBattery(truck({ seen: 1, speed: 90, powerV: null }), now, 16_200)).toBe(false);
   });
 });
 
