@@ -27,13 +27,13 @@ export const DEMO_CARRIER_SLUG = "rio-demo";
 export const DEMO_BROKER_SLUG = "rio-demo-broker";
 type Meta = { ipAddress: string | null; userAgent: string | null };
 
-const TEAM_CARRIER = [
+export const TEAM_CARRIER = [
   { email: "support+dispatch@riogps.com", name: "Dana Brooks", role: "DISPATCHER" as const },
   { email: "support+fleet@riogps.com", name: "Frank Miller", role: "FLEET_MANAGER" as const },
   { email: "support+viewer@riogps.com", name: "Vera Chen", role: "VIEWER" as const }
 ];
-const TEAM_BROKER = [{ email: "support+broker-dispatch@riogps.com", name: "Nina Park", role: "DISPATCHER" as const }];
-const BROKER_ADMIN = { email: "support+broker@riogps.com", name: "Brian Shaw" };
+export const TEAM_BROKER = [{ email: "support+broker-dispatch@riogps.com", name: "Nina Park", role: "DISPATCHER" as const }];
+export const BROKER_ADMIN = { email: "support+broker@riogps.com", name: "Brian Shaw" };
 
 const day = (offsetDays: number, hour: number) => {
   const d = new Date();
@@ -43,7 +43,7 @@ const day = (offsetDays: number, hour: number) => {
 };
 const lic = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
-const DRIVERS = [
+export const DRIVERS = [
   { name: "Arjun Singh", phone: "+14165550131", email: "support+arjun@riogps.com", truck: "Truck 101", licenseNumber: "S4521-73218-90512", exp: 610 },
   { name: "Maria Lopez", phone: "+14165550132", email: "support+maria@riogps.com", truck: "Truck 102", licenseNumber: "L6204-11877-40723", exp: 420 },
   { name: "Dev Patel", phone: "+14165550133", email: "support+dev@riogps.com", truck: "Truck 103", licenseNumber: "P1093-55620-81130", exp: 300 },
@@ -52,6 +52,9 @@ const DRIVERS = [
   // Added by phone and still waiting to accept in the app (shows "Request pending").
   { name: "Lucas Martin", phone: "+14165550136", email: "support+lucas@riogps.com", truck: null, licenseNumber: "M3318-47702-55109", exp: 500, pending: true }
 ];
+
+/** A driver with no company: only the broker sends him loads. */
+export const INDEPENDENT_DRIVER = { name: "Omar Haddad", phone: "+14165550141", email: "support+omar@riogps.com" };
 
 /** Stops on the simulator's routes (the trucks pass through these, so the loads complete). */
 const PLACES = {
@@ -197,7 +200,7 @@ export async function seedDemoData(actorUserId: string, meta: Meta): Promise<Dem
   const brokerLoads = [
     { ref: `BRK-${tag}-01`, driver: DRIVERS[0]!, from: PLACES.toronto, to: PLACES.montreal, pick: day(1, 8), drop: day(1, 16), notes: "Rate $1,450. Lumper paid by shipper.", shipperLink: true },
     { ref: `BRK-${tag}-02`, driver: DRIVERS[1]!, from: PLACES.buffalo, to: PLACES.pittsburgh, pick: day(1, 10), drop: day(1, 15), notes: "Rate $980. Appointment required at delivery." },
-    { ref: `BRK-${tag}-03`, driver: { name: "Omar Haddad", phone: "+14165550141" }, from: PLACES.mississauga, to: PLACES.ottawa, pick: day(2, 7), drop: day(2, 13), notes: "Independent driver (no company yet)." },
+    { ref: `BRK-${tag}-03`, driver: INDEPENDENT_DRIVER, from: PLACES.mississauga, to: PLACES.ottawa, pick: day(2, 7), drop: day(2, 13), notes: "Independent driver (no company yet)." },
     { ref: `BRK-${tag}-04`, driver: DRIVERS[2]!, from: PLACES.london, to: PLACES.detroit, pick: day(0, 13), drop: day(0, 18), notes: "Cancelled by shipper.", cancel: true }
   ];
   for (const l of brokerLoads) {
