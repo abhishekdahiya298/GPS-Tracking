@@ -19,8 +19,14 @@ export type FinalStop = { place: Place | null; at: string; number?: string; tz?:
 export const STOP_COLOR = { pickup: "#15803d", delivery: "#b91c1c" } as const;
 const iconButton = "grid size-7 cursor-pointer place-items-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-default disabled:opacity-35";
 /** One line per stop: label · place · pickup # / delivery # · time · actions. */
-export const STOP_GRID = "grid items-center gap-2 sm:grid-cols-[92px_minmax(0,1fr)_112px_168px_92px]";
-export const NUMBER_INPUT = "h-10 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-ui text-foreground placeholder:text-muted-foreground";
+/**
+ * One stop row. Sized by the Stops box (a CSS container), not the screen: in a wide box everything
+ * sits on one line; in a narrower one (the Edit load page, half a laptop screen) the place gets the
+ * whole first line so its name and address show in full, and number, time and buttons go under it.
+ */
+export const STOP_GRID = "grid items-center gap-2 @md:grid-cols-[92px_112px_minmax(0,1fr)_92px] @3xl:grid-cols-[92px_minmax(0,1fr)_112px_168px_92px]";
+export const STOP_PLACE = "min-w-0 @md:col-span-3 @3xl:col-span-1";
+export const NUMBER_INPUT = "h-10 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-ui text-foreground placeholder:text-muted-foreground @md:col-start-2 @3xl:col-start-auto";
 
 /** "PICKUP 2" with its dot, and the stop's time zone under it once a place is chosen. */
 export function StopLabel({ kind, title, zone }: { kind: StopKind; title: string; zone: string | null }) {
@@ -90,7 +96,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
     return (
       <div key={r.id} className={STOP_GRID}>
         <StopLabel kind={r.kind} title={label} zone={r.place || r.tz ? stopAbbr(zoned(r.place, r.tz), r.at, t.timeZone, r.was) : null} />
-        <div className="min-w-0">
+        <div className={STOP_PLACE}>
           <PlaceField id={`stop-${r.id}`} label={`${label} address`} value={r.place} onChange={(place) => update(r.id, { place })} />
         </div>
         <input aria-label={`${label} number (optional)`} className={NUMBER_INPUT} placeholder={r.kind === "pickup" ? "Pickup #" : "Delivery #"} maxLength={40} value={r.number} onChange={(e) => update(r.id, { number: e.target.value })} />

@@ -2,7 +2,7 @@
 import { Label } from "@/components/ui/label";
 import { DialogOverlay } from "@/components/ui/dialog";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
-import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, StopLabel, useStops, zoned } from "./intermediate-stops";
+import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, STOP_PLACE, StopLabel, useStops, zoned } from "./intermediate-stops";
 /**
  * Quick new load (A09): one 760 px popup, no scrolling on a 1366×768 laptop. Load # and
  * customer, then one row per stop (type-ahead place + calendar time), then how we follow it,
@@ -191,14 +191,14 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     return (
       <div className={STOP_GRID}>
         <StopLabel kind={key} title={title} zone={place ? stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt) : null} />
-        <div className="min-w-0">
+        <div className={STOP_PLACE}>
           <PlaceField id={`nl-${key}`} label={title} value={raw} onChange={isPickup ? setPickup : setDelivery} invalid={tried && !place} near={isPickup ? (driver.position ?? delivery) : (pickup ?? driver.position)} />
         </div>
         <Label htmlFor={`nl-${key}-no`} className="sr-only">
           {isPickup ? "Pickup number" : "Delivery number"} (optional)
         </Label>
         <input id={`nl-${key}-no`} className={NUMBER_INPUT} value={isPickup ? pickupNumber : deliveryNumber} onChange={(e) => (isPickup ? setPickupNumber : setDeliveryNumber)(e.target.value)} maxLength={40} placeholder={isPickup ? "Pickup #" : "Delivery #"} />
-        <div className="sm:col-span-2">
+        <div className="@md:col-span-2">
           <Label htmlFor={`nl-${key}-at`} className="sr-only">
             {isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
           </Label>
@@ -253,7 +253,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
               </div>
 
               {/* Where and when: one row per stop. */}
-              <section aria-label="Stops" className="grid gap-2 rounded-xl border border-border bg-canvas/40 p-3">
+              <section aria-label="Stops" className="@container grid gap-2 rounded-xl border border-border bg-canvas/40 p-3">
                 {extra.locked ? (
                   <>
                     <p className="m-0 text-sm">1 · Pickup · {pickup?.address}{pickupNumber ? ` · #${pickupNumber}` : ""}</p>
@@ -421,7 +421,8 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
             </footer>
           </form>
 
-          {picking && (
+          {/* Extra stops are numbered from 0, so test for null, not for a truthy value. */}
+          {picking !== null && (
             <DateTimePopup
               title={pickedStop ? `${pickedStop.kind === "pickup" ? "Pickup" : "Delivery"} appointment (${zone})` : picking === "pickup" ? `Pickup time (${zone})` : `Delivery appointment (${zone})`}
               value={atForTime}
@@ -453,7 +454,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
         <DialogOverlay />
         <D.Content
           aria-describedby={undefined}
-          onEscapeKeyDown={(e) => picking && e.preventDefault()}
+          onEscapeKeyDown={(e) => picking !== null && e.preventDefault()}
           className="fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[880px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-pop focus:outline-none data-[state=open]:animate-in data-[state=open]:zoom-in-95"
         >
           {body}
