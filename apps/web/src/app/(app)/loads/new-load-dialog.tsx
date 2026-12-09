@@ -408,8 +408,8 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
               </span>
               <span className="flex-1" />
               {edit && (
-                <Link href={`/loads/${edit.id}/edit`} className="text-ui font-semibold text-primary no-underline hover:underline">
-                  All fields
+                <Link href={inline ? `/loads/${edit.id}/edit?full=1` : `/loads/${edit.id}/edit`} className="text-ui font-semibold text-primary no-underline hover:underline">
+                  {inline ? "All fields" : "Full page & documents"}
                 </Link>
               )}
               <Button type="button" variant="secondary" onClick={onClose}>

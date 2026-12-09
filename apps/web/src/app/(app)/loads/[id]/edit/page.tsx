@@ -8,6 +8,7 @@ import { inviteTextsEnabled } from "@/lib/sms";
 import { listVehicles } from "@/lib/vehicles";
 import { LoadForm } from "../../load-form";
 import { CompanyDocumentsCard } from "../company-documents";
+import { EditLoadPage } from "./edit-load-page";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +18,9 @@ async function loadVehicleOptions(organizationId: string) {
 }
 export const metadata = { title: "Edit load · RIO GPS" };
 
-export default async function EditLoadPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditLoadRoute({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
+  const full = (await searchParams).full === "1";
   const rc = await requireTenantPage(`/loads/${id}/edit`);
   if (!contextHasPermission(rc.ctx, "loads.write")) redirect(`/loads/${id}`);
   const load = await getLoad(rc.ctx.organizationId, id).catch((err) => {
@@ -26,6 +28,14 @@ export default async function EditLoadPage({ params }: { params: Promise<{ id: s
     throw err;
   });
   if (isLoadEnded(load.status)) redirect(`/loads/${id}`);
+  // Same compact form as the Edit load popup; the long form (arrival areas, stop names) is "All fields".
+  if (!full)
+    return (
+      <>
+        <PageHeader title={`Edit load ${load.reference}`} breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: load.reference, href: `/loads/${id}` }, { label: "Edit" }]} />
+        <EditLoadPage load={load} />
+      </>
+    );
   return (
     <>
       <PageHeader title={`Edit load ${load.reference}`} breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: load.reference, href: `/loads/${id}` }, { label: "Edit" }]} />
