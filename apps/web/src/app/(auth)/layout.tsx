@@ -1,3 +1,4 @@
+import { ink } from "@/lib/ink";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/app/brand-mark";
 import { StoreBadges } from "@/components/app/store-badges";
@@ -134,7 +135,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
           <div className="mt-2.5 grid shrink-0 grid-cols-4 gap-2">
             {STATS.map(([label, n, color]) => (
               <div key={label} className="rounded-lg bg-white/[0.06] py-1.5 text-center">
-                <div className="text-base font-semibold leading-5 tabular-nums" style={{ color }}>
+                <div className="text-base font-semibold leading-5 tabular-nums" style={{ color: ink(color) }}>
                   {n}
                 </div>
                 <div className="text-3xs font-medium uppercase tracking-wide text-white/60">{label}</div>

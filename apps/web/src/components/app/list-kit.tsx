@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { MoreHorizontal, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -154,7 +155,7 @@ export function RowActions({ actions, children, label = "Manage" }: { actions: R
               const Icon = a.icon;
               const body = (
                 <>
-                  <Icon aria-hidden="true" style={{ color: colorOf(a) }} />
+                  <Icon aria-hidden="true" style={{ color: ink(colorOf(a)) }} />
                   {a.label}
                 </>
               );

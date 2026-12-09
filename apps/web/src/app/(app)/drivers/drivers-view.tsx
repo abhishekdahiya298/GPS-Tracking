@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverStatus, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Archive, ArchiveRestore, ArrowRight, Car, ChevronDown, Hourglass, Layers, MapPinOff, PackageOpen, SmartphoneNfc, Unplug, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
@@ -40,7 +41,7 @@ import { placeText, useAddressState } from "@/lib/use-address";
 function DriverStatusPill({ k, tail }: { k: DriverStatusKey; tail: string | null }) {
   const color = DRIVER_STATUS_COLOR[k];
   return (
-    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2 text-xs font-bold" style={{ color, background: `color-mix(in srgb, ${color} 12%, var(--color-background))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 32%, transparent)` }}>
+    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2 text-xs font-bold" style={{ color: ink(color), background: `color-mix(in srgb, ${color} 12%, var(--color-background))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 32%, transparent)` }}>
       <span aria-hidden="true" className="size-1.5 rounded-full" style={{ background: color }} />
       {DRIVER_STATUS_LABEL[k]}
       {tail ? ` · ${tail}` : ""}

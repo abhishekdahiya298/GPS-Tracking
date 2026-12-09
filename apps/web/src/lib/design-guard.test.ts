@@ -55,4 +55,11 @@ describe("design guard", () => {
     ]);
     expect(bad).toEqual([]);
   });
+
+  it("passes status colours used as text through ink() so they read in dark mode", () => {
+    const bad = SOURCES.filter(({ p }) => !p.endsWith("map/live-map.tsx")).flatMap(({ p, s }) =>
+      [...s.matchAll(/style=\{\{ *color(?:: *(?!ink\(|`|"|')[A-Za-z_]|\s*[,}])/g)].map(() => `${p}: style color → color: ink(…)`)
+    );
+    expect(bad).toEqual([]);
+  });
 });

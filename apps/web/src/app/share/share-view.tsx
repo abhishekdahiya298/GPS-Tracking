@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { Truck } from "lucide-react";
 import { BrandMark } from "@/components/app/brand-mark";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -165,7 +166,7 @@ export function ShareView() {
             <h1 className="m-0 truncate text-[17px] font-semibold text-navy dark:text-foreground">{view.vehicleName}</h1>
             <p className="m-0 truncate text-xs text-muted-foreground">Shared live location</p>
           </div>
-          <span className="inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-semibold" style={{ color: chip.color, background: `color-mix(in srgb, ${chip.color} 12%, transparent)` }}>
+          <span className="inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-semibold" style={{ color: ink(chip.color), background: `color-mix(in srgb, ${chip.color} 12%, transparent)` }}>
             {chip.label}
           </span>
         </div>
