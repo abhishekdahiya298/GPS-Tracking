@@ -1,4 +1,6 @@
 "use client";
+import { ink } from "@/lib/ink";
+import { DateField } from "@/components/app/date-field";
 import { AlertTriangle, CalendarCheck, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, History, Layers, Plus, Trash2, Wrench, X } from "lucide-react";
 import { FilterTiles } from "@/components/app/list-kit";
 import { VehiclePicture } from "@/components/app/vehicle-picture";
@@ -18,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox, Input, Select } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
@@ -201,8 +203,8 @@ export function MaintenanceManager(props: { initial: ItemDto[]; vehicles: Vehicl
                             <Wrench className="size-3.5" aria-hidden="true" />
                           </span>
                           <span className="grid min-w-0 leading-tight">
-                            <b className="truncate text-[13px] text-foreground">{worst.name}</b>
-                            <span className="text-xs font-semibold" style={{ color: COLOR[worst.status.state] }}>
+                            <b className="truncate text-ui text-foreground">{worst.name}</b>
+                            <span className="text-xs font-semibold" style={{ color: ink(COLOR[worst.status.state]) }}>
                               {dueText(worst)}
                             </span>
                           </span>
@@ -376,7 +378,7 @@ function AddReminderDialog({ open, onOpenChange, vehicleId, vehicles, members, m
               <Input id="m-days" name="intervalDays" type="number" min={1} max={3650} defaultValue={preset?.days ?? ""} />
             </Field>
             <Field id="m-last" label="Last service date" required>
-              <Input id="m-last" name="lastServiceAt" type="date" required defaultValue={today} max={today} />
+              <DateField id="m-last" name="lastServiceAt" title="Last service" required defaultValue={today} max={today} />
             </Field>
             <Field id="m-odo" label={`Odometer then (${u.distance})`} description="Optional, for your records">
               <Input id="m-odo" name="odometer" type="number" min={0} />
@@ -387,9 +389,9 @@ function AddReminderDialog({ open, onOpenChange, vehicleId, vehicles, members, m
               <legend className="mb-1 text-sm font-medium">Email when due soon or overdue</legend>
               <div className="grid max-h-36 gap-1.5 overflow-auto rounded-md border border-border p-2">
                 {members.map((m) => (
-                  <label key={m.id} className="flex items-center gap-2 text-sm">
+                  <CheckLabel key={m.id}>
                     <Checkbox name="notify" value={m.id} defaultChecked={m.id === myUserId} /> {m.label}
-                  </label>
+                  </CheckLabel>
                 ))}
               </div>
             </fieldset>
@@ -453,7 +455,7 @@ function ServiceDialog({ item, onClose, onDone }: { item: ItemDto | null; onClos
           >
             <div className="grid gap-3 sm:grid-cols-2">
               <Field id="s-date" label="Service date" required>
-                <Input id="s-date" type="date" name="servicedAt" required defaultValue={today} max={today} />
+                <DateField id="s-date" name="servicedAt" title="Service date" required defaultValue={today} max={today} />
               </Field>
               <Field id="s-odo" label={`Odometer (${u.distance})`} description="Optional">
                 <Input id="s-odo" type="number" name="odometer" min={0} />
@@ -488,7 +490,7 @@ function ServiceRow({ i, vehicle, active, every, due, canWrite, onOpen, onDone }
         <Wrench className="size-3.5" aria-hidden="true" />
       </span>
       <button type="button" onClick={onOpen} className="grid min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left leading-tight">
-        <b className="truncate text-[13px] text-foreground">{vehicle ? `${vehicle} · ${i.name}` : i.name}</b>
+        <b className="truncate text-ui text-foreground">{vehicle ? `${vehicle} · ${i.name}` : i.name}</b>
         <span className="truncate text-xs text-muted-foreground">
           Every {every} · last done {time.date(i.lastServiceAt)}
         </span>
@@ -497,7 +499,7 @@ function ServiceRow({ i, vehicle, active, every, due, canWrite, onOpen, onDone }
         <span className="h-1.5 overflow-hidden rounded-full bg-muted">
           <span className="block h-full rounded-full" style={{ width: `${used(i)}%`, background: c }} />
         </span>
-        <span className="truncate text-xs font-bold" style={{ color: c }}>
+        <span className="truncate text-xs font-bold" style={{ color: ink(c) }}>
           {due}
         </span>
       </span>
@@ -530,7 +532,7 @@ function ServiceRecord({ i, every, due, remaining, canWrite, onClose, onDone, on
         <div className="min-w-0 flex-1">
           <p className="m-0 truncate text-xs text-muted-foreground">{i.vehicleName}</p>
           <h2 className="m-0 truncate text-lg font-extrabold text-primary">{i.name}</h2>
-          <span className="mt-1 inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold" style={{ color: c, background: `color-mix(in srgb, ${c} 12%, var(--color-background))` }}>
+          <span className="mt-1 inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold" style={{ color: ink(c), background: `color-mix(in srgb, ${c} 12%, var(--color-background))` }}>
             {label} · {due}
           </span>
         </div>
@@ -557,8 +559,8 @@ function ServiceRecord({ i, every, due, remaining, canWrite, onClose, onDone, on
             ] as const
           ).map(([l, v]) => (
             <div key={l} className="min-w-0 rounded-lg bg-canvas px-2.5 py-1.5 shadow-[inset_0_0_0_1px_var(--color-border)]">
-              <span className="block text-[11px] text-muted-foreground">{l}</span>
-              <b className="block truncate text-[13px]">{v}</b>
+              <span className="block text-2xs text-muted-foreground">{l}</span>
+              <b className="block truncate text-ui">{v}</b>
             </div>
           ))}
         </div>
@@ -573,7 +575,7 @@ function ServiceRecord({ i, every, due, remaining, canWrite, onClose, onDone, on
           </div>
         )}
         <section aria-labelledby="svc-history">
-          <h3 id="svc-history" className="m-0 mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+          <h3 id="svc-history" className="m-0 mb-1.5 flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wide text-muted-foreground">
             <History className="size-3.5" aria-hidden="true" /> Service history
           </h3>
           {i.history.length === 0 ? (
@@ -589,12 +591,12 @@ function ServiceRecord({ i, every, due, remaining, canWrite, onClose, onDone, on
                     {n < i.history.length - 1 && <span className="w-0.5 flex-1 bg-border" />}
                   </span>
                   <div className="pb-2.5">
-                    <p className="m-0 text-[13px] font-semibold">
+                    <p className="m-0 text-ui font-semibold">
                       {time.date(h.servicedAt)}
                       {h.odometerKm !== null && <span className="font-normal text-muted-foreground"> · {u.fmtDist(h.odometerKm, 0)}</span>}
                     </p>
                     {h.note && <p className="m-0 text-xs">{h.note}</p>}
-                    {h.kmSincePrevious !== null && <p className="m-0 text-[11px] text-muted-foreground">{u.fmtDist(h.kmSincePrevious, 0)} since the previous service</p>}
+                    {h.kmSincePrevious !== null && <p className="m-0 text-2xs text-muted-foreground">{u.fmtDist(h.kmSincePrevious, 0)} since the previous service</p>}
                   </div>
                 </li>
               ))}

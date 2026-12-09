@@ -111,9 +111,9 @@ export function BillingView({ month, months, current, lines, archived, trend, si
             <div className="flex h-36 items-end gap-3" role="img" aria-label={`Billed per month: ${trend.map((t) => `${monthLabel(t.month)} ${money(t.totalCents)}`).join(", ")}`}>
               {trend.map((t, i) => (
                 <div key={t.month} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                  <span className="text-[10.5px] font-semibold tabular-nums text-muted-foreground">{money(t.totalCents)}</span>
+                  <span className="text-2xs font-semibold tabular-nums text-muted-foreground">{money(t.totalCents)}</span>
                   <div className={cn("w-full max-w-9 rounded-t-md", i === trend.length - 1 ? "bg-[linear-gradient(180deg,#22c55e,#15803d)]" : "bg-[linear-gradient(180deg,#3b6fe0,#12357f)]")} style={{ height: `${Math.max(4, (t.totalCents / maxMonth) * 96)}px` }} />
-                  <span className="text-[11px] text-muted-foreground">{monthLabel(t.month).split(" ")[0]?.slice(0, 3)}</span>
+                  <span className="text-2xs text-muted-foreground">{monthLabel(t.month).split(" ")[0]?.slice(0, 3)}</span>
                 </div>
               ))}
             </div>
@@ -285,8 +285,8 @@ function InvoiceCell({ line, month, invoice }: { line: UsageLine; month: string;
           </option>
         ))}
       </Select>
-      {invoice?.paidAt ? <span className="text-[11px] text-muted-foreground">Paid {new Date(invoice.paidAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> : invoice?.sentAt ? <span className="text-[11px] text-muted-foreground">Sent {new Date(invoice.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> : null}
-      {invoice && invoice.status !== "draft" && invoice.amountCents !== line.amounts.totalCents && <span className="text-[11px] text-warning">Invoiced {money(invoice.amountCents)}; usage now {money(line.amounts.totalCents)}</span>}
+      {invoice?.paidAt ? <span className="text-2xs text-muted-foreground">Paid {new Date(invoice.paidAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> : invoice?.sentAt ? <span className="text-2xs text-muted-foreground">Sent {new Date(invoice.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> : null}
+      {invoice && invoice.status !== "draft" && invoice.amountCents !== line.amounts.totalCents && <span className="text-2xs text-warning">Invoiced {money(invoice.amountCents)}; usage now {money(line.amounts.totalCents)}</span>}
     </span>
   );
 }

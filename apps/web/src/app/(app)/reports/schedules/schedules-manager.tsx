@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Checkbox, Input, Select } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { TimeZoneSelect } from "@/components/app/time-zone-select";
@@ -85,10 +85,10 @@ export function SchedulesManager(props: { initial: ScheduleDto[]; members: Opt[]
       ) : (
         <Card className="overflow-hidden">
           <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-            <span className="grid size-8 place-items-center rounded-lg bg-[#efe7fd] text-[#6d28d9] dark:bg-white/10">
+            <span className="grid size-8 place-items-center rounded-lg bg-[#efe7fd] text-accent-violet dark:bg-white/10">
               <CalendarClock className="size-4" aria-hidden="true" />
             </span>
-            <h2 className="m-0 text-[15px] font-semibold text-[#0a2463] dark:text-foreground">Scheduled</h2>
+            <h2 className="m-0 text-[15px] font-semibold text-navy dark:text-foreground">Scheduled</h2>
             <span className="text-xs text-muted-foreground">
               {items.filter((i) => i.active).length} of {items.length} on
             </span>
@@ -111,7 +111,7 @@ export function SchedulesManager(props: { initial: ScheduleDto[]; members: Opt[]
                       {s.frequency === "daily" ? `Every day ${hour(s.sendHour)}` : `Every ${DAYS[s.weekday]} ${hour(s.sendHour)}`} {zoneAbbr(s.timeZone)} · {s.deviceIds ? s.deviceIds.map((id) => name(props.devices, id)).join(", ") : "All vehicles"} · to {s.recipientUserIds.map((id) => name(props.members, id)).join(", ")}
                       {s.attachCsv ? " · CSV" : ""}
                     </p>
-                    <p className="m-0 mt-0.5 text-[11px] text-muted-foreground" title={zoneLabel(s.timeZone)}>
+                    <p className="m-0 mt-0.5 text-2xs text-muted-foreground" title={zoneLabel(s.timeZone)}>
                       {s.lastSentAt ? `Last sent ${time.dateTime(s.lastSentAt)} ${time.abbr(s.lastSentAt)}${s.lastStatus ? ` (${s.lastStatus})` : ""}` : s.lastStatus ? `Last status: ${s.lastStatus}` : "Not sent yet"}
                     </p>
                   </div>
@@ -290,15 +290,15 @@ function NewScheduleDialog({
 
           <fieldset className="m-0 grid gap-2 border-0 p-0">
             <legend className="mb-1 text-sm font-medium">Vehicles</legend>
-            <label className="flex items-center gap-2 text-sm">
+            <CheckLabel>
               <Checkbox checked={allDevices} onChange={(e) => setAllDevices(e.target.checked)} /> All vehicles (including ones added later)
-            </label>
+            </CheckLabel>
             {!allDevices && (
               <div className="grid max-h-40 gap-1.5 overflow-auto rounded-md border border-border p-2">
                 {devices.map((d) => (
-                  <label key={d.id} className="flex items-center gap-2 text-sm">
+                  <CheckLabel key={d.id}>
                     <Checkbox name="device" value={d.id} /> {d.label}
-                  </label>
+                  </CheckLabel>
                 ))}
               </div>
             )}
@@ -308,16 +308,16 @@ function NewScheduleDialog({
             <legend className="mb-1 text-sm font-medium">Recipients</legend>
             <div className="grid max-h-40 gap-1.5 overflow-auto rounded-md border border-border p-2">
               {members.map((m) => (
-                <label key={m.id} className="flex items-center gap-2 text-sm">
+                <CheckLabel key={m.id}>
                   <Checkbox name="recipient" value={m.id} defaultChecked={m.id === myUserId} /> {m.label}
-                </label>
+                </CheckLabel>
               ))}
             </div>
           </fieldset>
 
-          <label className="flex items-center gap-2 text-sm">
+          <CheckLabel>
             <Checkbox name="attachCsv" defaultChecked /> <Mail className="size-4 text-muted-foreground" aria-hidden="true" /> Attach a CSV of every trip
-          </label>
+          </CheckLabel>
 
           {error && <Alert tone="danger">{error}</Alert>}
 

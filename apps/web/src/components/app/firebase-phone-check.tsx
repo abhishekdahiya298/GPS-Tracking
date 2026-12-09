@@ -1,5 +1,6 @@
 "use client";
 
+import { Label } from "@/components/ui/label";
 import { MessageSquareText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ConfirmationResult } from "firebase/auth";
@@ -109,17 +110,17 @@ export function FirebasePhoneCheck({ phone, maskedPhone, config, onProof, action
         </>
       ) : (
         <form onSubmit={check} className="grid gap-3">
-          <label htmlFor="fb-code" className="text-sm font-medium">
+          <Label htmlFor="fb-code">
             Code from the text sent to {maskedPhone ?? phone}
-          </label>
+          </Label>
           <Input id="fb-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="123456" className="text-center text-lg tracking-[0.4em]" autoFocus />
           {error && <Alert tone="danger">{error}</Alert>}
           <Button type="submit" className="h-11" loading={busy}>
             Verify
           </Button>
-          <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-sm text-primary underline-offset-2 hover:underline" onClick={() => void send()} disabled={busy}>
+          <Button variant="link" size="text" className="text-sm font-normal" onClick={() => void send()} disabled={busy}>
             Send a new code
-          </button>
+          </Button>
         </form>
       )}
     </div>

@@ -82,7 +82,7 @@ function CurrentPlace({ load }: { load: LoadSummaryDto }) {
         <span className="line-clamp-2 text-xs leading-4 [overflow-wrap:anywhere]" title={a.address?.label ?? text}>
           {text}
         </span>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-2xs text-muted-foreground">
           <RelativeTime iso={p.at} />
         </span>
       </span>
@@ -102,16 +102,16 @@ export function RouteCell({ load }: { load: LoadSummaryDto }) {
   return (
     <div className="grid min-w-0 gap-1">
       <span className="flex min-w-0 items-center gap-1 text-xs font-medium">
-        <i className="size-2 shrink-0 rounded-full bg-[#15803d]" aria-hidden="true" />
+        <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
         <span className="truncate">{shortPlace(load.pickup.name, load.pickup.address)}</span>
         <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-label="to" />
-        <i className="size-2 shrink-0 rounded-full bg-[#b91c1c]" aria-hidden="true" />
+        <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
         <span className="truncate">{shortPlace(load.delivery.name, load.delivery.address)}</span>
       </span>
       <span className="h-1.5 overflow-hidden rounded-full bg-muted">
         <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
       </span>
-      <span className="flex justify-between gap-2 text-[11px]">
+      <span className="flex justify-between gap-2 text-2xs">
         <b style={{ color }}>{ended ? "Delivered" : load.intermediateStops.length ? `Stop ${load.stopIndex + 1} of ${load.intermediateStops.length + 2}` : `${u.fmtDist(left / 1000, 0)} left`}</b>
         <span className="truncate text-muted-foreground">
           {load.eta ? `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}${load.eta.lateByMinutes !== null ? (load.eta.late ? ` · ${fmtMinutes(load.eta.lateByMinutes)} late` : " · on time") : ""}` : "—"}
@@ -126,7 +126,7 @@ export function RouteCell({ load }: { load: LoadSummaryDto }) {
 export function DocsChip({ p }: { p: NonNullable<LoadSummaryDto["paperwork"]> }) {
   const tone = p.missing ? "bg-danger-soft text-danger" : p.requiredCount && p.requiredDone >= p.requiredCount ? "bg-success-soft text-success" : "bg-muted text-muted-foreground";
   return (
-    <span title={p.missing ? `${p.missing} required item${p.missing > 1 ? "s" : ""} missing` : "Paperwork"} className={`inline-flex h-5 w-fit items-center gap-1 rounded-full px-1.5 text-[11px] font-bold ${tone}`}>
+    <span title={p.missing ? `${p.missing} required item${p.missing > 1 ? "s" : ""} missing` : "Paperwork"} className={`inline-flex h-5 w-fit items-center gap-1 rounded-full px-1.5 text-2xs font-bold ${tone}`}>
       <FileText className="size-3" aria-hidden="true" />
       {p.requiredCount ? `${p.requiredDone}/${p.requiredCount} docs` : `${p.docs} docs`}
       {p.missing ? " · missing" : ""}
@@ -206,7 +206,7 @@ export function LoadsView({ loads, driven = {}, counts, filter, q, canWrite, not
           />
         ) : (
           <>
-            <Table className="min-w-[1000px] table-fixed">
+            <Table className="table-fixed [&_td]:[overflow-wrap:anywhere]">
               <THead>
                 <TR>
                   <TH style={{ width: "15%" }}>Load</TH>
@@ -241,7 +241,7 @@ export function LoadsView({ loads, driven = {}, counts, filter, q, canWrite, not
                         {who || l.vehicle ? (
                           <div className="grid min-w-0 gap-0.5">
                             {who && (
-                              <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold">
+                              <span className="flex min-w-0 items-center gap-1.5 text-ui font-semibold">
                                 <DriverAvatar name={who} className="size-5 text-[9px]" />
                                 <span className="truncate">{who}</span>
                               </span>
@@ -256,7 +256,7 @@ export function LoadsView({ loads, driven = {}, counts, filter, q, canWrite, not
                         {d ? (
                           <div className="grid gap-0.5 tabular-nums">
                             <b className="text-sm">{u.fmtDist(d.distanceM / 1000, 0)}</b>
-                            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <span className="inline-flex items-center gap-1 text-2xs text-muted-foreground">
                               <Clock className="size-3" aria-hidden="true" /> {hm(d.drivingS)} driving
                             </span>
                           </div>

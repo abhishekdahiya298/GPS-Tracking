@@ -2,6 +2,7 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { IconButton } from "../ui/button";
+import { Select } from "../ui/input";
 
 /** Page numbers to show: always the first and last, the current one with a neighbour each side, "…" for gaps. */
 export function pageList(page: number, pages: number): (number | "gap")[] {
@@ -52,9 +53,9 @@ export function Pagination({
         {onPageSizeChange && (
           <label className="flex items-center gap-1.5">
             <span className="hidden sm:inline">Rows</span>
-            <select
+            <Select
               aria-label="Rows per page"
-              className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+              className="h-8 w-auto"
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
             >
@@ -63,7 +64,7 @@ export function Pagination({
                   {n}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
       </span>

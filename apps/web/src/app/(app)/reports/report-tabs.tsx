@@ -26,7 +26,7 @@ export function ReportTabs({ active }: { active: ReportTabId }) {
                 aria-current={on ? "page" : undefined}
                 className={cn(
                   "inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border px-4 text-sm font-semibold no-underline shadow-card transition-all",
-                  on ? "border-[#0a2463] bg-[linear-gradient(135deg,#12357f,#0a2463)] text-white" : "border-border bg-background text-foreground hover:-translate-y-px hover:border-primary/40"
+                  on ? "border-navy bg-[linear-gradient(135deg,#12357f,#0a2463)] text-white" : "border-border bg-background text-foreground hover:-translate-y-px hover:border-primary/40"
                 )}
               >
                 <Icon className={cn("size-4", on ? "text-white" : "text-primary")} aria-hidden="true" />

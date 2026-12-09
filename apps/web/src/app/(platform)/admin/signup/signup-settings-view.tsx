@@ -9,7 +9,7 @@ import { StatusBadge } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
@@ -85,9 +85,9 @@ export function SignupSettingsView({ signup, contact, plans, requests, smsReady,
                       <span className="text-xs text-muted-foreground">days trial</span>
                     </div>
                   )}
-                  <label className="flex items-center gap-2 text-sm">
+                  <CheckLabel>
                     <Switch checked={role(r.key).open} onCheckedChange={(v) => setRole(r.key, { open: v })} label={`${r.label} can sign up`} /> Open
-                  </label>
+                  </CheckLabel>
                 </div>
               ))}
               <p className="m-0 text-xs text-muted-foreground">The number next to a plan is a trial in days (0 = none): the company starts on that plan and goes back to the public plan when it ends.</p>

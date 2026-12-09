@@ -17,7 +17,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import {
   MIN_PASSWORD_LENGTH,
   PasswordInput,
@@ -228,9 +228,9 @@ function TimePreferences({
       </CardHeader>
       <div className="grid min-w-0 gap-4 p-4 pt-0">
         <div className="grid min-w-0 gap-1.5">
-          <label htmlFor="acc-tz" className="text-sm font-medium">
+          <Label htmlFor="acc-tz">
             Time zone
-          </label>
+          </Label>
           <TimeZoneSelect
             id="acc-tz"
             aria-describedby="acc-tz-help"

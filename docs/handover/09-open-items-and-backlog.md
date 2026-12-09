@@ -9,6 +9,22 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - Still open: the phone app keeps its own status rule until its next build (`apps/mobile/src/fleet/model.ts` → use `vehicleLiveState`, add the Power cut colour and sprite); a map icon colour for Power cut (the pill says it, the icon stays grey or red).
 - Hardware found the same day: TRUCK-202 (FTM880 …6115, firmware 2.1.4) stopped sending on 8 Dec 03:42 UTC while driving; Hologram shows the SIM connected with 0 bytes per session since then and FOTA WEB last saw it at the same time. It needs a restart (SMS `cpureset` with the owner's SMS login, or the driver pulling the tracker's fuse for a minute). Ask Teltonika about FTM880 firmware above 2.1.4.
 
+## Web UI foundation: tables, tokens, popups · 2026-12-09 (local review)
+
+- **Loads list pages on the server** (`lib/load-list.ts`, `load-list-core.ts`): filter chips, This week/Today/All time, search, sort and page live in the URL; the database narrows by window and search, the server counts and pages, the browser gets one page. The old 300-load cap is gone ("All time" reads the latest 2,000 finished loads; search reaches older ones). Export downloads the whole filtered view (`GET /api/loads/export`).
+- **One table**: `DataTable fit` never scrolls sideways (column widths, `hideBelow` drops low-priority columns on narrow screens, text wraps). Loads, Drivers, Vehicles, GPS devices, Team and the console's Customers, Trackers, SIMs and Activity use it. Picking rows is a **Select** button in the toolbar (no permanent checkbox column). Six hand-built tables lost their forced minimum widths.
+- **Row actions**: one ⋯ Manage menu per row everywhere (`RowActions`).
+- **Tokens** (`globals.css`): type scale `text-3xs/2xs/ui`, status and brand colours (`status-moving`, `navy`…); 436 one-off sizes and 171 hex classes replaced. `cn()` knows the scale. `design-guard.test.ts` fails CI on new one-off sizes, token hex values or forced-wide tables.
+- **Popups**: one backdrop and four widths (`DialogContent size="sm|md|lg|xl"`); shared `FilterChips`; shared `Select` in pagination and plans.
+- **Tabs**: one segmented tab bar with icons (`page-tabs`) for Vehicles, Drivers & loads (now a tab group, with counts), Alerts, Reports and Settings. Drivers and Loads filters are `FilterTiles` like Vehicles.
+- **Dates**: `DateField` / `DateTimeField` (`components/app/date-field.tsx`) replace every browser date box (licence expiry, documents, maintenance, renewals, console maps, full-page load form). The guard test blocks `type="date"`.
+- **Segmented**: one either/or switch (`components/ui/segmented.tsx`) for density, This week/Today/All time, ranges, trips by vehicle/driver, plan menu places.
+- Drivers list has a phone card layout.
+- **Form labels**: `Label` (field name) and `CheckLabel` (tick box / radio with text) in `components/ui/label.tsx` replace hand-styled `<label>`s across the app; the guard test blocks new hand-styled ones. Card-style pickers and upload boxes keep their own label on purpose.
+- **Map and history panels**: time range, replay speed and map style are `Segmented` (`solid` for the white bar over the map); panel actions, close and previous/next are `Button` / `IconButton`; in-sentence links are `<Button variant="link" size="text">`. Status tiles, vehicle cards, the Vehicles/Drivers switch, map zoom rail and play button stay custom.
+- **Dark mode**: checked by script on 17 pages (text contrast under 3:1 and sideways scroll, both now zero). Status colours used as text go through `ink()` (`lib/ink.ts`, strength `--ink-strength` in `globals.css`) so "Stopped" and "overdue" stay readable on dark cards; the dashboard map legend follows the theme.
+- Next: the same pass on the platform console pages and the public share/track pages; a few card-style radio pickers (signup, settings, console maps) could share one component.
+
 ## Load stops, pickup numbers, where it is now · 2026-12-08 (local review)
 
 - Every pickup and delivery has its own optional number: first pickup `loads.pickup_number`, final delivery `loads.delivery_number` (migration 0055, additive), extra stops `intermediate_stops[].number` (jsonb). Shown on the load page and in both apps; never on the shipper's link.

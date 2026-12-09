@@ -79,8 +79,8 @@ function InfoTile({ label, value, icon: Icon, mono }: { label: string; value: Re
         <Icon className="size-3.5" aria-hidden="true" />
       </span>
       <span className="grid min-w-0 leading-tight">
-        <span className="text-[11px] text-muted-foreground">{label}</span>
-        <b className={cn("truncate text-[13px] text-foreground", mono && "font-mono tracking-wide")}>{value}</b>
+        <span className="text-2xs text-muted-foreground">{label}</span>
+        <b className={cn("truncate text-ui text-foreground", mono && "font-mono tracking-wide")}>{value}</b>
       </span>
     </div>
   );
@@ -201,7 +201,7 @@ export function VehiclePageView({
           .map(([label, href, Icon]) => {
             const current = label === (showDocuments ? "Vehicle paperwork" : "Overview");
             return (
-            <Link key={label} href={href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold no-underline shadow-sm", current ? "border-[#0a2463] bg-[#0a2463] text-white" : "border-border bg-background text-[#0a2463] hover:bg-primary-soft/50 dark:text-foreground")}>
+            <Link key={label} href={href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold no-underline shadow-sm", current ? "border-navy bg-navy text-white" : "border-border bg-background text-navy hover:bg-primary-soft/50 dark:text-foreground")}>
               <Icon className="size-4" aria-hidden="true" /> {label}
             </Link>
             );
@@ -278,13 +278,13 @@ export function VehiclePageView({
                 <span className="flex items-center gap-1.5">
                   <span className="text-xs text-muted-foreground">On load</span>
                   <b className="text-primary">{driverLoad.reference}</b>
-                  <span className="rounded-full bg-background px-1.5 text-[10.5px] font-semibold text-primary">{LOAD_STATUS_META[driverLoad.status]?.label}</span>
+                  <span className="rounded-full bg-background px-1.5 text-2xs font-semibold text-primary">{LOAD_STATUS_META[driverLoad.status]?.label}</span>
                 </span>
                 <span className="flex min-w-0 items-center gap-1 text-xs">
-                  <i className="size-2 shrink-0 rounded-full bg-[#15803d]" aria-hidden="true" />
+                  <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
                   <span className="truncate">{shortPlace(driverLoad.pickup.name, driverLoad.pickup.address)}</span>
                   <span className="text-muted-foreground">→</span>
-                  <i className="size-2 shrink-0 rounded-full bg-[#b91c1c]" aria-hidden="true" />
+                  <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
                   <span className="truncate">{shortPlace(driverLoad.delivery.name, driverLoad.delivery.address)}</span>
                 </span>
                 <span className="flex items-center justify-between text-xs">
@@ -303,7 +303,7 @@ export function VehiclePageView({
                   {tracker?.imei && (
                     <>
                       <dt className="text-muted-foreground">IMEI</dt>
-                      <dd className="m-0 truncate text-right font-mono text-[13px] font-semibold">{tracker.imei}</dd>
+                      <dd className="m-0 truncate text-right font-mono text-ui font-semibold">{tracker.imei}</dd>
                     </>
                   )}
                   <dt className="text-muted-foreground">Status</dt>
@@ -333,7 +333,7 @@ export function VehiclePageView({
                   <li key={d.day} className="grid grid-cols-[3.25rem_minmax(0,1fr)_4.5rem] items-center gap-2 text-xs">
                     <span className="text-muted-foreground">{new Date(`${d.day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", day: "numeric", timeZone: "UTC" })}</span>
                     <span className="h-2 overflow-hidden rounded-full bg-muted">
-                      <span className="block h-full rounded-full bg-[#1d4ed8]" style={{ width: `${(d.distanceM / maxDay) * 100}%` }} />
+                      <span className="block h-full rounded-full bg-status-progress" style={{ width: `${(d.distanceM / maxDay) * 100}%` }} />
                     </span>
                     <span className="text-right font-semibold tabular-nums">{u.fmtDist(d.distanceM / 1000, 0)}</span>
                   </li>
@@ -358,7 +358,7 @@ export function VehiclePageView({
                         <Wrench className="size-3.5" aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-semibold">{m.name}</span>
+                        <span className="block truncate text-ui font-semibold">{m.name}</span>
                         <span className="block text-xs font-semibold" style={{ color: c }}>
                           {m.status.state === "overdue" ? "Overdue" : m.status.kmRemaining !== null ? `in ${u.fmtDist(Math.max(0, m.status.kmRemaining), 0)}` : m.status.daysRemaining !== null ? `in ${m.status.daysRemaining} days` : "OK"}
                         </span>
@@ -382,7 +382,7 @@ export function VehiclePageView({
               alerts.map((a) => (
                 <li key={a.id} className="flex items-center gap-2.5 rounded-xl bg-canvas px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--color-border)]">
                   <AlertTriangle className="size-4 shrink-0 text-danger" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{alertMeta(a.type).label}</span>
+                  <span className="min-w-0 flex-1 truncate text-ui font-semibold">{alertMeta(a.type).label}</span>
                   <span className="shrink-0 text-xs text-muted-foreground">
                     <RelativeTime iso={a.occurredAt} />
                   </span>
@@ -404,16 +404,16 @@ export function VehiclePageView({
               const current = !h.unassignedAt;
               return (
                 <li key={h.id} className={cn("flex items-center gap-2.5 rounded-xl px-3 py-2", current ? "bg-success-soft shadow-[inset_0_0_0_1px_rgb(22_163_74/0.3)]" : "bg-canvas shadow-[inset_0_0_0_1px_var(--color-border)]")}>
-                  <DriverAvatar name={h.driver.name} className="size-8 text-[11px]" />
+                  <DriverAvatar name={h.driver.name} className="size-8 text-2xs" />
                   <span className="grid min-w-0 leading-tight">
-                    <span className="flex items-center gap-1.5 truncate text-[13px] font-bold">
+                    <span className="flex items-center gap-1.5 truncate text-ui font-bold">
                       {h.driver.name}
-                      {current && <span className="rounded-full bg-background px-1.5 text-[10px] font-bold text-success">Current</span>}
+                      {current && <span className="rounded-full bg-background px-1.5 text-3xs font-bold text-success">Current</span>}
                     </span>
                     <span className="text-xs tabular-nums text-muted-foreground">
                       {time.date(h.assignedAt)} → {h.unassignedAt ? time.date(h.unassignedAt) : "now"}
                     </span>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-2xs text-muted-foreground">
                       {daysBetween(h.assignedAt, h.unassignedAt)} days{h.distanceM > 0 ? ` · about ${u.fmtDist(h.distanceM / 1000, 0)}` : ""}
                     </span>
                   </span>
@@ -445,9 +445,9 @@ export function VehiclePageView({
             <p className="m-0 p-4 text-sm text-muted-foreground">No trips yet today.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-sm">
+              <table className="w-full border-collapse text-sm [&_td]:[overflow-wrap:anywhere]">
                 <thead>
-                  <tr className="border-b border-border bg-canvas/60 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b border-border bg-canvas/60 text-left text-2xs font-bold uppercase tracking-wide text-muted-foreground">
                     <th className="px-4 py-2">Time</th>
                     <th className="px-2 py-2">Route</th>
                     <th className="px-2 py-2">Distance</th>
@@ -498,11 +498,11 @@ function TripRoute({ from, to }: { from: { lat: number; lon: number }; to: { lat
   const b = useAddressState(to.lat, to.lon, false);
   const short = (x: string) => x.split(",").slice(-3, -1).join(",").trim() || x;
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
-      <i className="size-2 shrink-0 rounded-full bg-[#15803d]" aria-hidden="true" />
+    <span className="flex min-w-0 items-center gap-1.5 text-ui">
+      <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
       <span className="truncate">{short(placeText(a, from.lat, from.lon))}</span>
       <span className="text-muted-foreground">→</span>
-      <i className="size-2 shrink-0 rounded-full bg-[#b91c1c]" aria-hidden="true" />
+      <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
       <span className="truncate">{short(placeText(b, to.lat, to.lon))}</span>
     </span>
   );

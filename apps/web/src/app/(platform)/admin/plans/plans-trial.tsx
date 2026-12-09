@@ -1,11 +1,12 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { LIMITS, type Feature } from "@rio-gps/core/plan-features";
 import { Lock, Package, Save, Sparkles, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
@@ -134,60 +135,60 @@ export function PlansTrial({ plans, signup, contact }: { plans: PlanDto[]; signu
     <div className="grid gap-4">
       <Card className="grid gap-4 p-4 md:grid-cols-[minmax(0,1.3fr)_repeat(4,minmax(0,1fr))]">
         <div className="flex items-start gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#ffd166] text-[#0a2463]" aria-hidden="true">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#ffd166] text-navy" aria-hidden="true">
             <Sparkles className="size-[18px]" />
           </span>
           <span className="min-w-0">
-            <label className="flex cursor-pointer items-center gap-2 text-[15px] font-bold text-[#0a2463] dark:text-foreground">
+            <label className="flex cursor-pointer items-center gap-2 text-[15px] font-bold text-navy dark:text-foreground">
               <input type="checkbox" checked={trialOn} onChange={(e) => setTrialOn(e.target.checked)} className="size-4 accent-primary" />
               Free trial for new companies
             </label>
-            <span className="block text-[12.5px] text-muted-foreground">They get the paid plan of their type for free, then drop to its Free plan. Nothing is blocked.</span>
+            <span className="block text-ui text-muted-foreground">They get the paid plan of their type for free, then drop to its Free plan. Nothing is blocked.</span>
           </span>
         </div>
-        <label className="grid content-start gap-1 text-[13px] font-semibold">
+        <Label className="grid content-start gap-1">
           Trial length
           <span className="inline-flex items-center gap-1.5">
             <Input type="number" min={1} max={90} value={trialDays} disabled={!trialOn} onChange={(e) => setTrialDays(e.target.value)} className="h-9 w-20" />
             <span className="text-[12px] font-normal text-muted-foreground">days</span>
           </span>
-        </label>
-        <label className="grid content-start gap-1 text-[13px] font-semibold">
+        </Label>
+        <Label className="grid content-start gap-1">
           Remind before the end
           <span className="inline-flex items-center gap-1.5">
             <Input type="number" min={0} max={30} value={remind} disabled={!trialOn} onChange={(e) => setRemind(e.target.value)} className="h-9 w-20" />
             <span className="text-[12px] font-normal text-muted-foreground">days</span>
           </span>
-        </label>
-        <label className="grid content-start gap-1 text-[13px] font-semibold">
+        </Label>
+        <Label className="grid content-start gap-1">
           Carriers start on
-          <select value={fleetPlan} onChange={(e) => setFleetPlan(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+          <Select value={fleetPlan} onChange={(e) => setFleetPlan(e.target.value)}>
             <option value="">The Fleet Free plan</option>
             {paid.filter((p) => p.menu === "carrier").map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="grid content-start gap-1 text-[13px] font-semibold">
+          </Select>
+        </Label>
+        <Label className="grid content-start gap-1">
           Brokers start on
-          <select value={brokerPlan} onChange={(e) => setBrokerPlan(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+          <Select value={brokerPlan} onChange={(e) => setBrokerPlan(e.target.value)}>
             <option value="">The Broker Free plan</option>
             {paid.filter((p) => p.menu === "broker").map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </Label>
       </Card>
 
       <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[900px] border-collapse text-sm">
+        <table className="w-full border-collapse text-sm [&_td]:[overflow-wrap:anywhere]">
           <thead>
             <tr className="bg-[#f2f6fc] dark:bg-muted/50">
-              <th className="w-[230px] px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-[#334a74] dark:text-muted-foreground">Setting</th>
+              <th className="w-[230px] px-3 py-2.5 text-left text-2xs font-bold uppercase tracking-wider text-[#334a74] dark:text-muted-foreground">Setting</th>
               {cols.map((p) => {
                 const free = p.monthlyFeeCents === 0 && p.perTrackerCents === 0;
                 const Icon = free ? Lock : p.menu === "broker" ? Package : Truck;
@@ -198,8 +199,8 @@ export function PlansTrial({ plans, signup, contact }: { plans: PlanDto[]; signu
                         <Icon className="size-4" />
                       </span>
                       <span className="leading-tight">
-                        <b className="block text-[14px] text-[#0a2463] dark:text-foreground">{p.name}</b>
-                        <span className="block text-[11.5px] font-normal text-muted-foreground">
+                        <b className="block text-[14px] text-navy dark:text-foreground">{p.name}</b>
+                        <span className="block text-2xs font-normal text-muted-foreground">
                           {free ? "After the trial" : "For sale"} · {p.customers} {p.customers === 1 ? "company" : "companies"}
                         </span>
                       </span>
@@ -280,11 +281,11 @@ export function PlansTrial({ plans, signup, contact }: { plans: PlanDto[]; signu
       </Card>
 
       <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-background/95 px-4 py-3 shadow-pop backdrop-blur">
-        <label className="flex cursor-pointer items-center gap-2 text-[13px]">
+        <label className="flex cursor-pointer items-center gap-2 text-ui">
           <input type="checkbox" checked={apply} onChange={(e) => setApply(e.target.checked)} className="size-4 accent-primary" />
           Also update companies already on these plans
         </label>
-        <span className="flex-1 text-[12.5px] text-muted-foreground">{dirty ? `${changed.length} plan${changed.length === 1 ? "" : "s"}${trialChanged ? " and the trial" : ""} changed` : "No changes"}</span>
+        <span className="flex-1 text-ui text-muted-foreground">{dirty ? `${changed.length} plan${changed.length === 1 ? "" : "s"}${trialChanged ? " and the trial" : ""} changed` : "No changes"}</span>
         <Button onClick={save} loading={busy} disabled={!dirty}>
           <Save /> Save changes
         </Button>
@@ -297,8 +298,8 @@ function Row({ label, sub, children }: { label: string; sub?: string; children: 
   return (
     <tr className="border-t border-border">
       <td className="px-3 py-2">
-        <b className="block text-[13px]">{label}</b>
-        {sub && <span className="block text-[11.5px] text-muted-foreground">{sub}</span>}
+        <b className="block text-ui">{label}</b>
+        {sub && <span className="block text-2xs text-muted-foreground">{sub}</span>}
       </td>
       {children}
     </tr>

@@ -32,7 +32,7 @@ export function PaperworkPicker({ onChange, compact = false }: { onChange: (chan
     const on = base.filter((i) => mode(i) !== "off");
     const summary = on.length ? on.map((i) => `${i.label}${mode(i) === "required" ? "*" : ""}`).join(", ") : "None asked";
     return (
-      <button type="button" onClick={() => setOpen(true)} aria-expanded={false} className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-[12.5px] hover:border-primary/40">
+      <button type="button" onClick={() => setOpen(true)} aria-expanded={false} className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-ui hover:border-primary/40">
         <FileText className="size-4 shrink-0 text-primary" aria-hidden="true" />
         <b className="shrink-0">Paperwork</b>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{summary}</span>
@@ -52,7 +52,7 @@ export function PaperworkPicker({ onChange, compact = false }: { onChange: (chan
       </div>
       {(["pickup", "delivery"] as const).map((s) => (
         <div key={s} className="flex flex-wrap items-center gap-1.5">
-          <span className="w-16 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{s}</span>
+          <span className="w-16 text-2xs font-bold uppercase tracking-wide text-muted-foreground">{s}</span>
           {base
             .filter((i) => i.stop === s)
             .map((i) => {
@@ -75,7 +75,7 @@ export function PaperworkPicker({ onChange, compact = false }: { onChange: (chan
             })}
         </div>
       ))}
-      <p className="m-0 text-[11px] text-muted-foreground">Tap to switch: off, optional, required (*). This load only.</p>
+      <p className="m-0 text-2xs text-muted-foreground">Tap to switch: off, optional, required (*). This load only.</p>
     </section>
   );
 }

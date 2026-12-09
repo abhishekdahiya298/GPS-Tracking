@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 /**
  * Every load action as a popup on the same screen (A03B, A09L): quick view, change driver,
@@ -56,7 +57,7 @@ export function progress(load: LoadSummaryDto) {
  * Where the load is now, in one line: the town at the last position and how far to the next stop
  * ("8 mi W of Battle Creek, MI · 120 mi to pickup"). Null before the first position.
  */
-export function NowLine({ load, className }: { load: LoadSummaryDto; className?: string }) {
+export function NowLine({ load, className, wrap }: { load: LoadSummaryDto; className?: string; /** Show the whole place text on as many lines as it needs (tables); otherwise one line with "…". */ wrap?: boolean }) {
   const u = useUnits();
   if (!load.near || ["delivered", "cancelled", "declined"].includes(load.status)) return null;
   // From the ETA when there is one; else from the last position, straight line × road allowance.
@@ -65,12 +66,20 @@ export function NowLine({ load, className }: { load: LoadSummaryDto; className?:
   const meters = load.eta?.distanceM ?? (target && load.lastPosition ? haversineMeters([load.lastPosition.longitude, load.lastPosition.latitude], [stop.longitude, stop.latitude]) * ROAD_FACTOR : null);
   const to = target && meters !== null ? (meters < 800 ? `at the ${target}` : `${u.fmtDist(meters / 1000, 0)} to ${target}`) : null;
   return (
-    <span className={cn("flex min-w-0 items-center gap-1 text-[11.5px] text-muted-foreground", className)}>
-      <MapPin className="size-3 shrink-0 text-primary" aria-hidden="true" />
-      <span className="truncate">
-        {townText(load.near, u.system === "metric" ? "km" : "mi")}
-        {to && <b className="font-semibold text-foreground"> · {to}</b>}
-      </span>
+    <span className={cn("flex min-w-0 gap-1 text-2xs text-muted-foreground", wrap ? "items-start" : "items-center", className)}>
+      <MapPin className={cn("size-3 shrink-0 text-primary", wrap && "mt-0.5")} aria-hidden="true" />
+      {wrap ? (
+        // Two tidy lines: where it is, then what is left (never broken mid-phrase).
+        <span className="grid min-w-0 leading-snug">
+          <b className="font-semibold text-foreground [overflow-wrap:anywhere]">{townText(load.near, u.system === "metric" ? "km" : "mi")}</b>
+          {to && <span className="whitespace-nowrap">{to}</span>}
+        </span>
+      ) : (
+        <span className="truncate">
+          {townText(load.near, u.system === "metric" ? "km" : "mi")}
+          {to && <b className="font-semibold text-foreground"> · {to}</b>}
+        </span>
+      )}
     </span>
   );
 }
@@ -96,19 +105,19 @@ export function StopsTimeline({ load }: { load: LoadSummaryDto }) {
           <span aria-hidden="true" className="mt-1 size-3.5 rounded-full border-[3px] bg-background" style={{ borderColor: x.color }} />
           {i < stops.length - 1 && <span aria-hidden="true" className="absolute left-[6.5px] top-5 h-[calc(100%-4px)] border-l border-dashed border-muted-foreground/50" />}
           <span className="min-w-0 leading-snug">
-            <span className="block text-[10.5px] font-bold uppercase tracking-wide" style={{ color: x.color }}>
+            <span className="block text-2xs font-bold uppercase tracking-wide" style={{ color: x.color }}>
               {x.k}
             </span>
-            <span className="block truncate text-[13px] font-semibold" title={x.s.name ?? x.s.address}>
+            <span className="block truncate text-ui font-semibold" title={x.s.name ?? x.s.address}>
               {x.s.name || shortPlace(null, x.s.address)}
             </span>
-            <span className="block truncate text-[11.5px] text-muted-foreground" title={x.s.address}>
+            <span className="block truncate text-2xs text-muted-foreground" title={x.s.address}>
               {x.s.address}
             </span>
           </span>
           <span className="grid justify-items-end gap-0.5 pt-3.5">
-            {x.note && !x.note.startsWith("ETA") && <span className={cn("whitespace-nowrap rounded-full px-1.5 py-px text-[10.5px] font-semibold", tone(x.note))}>{x.note.replace(/ · ETA.*/, "")}</span>}
-            {x.s.appointmentAt ? <span className="whitespace-nowrap text-[11px] font-semibold text-muted-foreground">Appt {stopTime(x.s, x.s.appointmentAt, t.timeFormat)}</span> : x.note.includes("ETA") ? <span className="whitespace-nowrap text-[11px] font-semibold text-muted-foreground">{x.note.slice(x.note.indexOf("ETA"))}</span> : null}
+            {x.note && !x.note.startsWith("ETA") && <span className={cn("whitespace-nowrap rounded-full px-1.5 py-px text-2xs font-semibold", tone(x.note))}>{x.note.replace(/ · ETA.*/, "")}</span>}
+            {x.s.appointmentAt ? <span className="whitespace-nowrap text-2xs font-semibold text-muted-foreground">Appt {stopTime(x.s, x.s.appointmentAt, t.timeFormat)}</span> : x.note.includes("ETA") ? <span className="whitespace-nowrap text-2xs font-semibold text-muted-foreground">{x.note.slice(x.note.indexOf("ETA"))}</span> : null}
           </span>
         </li>
       ))}
@@ -130,7 +139,7 @@ export function ProgressLine({ load }: { load: LoadSummaryDto }) {
         {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")}/{u.fmtDist(p.total / 1000, 0)}
       </span>
       {pw && pw.requiredCount > 0 && (
-        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-muted px-1.5 text-[11px] font-semibold tabular-nums">
+        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-muted px-1.5 text-2xs font-semibold tabular-nums">
           <FileText className="size-3" aria-hidden="true" />
           {pw.requiredDone}/{pw.requiredCount}
         </span>
@@ -169,11 +178,11 @@ export function LoadQuickView({ load, driverName, onClose, onChangeDriver, onSha
               {load.eta && <b className={load.eta.late ? "text-danger" : "text-success"}>ETA {stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}</b>}
             </div>
             <span className="relative h-2 rounded-full bg-background">
-              <span className="block h-full rounded-full bg-[#1d4ed8] transition-[width] duration-500" style={{ width: `${p.pct}%` }} />
-              <span aria-hidden="true" className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#1d4ed8] bg-background" style={{ left: `${p.pct}%` }} />
+              <span className="block h-full rounded-full bg-status-progress transition-[width] duration-500" style={{ width: `${p.pct}%` }} />
+              <span aria-hidden="true" className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-status-progress bg-background" style={{ left: `${p.pct}%` }} />
             </span>
             {now && (
-              <span className="truncate text-[11.5px] text-muted-foreground">
+              <span className="truncate text-2xs text-muted-foreground">
                 Now: {nowAddr?.label ?? "on the road"}
                 {now.speedKph != null && now.speedKph > 8 ? ` · ${u.fmtSpeed(now.speedKph)}` : ""}
               </span>
@@ -189,7 +198,7 @@ export function LoadQuickView({ load, driverName, onClose, onChangeDriver, onSha
             </p>
           )}
           <div className="grid grid-cols-3 gap-2">
-            <Link href={`/loads/${load.id}`} className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0a2463] text-sm font-semibold text-white no-underline">
+            <Link href={`/loads/${load.id}`} className="inline-flex h-10 items-center justify-center rounded-lg bg-navy text-sm font-semibold text-white no-underline">
               Open load
             </Link>
             {onChangeDriver ? (
@@ -284,7 +293,7 @@ export function ChangeDriverDialog({ load, onClose, onDone }: { load: LoadSummar
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={`Change driver · ${load.reference}`} description={`${shortPlace(load.pickup.name, load.pickup.address)} → ${shortPlace(load.delivery.name, load.delivery.address)}`} className="sm:max-w-[480px]">
+      <DialogContent size="sm" title={`Change driver · ${load.reference}`} description={`${shortPlace(load.pickup.name, load.pickup.address)} → ${shortPlace(load.delivery.name, load.delivery.address)}`} className="sm:">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search drivers or trucks…" aria-label="Search drivers" className="pl-9" />
@@ -317,13 +326,13 @@ export function ChangeDriverDialog({ load, onClose, onDone }: { load: LoadSummar
                   </span>
                 </span>
                 {isCurrent ? (
-                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Current</span>
+                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-2xs font-semibold text-muted-foreground">Current</span>
                 ) : d.id === best ? (
-                  <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">Best match</span>
+                  <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">Best match</span>
                 ) : low ? (
-                  <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning">Low battery</span>
+                  <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-2xs font-semibold text-warning">Low battery</span>
                 ) : !free ? (
-                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Busy</span>
+                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-2xs font-semibold text-muted-foreground">Busy</span>
                 ) : null}
               </button>
             );
@@ -386,7 +395,7 @@ export function ShareLinkDialog({ load, onClose }: { load: LoadSummaryDto; onClo
   const sendHref = !link || !to.trim() ? undefined : email ? `mailto:${to.trim()}?subject=${encodeURIComponent(`Tracking ${load.reference}`)}&body=${encodeURIComponent(message)}` : `sms:${to.replace(/[^+\d]/g, "")}?body=${encodeURIComponent(message)}`;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={`Share tracking link · ${load.reference}`} description="Your customer follows this load live, no login." className="sm:max-w-[480px]">
+      <DialogContent size="sm" title={`Share tracking link · ${load.reference}`} description="Your customer follows this load live, no login." className="sm:">
         {error ? (
           <p className="m-0 flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -395,7 +404,7 @@ export function ShareLinkDialog({ load, onClose }: { load: LoadSummaryDto; onClo
         ) : (
           <div className="grid gap-3">
             <div className="flex gap-2">
-              <Input readOnly value={link ?? "Making the link…"} aria-label="Tracking link" className="font-mono text-[13px]" onFocus={(e) => e.currentTarget.select()} />
+              <Input readOnly value={link ?? "Making the link…"} aria-label="Tracking link" className="font-mono text-ui" onFocus={(e) => e.currentTarget.select()} />
               <Button
                 variant="secondary"
                 disabled={!link}
@@ -407,11 +416,11 @@ export function ShareLinkDialog({ load, onClose }: { load: LoadSummaryDto; onClo
               </Button>
             </div>
             <div className="grid gap-1">
-              <label htmlFor="share-to" className="text-[13px] font-semibold">
+              <Label htmlFor="share-to">
                 Send to (email or phone)
-              </label>
+              </Label>
               <Input id="share-to" value={to} onChange={(e) => setTo(e.target.value)} placeholder="ops@customer.com or +1 416 555 0100" />
-              <p className="m-0 text-[11.5px] text-muted-foreground">Opens your email or messages app with the link filled in. The link stops working when the load ends.</p>
+              <p className="m-0 text-2xs text-muted-foreground">Opens your email or messages app with the link filled in. The link stops working when the load ends.</p>
             </div>
             <p className="m-0 flex items-start gap-2 rounded-lg bg-muted/70 px-3 py-2 text-xs text-muted-foreground">
               <Lock className="mt-px size-3.5 shrink-0" aria-hidden="true" />
@@ -459,23 +468,23 @@ export function CancelLoadDialog({ load, onClose, onDone }: { load: LoadSummaryD
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
+      <DialogContent size="sm"
         title={`Cancel load ${load.reference}?`}
         description={`${shortPlace(load.pickup.name, load.pickup.address)} → ${shortPlace(load.delivery.name, load.delivery.address)}${load.pickup.appointmentAt ? ` · ${stopTime(load.pickup, load.pickup.appointmentAt, t.timeFormat)}` : ""}`}
-        className="sm:max-w-[480px]"
+        className="sm:"
       >
         <div className="grid gap-2">
-          <span className="text-[13px] font-semibold">Why? <span className="font-normal text-muted-foreground">(kept in the load history)</span></span>
+          <span className="text-ui font-semibold">Why? <span className="font-normal text-muted-foreground">(kept in the load history)</span></span>
           <div role="radiogroup" aria-label="Reason" className="flex flex-wrap gap-1.5">
             {[...CANCEL_REASONS, "Other"].map((r) => (
-              <button key={r} type="button" role="radio" aria-checked={reason === r} onClick={() => setReason(reason === r ? "" : r)} className={cn("h-8 cursor-pointer rounded-full border px-3 text-[13px] font-semibold transition-colors", reason === r ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-primary/50")}>
+              <button key={r} type="button" role="radio" aria-checked={reason === r} onClick={() => setReason(reason === r ? "" : r)} className={cn("h-8 cursor-pointer rounded-full border px-3 text-ui font-semibold transition-colors", reason === r ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-primary/50")}>
                 {r}
               </button>
             ))}
           </div>
           {reason === "Other" && <Input autoFocus value={other} onChange={(e) => setOther(e.target.value)} maxLength={300} placeholder="What happened" aria-label="Other reason" />}
         </div>
-        <p className="m-0 mt-1 rounded-lg bg-muted/60 px-3 py-2 text-[13px] text-muted-foreground">
+        <p className="m-0 mt-1 rounded-lg bg-muted/60 px-3 py-2 text-ui text-muted-foreground">
           {load.driverName && load.trackingMode === "phone" ? `${load.driverName} is told in the app that ${load.reference} is cancelled. ` : ""}Tracking stops, and paperwork already sent stays in the load history.
         </p>
         <DialogFooter>
@@ -525,7 +534,7 @@ export function PickDriverDialog({ onClose, onPick }: { onClose: () => void; onP
     });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="New load · who drives it?" description="Pick the driver. Their truck's tracker follows the load when it has one, otherwise their phone." className="sm:max-w-[480px]">
+      <DialogContent size="sm" title="New load · who drives it?" description="Pick the driver. Their truck's tracker follows the load when it has one, otherwise their phone." className="sm:">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search drivers or trucks…" aria-label="Search drivers" className="pl-9" />
@@ -544,9 +553,9 @@ export function PickDriverDialog({ onClose, onPick }: { onClose: () => void; onP
                   <span className="block truncate text-xs text-muted-foreground">{[d.vehicle?.name ?? "Phone only", d.load ? `on ${d.load.reference}` : "free now"].join(" · ")}</span>
                 </span>
                 {d.load ? (
-                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Busy</span>
+                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-2xs font-semibold text-muted-foreground">Busy</span>
                 ) : (
-                  <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">Free</span>
+                  <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">Free</span>
                 )}
               </button>
             </li>

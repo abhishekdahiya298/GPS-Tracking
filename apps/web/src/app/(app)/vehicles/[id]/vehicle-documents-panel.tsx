@@ -1,4 +1,6 @@
 "use client";
+import { Label } from "@/components/ui/label";
+import { DateField } from "@/components/app/date-field";
 
 import { Download, FileText, Upload } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -78,12 +80,12 @@ export function VehicleDocumentsPanel({ vehicleId, canWrite, inDialog = false }:
           ))}
         </ul> : <p className="m-0 text-sm text-muted-foreground">{documents ? "No documents uploaded yet." : error ? "Documents could not be loaded." : "Loading documents…"}</p>}
         {canWrite && <form onSubmit={upload} className="grid gap-3 rounded-xl bg-muted/40 p-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm font-medium">Document type
+          <Label className="grid gap-1">Document type
             <Select name="category">{["Registration", "Insurance", "Inspection", "Permit", "Other"].map(c => <option key={c}>{c}</option>)}</Select>
-          </label>
-          <label className="grid gap-1 text-sm font-medium">Document name<Input required maxLength={100} name="title" placeholder="2026 registration" /></label>
-          <label className="grid gap-1 text-sm font-medium">Expiry date (optional)<Input type="date" name="expiresOn" /></label>
-          <label className="grid gap-1 text-sm font-medium">PDF or photo, up to 15 MB<Input required name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" /></label>
+          </Label>
+          <Label className="grid gap-1">Document name<Input required maxLength={100} name="title" placeholder="2026 registration" /></Label>
+          <Label className="grid gap-1">Expiry date (optional)<DateField name="expiresOn" title="Expiry date" /></Label>
+          <Label className="grid gap-1">PDF or photo, up to 15 MB<Input required name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" /></Label>
           <Button type="submit" loading={busy} className="w-fit"><Upload /> Upload document</Button>
         </form>}
       </CardContent>
@@ -98,7 +100,7 @@ export function VehicleDocumentsDialog({ vehicle, canWrite, onClose }: {
 }) {
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent title={`Vehicle paperwork · ${vehicle.name}`} description="The assigned driver can open these files in Truck documents." className="max-h-[85vh] overflow-auto sm:max-w-2xl">
+      <DialogContent size="lg" title={`Vehicle paperwork · ${vehicle.name}`} description="The assigned driver can open these files in Truck documents." className="max-h-[85vh] overflow-auto sm:">
         <VehicleDocumentsPanel vehicleId={vehicle.id} canWrite={canWrite} inDialog />
       </DialogContent>
     </Dialog>

@@ -67,7 +67,7 @@ export function ColumnChart({
     <div className={className}>
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
         {/* y axis */}
-        <div className="relative h-44 text-right text-[11px] tabular-nums text-muted-foreground" aria-hidden="true">
+        <div className="relative h-44 text-right text-2xs tabular-nums text-muted-foreground" aria-hidden="true">
           {ticks.map((t) => (
             <span key={t} className="absolute right-0 -translate-y-1/2 whitespace-nowrap" style={{ top: `${100 - (t / top) * 100}%` }}>
               {formatTick(t)}
@@ -124,7 +124,7 @@ export function ColumnChart({
 
         {/* x axis: part of the layout, so the card grows instead of clipping labels */}
         <div />
-        <div className="relative mt-1.5 h-4 text-[11px] text-muted-foreground" aria-hidden="true">
+        <div className="relative mt-1.5 h-4 text-2xs text-muted-foreground" aria-hidden="true">
           {data.map((d, i) =>
             (last - i) % labelEvery === 0 ? (
               <span
@@ -142,7 +142,7 @@ export function ColumnChart({
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">Show as table</summary>
         <div className="mt-2 max-h-56 overflow-auto rounded-md border border-border">
-          <table className="w-full border-collapse text-[13px]">
+          <table className="w-full border-collapse text-ui">
             <thead className="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-1.5 font-medium">

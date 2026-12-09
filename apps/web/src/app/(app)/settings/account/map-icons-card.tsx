@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 import { SegmentedFilter } from "@/components/app/filter-bar";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { iconName, type IconStyle } from "@/app/(app)/map/fleet-model";
@@ -60,9 +61,9 @@ export function MapIconsCard() {
           {own && (
             <>
               {" "}
-              <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-primary underline-offset-2 hover:underline" onClick={() => resetMapIcons()}>
+              <Button variant="link" size="text" className="font-semibold" onClick={() => resetMapIcons()}>
                 Use the default
-              </button>
+              </Button>
             </>
           )}
         </p>
