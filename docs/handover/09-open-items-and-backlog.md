@@ -15,6 +15,26 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 Order agreed by priority: 1) trial: no upgrade prompts for new customers (PR open) · 2) address search misses places Google has · 3) live map: driver panel covers the map; load page route · 4) Settings pages simpler · 5) phone app: loads and edit load like the web · 6) phone app live map sheet (drag height, close) · 7) messages between driver and dispatcher per load (design first) · 8) driver location interval (advice given in chat).
 
 - **Trial prompts**: during a free trial the top-bar trial chip, "See plans" and the side-menu trial card stay hidden until the last days (`trialReminderDays`, Console → Plans → trial, default 5). After the trial the Free plan badge and Upgrade show as before.
+## App live map: hide the vehicle list, swipe a vehicle closed · 2026-12-09 (PR open, needs a store build)
+
+- The sheet over the app's live map has a fourth stop, **hidden**: swipe the vehicle list down (or tap its handle) and only the handle stays, so the map has the whole screen; tap or swipe up to bring it back. The list stays hidden after closing a vehicle.
+- A vehicle's sheet swiped down past its low stop closes it, the same as its close button. Drag to half and full height was already in 3.0 (`MapSheet`).
+- Not yet seen on a phone: check the handle's tap area and the hidden stop above the tab bar on a small iPhone and an Android phone.
+## App: free-trial reminder · 2026-12-09 (PR open, needs a store build)
+
+- In the last days of the free trial (same `trialReminderDays` as the website, default 5) Overview and Loads show a slim strip: "Your free trial ends in 3 days · See plans" (opens the website's plan page; no prices in the app). Nothing shows while the trial is new. Rule: `trialNotice` in `apps/mobile/src/loads/model.ts`; component `TrialNotice`.
+## App: Power cut status and "No signal" wording · 2026-12-09 (PR open, needs a store build)
+
+- The app shows **Power cut** for a truck whose power to the tracker is gone (same rule as the website: `isVehiclePowerCut` in `packages/core`; the server already sends `powerV`). Counted under Stopped in the filters; never for trailers.
+- "Offline" for a vehicle now reads "No signal", like the website.
+- Still open: the reason under a driver's "No signal" (battery flat, location not on Always) on the app's driver screens.
+## Driver app: location pace · 2026-12-09 (PR open, needs a store build)
+
+- On a load the phone shares a fix every 50 m or minute (as before). Between loads it shares every 500 m or 5 minutes at lower accuracy, to save battery (`trackingPace`, `paceSettings` in `apps/mobile/src/driver/model.ts`; `setTrackingPace` restarts sharing only when the pace changes).
+- Android between loads reports on time alone, so a parked phone still checks in every 5 minutes. An iPhone only reports when it moves.
+- Still open: a "still here" check-in for a parked iPhone (and for a phone parked on a load). It needs a silent notification from the server that wakes the app. Test the pace change on real phones before the store build.
+- Also checked: the full Edit load form (`?full=1`) already uses the new address search and date picker; Team, Places and Plan & billing are single lists or a summary page, so the Settings section layout was not applied to them.
+
 ## Settings pages simpler · 2026-12-09 (PR open)
 
 - Settings → Company and My account now use one list of sections on the left (icon, title, a one-line summary of the current choice) and show one section at a time on the right; the open section is kept in the link (`?s=map`). Component: `components/app/settings-sections.tsx`.

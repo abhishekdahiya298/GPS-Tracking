@@ -1,4 +1,5 @@
 import { isFixStale } from "@rio-gps/core/freshness";
+import { isVehiclePowerCut } from "@rio-gps/core/vehicle-status";
 
 /**
  * Fleet data as the server sends it (GET /api/v1/locations/current) and the pure logic the
@@ -29,6 +30,8 @@ export interface FleetDevice {
   connectivity: "online" | "offline" | "never_seen";
   lastSeenAt: string | null;
   location: LocationPoint | null;
+  /** The truck's voltage at the tracker (older servers leave it out). */
+  powerV?: number | null;
 }
 
 export interface CurrentLocationsResponse {
@@ -37,17 +40,24 @@ export interface CurrentLocationsResponse {
   devices: FleetDevice[];
 }
 
-/** parked: a trailer whose tracker went silent. It is powered by the tractor, so silence means unhooked. */
-export type FleetState = "moving" | "idle" | "stopped" | "parked" | "offline" | "never_seen";
+/**
+ * parked: a trailer whose tracker went silent. It is powered by the tractor, so silence means unhooked.
+ * power_cut: the truck's power to the tracker is gone (battery flat or switched off, loose wire);
+ * kept after the tracker falls silent, because that silence is explained. Rule: packages/core vehicle-status.
+ */
+export type FleetState = "moving" | "idle" | "stopped" | "power_cut" | "parked" | "offline" | "never_seen";
 export const MOVING_KPH = 5;
 
-export function fleetState(d: Pick<FleetDevice, "connectivity" | "location"> & { vehicle?: FleetDevice["vehicle"] }, now: number = Date.now()): FleetState {
+export function fleetState(d: Pick<FleetDevice, "connectivity" | "location"> & { vehicle?: FleetDevice["vehicle"]; powerV?: number | null }, now: number = Date.now()): FleetState {
   if (d.connectivity === "never_seen" || !d.location) return d.connectivity === "offline" ? "offline" : "never_seen";
-  if (d.connectivity !== "online") return d.vehicle?.type === "trailer" ? "parked" : "offline";
+  const towed = d.vehicle?.type === "trailer";
+  const cut = isVehiclePowerCut(d.powerV, towed);
+  if (d.connectivity !== "online") return towed ? "parked" : cut ? "power_cut" : "offline";
   // Online, but the newest position is old (stored records uploading, or no GNSS fix): its speed
   // and ignition are history, so never Moving or Idling from it. Same rule as the website.
-  if (isFixStale(d.location.recordedAt, now)) return "stopped";
+  if (isFixStale(d.location.recordedAt, now)) return cut ? "power_cut" : "stopped";
   if ((d.location.speedKph ?? 0) >= MOVING_KPH) return "moving";
+  if (cut) return "power_cut";
   return d.location.ignition === true ? "idle" : "stopped";
 }
 
@@ -60,8 +70,9 @@ export const STATE_META: Record<FleetState, { label: string; color: string; soft
   moving: { label: "Moving", color: "#0f5c2c", soft: "#b4e0c2" },
   idle: { label: "Idling", color: "#8f3d06", soft: "#fbcd9b" },
   stopped: { label: "Stopped", color: "#9c1818", soft: "#f4bcbc" },
+  power_cut: { label: "Power cut", color: "#8a5a00", soft: "#f6dfa6" },
   parked: { label: "Parked (unhooked)", color: "#5a1fc0", soft: "#d0bbf9" },
-  offline: { label: "Offline", color: "#414b59", soft: "#c6cdd8" },
+  offline: { label: "No signal", color: "#414b59", soft: "#c6cdd8" },
   never_seen: { label: "No data yet", color: "#414b59", soft: "#c6cdd8" }
 };
 
@@ -72,10 +83,10 @@ export const FILTERS: Array<{ key: FleetFilter; label: string }> = [
   { key: "moving", label: "Moving" },
   { key: "idle", label: "Idling" },
   { key: "stopped", label: "Stopped" },
-  { key: "offline", label: "Offline" }
+  { key: "offline", label: "No signal" }
 ];
 
-const filterOf = (s: FleetState): Exclude<FleetFilter, "all"> => (s === "never_seen" ? "offline" : s === "parked" ? "stopped" : s);
+const filterOf = (s: FleetState): Exclude<FleetFilter, "all"> => (s === "never_seen" ? "offline" : s === "parked" || s === "power_cut" ? "stopped" : s);
 
 export function displayName(d: FleetDevice): string {
   return d.vehicle?.name || d.name || d.model || "Unnamed tracker";
@@ -87,7 +98,7 @@ export function countByFilter(devices: FleetDevice[]): Record<FleetFilter, numbe
   return counts;
 }
 
-const ORDER: Record<FleetState, number> = { moving: 0, idle: 1, stopped: 2, parked: 3, offline: 4, never_seen: 5 };
+const ORDER: Record<FleetState, number> = { moving: 0, idle: 1, stopped: 2, power_cut: 3, parked: 4, offline: 5, never_seen: 6 };
 
 /** Search matches the vehicle name, plate, tracker name or model. Active vehicles come first, then A to Z. */
 export function selectDevices(devices: FleetDevice[], filter: FleetFilter, search: string): FleetDevice[] {
@@ -125,6 +136,7 @@ export function statusLine(d: FleetDevice, fmtSpeed: (kph: number | null) => str
   if (hasStaleFix(d, now)) return `No current GPS · last fix ${timeAgo(d.location?.recordedAt ?? null, now)}`;
   if (state === "offline") return `Last seen ${timeAgo(d.lastSeenAt, now)}`;
   if (state === "parked") return `Unhooked · last seen ${timeAgo(d.lastSeenAt, now)}`;
+  if (state === "power_cut") return `Truck battery flat or off · ${timeAgo(d.lastSeenAt, now)}`;
   const fresh = timeAgo(d.location?.recordedAt ?? d.lastSeenAt, now);
   if (state === "moving") {
     const point = compassPoint(d.location?.headingDeg ?? null);

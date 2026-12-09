@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Redirect, useRouter } from "expo-router";
 import { useRole } from "@/loads/RoleProvider";
+import { TrialNotice } from "@/loads/TrialNotice";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -87,6 +88,7 @@ function HomeScreen() {
         </PressableScale>
       </View>
       <LoadingBar active={loading} />
+      <TrialNotice />
 
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}>
         {error && devices.length > 0 ? <Banner text={`Showing the last update. ${error}`} /> : null}

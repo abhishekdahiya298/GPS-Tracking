@@ -14,7 +14,7 @@ import { FILTERS, STATE_META, coordsText, countByFilter, displayName, fleetState
 import { haptic } from "@/haptics";
 import { colors, elevation, font, isDark, radius, size, space, themed, type } from "@/theme";
 import { FleetSheet } from "./FleetSheet";
-import { MapSheet, type SheetSnap } from "./MapSheet";
+import { MapSheet, SHEET_HIDDEN, type SheetSnap } from "./MapSheet";
 import { useStillSince } from "./useStillSince";
 import { VehicleRow } from "@/fleet/VehicleRow";
 import { durationText } from "@/trips/model";
@@ -86,8 +86,20 @@ export default function LiveMap() {
   const [cardHeight, setCardHeight] = useState(0);
   const [areaHeight, setAreaHeight] = useState(0);
   const [snap, setSnap] = useState<SheetSnap>("peek");
-  // Choosing a vehicle (or going back to the fleet) starts the sheet low again, so the map stays big.
-  useEffect(() => setSnap("peek"), [selectedId]);
+  // Where the vehicle list rests: low, or hidden to its handle when the person swiped it away.
+  const fleetRest = useRef<SheetSnap>("peek");
+  // Choosing a vehicle starts the sheet low so the map stays big; going back to the fleet returns
+  // the list to where it was left (hidden stays hidden).
+  useEffect(() => setSnap(selectedId ? "peek" : fleetRest.current), [selectedId]);
+  // Swiping a vehicle's sheet down past its low stop closes it, like its close button.
+  const onSnap = useCallback(
+    (s: SheetSnap) => {
+      if (selectedId && s === "hidden") return setSelectedId(null);
+      if (!selectedId) fleetRest.current = s === "hidden" ? "hidden" : "peek";
+      setSnap(s);
+    },
+    [selectedId]
+  );
   const fitted = useRef(false);
   // The Earth shows from the first frame (so a slow map never looks blank) and dives once the fleet is known.
   const [intro, setIntro] = useState(() => !introPlayed && !params.device);
@@ -306,7 +318,7 @@ export default function LiveMap() {
     const full = Math.max(360, areaHeight - insets.top - 72);
     // Low by default so the map stays big (owner, 3 Dec): the peek shows the name, status, place and
     // actions; drag up for the facts.
-    return selected ? { peek: 158, half: Math.min(full, silent ? 470 : 440), full } : { peek: 114, half: Math.min(full, Math.round(areaHeight * 0.5)), full };
+    return selected ? { hidden: SHEET_HIDDEN, peek: 158, half: Math.min(full, silent ? 470 : 440), full } : { hidden: SHEET_HIDDEN, peek: 114, half: Math.min(full, Math.round(areaHeight * 0.5)), full };
   }, [areaHeight, insets.top, selected, silent]);
   const factCells: FactCell[] = selected ? factCellsFor(selected, now, units.fmtSpeed) : [];
 
@@ -531,7 +543,7 @@ export default function LiveMap() {
         <MapSheet
           heights={sheetHeights}
           snap={snap}
-          onSnap={setSnap}
+          onSnap={onSnap}
           onHeight={setCardHeight}
           header={
             selected && selectedState ? (
