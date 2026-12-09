@@ -51,8 +51,8 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
 
   const fmtRadius = (m: number) => (u.system === "imperial" ? (m < 1609 ? `${Math.round((m * 3.28084) / 50) * 50} ft` : `${(m / 1609.344).toFixed(1)} mi`) : m < 1000 ? `${m} m` : `${m / 1000} km`);
 
-  async function search() {
-    const q = query.trim();
+  async function search(text?: string) {
+    const q = (text ?? query).trim();
     if (q.length < 3) return;
     setSearching(true);
     setSearchError(null);
@@ -92,6 +92,16 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
             value={query}
             placeholder={stop.address ? "Search again to change…" : "Street, city, or 43.65, -79.38"}
             onChange={(e) => setQuery(e.target.value)}
+            onPaste={(e) => {
+              // A stop copied from a rate confirmation (name, street, town on separate lines): keep the
+              // lines apart and look it up straight away; the site's name fills Name.
+              const text = e.clipboardData.getData("text");
+              if (!/[\r\n]/.test(text)) return;
+              e.preventDefault();
+              const joined = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(", ").slice(0, 300);
+              setQuery(joined);
+              void search(joined);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
