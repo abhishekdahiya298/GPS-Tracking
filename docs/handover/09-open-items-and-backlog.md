@@ -42,6 +42,7 @@ Found while testing the app in the iPhone simulator (owner of Demo · RIO Fleet,
 - Picking a result keeps the site name ("TEB3"), not only the street; only town results drop the name.
 - Pickup and delivery times show the company's time zone before an address is chosen (the phone's zone, UTC in the simulator, before).
 - "Cancel" on New load and Edit load was hard to read in dark mode (iOS 26 glass pill); it now has its own pill.
+- The plan (locks, broker/carrier menu, trial reminder) is fetched again 15 s after a failed first try; before, a slow first answer left it missing until the app restarted. Seen: Demo · Free Basic showed no trial reminder until restart; after the fix "Your free trial ends in 3 days · See plans" shows on Overview.
 
 ## Settings pages simpler · 2026-12-09 (PR open)
 

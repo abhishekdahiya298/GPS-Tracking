@@ -4,7 +4,7 @@
  * so the right tabs show at once on the next start.
  */
 import * as SecureStore from "expo-secure-store";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadsApi, type PlanInfo } from "./api";
 
 export type Role = "fleet" | "broker";
@@ -47,8 +47,16 @@ export function RoleProvider({ children }: { children: ReactNode }) {
         // stays as it is for this run
       }
     } catch {
-      // No connection: keep the last known role.
+      // No connection (or the server was slow to answer): keep the last known role and try again
+      // shortly, so the plan's locks and trial reminder still arrive without restarting the app.
+      retry.current = setTimeout(() => void refreshRef.current(), 15_000);
     }
+  }, []);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useEffect(() => () => {
+    if (retry.current) clearTimeout(retry.current);
   }, []);
 
   useEffect(() => {
