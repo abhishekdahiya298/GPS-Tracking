@@ -1,4 +1,5 @@
 "use client";
+import { phoneLabel } from "../../_fleet/vehicle-state";
 import { isSilent } from "@rio-gps/core/freshness";
 import { VehicleDocumentsDialog, VehicleDocumentsPanel } from "./vehicle-documents-panel";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
@@ -125,7 +126,12 @@ export function VehiclePageView({
   const loc = detail.location;
   const ymm = yearMakeModel(v);
   // Power cut: the tracker may still report on its own battery, or have gone silent after it ran out.
-  const silent = ["offline", "never_seen", "inactive", "parked"].includes(detail.state) || (detail.state === "power_cut" && isSilent(detail.lastSeenAt, detail.location, Date.now()));
+  const silent =
+    ["offline", "never_seen", "inactive", "parked"].includes(detail.state) ||
+    (detail.state === "power_cut" && isSilent(detail.lastSeenAt, detail.location, Date.now())) ||
+    (detail.state === "phone" && detail.phoneState === "offline");
+  // Moving by its tracker, or (no tracker) by the driver's phone.
+  const moving = detail.state === "moving" || (detail.state === "phone" && detail.phoneState === "moving");
   const addr = useAddressState(loc ? loc.latitude : null, loc ? loc.longitude : null, detail.state === "moving");
   const address = addr.address;
   const color = STATUS_THEME[detail.state].color;
@@ -149,7 +155,7 @@ export function VehiclePageView({
               {ymm && <span className="text-sm font-semibold text-muted-foreground">{ymm}</span>}
             </h1>
             <div className="flex flex-wrap items-center gap-1.5">
-              <StatusChip status={detail.state} label={detail.state === "moving" && loc ? `Moving · ${u.fmtSpeed(loc.speedKph)}` : undefined} />
+              <StatusChip status={detail.state} label={detail.state === "moving" && loc ? `Moving · ${u.fmtSpeed(loc.speedKph)}` : phoneLabel(detail.state, detail.phoneState)} />
               {v.status !== "active" && <span className="inline-flex h-6 items-center rounded-full bg-warning-soft px-2.5 text-xs font-semibold text-warning">{v.status === "maintenance" ? "In maintenance" : "Inactive"}</span>}
               <span className="inline-flex h-6 items-center gap-1 rounded-full bg-muted px-2.5 text-xs font-semibold text-foreground/80">
                 <Truck className="size-3.5" aria-hidden="true" /> {VEHICLE_TYPE_LABEL[asVehicleType(v.type)]}
@@ -240,7 +246,7 @@ export function VehiclePageView({
               </div>
               <PointMap lat={loc.latitude} lon={loc.longitude} label={v.name} sub={detail.state === "moving" ? u.fmtSpeed(loc.speedKph) : STATUS_THEME[detail.state].label} color={color} />
               <div className="grid grid-cols-3 gap-2">
-                <InfoTile icon={Gauge} label="Speed" value={silent ? "—" : u.fmtSpeed(detail.state === "moving" ? loc.speedKph : 0)} />
+                <InfoTile icon={Gauge} label="Speed" value={silent ? "—" : u.fmtSpeed(moving ? loc.speedKph : 0)} />
                 <InfoTile icon={KeyRound} label="Ignition" value={silent || loc.ignition === null ? "Unknown" : loc.ignition ? "On" : "Off"} />
                 <InfoTile icon={Clock} label="Last seen" value={<RelativeTime iso={detail.lastSeenAt} />} />
               </div>

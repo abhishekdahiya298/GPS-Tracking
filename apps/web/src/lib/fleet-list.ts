@@ -1,4 +1,6 @@
+import { DRIVER_FRESH_MS, DRIVER_MOVING_KPH } from "@rio-gps/core/driver-status";
 import { DEFAULT_MAX_FIX_AGE_SECONDS, DRIVING_KPH, NO_SIGNAL_SECONDS, POWER_CUT_VOLTS } from "@rio-gps/core/freshness";
+import { PHONE_SILENT_SECONDS } from "@rio-gps/core/vehicle-status";
 import { getDb } from "@rio-gps/db";
 import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -22,14 +24,20 @@ const base = {
   direction: z.enum(["asc", "desc"]).default("asc")
 };
 
-export const VEHICLE_STATES = ["moving", "idle", "stopped", "power_cut", "parked", "offline", "never_seen", "inactive", "no_device"] as const;
+/**
+ * moving … inactive describe a vehicle's GPS tracker. "phone": the vehicle has no tracker and is
+ * followed by its driver's phone (the free driver app); its phone status is in `phoneState`.
+ * Tracker and phone are kept apart on purpose: a tracker is the paid, always-on product.
+ */
+export const VEHICLE_STATES = ["moving", "idle", "stopped", "power_cut", "parked", "offline", "never_seen", "inactive", "phone", "no_device"] as const;
+export type PhoneState = "moving" | "stopped" | "offline";
 export type VehicleState = (typeof VEHICLE_STATES)[number];
 
 export const VehicleListQuery = z.object({
   ...base,
   /** "order": the company's list order first, then moving first (the default everywhere). */
   sort: z.enum(["order", "name", "plate", "state", "speed", "lastSeen"]).default("order"),
-  state: z.enum(["all", "moving", "idle", "stopped", "power_cut", "offline", "no_device"]).default("all"),
+  state: z.enum(["all", "moving", "idle", "stopped", "power_cut", "offline", "phone", "no_device"]).default("all"),
   /** Only vehicles in this group (of the caller's organization). */
   group: z.string().uuid().optional()
 });
@@ -65,6 +73,8 @@ export interface VehicleRow {
   type: string;
   vehicleStatus: string;
   state: VehicleState;
+  /** Only when state is "phone": what the driver's phone says (Drivers page rule). */
+  phoneState: PhoneState | null;
   /** The tracker on it now; `imei` only for trackers (A04: "Last seen · tracker"). */
   device: { id: string; name: string | null; model: string | null; imei: string | null } | null;
   lastSeenAt: string | null;
@@ -103,8 +113,20 @@ const vehicleBase = (organizationId: string, offlineSeconds: number, now: Date) 
            where gm.vehicle_id = v.id and gm.organization_id = ${organizationId}) as group_names,
          (select json_build_object('id', dr.id, 'name', dr.name, 'phone', dr.phone) from drivers dr
            where dr.vehicle_id = v.id and dr.organization_id = ${organizationId} and dr.status = 'active' limit 1) as driver,
+         -- No tracker, followed by the driver's phone: the Drivers page rule (core phoneVehicleState).
+         -- A parked phone checks in without a new position, so the newest of the two times counts.
+         case when d.kind = 'phone' then
+           case
+             when d.status <> 'active' or d.last_seen_at is null
+               or greatest(d.last_seen_at, coalesce(das.last_report_at, d.last_seen_at)) < ${now.toISOString()}::timestamptz - make_interval(secs => ${PHONE_SILENT_SECONDS}) then 'offline'
+             when coalesce(cl.speed_kph, 0) >= ${DRIVER_MOVING_KPH} and cl.recorded_at > ${now.toISOString()}::timestamptz - make_interval(secs => ${DRIVER_FRESH_MS / 1000}) then 'moving'
+             else 'stopped'
+           end
+         end as phone_state,
          case
            when d.id is null then 'no_device'
+           -- Tracker statuses are for trackers only: a phone never makes a truck "No signal" or "Power cut".
+           when d.kind = 'phone' then 'phone'
            when d.status <> 'active' then 'inactive'
            when d.last_seen_at is null then 'never_seen'
            -- The same rule as packages/core vehicle-status.ts (fleet-list.itest.ts checks they agree).
@@ -130,13 +152,16 @@ const vehicleBase = (organizationId: string, offlineSeconds: number, now: Date) 
     select gd.* from device_assignments a
     join gps_devices gd on gd.id = a.device_id and gd.organization_id = ${organizationId}
     where a.vehicle_id = v.id and a.organization_id = ${organizationId} and a.unassigned_at is null
-    order by gd.last_seen_at desc nulls last
+    -- A tracker always wins over a phone on the same vehicle.
+    order by (gd.kind = 'tracker') desc, gd.last_seen_at desc nulls last
     limit 1
   ) d on true
   left join current_locations cl on cl.device_id = d.id and cl.organization_id = ${organizationId}
+  left join drivers pd on d.kind = 'phone' and pd.phone_device_id = d.id and pd.organization_id = ${organizationId}
+  left join driver_app_status das on das.driver_id = pd.id
   where v.organization_id = ${organizationId}`;
 
-const STATE_RANK = sql`case state when 'moving' then 0 when 'idle' then 1 when 'stopped' then 2 when 'parked' then 3 when 'power_cut' then 4 when 'offline' then 5 when 'never_seen' then 6 when 'inactive' then 7 else 8 end`;
+const STATE_RANK = sql`case state when 'moving' then 0 when 'idle' then 1 when 'stopped' then 2 when 'parked' then 3 when 'power_cut' then 4 when 'offline' then 5 when 'never_seen' then 6 when 'inactive' then 7 when 'phone' then 8 else 9 end`;
 
 export async function listVehiclesPage(organizationId: string, q: VehicleListQuery, now: Date, offlineSeconds: number): Promise<Page<VehicleRow, VehicleState>> {
   const db = getDb();
@@ -176,6 +201,7 @@ export async function listVehiclesPage(organizationId: string, q: VehicleListQue
       type: String(r.vehicle_type ?? "truck"),
       vehicleStatus: String(r.vehicle_status),
       state: r.state as VehicleState,
+      phoneState: (r.phone_state as PhoneState | null) ?? null,
       groups: (r.group_names as string[] | null) ?? [],
       driver: (r.driver as VehicleRow["driver"]) ?? null,
       vin: (r.vin as string | null) ?? null,
@@ -312,6 +338,7 @@ export interface VehicleDetail {
   device: { id: string; name: string | null; model: string | null; status: string; imeiLast4?: string; assignedAt: string } | null;
   lastSeenAt: string | null;
   state: VehicleState;
+  phoneState: PhoneState | null;
   location: VehicleRow["location"];
   driver: VehicleRow["driver"];
 }
@@ -357,6 +384,7 @@ export async function getVehicleDetail(organizationId: string, vehicleId: string
       : null,
     lastSeenAt: r.last_seen_at ? new Date(r.last_seen_at as string).toISOString() : null,
     state: r.state as VehicleState,
+    phoneState: (r.phone_state as PhoneState | null) ?? null,
     driver: (r.driver as VehicleRow["driver"]) ?? null,
     location:
       r.latitude !== null && r.latitude !== undefined

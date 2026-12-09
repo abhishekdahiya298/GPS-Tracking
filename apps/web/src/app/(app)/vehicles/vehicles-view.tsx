@@ -1,7 +1,7 @@
 "use client";
 import { VehicleDocumentsDialog } from "./[id]/vehicle-documents-panel";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleStop, Clock, Cpu, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck, UserPlus, ZapOff } from "lucide-react";
+import { CircleStop, Clock, Cpu, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Smartphone, Trash2, Truck, UserPlus, ZapOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -39,7 +39,7 @@ const ShareDialog = dynamic(() => import("./share-dialog").then((m) => m.ShareDi
 const GroupsDialog = dynamic(() => import("./groups-dialog").then((m) => m.GroupsDialog));
 const AssignDriverDialog = dynamic(() => import("./assign-driver-dialog").then((m) => m.AssignDriverDialog));
 const VehicleFormDialog = dynamic(() => import("../_fleet/vehicle-form-dialog").then((m) => m.VehicleFormDialog));
-import { VehicleStateBadge } from "../_fleet/vehicle-state";
+import { phoneLabel, VehicleStateBadge } from "../_fleet/vehicle-state";
 import { deviceDisplayName } from "@/lib/device-name";
 
 /** Full street address (or coordinates while it loads) with a pin; wraps to a second line when long. */
@@ -55,7 +55,8 @@ function LocationCell({ lat, lon, moving }: { lat: number; lon: number; moving: 
 }
 
 /** States whose last reading is old: no live speed is shown for them. */
-const SILENT = new Set<string>(["offline", "never_seen", "inactive", "parked", "power_cut"]);
+// States without a live tracker speed or ignition ("phone": no tracker, the driver's phone follows the vehicle).
+const SILENT = new Set<string>(["offline", "never_seen", "inactive", "parked", "power_cut", "phone"]);
 
 type Can = { create: boolean; update: boolean; remove: boolean; assign: boolean; unassign: boolean; map: boolean };
 
@@ -197,7 +198,7 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
           const live = v.location && !SILENT.has(v.state);
           return (
             <div className="flex flex-wrap items-center gap-1.5">
-              <StatusChip status={v.state} label={v.state === "moving" && live ? `Moving · ${u.fmtSpeed(v.location!.speedKph)}` : undefined} />
+              <StatusChip status={v.state} label={v.state === "moving" && live ? `Moving · ${u.fmtSpeed(v.location!.speedKph)}` : phoneLabel(v.state, v.phoneState)} />
               {live && <IgnitionDot ignition={v.location!.ignition} />}
             </div>
           );
@@ -327,8 +328,11 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
           { value: "moving", label: "Moving", count: c.moving ?? 0, icon: Navigation, color: "#15803d" },
           { value: "idle", label: "Idling", count: c.idle ?? 0, icon: Timer, color: "#c2410c" },
           { value: "stopped", label: "Stopped", count: (c.stopped ?? 0) + (c.parked ?? 0), icon: CircleStop, color: "#b91c1c" },
-          { value: "power_cut", label: "Power cut", count: c.power_cut ?? 0, icon: ZapOff, color: "#a16207" },
+          // Shown only when there is something in it (or it is the chosen filter), to keep the row short.
+          ...((c.power_cut ?? 0) > 0 || query.state === "power_cut" ? [{ value: "power_cut" as const, label: "Power cut", count: c.power_cut ?? 0, icon: ZapOff, color: "#a16207" }] : []),
           { value: "offline", label: "No signal", count: (c.offline ?? 0) + (c.never_seen ?? 0) + (c.inactive ?? 0), icon: WifiOff, color: "#64748b" },
+          // Vehicles without a tracker: followed by the driver's phone, or not followed at all.
+          ...((c.phone ?? 0) > 0 || query.state === "phone" ? [{ value: "phone" as const, label: "Driver's phone", count: c.phone ?? 0, icon: Smartphone, color: "#0e7490" }] : []),
           { value: "no_device", label: "No device", count: c.no_device ?? 0, icon: Unplug, color: "#0369a1" }
         ]}
       />
@@ -396,7 +400,7 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
                   {[v.licensePlate, v.device ? deviceDisplayName(v.device.name, v.device.model) : "No device", v.location && !SILENT.has(v.state) ? u.fmtSpeed(v.location.speedKph) : null, v.device ? relativeTime(v.lastSeenAt, Date.now(), t.timeZone) : null].filter(Boolean).join(" · ")}
                 </p>
                 <div className="mt-1.5">
-                  <VehicleStateBadge state={v.state} />
+                  <VehicleStateBadge state={v.state} phoneState={v.phoneState} />
                 </div>
               </div>
               <RowMenu v={v} />
