@@ -259,7 +259,7 @@ export function licenceChip(expiresOn: string | null, now = new Date()): { label
  * phone stopped checking in), Signed out, Waiting for app. A parked phone that still checks in is
  * Stopped, never No signal; a driver in a reporting truck is never No signal.
  */
-export function driverState(d: Pick<DriverItem, "app" | "vehicle" | "load" | "link" | "where">, now = Date.now()): { label: string; tone: Tone; key: string } {
+export function driverState(d: Pick<DriverItem, "app" | "vehicle" | "load" | "link" | "where">, now = Date.now(), fmtSpeed: (kph: number) => string = (k) => `${Math.round(k)} km/h`): { label: string; tone: Tone; key: string } {
   if (d.link.state === "pending") return { label: "Invite not accepted", tone: "warn", key: "pending" };
   const st = driverStatus(
     {
@@ -273,7 +273,7 @@ export function driverState(d: Pick<DriverItem, "app" | "vehicle" | "load" | "li
   const speed = st.source === "tracker" ? d.vehicle?.speedKph : d.app.speedKph;
   const since = sinceText(st.since, now);
   const label =
-    st.key === "driving" ? (speed ? `Driving · ${Math.round(speed)} km/h` : "Driving")
+    st.key === "driving" ? (speed ? `Driving · ${fmtSpeed(speed)}` : "Driving")
     : st.key === "stopped" || st.key === "no_signal" ? (since ? `${st.label} · ${since}` : st.label)
     : st.label;
   const tone: Tone = st.key === "driving" ? "good" : st.key === "stopped" || st.key === "location_off" ? "bad" : st.key === "no_signal" ? "neutral" : "warn";

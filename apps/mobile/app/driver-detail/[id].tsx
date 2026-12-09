@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Alert, Linking, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
 import { Button } from "@/components/ui";
-import { useNow } from "@/fleet/FleetProvider";
+import { useFleet, useNow } from "@/fleet/FleetProvider";
 import { loadsApi } from "@/loads/api";
 import { useRole } from "@/loads/RoleProvider";
 import { agoText, driverState, licenceChip, licenceDays } from "@/loads/model";
@@ -21,6 +21,7 @@ export default function DriverDetail() {
   const router = useRouter();
   const { can } = useRole();
   const now = useNow();
+  const { units } = useFleet();
   const one = usePolled(() => loadsApi.driver(id), [id]);
   const docs = usePolled(() => loadsApi.driverDocs(id), [id]);
   const [pulling, setPulling] = useState(false);
@@ -37,7 +38,7 @@ export default function DriverDetail() {
     );
   }
 
-  const st = driverState(d);
+  const st = driverState(d, Date.now(), (k) => units.fmtSpeed(k));
   const lic = licenceChip(d.licenseExpiresOn);
   const days = licenceDays(d.licenseExpiresOn);
   const licTone = toneColors(lic.tone);

@@ -60,6 +60,15 @@ Found while testing the app in the iPhone simulator (owner of Demo · RIO Fleet,
 - This PR: the app shows the server's real error message (`{"error":{"message"}}` was read as "Request failed (400)" app-wide); a file that can't be read is a "local" error, not "network"; queued captures are copied into the app's own folder; uploads the server refuses are listed on the Paperwork screen with the reason; 429 stays queued; the Paperwork screen retries every minute while open.
 - Owner: build and release the app from main so drivers get the fix.
 
+## App matches the website, step 1 · 2026-12-09 (PR open, needs a store build)
+
+From the app-vs-web review (second model) on 9 Dec:
+- Colours and corners copied from the website (`theme.ts` ← `globals.css`): brand blue #133a8f, danger #9c1818, warning #8f3d06, softer status washes, muted, offline grey; radii 4/8/10/12.
+- Vehicle status uses core `vehicleLiveState` like the website: a truck silent 15 min after driving is No signal; a parked fix is not "No current GPS".
+- Driver speed uses the company's units (mph for US companies) instead of km/h.
+- Load page late text uses the website's rule (15-minute grace) and "about 1 h 27 min late" instead of raw minutes.
+- Still to do (step 2+): shared status table (colour/label/icon) in core; buttons, fields, cards, pills, empty states like the web; phones listed as vehicles in the app's Vehicles tab; load labels; company time zone and 12/24 h everywhere; alert types.
+
 ## Settings pages simpler · 2026-12-09 (PR open)
 
 - Settings → Company and My account now use one list of sections on the left (icon, title, a one-line summary of the current choice) and show one section at a time on the right; the open section is kept in the link (`?s=map`). Component: `components/app/settings-sections.tsx`.

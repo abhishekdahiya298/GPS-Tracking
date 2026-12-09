@@ -15,6 +15,7 @@ import { agoText, etaText, isEnded, loadState, stopName, stopTimes, time } from 
 import { useFleet } from "@/fleet/FleetProvider";
 import { StopLine, ToneChip, toneColors } from "@/loads/parts";
 import { useRole } from "@/loads/RoleProvider";
+import { hoursMinutes } from "@/driver/model";
 import { usePolled } from "@/loads/useLoads";
 import { useAddress } from "@/map/useAddress";
 import { colors, ink, radius, space, themed, type } from "@/theme";
@@ -172,7 +173,8 @@ export default function LoadScreen() {
           <View style={styles.row}>
             <ToneChip label={st.label} tone={st.tone} />
             {eta ? <Text style={styles.strong}>{eta}</Text> : null}
-            {late != null && !ended ? <Text style={[type.small, { color: late > 0 ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{late > 0 ? `· ${late} min late` : "· on time"}</Text> : null}
+            {/* The website's rule: late after the 15-minute grace (eta.late), in hours and minutes. */}
+            {late != null && !ended ? <Text style={[type.small, { color: l.eta?.late ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{l.eta?.late ? `· about ${hoursMinutes(late)} late` : "· on time"}</Text> : null}
           </View>
           {miles || l.pickupNumber ? (
             <View style={styles.facts}>
