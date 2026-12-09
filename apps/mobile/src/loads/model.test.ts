@@ -102,18 +102,29 @@ describe("licence", () => {
 });
 
 describe("driverState", () => {
-  const base: Pick<DriverItem, "app" | "vehicle" | "load" | "link"> = {
-    app: { state: "sharing", batteryPct: 80, charging: false, lastReportAt: null, locationAskedAt: null, canNotify: true },
+  const now = Date.parse("2026-12-09T18:00:00Z");
+  const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+  const base: Pick<DriverItem, "app" | "vehicle" | "load" | "link" | "where"> = {
+    app: { state: "sharing", speedKph: 0, batteryPct: 80, charging: false, lastReportAt: ago(1), locationAskedAt: null, canNotify: true },
     vehicle: null,
     load: null,
-    link: { state: "active", at: null }
+    link: { state: "active", at: null },
+    where: { latitude: 43, longitude: -79, at: ago(2), source: "phone", phoneOff: false }
   };
-  it("puts location off first", () => {
-    expect(driverState({ ...base, app: { ...base.app, state: "location_off" } }).label).toBe("Location off");
+  const truck = (moving: boolean) => ({ id: "v", name: "TRUCK-203", type: "truck", licensePlate: null, deviceId: "d", moving, speedKph: moving ? 100 : 0, lastSeenAt: ago(1), live: { moving, at: ago(1) } });
+  it("drives from the phone, and a parked phone that checks in is Stopped", () => {
+    expect(driverState({ ...base, app: { ...base.app, speedKph: 98 } }, now).label).toBe("Driving · 98 km/h");
+    expect(driverState({ ...base, where: { ...base.where!, at: ago(130) } }, now)).toMatchObject({ key: "stopped", label: "Stopped · 2 h 10 min" });
   });
-  it("says no load when sharing without one", () => {
-    expect(driverState(base).label).toBe("No load · on the map");
-    expect(driverState({ ...base, load: load({ status: "at_pickup" }) }).label).toBe("At pickup");
+  it("puts the truck's tracker first: a signed-out phone in a reporting truck is not No signal", () => {
+    expect(driverState({ ...base, app: { ...base.app, state: "signed_out" }, vehicle: truck(false) }, now).key).toBe("stopped");
+    expect(driverState({ ...base, app: { ...base.app, state: "stale" }, vehicle: truck(true) }, now).label).toBe("Driving · 100 km/h");
+  });
+  it("says No signal only when the phone stopped checking in, and Location off when it is off", () => {
+    expect(driverState({ ...base, app: { ...base.app, state: "stale", lastReportAt: ago(259) } }, now).label).toBe("No signal · 4 h 19 min");
+    expect(driverState({ ...base, app: { ...base.app, state: "location_off" } }, now).label).toBe("Location off");
+    expect(driverState({ ...base, app: { ...base.app, state: "no_app" }, where: null }, now).label).toBe("Waiting for app");
+    expect(driverState({ ...base, link: { state: "pending", at: null } }, now).label).toBe("Invite not accepted");
   });
 });
 

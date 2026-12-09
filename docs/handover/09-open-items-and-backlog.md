@@ -48,6 +48,11 @@ Found while testing the app in the iPhone simulator (owner of Demo · RIO Fleet,
 - "Cancel" on New load and Edit load was hard to read in dark mode (iOS 26 glass pill); it now has its own pill.
 - The plan (locks, broker/carrier menu, trial reminder) is fetched again 15 s after a failed first try; before, a slow first answer left it missing until the app restarted. Seen: Demo · Free Basic showed no trial reminder until restart; after the fix "Your free trial ends in 3 days · See plans" shows on Overview.
 
+## App: driver status uses the website's rule · 2026-12-09 (PR open, needs a store build)
+
+- Checked on production (Rio Panjeta Trucking, 9 Dec evening): the app's Drivers list had its own rule. A driver whose phone was signed out but whose truck tracker reported (LA QUITA BROWNING, TRUCK-203) showed "App not set up" in the app and Stopped on the website; a stale phone showed "Not reporting" instead of "No signal".
+- `driverState` in `apps/mobile/src/loads/model.ts` now calls core `driverStatus` (the website's rule): the truck's tracker first, then the phone. Labels: "Driving · 98 km/h", "Stopped · 2 h 10 min", "No signal · 4 h 19 min" (only when the phone stopped checking in), "Location off", "Signed out", "Waiting for app", "Invite not accepted".
+
 ## Settings pages simpler · 2026-12-09 (PR open)
 
 - Settings → Company and My account now use one list of sections on the left (icon, title, a one-line summary of the current choice) and show one section at a time on the right; the open section is kept in the link (`?s=map`). Component: `components/app/settings-sections.tsx`.

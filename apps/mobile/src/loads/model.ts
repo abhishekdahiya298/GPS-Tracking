@@ -1,5 +1,6 @@
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import type { LoadDistance } from "@rio-gps/core/loads";
+import { driverStatus, sinceText } from "@rio-gps/core/driver-status";
 /**
  * Loads for owners and brokers (web /api/loads): the shapes the server sends, and the plain words
  * the screens show for them. No React here, so it is unit-tested.
@@ -226,11 +227,11 @@ export interface DriverItem {
   licenseNumber: string | null;
   licenseExpiresOn: string | null;
   status: "active" | "inactive";
-  vehicle: { id: string; name: string; type: string; licensePlate: string | null; deviceId: string | null; moving: boolean; speedKph: number | null; lastSeenAt: string | null } | null;
+  vehicle: { id: string; name: string; type: string; licensePlate: string | null; deviceId: string | null; moving: boolean; speedKph: number | null; lastSeenAt: string | null; live?: { moving: boolean; at: string } | null } | null;
   link: { state: "pending" | "active" | "declined" | "left"; at: string | null };
   load: LoadSummary | null;
   where: { latitude: number; longitude: number; at: string; source: "tracker" | "phone"; phoneOff: boolean } | null;
-  app: { state: "sharing" | "stale" | "location_off" | "signed_out" | "no_app"; batteryPct: number | null; charging: boolean | null; lastReportAt: string | null; locationAskedAt: string | null; canNotify: boolean };
+  app: { state: "sharing" | "stale" | "location_off" | "signed_out" | "no_app"; speedKph?: number | null; batteryPct: number | null; charging: boolean | null; lastReportAt: string | null; locationAskedAt: string | null; canNotify: boolean };
 }
 
 /** Days until the licence expires (negative: expired), or null with no date. */
@@ -252,14 +253,31 @@ export function licenceChip(expiresOn: string | null, now = new Date()): { label
 }
 
 /** What the driver is doing, for the driver list. */
-export function driverState(d: Pick<DriverItem, "app" | "vehicle" | "load" | "link">): { label: string; tone: Tone } {
-  if (d.link.state === "pending") return { label: "Invite not accepted", tone: "warn" };
-  if (d.app.state === "location_off") return { label: "Location off", tone: "bad" };
-  if (d.vehicle?.moving) return { label: d.vehicle.speedKph ? `Driving · ${Math.round(d.vehicle.speedKph)} km/h` : "Driving", tone: "good" };
-  if (d.load) return { label: loadState(d.load).label, tone: loadState(d.load).tone };
-  if (d.app.state === "sharing") return { label: "No load · on the map", tone: "neutral" };
-  if (d.app.state === "no_app" || d.app.state === "signed_out") return { label: "App not set up", tone: "warn" };
-  return { label: "Not reporting", tone: "neutral" };
+/**
+ * One status per driver, the website's rule (core driverStatus): the truck's tracker while it
+ * reports, otherwise the phone. Driving, Stopped (with how long), Location off, No signal (the
+ * phone stopped checking in), Signed out, Waiting for app. A parked phone that still checks in is
+ * Stopped, never No signal; a driver in a reporting truck is never No signal.
+ */
+export function driverState(d: Pick<DriverItem, "app" | "vehicle" | "load" | "link" | "where">, now = Date.now()): { label: string; tone: Tone; key: string } {
+  if (d.link.state === "pending") return { label: "Invite not accepted", tone: "warn", key: "pending" };
+  const st = driverStatus(
+    {
+      appState: d.app.state,
+      lastReportAt: d.app.lastReportAt,
+      position: d.where?.source === "phone" ? { at: d.where.at, speedKph: d.app.speedKph ?? null } : null,
+      truck: d.vehicle?.live ?? null
+    },
+    now
+  );
+  const speed = st.source === "tracker" ? d.vehicle?.speedKph : d.app.speedKph;
+  const since = sinceText(st.since, now);
+  const label =
+    st.key === "driving" ? (speed ? `Driving · ${Math.round(speed)} km/h` : "Driving")
+    : st.key === "stopped" || st.key === "no_signal" ? (since ? `${st.label} · ${since}` : st.label)
+    : st.label;
+  const tone: Tone = st.key === "driving" ? "good" : st.key === "stopped" || st.key === "location_off" ? "bad" : st.key === "no_signal" ? "neutral" : "warn";
+  return { label, tone, key: st.key };
 }
 
 /**
