@@ -1,4 +1,5 @@
 "use client";
+import { Segmented } from "@/components/ui/segmented";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 /**
  * Drivers → Loads (A09L): every load of your own drivers on one list. One row per load: who
@@ -424,19 +425,18 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
       {notice}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <FilterTiles label="Filter loads" className="" keep={1} value={chip} onChange={(k) => set({ chip: k === "all" ? null : k })} options={CHIPS.map((c) => ({ value: c.k, label: c.label, count: counts[c.k], icon: c.icon, color: c.color }))} />
-        <div role="radiogroup" aria-label="When" className="ml-auto flex gap-1 rounded-full border border-border bg-background p-0.5">
-          {(
-            [
-              ["week", "This week"],
-              ["today", "Today"],
-              ["any", "All time"]
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" role="radio" aria-checked={when === k} onClick={() => set({ when: k === "week" ? null : k })} className={cn("h-7 cursor-pointer rounded-full border-0 px-3 text-xs font-semibold", when === k ? "bg-primary-soft text-primary" : "bg-transparent text-muted-foreground hover:text-foreground")}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="When"
+          size="md"
+          className="ml-auto"
+          value={when}
+          onChange={(k) => set({ when: k === "week" ? null : k })}
+          options={[
+            { value: "week", label: "This week" },
+            { value: "today", label: "Today" },
+            { value: "any", label: "All time" }
+          ]}
+        />
       </div>
 
       <Card className="min-w-0 overflow-hidden">

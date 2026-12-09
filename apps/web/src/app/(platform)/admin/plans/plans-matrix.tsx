@@ -1,4 +1,5 @@
 "use client";
+import { Segmented } from "@/components/ui/segmented";
 import {
   DEFAULT_MENU_LAYOUT,
   FEATURE_GROUPS,
@@ -396,15 +397,7 @@ function RuleSelect({ feature, rules, setRules }: { feature: Feature; rules: Rec
 
 function PlaceSeg({ label, value, onChange, noOff }: { label: string; value: MenuPlace; onChange: (v: MenuPlace) => void; noOff?: boolean }) {
   const places: MenuPlace[] = noOff ? ["top", "more"] : ["top", "more", "off"];
-  return (
-    <span role="radiogroup" aria-label={label} className="inline-flex gap-px rounded-lg bg-muted p-0.5">
-      {places.map((pl) => (
-        <button key={pl} type="button" role="radio" aria-checked={value === pl} onClick={() => onChange(pl)} className={cn("h-[26px] min-w-[32px] cursor-pointer rounded-md border-0 px-1 text-2xs font-semibold", value === pl ? "bg-background text-navy-2 shadow-sm dark:text-foreground" : "bg-transparent text-muted-foreground hover:text-foreground")}>
-          {PLACE_LABEL[pl]}
-        </button>
-      ))}
-    </span>
-  );
+  return <Segmented label={label} size="xs" value={value} onChange={onChange} options={places.map((pl) => ({ value: pl, label: PLACE_LABEL[pl] }))} />;
 }
 
 /** What a customer on the plan sees, from the draft (before saving). */

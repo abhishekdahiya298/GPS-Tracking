@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/app/date-field";
 import { AlertTriangle, CalendarCheck, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, History, Layers, Plus, Trash2, Wrench, X } from "lucide-react";
 import { FilterTiles } from "@/components/app/list-kit";
 import { VehiclePicture } from "@/components/app/vehicle-picture";
@@ -376,7 +377,7 @@ function AddReminderDialog({ open, onOpenChange, vehicleId, vehicles, members, m
               <Input id="m-days" name="intervalDays" type="number" min={1} max={3650} defaultValue={preset?.days ?? ""} />
             </Field>
             <Field id="m-last" label="Last service date" required>
-              <Input id="m-last" name="lastServiceAt" type="date" required defaultValue={today} max={today} />
+              <DateField id="m-last" name="lastServiceAt" title="Last service" required defaultValue={today} max={today} />
             </Field>
             <Field id="m-odo" label={`Odometer then (${u.distance})`} description="Optional, for your records">
               <Input id="m-odo" name="odometer" type="number" min={0} />
@@ -453,7 +454,7 @@ function ServiceDialog({ item, onClose, onDone }: { item: ItemDto | null; onClos
           >
             <div className="grid gap-3 sm:grid-cols-2">
               <Field id="s-date" label="Service date" required>
-                <Input id="s-date" type="date" name="servicedAt" required defaultValue={today} max={today} />
+                <DateField id="s-date" name="servicedAt" title="Service date" required defaultValue={today} max={today} />
               </Field>
               <Field id="s-odo" label={`Odometer (${u.distance})`} description="Optional">
                 <Input id="s-odo" type="number" name="odometer" min={0} />

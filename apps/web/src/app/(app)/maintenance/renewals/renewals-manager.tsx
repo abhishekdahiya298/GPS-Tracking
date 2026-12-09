@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/app/date-field";
 /**
  * Renewal reminders: registration, insurance, inspection, permits… with a fixed expiry
  * date. The server computes the state from the organization's calendar day and re-checks
@@ -265,7 +266,7 @@ function RenewalDialog({ item, vehicles, members, myUserId, onClose, onSaved }: 
               <Input id="r-title" name="title" required maxLength={120} defaultValue={item?.title ?? ""} placeholder={type === "insurance" ? "e.g. Fleet insurance policy" : type === "registration" ? "e.g. Plate sticker" : "What needs renewing"} />
             </Field>
             <Field id="r-due" label="Expires on" required description="The last day it is valid.">
-              <Input id="r-due" name="dueDate" type="date" required defaultValue={item?.dueDate ?? addDays(today, 30)} min="2000-01-01" max="2100-12-31" />
+              <DateField id="r-due" name="dueDate" title="Due date" required defaultValue={item?.dueDate ?? addDays(today, 30)} min="2000-01-01" max="2100-12-31" />
             </Field>
             <Field id="r-remind" label="Remind me" required>
               <Select id="r-remind" name="remindDays" defaultValue={String(item?.remindDays ?? 30)}>
@@ -335,7 +336,7 @@ function RenewDialog({ item, suggested, onClose, onSaved }: { item: RenewalDto; 
           }}
         >
           <Field id="rn-due" label="New expiry date" required description={`Currently ${item.dueDate}. Suggested: one year later.`}>
-            <Input id="rn-due" name="dueDate" type="date" required defaultValue={suggested} min={addDays(item.dueDate, 1)} max="2100-12-31" />
+            <DateField id="rn-due" name="dueDate" title="New due date" required defaultValue={suggested} min={addDays(item.dueDate, 1)} max="2100-12-31" />
           </Field>
           {error && <Alert tone="danger">{error}</Alert>}
           <DialogFooter>

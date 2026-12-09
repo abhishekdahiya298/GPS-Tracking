@@ -54,7 +54,7 @@ export function CustomerPlanCard({ customerId, customerName, billing, archived =
           <>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="m-0 text-lg font-semibold leading-6 text-navy">{plan.planName}</p>
+                <p className="m-0 text-lg font-semibold leading-6 text-navy dark:text-foreground">{plan.planName}</p>
                 <p className="m-0 mt-0.5 text-xs text-muted-foreground">
                   Since {time.date(plan.startedAt)}
                   {plan.changedByName ? ` · set by ${plan.changedByName}` : ""}
@@ -114,7 +114,7 @@ export function CustomerPlanCard({ customerId, customerName, billing, archived =
             )}
             <div className="flex items-baseline justify-between border-t border-border pt-2.5">
               <span className="font-medium">Estimated</span>
-              <span className="text-lg font-semibold tabular-nums text-navy">{money(u.amounts.totalCents)}</span>
+              <span className="text-lg font-semibold tabular-nums text-navy dark:text-foreground">{money(u.amounts.totalCents)}</span>
             </div>
             {u.longLoads > 0 && <p className="m-0 text-xs text-warning">{u.longLoads} load(s) tracked longer than 14 days this month: worth a look before invoicing.</p>}
           </section>

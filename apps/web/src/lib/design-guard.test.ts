@@ -33,4 +33,9 @@ describe("design guard", () => {
     const bad = SOURCES.flatMap(({ p, s }) => [...s.matchAll(/<(?:table|Table)\b[^>]*min-w-\[(\d{3,4})px\]/g)].map((m) => `${p}: table min-w-[${m[1]}px] → let it wrap, or DataTable fit`));
     expect(bad).toEqual([]);
   });
+
+  it("uses the app's date pickers, not the browser's date boxes", () => {
+    const bad = SOURCES.filter(({ p }) => !p.startsWith("components/app/date-")).flatMap(({ p, s }) => [...s.matchAll(/type="(date|datetime-local)"/g)].map((m) => `${p}: ${m[0]} → DateField / DateTimeField`));
+    expect(bad).toEqual([]);
+  });
 });

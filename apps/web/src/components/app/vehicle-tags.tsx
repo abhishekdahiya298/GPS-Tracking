@@ -1,4 +1,5 @@
 "use client";
+import { Segmented } from "@/components/ui/segmented";
 import { Power } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
@@ -92,22 +93,16 @@ export function useDensity(key: string, fallback: TableDensity = "comfortable") 
 
 export function DensityToggle({ value, onChange }: { value: TableDensity; onChange: (d: TableDensity) => void }) {
   return (
-    <div role="radiogroup" aria-label="Row height" className="hidden h-9 items-center rounded-lg bg-muted p-0.5 md:inline-flex">
-      {(["compact", "comfortable"] as const).map((d) => (
-        <button
-          key={d}
-          type="button"
-          role="radio"
-          aria-checked={value === d}
-          onClick={() => onChange(d)}
-          className={cn(
-            "h-8 cursor-pointer rounded-md border-0 px-2.5 text-xs font-semibold capitalize transition-colors",
-            value === d ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground hover:text-foreground"
-          )}
-        >
-          {d}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label="Row height"
+      size="md"
+      className="hidden md:inline-flex"
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: "compact", label: "Compact" },
+        { value: "comfortable", label: "Comfortable" }
+      ]}
+    />
   );
 }

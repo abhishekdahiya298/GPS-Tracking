@@ -9,7 +9,11 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - **Row actions**: one ⋯ Manage menu per row everywhere (`RowActions`).
 - **Tokens** (`globals.css`): type scale `text-3xs/2xs/ui`, status and brand colours (`status-moving`, `navy`…); 436 one-off sizes and 171 hex classes replaced. `cn()` knows the scale. `design-guard.test.ts` fails CI on new one-off sizes, token hex values or forced-wide tables.
 - **Popups**: one backdrop and four widths (`DialogContent size="sm|md|lg|xl"`); shared `FilterChips`; shared `Select` in pagination and plans.
-- Next: forms kit (labels/hints/errors), remaining raw buttons, date-only fields, dark-mode pass of hard-coded colours in maps and charts.
+- **Tabs**: one segmented tab bar with icons (`page-tabs`) for Vehicles, Drivers & loads (now a tab group, with counts), Alerts, Reports and Settings. Drivers and Loads filters are `FilterTiles` like Vehicles.
+- **Dates**: `DateField` / `DateTimeField` (`components/app/date-field.tsx`) replace every browser date box (licence expiry, documents, maintenance, renewals, console maps, full-page load form). The guard test blocks `type="date"`.
+- **Segmented**: one either/or switch (`components/ui/segmented.tsx`) for density, This week/Today/All time, ranges, trips by vehicle/driver, plan menu places.
+- Drivers list has a phone card layout.
+- Next: raw `<label>`s onto `Field`, the custom buttons inside the map panels, a dark-mode pass by eye over maps and charts, segmented switches inside the live map and history panels.
 
 ## Load stops, pickup numbers, where it is now · 2026-12-08 (local review)
 

@@ -1,4 +1,5 @@
 "use client";
+import { Segmented } from "@/components/ui/segmented";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 /**
  * Driver profile (A42): who they are and what they're doing now, the load they're on (with a
@@ -414,19 +415,17 @@ function LoadHistory({ loads, total, range, setRange, onExport, onAll, onPaperwo
           <History className="size-4" aria-hidden="true" />
         </span>
         <h2 className="m-0 text-base font-semibold">Load history</h2>
-        <div role="radiogroup" aria-label="Range" className="ml-auto flex gap-1 rounded-lg border border-border p-0.5">
-          {(
-            [
-              [30, "30 days"],
-              [90, "90 days"],
-              [0, "All"]
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" role="radio" aria-checked={range === k} onClick={() => setRange(k)} className={cn("h-7 cursor-pointer rounded-md border-0 px-2.5 text-xs font-semibold", range === k ? "bg-primary-soft text-primary" : "bg-transparent text-muted-foreground")}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Range"
+          className="ml-auto"
+          value={range}
+          onChange={setRange}
+          options={[
+            { value: 30, label: "30 days" },
+            { value: 90, label: "90 days" },
+            { value: 0, label: "All" }
+          ]}
+        />
         <Button size="sm" variant="secondary" onClick={onExport}>
           <Download /> Export CSV
         </Button>

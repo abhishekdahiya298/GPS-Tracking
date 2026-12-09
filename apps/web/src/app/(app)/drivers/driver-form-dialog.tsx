@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/app/date-field";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
@@ -100,7 +101,7 @@ export function DriverFormDialog({ open, onOpenChange, driver, vehicles, onSaved
               <Input id="d-license" maxLength={60} {...field("licenseNumber")} />
             </Field>
             <Field id="d-expiry" label="Licence expires">
-              <Input id="d-expiry" type="date" {...field("licenseExpiresOn")} />
+              <DateField id="d-expiry" title="Licence expiry" {...field("licenseExpiresOn")} />
             </Field>
             <Field id="d-notes" label="Notes" className="sm:col-span-2">
               <Textarea id="d-notes" rows={2} maxLength={2000} {...field("notes")} />

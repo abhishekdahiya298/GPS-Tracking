@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/app/date-field";
 import { DialogOverlay } from "@/components/ui/dialog";
 import { Download, Eye, FileText, Image as ImageIcon, MoreHorizontal, Plus, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -251,7 +252,7 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
                   <label htmlFor="dd-exp" className="text-ui font-semibold">
                     Expires <span className="font-normal text-muted-foreground">(optional)</span>
                   </label>
-                  <Input id="dd-exp" type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
+                  <DateField id="dd-exp" title="Expiry date" value={expires} onChange={(e) => setExpires(e.target.value)} />
                 </div>
               </div>
               <input ref={input} type="file" accept="image/*,application/pdf" className="sr-only" id="dd-file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />

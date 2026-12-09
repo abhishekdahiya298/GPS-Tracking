@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/app/date-field";
 
 import { Download, FileText, Upload } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -82,7 +83,7 @@ export function VehicleDocumentsPanel({ vehicleId, canWrite, inDialog = false }:
             <Select name="category">{["Registration", "Insurance", "Inspection", "Permit", "Other"].map(c => <option key={c}>{c}</option>)}</Select>
           </label>
           <label className="grid gap-1 text-sm font-medium">Document name<Input required maxLength={100} name="title" placeholder="2026 registration" /></label>
-          <label className="grid gap-1 text-sm font-medium">Expiry date (optional)<Input type="date" name="expiresOn" /></label>
+          <label className="grid gap-1 text-sm font-medium">Expiry date (optional)<DateField name="expiresOn" title="Expiry date" /></label>
           <label className="grid gap-1 text-sm font-medium">PDF or photo, up to 15 MB<Input required name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" /></label>
           <Button type="submit" loading={busy} className="w-fit"><Upload /> Upload document</Button>
         </form>}

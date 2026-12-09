@@ -1,4 +1,5 @@
 "use client";
+import { DateTimeField } from "@/components/app/date-field";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { AddDeliveryButton, useStops } from "./intermediate-stops";
 import { LOAD_RADIUS_DEFAULT_M } from "@rio-gps/core/loads";
@@ -156,7 +157,7 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
           </Select>
         </Field>
         <Field id={`${id}-appt`} label={`Appointment (${stopAbbr(stop, stop.appointment, t.timeZone)})`} description="Used for on-time / late.">
-          <Input id={`${id}-appt`} type="datetime-local" value={stop.appointment} onChange={(e) => onChange({ ...stop, appointment: e.target.value })} />
+          <DateTimeField id={`${id}-appt`} title="Appointment" zone={stopAbbr(stop, stop.appointment, t.timeZone)} placeholder="Appointment" value={stop.appointment} onChange={(e) => onChange({ ...stop, appointment: e.target.value })} />
         </Field>
         <Field id={`${id}-tz`} label="Time zone" description="The appointment is in this stop's local time.">
           <Select id={`${id}-tz`} value={stop.timeZone ?? ""} onChange={(e) => onChange({ ...stop, timeZone: e.target.value || undefined })}>

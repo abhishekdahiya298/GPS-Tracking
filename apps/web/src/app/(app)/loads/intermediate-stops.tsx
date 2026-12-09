@@ -1,4 +1,5 @@
 "use client";
+import { DateTimeField } from "@/components/app/date-field";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -95,7 +96,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
         {timeField ? (
           timeField({ id: r.id, label, place: r.place, tz: r.tz, at: r.at, zone: stopAbbr(zoned(r.place, r.tz), r.at, t.timeZone, r.was), clear: () => update(r.id, { at: "" }) })
         ) : (
-          <input type="datetime-local" aria-label={`${label} appointment`} className="h-10 w-full min-w-0 rounded-lg border border-border bg-background px-2 text-sm text-foreground" value={r.at} onChange={(e) => update(r.id, { at: e.target.value })} />
+          <DateTimeField title={`${label} appointment`} placeholder="Appointment" zone={stopAbbr(zoned(r.place, r.tz), r.at, t.timeZone, r.was)} value={r.at} onChange={(e) => update(r.id, { at: e.target.value })} />
         )}
         <span className="flex justify-end gap-1">
           <button type="button" className={iconButton} disabled={first} onClick={() => move(r.id, -1)} aria-label={`Move ${label} earlier`} title="Earlier">

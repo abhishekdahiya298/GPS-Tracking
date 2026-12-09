@@ -556,6 +556,23 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           onPageSize={(pageSize) => set({ pageSize })}
           onRowClick={(d) => router.push(`/drivers/${d.id}`)}
           rowLabel={(d) => `Open ${d.name}'s record`}
+          mobileRow={(d) => {
+            const st = driverStatus({ appState: d.app.state, lastReportAt: d.app.lastReportAt, position: d.where?.source === "phone" ? { at: d.where.at, speedKph: d.app.speedKph } : null });
+            const live = d.status === "active" && d.link.state === "active";
+            return (
+              <div className={cn("flex min-w-0 items-start gap-3", d.status === "inactive" && "opacity-60")}>
+                <DriverAvatar name={d.name} className="size-9 shrink-0 text-xs" />
+                <div className="grid min-w-0 flex-1 gap-1">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <b className="min-w-0 flex-1 truncate text-sm">{d.name}</b>
+                    {live ? <DriverStatusPill k={st.key} tail={null} /> : <span className="text-2xs font-semibold text-muted-foreground">{d.status === "inactive" ? "Archived" : "Not sharing"}</span>}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">{[d.phone, d.vehicle?.name].filter(Boolean).join(" · ") || "No vehicle"}</span>
+                  {live && <DriverWhere d={d} />}
+                </div>
+              </div>
+            );
+          }}
           loading={pending}
           fit
           selection={{ selected: checked, onChange: setChecked, label: (d) => d.name }}

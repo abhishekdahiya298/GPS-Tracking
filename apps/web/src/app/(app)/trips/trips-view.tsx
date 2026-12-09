@@ -1,7 +1,7 @@
 "use client";
+import { Segmented } from "@/components/ui/segmented";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Download, History, IdCard, Map as MapIcon, Truck } from "lucide-react";
-import { cn } from "@/lib/cn";
 import maplibregl, { type Map as MlMap } from "maplibre-gl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -111,26 +111,16 @@ export function TripsView({ vehicles, deviceId, initial, canExport, drivers = []
           mapSlot={<div ref={div} className="h-full w-full" />}
           vehiclePicker={
             <span className="flex items-center gap-1.5">
-              <span role="radiogroup" aria-label="Show trips by" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
-                {(
-                  [
-                    ["vehicle", "Vehicle", Truck],
-                    ["driver", "Driver", IdCard]
-                  ] as const
-                ).map(([k, label, Icon]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={(k === "driver") === byDriver}
-                    disabled={k === "driver" && drivers.length === 0}
-                    onClick={() => router.replace(k === "driver" ? `/trips?driver=${drivers[0]?.id ?? ""}` : `/trips?device=${vehicles[0]?.deviceId ?? ""}`)}
-                    className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-ui font-semibold disabled:cursor-not-allowed disabled:opacity-50", (k === "driver") === byDriver ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}
-                  >
-                    <Icon className="size-3.5" aria-hidden="true" /> {label}
-                  </button>
-                ))}
-              </span>
+              <Segmented
+                label="Show trips by"
+                size="md"
+                value={byDriver ? "driver" : "vehicle"}
+                onChange={(k) => router.replace(k === "driver" ? `/trips?driver=${drivers[0]?.id ?? ""}` : `/trips?device=${vehicles[0]?.deviceId ?? ""}`)}
+                options={[
+                  { value: "vehicle", label: "Vehicle", icon: Truck },
+                  { value: "driver", label: "Driver", icon: IdCard, disabled: drivers.length === 0 }
+                ]}
+              />
               <label className="relative inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-background pl-3 pr-2 text-sm font-semibold shadow-sm">
                 {byDriver ? <IdCard className="size-4 text-primary" aria-hidden="true" /> : <Truck className="size-4 text-primary" aria-hidden="true" />}
                 <span className="sr-only">{byDriver ? "Driver" : "Vehicle"}</span>
