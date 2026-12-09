@@ -30,6 +30,7 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
   const trip = stops.pickup && stops.delivery ? loadDistance(null, stops.pickup, stops.delivery, stops.middle).meters : null;
   const toPickup = stops.pickup && driver?.position ? haversineMeters([driver.position.longitude, driver.position.latitude], [stops.pickup.longitude, stops.pickup.latitude]) : null;
 
+  const created = useRef(false);
   const picker = <DriverPicker drivers={drivers} value={driverId} onChange={setDriverId} />;
 
   return (
@@ -52,9 +53,18 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
             }
             driver={driver ?? undefined}
             broker={other ? { orgName } : undefined}
-            onStops={(pickup, delivery, middle) => setStops({ pickup, delivery, middle })}
-            onClose={() => router.push("/loads")}
-            onCreated={(l) => router.push(`/loads/${l.id}`)}
+            onStops={(pickup, delivery, middle) =>
+              // Keep the same state when nothing moved, so the page does not render again for nothing.
+              setStops((prev) => (JSON.stringify(prev) === JSON.stringify({ pickup, delivery, middle }) ? prev : { pickup, delivery, middle }))
+            }
+            // The form calls onClose right after onCreated: stay on the way to the new load then.
+            onClose={() => {
+              if (!created.current) router.push("/loads");
+            }}
+            onCreated={(l) => {
+              created.current = true;
+              router.push(`/loads/${l.id}`);
+            }}
           />
         ) : (
           <section aria-label="New load" className="grid content-start gap-3 rounded-2xl border border-border bg-background p-5 shadow-sm">

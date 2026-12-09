@@ -12,6 +12,7 @@ import { ToneChip } from "@/loads/parts";
 import { AddStopButton, useExtraStops } from "@/loads/ExtraStops";
 import { PlaceField, type PickedPlace } from "@/loads/PlaceField";
 import { useRole } from "@/loads/RoleProvider";
+import { useFleet } from "@/fleet/FleetProvider";
 import { TimeField } from "@/loads/TimeField";
 import { colors, radius, space, themed, type } from "@/theme";
 
@@ -35,6 +36,7 @@ function nextReference(refs: string[], prefix: string): string {
 export default function NewLoadScreen() {
   const router = useRouter();
   const { role } = useRole();
+  const { units } = useFleet();
   const broker = role === "broker";
   const params = useLocalSearchParams<{ driver?: string }>();
 
@@ -168,7 +170,7 @@ export default function NewLoadScreen() {
                 </View>
                 <View style={styles.flex}>
                   <Text style={type.rowTitle}>{driver.name}</Text>
-                  <Text style={type.small} numberOfLines={1}>{[driver.vehicle?.name, driverState(driver).label].filter(Boolean).join(" · ")}</Text>
+                  <Text style={type.small} numberOfLines={1}>{[driver.vehicle?.name, driverState(driver, Date.now(), (k) => units.fmtSpeed(k)).label].filter(Boolean).join(" · ")}</Text>
                 </View>
                 <ToneChip label={picking ? "Close" : "Change"} tone="brand" icon={picking ? "chevron-up" : "chevron-down"} />
               </Pressable>

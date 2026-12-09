@@ -1,5 +1,5 @@
-import { isFixStale } from "@rio-gps/core/freshness";
-import { isVehiclePowerCut } from "@rio-gps/core/vehicle-status";
+import { isFixStale, maxFixAgeFor } from "@rio-gps/core/freshness";
+import { isVehiclePowerCut, vehicleLiveState } from "@rio-gps/core/vehicle-status";
 
 /**
  * Fleet data as the server sends it (GET /api/v1/locations/current) and the pure logic the
@@ -48,22 +48,27 @@ export interface CurrentLocationsResponse {
 export type FleetState = "moving" | "idle" | "stopped" | "power_cut" | "parked" | "offline" | "never_seen";
 export const MOVING_KPH = 5;
 
-export function fleetState(d: Pick<FleetDevice, "connectivity" | "location"> & { vehicle?: FleetDevice["vehicle"]; powerV?: number | null }, now: number = Date.now()): FleetState {
+/**
+ * The website's rule (packages/core vehicleLiveState, as in apps/web/src/lib/fleet-status.ts):
+ * a truck that was driving and has been silent 15 min is No signal; a parked tracker may stay
+ * quiet for hours (4 h 30 min); a parked fix stays true while the tracker reports.
+ */
+export function fleetState(d: Pick<FleetDevice, "connectivity" | "location"> & { vehicle?: FleetDevice["vehicle"]; powerV?: number | null; lastSeenAt?: string | null }, now: number = Date.now()): FleetState {
   if (d.connectivity === "never_seen" || !d.location) return d.connectivity === "offline" ? "offline" : "never_seen";
   const towed = d.vehicle?.type === "trailer";
-  const cut = isVehiclePowerCut(d.powerV, towed);
-  if (d.connectivity !== "online") return towed ? "parked" : cut ? "power_cut" : "offline";
-  // Online, but the newest position is old (stored records uploading, or no GNSS fix): its speed
-  // and ignition are history, so never Moving or Idling from it. Same rule as the website.
-  if (isFixStale(d.location.recordedAt, now)) return cut ? "power_cut" : "stopped";
-  if ((d.location.speedKph ?? 0) >= MOVING_KPH) return "moving";
-  if (cut) return "power_cut";
-  return d.location.ignition === true ? "idle" : "stopped";
+  const silent: FleetState = towed ? "parked" : isVehiclePowerCut(d.powerV, towed) ? "power_cut" : "offline";
+  // Without lastSeenAt the server's connectivity flag decides: online counts as seen just now.
+  const lastSeenAt = d.lastSeenAt ?? (d.connectivity === "online" ? new Date(now).toISOString() : null);
+  if (!lastSeenAt) return silent;
+  const state = vehicleLiveState({ towed, lastSeenAt, fix: { recordedAt: d.location.recordedAt, speedKph: d.location.speedKph, ignition: d.location.ignition }, powerV: d.powerV }, now);
+  // The server already counted it as not reporting (its threshold can be longer than the default).
+  if (d.connectivity !== "online" && (state === "moving" || state === "idle" || state === "stopped")) return silent;
+  return state;
 }
 
-/** Reporting, but the newest GPS position is too old to say what the vehicle is doing now. */
+/** Reporting, but the newest GPS position is too old to say what the vehicle is doing now (only a driving fix ages out). */
 export function hasStaleFix(d: Pick<FleetDevice, "connectivity" | "location">, now: number = Date.now()): boolean {
-  return d.connectivity === "online" && !!d.location && isFixStale(d.location.recordedAt, now);
+  return d.connectivity === "online" && !!d.location && isFixStale(d.location.recordedAt, now, maxFixAgeFor(d.location));
 }
 
 export const STATE_META: Record<FleetState, { label: string; color: string; soft: string }> = {

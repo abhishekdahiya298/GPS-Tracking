@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError } from "@/api";
 import { FadeInUp, PopIn, PressableScale } from "@/components/motion";
 import { driver, type LoadPaperwork, type PaperworkLine } from "@/driver/api";
-import { camera, files, flushPaperwork, pendingCount, photos, scan, sendPaperwork, type Captured } from "@/driver/capture";
+import { camera, dismissFailed, failedUploads, files, flushPaperwork, pendingCount, photos, scan, sendPaperwork, type Captured, type FailedUpload } from "@/driver/capture";
 import { driverStyles as ds } from "@/driver/parts";
 import { colors, radius, space, themed } from "@/theme";
 
@@ -39,11 +39,13 @@ export default function PaperworkScreen() {
   const [waiting, setWaiting] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [justSent, setJustSent] = useState<string | null>(null);
+  const [failed, setFailed] = useState<FailedUpload[]>([]);
 
   const load = useCallback(async () => {
     try {
       await flushPaperwork();
       setWaiting(await pendingCount(id, fuel));
+      setFailed(await failedUploads(id));
       setPw(await driver.paperwork(id));
       setError(null);
     } catch (e) {
@@ -53,6 +55,9 @@ export default function PaperworkScreen() {
   useFocusEffect(
     useCallback(() => {
       void load();
+      // While the screen is open, pending uploads keep trying every minute (not only on reopen).
+      const t = setInterval(() => void load(), 60_000);
+      return () => clearInterval(t);
     }, [load])
   );
 
@@ -132,6 +137,17 @@ export default function PaperworkScreen() {
           <Text style={[styles.bannerText, { color: colors.mutedForeground }]}>{waiting} pending {waiting === 1 ? "upload" : "uploads"}</Text>
           <Pressable accessibilityRole="button" onPress={() => void load()} hitSlop={10}>
             <Text style={{ color: colors.primary, fontWeight: "700" }}>Retry now</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {failed.length > 0 ? (
+        <View style={[styles.banner, { backgroundColor: colors.dangerSoft }]}>
+          <Ionicons name="close-circle" size={20} color={colors.danger} />
+          <Text style={[styles.bannerText, { color: colors.danger }]}>
+            {failed.length === 1 ? "1 upload didn't go through" : `${failed.length} uploads didn't go through`}: {failed[failed.length - 1]!.reason} Add it again.
+          </Text>
+          <Pressable accessibilityRole="button" onPress={() => void dismissFailed(id).then(() => setFailed([]))} hitSlop={10}>
+            <Text style={{ color: colors.primary, fontWeight: "700" }}>OK</Text>
           </Pressable>
         </View>
       ) : null}
