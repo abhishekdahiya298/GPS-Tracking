@@ -2,6 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Owner's list of 2026-12-09 (Notes: "Load app…") · in progress
+
+Order agreed by priority: 1) trial: no upgrade prompts for new customers (PR open) · 2) address search misses places Google has · 3) live map: driver panel covers the map; load page route · 4) Settings pages simpler · 5) phone app: loads and edit load like the web · 6) phone app live map sheet (drag height, close) · 7) messages between driver and dispatcher per load (design first) · 8) driver location interval (advice given in chat).
+
+- **Trial prompts**: during a free trial the top-bar trial chip, "See plans" and the side-menu trial card stay hidden until the last days (`trialReminderDays`, Console → Plans → trial, default 5). After the trial the Free plan badge and Upgrade show as before.
+
 ## Drivers page: truck tracker decides the driver's status · 2026-12-09 (PR open)
 
 - Problem: drivers in trucks with a live tracker showed "No signal" when their phone went quiet (TRUCK-203: tracker "just now", driver row "No signal · 3 h 53 min").
