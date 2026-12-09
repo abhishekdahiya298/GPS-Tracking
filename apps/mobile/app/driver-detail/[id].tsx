@@ -6,6 +6,7 @@ import { Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
 import { Button } from "@/components/ui";
 import { useNow } from "@/fleet/FleetProvider";
 import { loadsApi } from "@/loads/api";
+import { useRole } from "@/loads/RoleProvider";
 import { agoText, driverState, licenceChip, licenceDays } from "@/loads/model";
 import { LoadCard, ToneChip, toneColors } from "@/loads/parts";
 import { usePolled } from "@/loads/useLoads";
@@ -18,6 +19,7 @@ const KIND_LABEL: Record<string, string> = { licence: "Driver's licence", licens
 export default function DriverDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { can } = useRole();
   const now = useNow();
   const one = usePolled(() => loadsApi.driver(id), [id]);
   const docs = usePolled(() => loadsApi.driverDocs(id), [id]);
@@ -85,7 +87,7 @@ export default function DriverDetail() {
           ) : null}
           <View style={styles.pair}>
             {d.phone ? <Button variant="outline" title="Call" icon="call-outline" onPress={() => void Linking.openURL(`tel:${d.phone}`)} compact /> : null}
-            {d.app.state === "location_off" && d.app.canNotify ? <Button title="Ask to turn on" icon="location-outline" loading={asking} onPress={() => void ask()} compact /> : null}
+            {d.app.state === "location_off" && d.app.canNotify && can("vehicles.update") ? <Button title="Ask to turn on" icon="location-outline" loading={asking} onPress={() => void ask()} compact /> : null}
           </View>
         </Card>
 
@@ -95,7 +97,7 @@ export default function DriverDetail() {
         ) : (
           <Card style={styles.card}>
             <Text style={type.small}>No load right now.</Text>
-            <Button title={`New load for ${d.name.split(" ")[0]}`} icon="add" onPress={() => router.push({ pathname: "/load/new", params: { driver: d.id } })} />
+            {can("loads.write") ? <Button title={`New load for ${d.name.split(" ")[0]}`} icon="add" onPress={() => router.push({ pathname: "/load/new", params: { driver: d.id } })} /> : null}
           </Card>
         )}
 

@@ -11,6 +11,7 @@ import { setCustomerStatus } from "@/lib/organization-status";
 import { getPlatformPlanStats } from "@/lib/platform-plans";
 import { listPlans, organizationPlanAccess, periodOf, recordTrackerMonths, setCustomerPlan, updatePlan, usageStatement, loadAllowanceNotice } from "@/lib/plans";
 import { GET as vehiclesGET } from "@/app/api/vehicles/route";
+import { GET as planGET } from "@/app/api/plan/route";
 import { POST as createLoadPOST } from "@/app/api/loads/route";
 import { DELETE as loadDELETE, PATCH as loadPATCH } from "@/app/api/loads/[id]/route";
 import { POST as statusPOST } from "@/app/api/loads/[id]/status/route";
@@ -69,6 +70,8 @@ beforeAll(async () => {
   const [owner] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, "owner@northbound.test"));
   brokerAdminId = owner!.id;
   cookies.dispatch = await signIn("dispatch@northbound.test");
+  await createUserWithMembership({ email: "viewer@northbound.test", name: "Viewer", password: PASSWORD, organizationSlug: "northbound", role: "VIEWER" });
+  cookies.viewer = await signIn("viewer@northbound.test");
   await createUserWithMembership({ email: "root2@rio.test", name: "Root Two", password: PASSWORD, organizationSlug: "northbound", role: "VIEWER" });
   await db.update(schema.users).set({ isSuperAdmin: true }).where(eq(schema.users.email, "root2@rio.test"));
   cookies.root = await signIn("root2@rio.test");
@@ -78,6 +81,17 @@ afterAll(async () => {
 });
 
 describe("plans: what a customer can use", () => {
+  it("GET /api/plan says what the caller may do, so the phone app hides what a role can't use", async () => {
+    const perms = async (who: string) => ((await (await planGET(req("GET", "/api/plan", who))).json()) as { permissions: string[] }).permissions;
+    const dispatch = await perms("dispatch");
+    expect(dispatch).toContain("loads.write");
+    const viewer = await perms("viewer");
+    expect(viewer).toContain("loads.read");
+    expect(viewer).not.toContain("loads.write");
+    // Loads Starter has no GPS module: fleet permissions are not granted to anyone.
+    expect(dispatch).not.toContain("vehicles.update");
+  });
+
   it("a new customer starts on the chosen plan; the request context carries its modules", async () => {
     const ctx = await resolveTenantContext({ userId: brokerAdminId, isSuperAdmin: false, activeOrganizationId: null } as never);
     expect(ctx.modules).toEqual(["loads"]);

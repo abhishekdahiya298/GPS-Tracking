@@ -25,7 +25,9 @@ const LoadMap = inExpoGo ? null : lazy(() => import("@/loads/LoadMap"));
 /** Load details (F4 carriers, B3 brokers): map, where it is, who moves it, stops, paperwork, share. */
 export default function LoadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { role } = useRole();
+  const { role, can } = useRole();
+  // A Viewer reads the load; changing it (edit, deliver, cancel, links, packet) is for roles that may.
+  const write = can("loads.write");
   const router = useRouter();
   const { timeZone, units } = useFleet();
   const broker = role === "broker";
@@ -139,7 +141,7 @@ export default function LoadScreen() {
       <Stack.Screen
         options={{
           title: `Load ${l.reference}`,
-          headerRight: ended
+          headerRight: ended || !write
             ? undefined
             : () => (
                 <View style={styles.headActions}>
@@ -261,13 +263,13 @@ export default function LoadScreen() {
           ) : (
             <Text style={type.small}>{paper.error ?? "Loading…"}</Text>
           )}
-          {paper.data && paper.data.items.some((i) => i.docs.length) ? (
+          {write && paper.data && paper.data.items.some((i) => i.docs.length) ? (
             <Button variant="outline" title={paper.data.packet.sentAt ? "Email packet again" : "Email packet"} icon="mail-outline" loading={busy === "packet"} onPress={() => void emailPacket()} />
           ) : null}
         </Card>
 
-        {!ended ? <Button title={l.hasShipperLink ? "Share live link again" : "Share live link with customer"} icon="link-outline" loading={busy === "share"} onPress={() => void share()} /> : null}
-        {!ended ? <Text style={styles.hint}>Your customer sees the truck, the stops and the ETA, without signing in. Driver name and phone stay hidden.</Text> : null}
+        {!ended && write ? <Button title={l.hasShipperLink ? "Share live link again" : "Share live link with customer"} icon="link-outline" loading={busy === "share"} onPress={() => void share()} /> : null}
+        {!ended && write ? <Text style={styles.hint}>Your customer sees the truck, the stops and the ETA, without signing in. Driver name and phone stay hidden.</Text> : null}
       </ScrollView>
     </View>
   );

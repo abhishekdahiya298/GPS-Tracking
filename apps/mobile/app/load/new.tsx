@@ -291,5 +291,5 @@ const styles = themed(() => ({
   choiceOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   choiceText: { fontSize: 14, fontWeight: "700", color: colors.foreground },
   off: { opacity: 0.45 },
-  cancel: { fontSize: 16, color: colors.primary, fontWeight: "600" }
+  cancel: { fontSize: 15, color: colors.foreground, fontWeight: "600", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, overflow: "hidden", backgroundColor: colors.muted }
 }));
