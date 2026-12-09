@@ -12,6 +12,9 @@ import { getPlatformSettings } from "./platform-settings";
 import { likePattern, PAGE_SIZES } from "./fleet-list";
 import { toLoadSummary, withPaperwork, type LoadSummaryDto } from "./loads";
 import { driverDocuments } from "./paperwork";
+import { offlineThresholdSeconds } from "./env";
+import { isSilent } from "@rio-gps/core/freshness";
+import { vehicleLiveState } from "@rio-gps/core/vehicle-status";
 
 /**
  * Drivers and the vehicle each one drives now. One driver per vehicle at a time:
@@ -100,7 +103,21 @@ export interface DriverRow {
   status: "active" | "inactive";
   notes: string | null;
   assignedAt: string | null;
-  vehicle: { id: string; name: string; type: string; licensePlate: string | null; deviceId: string | null; moving: boolean; speedKph: number | null; lastSeenAt: string | null } | null;
+  vehicle: {
+    id: string;
+    name: string;
+    type: string;
+    licensePlate: string | null;
+    deviceId: string | null;
+    moving: boolean;
+    speedKph: number | null;
+    lastSeenAt: string | null;
+    /**
+     * The truck's tracker while it reports (the Vehicles rule, vehicleLiveState): the driver's status
+     * comes from it before the phone. Null with no tracker, or when the tracker is silent.
+     */
+    live: { moving: boolean; at: string } | null;
+  } | null;
   /** Driver-first: has the driver accepted this company? */
   link: { state: "pending" | "active" | "declined" | "left"; at: string | null };
   /** The open load this driver is on (by phone or truck), if any, with route, ETA and how far along it is. */
@@ -117,8 +134,27 @@ export interface DriverRow {
 /** Licence expiring within 30 days (or already expired). */
 const licenseSoon = sql`(d.license_expires_on is not null and d.license_expires_on <= (now() at time zone 'utc')::date + 30)`;
 
+/**
+ * The truck's tracker as the Vehicles page sees it (core vehicleLiveState), only while it still
+ * reports: moving or not, and since when its newest position holds.
+ */
+export function truckLive(
+  r: { v_dstatus?: unknown; v_last_seen?: unknown; v_seen?: unknown; v_speed?: unknown; v_ignition?: unknown; v_power?: unknown; v_type?: unknown },
+  nowMs: number,
+  offlineSeconds: number
+): { moving: boolean; at: string } | null {
+  if (r.v_dstatus !== "active" || !r.v_last_seen) return null;
+  const lastSeenAt = new Date(r.v_last_seen as string);
+  const fix = r.v_seen ? { recordedAt: new Date(r.v_seen as string), speedKph: r.v_speed == null ? null : Number(r.v_speed), ignition: r.v_ignition == null ? null : Boolean(r.v_ignition) } : null;
+  if (isSilent(lastSeenAt, fix, nowMs, offlineSeconds)) return null;
+  const power = r.v_power == null ? null : Number(r.v_power);
+  const state = vehicleLiveState({ towed: r.v_type === "trailer", lastSeenAt, fix, powerV: Number.isFinite(power) ? power : null }, nowMs, offlineSeconds);
+  return { moving: state === "moving", at: (fix?.recordedAt ?? lastSeenAt).toISOString() };
+}
+
 export async function listDriversPage(organizationId: string, q: DriverListQuery, opts: { id?: string } = {}) {
   const db = getDb();
+  const offlineSeconds = offlineThresholdSeconds();
   const staleMin = (await getPlatformSettings()).driverStaleMinutes;
   const search = q.search
     ? sql` and (d.name ilike ${likePattern(q.search)} or coalesce(d.phone, '') ilike ${likePattern(q.search)} or coalesce(d.email, '') ilike ${likePattern(q.search)} or coalesce(d.license_number, '') ilike ${likePattern(q.search)} or coalesce(v.name, '') ilike ${likePattern(q.search)})`
@@ -126,8 +162,16 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
   const base = sql`
     from drivers d
     left join vehicles v on v.id = d.vehicle_id and v.organization_id = d.organization_id
-    left join device_assignments a on a.vehicle_id = v.id and a.unassigned_at is null and a.organization_id = d.organization_id
-    left join current_locations cl on cl.device_id = a.device_id
+    -- The truck's device: a tracker always wins over a phone on the same vehicle (as on Vehicles),
+    -- and one row per driver even when a vehicle has two devices.
+    left join lateral (
+      select gd.id, gd.kind, gd.status, gd.last_seen_at from device_assignments da
+      join gps_devices gd on gd.id = da.device_id and gd.organization_id = d.organization_id
+      where da.vehicle_id = v.id and da.organization_id = d.organization_id and da.unassigned_at is null
+      order by (gd.kind = 'tracker') desc, gd.last_seen_at desc nulls last
+      limit 1
+    ) a on true
+    left join current_locations cl on cl.device_id = a.id
     left join driver_app_status s on s.driver_id = d.id
     left join current_locations pl on pl.device_id = d.phone_device_id
     where d.organization_id = ${organizationId}${search}${opts.id ? sql` and d.id = ${opts.id}` : sql``}`;
@@ -157,8 +201,10 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
   }[q.sort];
   const [rows, counts] = await Promise.all([
     db.execute<Record<string, unknown>>(sql`
-      select d.*, v.name as v_name, v.type as v_type, v.license_plate as v_plate, a.device_id as v_device,
+      select d.*, v.name as v_name, v.type as v_type, v.license_plate as v_plate, a.id as v_device,
+             a.kind as v_kind, a.status as v_dstatus, a.last_seen_at as v_last_seen,
              cl.speed_kph as v_speed, cl.recorded_at as v_seen, cl.latitude as v_lat, cl.longitude as v_lon,
+             cl.ignition as v_ignition, cl.raw_payload->>'externalPowerV' as v_power,
              pl.latitude as p_lat, pl.longitude as p_lon, pl.recorded_at as p_seen,
              s.signed_in as s_signed_in, s.permission as s_permission, s.location_enabled as s_loc, s.battery_pct as s_battery, s.charging as s_charging, s.last_report_at as s_report,
              pl.speed_kph as p_speed,
@@ -204,9 +250,11 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
       const seen = r.v_seen ? new Date(r.v_seen as string) : null;
       const phoneSeen = r.p_seen ? new Date(r.p_seen as string) : null;
       const app = appState(r.s_signed_in == null ? null : { signedIn: Boolean(r.s_signed_in), permission: (r.s_permission as string | null) ?? null, locationEnabled: r.s_loc == null ? null : Boolean(r.s_loc), lastReportAt: r.s_report ? new Date(r.s_report as string) : null }, now, staleMin * 60_000);
-      // The truck's tracker wins while it reported in the last 30 minutes; otherwise the newer of the two.
-      const trackerFresh = Boolean(seen && r.v_lat != null && now - seen.getTime() < 30 * 60_000);
-      const useTracker = r.v_lat != null && seen && (trackerFresh || !phoneSeen || seen >= phoneSeen);
+      const isTracker = r.v_kind === "tracker";
+      const truck = isTracker ? truckLive(r, now, offlineSeconds) : null;
+      // The truck's tracker wins while it reports (or reported in the last 30 minutes); otherwise the newer of the two.
+      const trackerFresh = Boolean(seen && r.v_lat != null && (truck || now - seen.getTime() < 30 * 60_000));
+      const useTracker = isTracker && r.v_lat != null && seen && (trackerFresh || !phoneSeen || seen >= phoneSeen);
       const where: DriverRow["where"] =
         useTracker && seen
           ? { latitude: Number(r.v_lat), longitude: Number(r.v_lon), at: seen.toISOString(), source: "tracker", phoneOff: app === "location_off" }
@@ -235,7 +283,8 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
               deviceId: (r.v_device as string | null) ?? null,
               speedKph: r.v_speed == null ? null : Number(r.v_speed),
               lastSeenAt: seen ? seen.toISOString() : null,
-              moving: Boolean(seen && now - seen.getTime() < 10 * 60_000 && Number(r.v_speed ?? 0) >= 5)
+              moving: Boolean(seen && now - seen.getTime() < 10 * 60_000 && Number(r.v_speed ?? 0) >= 5),
+              live: truck
             }
           : null,
         app: {

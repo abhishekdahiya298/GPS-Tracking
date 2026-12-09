@@ -5,6 +5,11 @@
  * A parked phone saves battery: it stops sending new positions but keeps checking in. So an old
  * position with a recent check-in is a driver who is stopped, not "No signal". "No signal" is only
  * for a phone that has stopped checking in (no internet, switched off, app closed by the system).
+ *
+ * The driver's truck tracker (the paid, more accurate product) comes first: while it reports, the
+ * driver is Driving or Stopped from the truck, whatever the phone does. A quiet phone never makes
+ * a driver in a live truck "No signal". The live map's "On phones" view passes no truck: it is
+ * about phones only.
  */
 export type DriverStatusKey = "driving" | "stopped" | "location_off" | "no_signal" | "signed_out" | "pending";
 
@@ -15,7 +20,15 @@ export interface DriverStatusInput {
   lastReportAt: string | null;
   /** The phone's last position. */
   position: { at: string; speedKph: number | null } | null;
+  /**
+   * The assigned truck's tracker while it reports (the caller decides that with vehicleLiveState):
+   * moving, and since when its newest position holds. Null when there is no tracker or it is silent.
+   */
+  truck?: { moving: boolean; at: string } | null;
 }
+
+/** Where the status came from: the truck's tracker or the driver's phone. */
+export type DriverStatusSource = "tracker" | "phone";
 
 export interface DriverStatus {
   key: DriverStatusKey;
@@ -23,6 +36,7 @@ export interface DriverStatus {
   label: string;
   /** Since when the status holds, ISO (stopped: last movement; no signal: last check-in). */
   since: string | null;
+  source: DriverStatusSource;
 }
 
 /** A position newer than this counts as "now" for driving. */
@@ -50,7 +64,8 @@ export const DRIVER_STATUS_COLOR: Record<DriverStatusKey, string> = {
 };
 
 export function driverStatus(d: DriverStatusInput, now = Date.now()): DriverStatus {
-  const s = (key: DriverStatusKey, since: string | null = null): DriverStatus => ({ key, label: DRIVER_STATUS_LABEL[key], since });
+  if (d.truck) return { key: d.truck.moving ? "driving" : "stopped", label: DRIVER_STATUS_LABEL[d.truck.moving ? "driving" : "stopped"], since: d.truck.at, source: "tracker" };
+  const s = (key: DriverStatusKey, since: string | null = null): DriverStatus => ({ key, label: DRIVER_STATUS_LABEL[key], since, source: "phone" });
   if (d.appState === "no_app") return s("pending");
   if (d.appState === "signed_out") return s("signed_out", d.lastReportAt);
   if (d.appState === "location_off") return s("location_off", d.lastReportAt);

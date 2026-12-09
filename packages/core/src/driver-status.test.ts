@@ -25,6 +25,23 @@ describe("driverStatus", () => {
   });
 });
 
+describe("driverStatus with a reporting truck tracker", () => {
+  it("a live truck is never no signal, even when the phone went quiet", () => {
+    const s = driverStatus({ appState: "stale", lastReportAt: ago(233), position: { at: ago(240), speedKph: 0 }, truck: { moving: false, at: ago(1) } }, NOW);
+    expect(s).toMatchObject({ key: "stopped", since: ago(1), source: "tracker" });
+  });
+  it("a moving truck makes the driver driving", () => {
+    expect(driverStatus({ appState: "sharing", lastReportAt: ago(1), position: null, truck: { moving: true, at: ago(0) } }, NOW)).toMatchObject({ key: "driving", source: "tracker" });
+  });
+  it("the truck wins over phone states too (no app, location off)", () => {
+    expect(driverStatus({ appState: "no_app", lastReportAt: null, position: null, truck: { moving: true, at: ago(0) } }, NOW).key).toBe("driving");
+    expect(driverStatus({ appState: "location_off", lastReportAt: ago(1), position: null, truck: { moving: false, at: ago(5) } }, NOW).key).toBe("stopped");
+  });
+  it("without a reporting truck the phone decides", () => {
+    expect(driverStatus({ appState: "stale", lastReportAt: ago(200), position: null, truck: null }, NOW)).toMatchObject({ key: "no_signal", source: "phone" });
+  });
+});
+
 describe("sinceText", () => {
   it.each([
     [0, "just now"],

@@ -2,6 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Drivers page: truck tracker decides the driver's status · 2026-12-09 (PR open)
+
+- Problem: drivers in trucks with a live tracker showed "No signal" when their phone went quiet (TRUCK-203: tracker "just now", driver row "No signal · 3 h 53 min").
+- Fix: `packages/core/src/driver-status.ts` takes an optional `truck` (moving, since when) and returns `source: "tracker" | "phone"`; `lib/drivers.ts` adds `vehicle.live` from `vehicleLiveState` (only while the tracker reports) and picks one device per vehicle, tracker first (a vehicle with a tracker and a phone no longer doubles the driver's row). Test: `tests/integration/drivers-truck-status.itest.ts`.
+- Open: several drivers' phones stop checking in for hours while driving (TRUCK-201, -06, 09, -04 on 9 Dec). That is the phone app being stopped in the background; check the phones' battery/background settings and the app's background location at the next mobile build.
+
 ## Company documents on a load (rate confirmation) · 2026-12-09 (local review, PR open)
 
 - The office can keep its own files with a load: Rate confirmation, Carrier packet, Invoice, Other (`load_documents.stop = "office"`, keys `office_*` in `lib/paperwork.ts`). Team upload only (`loads.write`); a driver upload can never become one.
