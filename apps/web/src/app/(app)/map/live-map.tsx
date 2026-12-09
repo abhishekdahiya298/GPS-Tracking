@@ -1467,10 +1467,11 @@ export function LiveMap({
       {/* One panel: bottom sheet on phones, side panel from md up. */}
       <aside
         aria-label="Vehicles"
+        data-map-list
         className={cn(
           "absolute inset-x-0 bottom-0 z-[2] flex flex-col rounded-t-xl border-t border-border bg-background shadow-pop transition-[height] duration-200",
           sheetOpen || historyFor ? "h-[70%]" : "h-[148px]",
-          "md:static md:order-1 md:h-auto md:w-[370px] md:shrink-0 md:rounded-none md:border-r md:border-t-0 md:shadow-none md:transition-none",
+          "md:relative md:inset-auto md:order-1 md:h-auto md:w-[370px] md:shrink-0 md:rounded-none md:border-r md:border-t-0 md:shadow-none md:transition-none",
           !panelOpen && "md:hidden"
         )}
       >

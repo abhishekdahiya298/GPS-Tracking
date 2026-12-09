@@ -15,6 +15,10 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 Order agreed by priority: 1) trial: no upgrade prompts for new customers (PR open) · 2) address search misses places Google has · 3) live map: driver panel covers the map; load page route · 4) Settings pages simpler · 5) phone app: loads and edit load like the web · 6) phone app live map sheet (drag height, close) · 7) messages between driver and dispatcher per load (design first) · 8) driver location interval (advice given in chat).
 
 - **Trial prompts**: during a free trial the top-bar trial chip, "See plans" and the side-menu trial card stay hidden until the last days (`trialReminderDays`, Console → Plans → trial, default 5). After the trial the Free plan badge and Upgrade show as before.
+## Live map: driver details no longer cover the map · 2026-12-09 (PR open)
+
+- Clicking a driver on the live map opens their details in the list column (replacing the list, with previous / next / close) instead of a 380 px panel floating over the map, which hid most of the map on laptops. Phones, and the case where the list is hidden, keep the floating panel.
+- Still open from the owner's list: a proper route line on the load page.
 
 ## Drivers page: truck tracker decides the driver's status · 2026-12-09 (PR open)
 

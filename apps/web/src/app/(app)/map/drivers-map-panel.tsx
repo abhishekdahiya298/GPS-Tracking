@@ -232,7 +232,19 @@ export function DriversMapPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [selected, quick, assign, ask]);
 
-  const dockHost = map?.getContainer().parentElement ?? null;
+  // The driver's details open in the list column, so the map stays in full view with the driver on it.
+  // Over the map only on phones (the list is a bottom sheet there) or when the list is hidden.
+  const [listHost, setListHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const find = () => {
+      const el = document.querySelector<HTMLElement>("[data-map-list]");
+      setListHost(el && el.offsetParent !== null && window.matchMedia("(min-width: 768px)").matches ? el : null);
+    };
+    find();
+    window.addEventListener("resize", find);
+    return () => window.removeEventListener("resize", find);
+  }, [selected]);
+  const dockHost = listHost ?? map?.getContainer().parentElement ?? null;
 
   return (
     <>
@@ -317,6 +329,7 @@ export function DriversMapPanel({
         dockHost &&
         createPortal(
           <DriverDock
+            inList={!!listHost}
             r={sel}
             info={sel.d.vehicle ? vehicleInfo[sel.d.vehicle.id] : undefined}
             position={selIndex >= 0 ? `${selIndex + 1} of ${shown.length} drivers` : null}
@@ -604,7 +617,7 @@ function useToday(deviceId: string | null): Today | null | "off" {
   return v;
 }
 
-function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLoad, onAssign, onNewLoad, onChangeDriver, onAsk }: { r: Row; info?: VehicleInfo; position: string | null; canLoads: boolean; onPrev: () => void; onNext: () => void; onClose: () => void; onLoad: (l: LoadSummaryDto) => void; onAssign: () => void; onNewLoad: () => void; onChangeDriver: (l: LoadSummaryDto) => void; onAsk: () => void }) {
+function DriverDock({ inList, r, info, position, canLoads, onPrev, onNext, onClose, onLoad, onAssign, onNewLoad, onChangeDriver, onAsk }: { /** Shown in the list column (map stays clear) instead of floating over the map. */ inList?: boolean; r: Row; info?: VehicleInfo; position: string | null; canLoads: boolean; onPrev: () => void; onNext: () => void; onClose: () => void; onLoad: (l: LoadSummaryDto) => void; onAssign: () => void; onNewLoad: () => void; onChangeDriver: (l: LoadSummaryDto) => void; onAsk: () => void }) {
   const u = useUnits();
   const t = useTime();
   const { d, loc, driving, speed } = r;
@@ -617,7 +630,13 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
   from.setHours(0, 0, 0, 0);
   const load = d.load;
   return (
-    <aside aria-label={`${d.name}: driver details`} className="absolute bottom-3 right-3 top-[68px] z-20 flex w-[380px] max-w-[calc(100%-24px)] animate-in flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-pop slide-in-from-right-4">
+    <aside
+      aria-label={`${d.name}: driver details`}
+      className={cn(
+        "absolute z-20 flex animate-in flex-col overflow-hidden bg-background",
+        inList ? "inset-0 slide-in-from-left-4" : "bottom-3 right-3 top-[68px] w-[380px] max-w-[calc(100%-24px)] rounded-2xl border border-border shadow-pop slide-in-from-right-4"
+      )}
+    >
       <div className="border-b border-border bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-primary)_8%,var(--color-background)),var(--color-background))] px-4 pb-3 pt-3.5">
         <div className="flex items-start gap-3">
           <span className="relative">
