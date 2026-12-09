@@ -8,6 +8,11 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - 9 Dec: all 8 drivers' iPhones (app 3.0.0) report "Always", so the gaps were app closures, not the setting.
 
 ## Drivers page: truck tracker decides the driver's status · 2026-12-09 (merged PR #140, Deploy #94)
+## Owner's list of 2026-12-09 (Notes: "Load app…") · in progress
+
+- **Address search misses businesses**: production runs the free search (OpenStreetMap/Photon); Google place search exists but needs `RIO_GOOGLE_MAPS_KEY` + `RIO_GOOGLE_MAPS_BROWSER_KEY` on the server and the Google package on the customer (owner: Google Cloud billing). Free fix shipped: paste a Google Maps link (full or `maps.app.goo.gl`) into the stop search; the pin and place name are read from the link (`parseMapLink` in `lib/geocode.ts`), the street address comes from our reverse lookup. Short links are followed on Google's short-link hosts only.
+- **Stops pasted from a rate confirmation** (2026-12-09): "TEB3 / 2651 Oldmans Crk Rd / Swedesboro, NJ, 08085" found nothing because of the site name in front, and OpenStreetMap lacks many US house numbers. `splitStopText` splits the name off (it becomes the stop name); US street addresses also go to the free US Census address service (`usCensusLookup`, house-number ranges, cached 7 days); a site is also searched by its name near the town; the same number on another street type ("309 Cedar St" for "Cedar Ln") is left out. Multi-line pastes keep their lines (both stop boxes). Checked on local: LongBang 1, TEB3 exact; ABE8 gives Amazon's site by name and Cedar Lane (no source has 309 Cedar Ln).
+## Drivers page: truck tracker decides the driver's status · 2026-12-09 (PR open)
 
 - Problem: drivers in trucks with a live tracker showed "No signal" when their phone went quiet (TRUCK-203: tracker "just now", driver row "No signal · 3 h 53 min").
 - Fix: `packages/core/src/driver-status.ts` takes an optional `truck` (moving, since when) and returns `source: "tracker" | "phone"`; `lib/drivers.ts` adds `vehicle.live` from `vehicleLiveState` (only while the tracker reports) and picks one device per vehicle, tracker first (a vehicle with a tracker and a phone no longer doubles the driver's row). Test: `tests/integration/drivers-truck-status.itest.ts`.
