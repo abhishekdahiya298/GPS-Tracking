@@ -138,11 +138,16 @@ export async function fetchHologramSessions(iccid: string, since: Date): Promise
   if (!res.ok) throw new AppError("HOLOGRAM_UNAVAILABLE", 502, `Hologram answered ${res.status}; try again later.`);
   const body = (await res.json()) as { data?: { linkid?: number; bytes?: number; session_begin?: string; timestamp?: string; network_name?: string }[] };
   const utc = (v: string | undefined) => (v ? Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v : `${v.replace(" ", "T")}Z`) : NaN);
-  // Only this SIM's sessions that ended (or are still open) after the instant.
+  // Only this SIM's sessions that began after the instant. The session that was already open
+  // when the tracker went silent carries its last reports, so it says nothing about the silence.
   const rows = (body.data ?? [])
     .filter((r) => r.linkid == null || String(r.linkid) === sim.linkId)
-    .map((r) => ({ bytes: Number(r.bytes) || 0, end: Number.isFinite(utc(r.timestamp)) ? utc(r.timestamp) : utc(r.session_begin), network: r.network_name ?? null }))
-    .filter((r) => Number.isFinite(r.end) && r.end > since.getTime())
+    .map((r) => {
+      const begin = utc(r.session_begin);
+      const end = utc(r.timestamp);
+      return { bytes: Number(r.bytes) || 0, begin, end: Number.isFinite(end) ? end : begin, network: r.network_name ?? null };
+    })
+    .filter((r) => Number.isFinite(r.begin) && r.begin > since.getTime())
     .sort((a, b) => b.end - a.end);
   return {
     status: mapHologramState(sim.state),
