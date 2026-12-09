@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceRoute, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, isLoadPositionStale, nextLoadStatus, type LoadStop } from "./loads.js";
+import { advanceRoute, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, isLoadPositionStale, nextLoadStatus, reachedExtraStops, type LoadStop } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -118,5 +118,30 @@ it("keeps repeat deliveries separate and estimates every leg", () => {
   });
   expect(loadDistance(123, pickup, delivery, [extra])).toEqual({
     estimated: true, meters: loadDistance(null, pickup, extra).meters + loadDistance(null, extra, delivery).meters
+  });
+});
+
+describe("reachedExtraStops", () => {
+  it("nothing is reached before the first pickup", () => {
+    expect(reachedExtraStops("invited", 0, 3)).toBe(0);
+    expect(reachedExtraStops("tracking", 0, 3)).toBe(0);
+    expect(reachedExtraStops("at_pickup", 0, 3)).toBe(0);
+  });
+  it("on the way to extra stop 2, extra stop 1 is reached", () => {
+    expect(reachedExtraStops("in_transit", 2, 3)).toBe(1);
+  });
+  it("at extra stop 2, stops 1 and 2 are reached", () => {
+    expect(reachedExtraStops("at_delivery", 2, 3)).toBe(2);
+    expect(reachedExtraStops("at_pickup", 2, 3)).toBe(2);
+  });
+  it("on the way to the final delivery, every extra stop is reached", () => {
+    expect(reachedExtraStops("in_transit", 4, 3)).toBe(3);
+    expect(reachedExtraStops("at_delivery", 4, 3)).toBe(3);
+  });
+  it("no extra stops: nothing to keep, new ones can be added", () => {
+    expect(reachedExtraStops("in_transit", 1, 0)).toBe(0);
+  });
+  it("unknown position keeps every extra stop", () => {
+    expect(reachedExtraStops("in_transit", undefined, 2)).toBe(2);
   });
 });

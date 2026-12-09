@@ -354,7 +354,14 @@ it("tracks mixed stops in order and only ends after the last delivery", async ()
   // Where the truck is now: the nearest town from our own list (no outside lookup).
   expect(view.near).toMatchObject({ name: expect.any(String), region: expect.any(String) });
   expect(view).not.toHaveProperty("driverPhone");
-  expect((await change("dispatch")).ok).toBe(false);
+  // Under way: a stop already reached can't move or go; stops still ahead can be added and removed.
+  const edit = (stops: object[]) => loadPATCH(req("PATCH", "/api/loads/" + id, "dispatch", { intermediateStops: stops }), p(id));
+  expect((await edit([second, first])).status).toBe(400);
+  expect((await edit([])).status).toBe(400);
+  const third = { ...DELIVERY, ...north(DELIVERY, -20000), kind: "delivery", address: "Extra drop" };
+  expect((await edit([first, second, third])).status).toBe(200);
+  expect((await (await loadGET(req("GET", "/api/loads/" + id, "dispatch"), p(id))).json()).intermediateStops.map((s: { address: string }) => s.address)).toEqual([first.address, second.address, third.address]);
+  expect((await change("dispatch")).status).toBe(200);
   expect(await ping({ ...first, ...north(first, 3000) }, 4)).toBe("in_transit");
   const detail = await loadGET(req("GET", "/api/loads/" + id, "dispatch"), p(id));
   expect(await detail.json()).toMatchObject({ stopIndex: 2, eta: { target: "pickup", distanceM: expect.any(Number) }, near: { name: expect.any(String) } });

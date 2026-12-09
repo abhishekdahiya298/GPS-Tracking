@@ -4,12 +4,12 @@ import { DateTimeField } from "@/components/app/date-field";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { LOAD_RADIUS_DEFAULT_M, type IntermediateStop, type StopKind } from "@rio-gps/core/loads";
+import { LOAD_RADIUS_DEFAULT_M, reachedExtraStops, type IntermediateStop, type LoadStatus, type StopKind } from "@rio-gps/core/loads";
 import { toWallTime } from "@rio-gps/core/timezones";
 import { PlaceField, type Place } from "@/components/app/place-field";
 import { useTime } from "@/components/app/time-context";
 
-type Draft = { id: number; kind: StopKind; place: Place | null; at: string; radiusM: number; number: string; was?: string | null; /** Chosen zone; null = from the address. */ tz: string | null };
+type Draft = { id: number; /** Already reached on a load under way: shown, not editable. */ fixed?: boolean; kind: StopKind; place: Place | null; at: string; radiusM: number; number: string; was?: string | null; /** Chosen zone; null = from the address. */ tz: string | null };
 
 /** A place carrying the stop's chosen time zone, for stopZone / stopAbbr. */
 export const zoned = (p: Place | null, tz: string | null | undefined) => (tz ? { ...(p ?? {}), timeZone: tz } : p);
@@ -52,18 +52,24 @@ export const addButton = "inline-flex h-7 w-fit cursor-pointer items-center gap-
 /** The form's own time picker for an extra stop (the dialog uses the same picker as its main stops). */
 export type StopTimeField = (stop: { id: number; label: string; place: Place | null; tz: string | null; at: string; zone: string; clear: () => void }) => ReactNode;
 
-export function useStops(initial: IntermediateStop[] = [], status?: string, timeField?: StopTimeField) {
+export function useStops(initial: IntermediateStop[] = [], status?: string, timeField?: StopTimeField, stopIndex?: number) {
   const t = useTime();
   const id = useRef(initial.length);
+  // Under way (picked up): the first pickup and the stops already reached are kept; stops ahead stay editable.
   const locked = !!status && !["invited", "tracking"].includes(status);
+  const reached = status ? reachedExtraStops(status as LoadStatus, stopIndex, initial.length) : 0;
   const [rows, setRows] = useState<Draft[]>(() => initial.map((s, i) => ({
-    id: i, kind: s.kind, place: { ...s, name: s.name ?? "" }, radiusM: s.radiusM, number: s.number ?? "", was: s.appointmentAt, tz: s.timeZone ?? null,
+    id: i, fixed: i < reached, kind: s.kind, place: { ...s, name: s.name ?? "" }, radiusM: s.radiusM, number: s.number ?? "", was: s.appointmentAt, tz: s.timeZone ?? null,
     at: s.appointmentAt ? toWallTime(s.appointmentAt, stopZone(s, t.timeZone)) : ""
   })));
-  // Always pickups before deliveries, each group in the order the dispatcher set.
-  const ordered = [...rows.filter((r) => r.kind === "pickup"), ...rows.filter((r) => r.kind === "delivery")];
-  const pickups = ordered.filter((r) => r.kind === "pickup");
-  const deliveries = ordered.filter((r) => r.kind === "delivery");
+  // Reached stops first as they happened; then pickups before deliveries, each group in the order the dispatcher set.
+  const fixedRows = rows.filter((r) => r.fixed);
+  const open = rows.filter((r) => !r.fixed);
+  const ordered = [...fixedRows, ...open.filter((r) => r.kind === "pickup"), ...open.filter((r) => r.kind === "delivery")];
+  const pickups = ordered.filter((r) => r.kind === "pickup" && !r.fixed);
+  const deliveries = ordered.filter((r) => r.kind === "delivery" && !r.fixed);
+  const fixedPickups = fixedRows.filter((r) => r.kind === "pickup").length;
+  const fixedDeliveries = fixedRows.length - fixedPickups;
 
   const update = (rid: number, patch: Partial<Draft>) => setRows((all) => all.map((r) => (r.id === rid ? { ...r, ...patch } : r)));
   const remove = (rid: number) => setRows((all) => all.filter((r) => r.id !== rid));
@@ -72,7 +78,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
     setRows((all) => {
       const r = all.find((x) => x.id === rid);
       if (!r) return all;
-      const group = all.filter((x) => x.kind === r.kind);
+      const group = all.filter((x) => x.kind === r.kind && !x.fixed);
       const i = group.indexOf(r);
       const other = group[i + by];
       if (!other) return all;
@@ -90,9 +96,11 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
     return { place: last.place, at: last.at, number: last.number, tz: last.tz };
   };
 
-  const row = (r: Draft, n: number, of: number) => {
+  /** One editable stop; `i` is its place among the editable stops of its kind. */
+  const row = (r: Draft, i: number, of: number) => {
+    const n = i + (r.kind === "pickup" ? fixedPickups + 2 : fixedDeliveries + 1);
     const label = `${r.kind === "pickup" ? "Pickup" : "Delivery"} ${n}`;
-    const first = n - (r.kind === "pickup" ? 2 : 1) <= 0;
+    const first = i === 0;
     return (
       <div key={r.id} className={STOP_GRID}>
         <StopLabel kind={r.kind} title={label} zone={r.place || r.tz ? stopAbbr(zoned(r.place, r.tz), r.at, t.timeZone, r.was) : null} />
@@ -109,7 +117,7 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
           <button type="button" className={iconButton} disabled={first} onClick={() => move(r.id, -1)} aria-label={`Move ${label} earlier`} title="Earlier">
             <ArrowUp className="size-3.5" aria-hidden="true" />
           </button>
-          <button type="button" className={iconButton} disabled={n >= of} onClick={() => move(r.id, 1)} aria-label={`Move ${label} later`} title="Later">
+          <button type="button" className={iconButton} disabled={i >= of - 1} onClick={() => move(r.id, 1)} aria-label={`Move ${label} later`} title="Later">
             <ArrowDown className="size-3.5" aria-hidden="true" />
           </button>
           <button type="button" className={iconButton} onClick={() => remove(r.id)} aria-label={`Remove ${label}`} title="Remove">
@@ -121,18 +129,18 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
   };
 
   const full = rows.length >= 48;
-  const pickupsEditor = locked ? null : (
+  const pickupsEditor = (
     <>
-      {pickups.map((r, i) => row(r, i + 2, pickups.length + 1))}
+      {pickups.map((r, i) => row(r, i, pickups.length))}
       <button type="button" disabled={full} className={addButton} style={{ color: ink(STOP_COLOR.pickup), borderColor: `${STOP_COLOR.pickup}66` }} onClick={addPickup}>
         <Plus className="size-3.5" aria-hidden="true" /> Add pickup
       </button>
     </>
   );
-  const deliveriesEditor = locked ? null : <>{deliveries.map((r, i) => row(r, i + 1, deliveries.length))}</>;
-  const lockedList = locked && ordered.length ? (
+  const deliveriesEditor = <>{deliveries.map((r, i) => row(r, i, deliveries.length))}</>;
+  const lockedList = fixedRows.length ? (
     <ul className="m-0 grid list-none gap-1 p-0 text-sm">
-      {ordered.map((r, i) => (
+      {fixedRows.map((r, i) => (
         <li key={r.id}>
           {i + 2} · {r.kind === "pickup" ? "Pickup" : "Delivery"} · {r.place?.address}
           {r.number ? ` · #${r.number}` : ""}
@@ -151,28 +159,27 @@ export function useStops(initial: IntermediateStop[] = [], status?: string, time
     setTime: (rid: number, at: string) => update(rid, { at }),
     /** Set an extra stop's time zone (null = from the address). */
     setZone: (rid: number, tz: string | null) => update(rid, { tz }),
-    pickupCount: pickups.length + 1,
-    deliveryCount: deliveries.length + 1,
+    pickupCount: pickups.length + fixedPickups + 1,
+    deliveryCount: deliveries.length + fixedDeliveries + 1,
+    /** "Remove last delivery" can only take back a delivery that is still ahead. */
+    canPopDelivery: deliveries.length > 0,
     full,
     addDelivery,
     popDelivery,
     locked,
     incomplete: rows.some((r) => !r.place),
     invalidTime: rows.some((r) => missingHour(zoned(r.place, r.tz), r.at, t.timeZone)),
-    payload: () =>
-      locked
-        ? {}
-        : {
-            intermediateStops: ordered.map((r) => ({
-              ...r.place,
-              kind: r.kind,
-              name: r.place?.name || null,
-              radiusM: r.radiusM,
-              number: r.number.trim() || null,
-              timeZone: r.tz,
-              appointmentAt: r.at ? appointmentUtc(r.at, stopZone(zoned(r.place, r.tz), t.timeZone), r.was ?? undefined).toISOString() : null
-            }))
-          }
+    payload: () => ({
+      intermediateStops: ordered.map((r) => ({
+        ...r.place,
+        kind: r.kind,
+        name: r.place?.name || null,
+        radiusM: r.radiusM,
+        number: r.number.trim() || null,
+        timeZone: r.tz,
+        appointmentAt: r.at ? appointmentUtc(r.at, stopZone(zoned(r.place, r.tz), t.timeZone), r.was ?? undefined).toISOString() : null
+      }))
+    })
   };
 }
 

@@ -2,6 +2,11 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Edit a load under way: add pickups and deliveries · 2026-12-10 (PR open)
+- Owner report: after pickup, Edit load had no "Add pickup" / "Add delivery" and the server refused stop changes ("Change the stop order before the first pickup").
+- Now: the first pickup and the stops already reached are shown as they happened and can't change; stops still ahead can be added, removed and reordered (popup and full edit page). Rule in `packages/core` `reachedExtraStops(status, stopIndex, count)`; the API checks the reached stops are unchanged.
+- Tests: core unit tests; loads.itest (reorder or remove a reached stop → 400, add a delivery ahead → 200, tracking still ends after the last delivery). Checked in the browser on an in-transit load.
+
 ## New load page fixed, and Playwright tests in the repo · 2026-12-10 (combined PR with #157, #158, #159)
 - `/loads/new` (the dashboard's "New load" link) re-rendered in a loop in the production build (thousands of times a second), so picking a delivery and "Create & assign" did not work. The form now tells the page about the stops only when one really changes, and the page keeps its state when nothing moved.
 - After "Create & assign" the page now opens the new load (it went back to the list before: `onClose` ran right after `onCreated`).
