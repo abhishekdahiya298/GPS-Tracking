@@ -54,6 +54,8 @@ export const loadDocuments = pgTable(
     capturedAt: timestamp("captured_at", { withTimezone: true }),
     driverId: uuid("driver_id").references(() => drivers.id, { onDelete: "set null" }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    /** Company documents (stop "office", e.g. a rate confirmation): add this file to the load packet. */
+    includeInPacket: boolean("include_in_packet").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp("deleted_at", { withTimezone: true })
   },

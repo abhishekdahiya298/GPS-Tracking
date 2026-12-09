@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { requirePermission, requireTenantContext } from "@/lib/authz";
 import { assertSameOrigin } from "@/lib/csrf";
 import { errorResponse } from "@/lib/errors";
-import { documentFile, loadPaperwork, removeLoadDocument } from "@/lib/paperwork";
-import { requestMeta } from "@/lib/request-meta";
+import { z } from "zod";
+import { documentFile, loadPaperwork, removeLoadDocument, setDocumentInPacket } from "@/lib/paperwork";
+import { readJson, requestMeta } from "@/lib/request-meta";
+import { parseOrThrow } from "@/lib/vehicles";
 
 export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string; docId: string }> };
@@ -28,6 +30,21 @@ export async function GET(request: Request, { params }: Params) {
     });
   } catch (err) {
     return errorResponse(err, { route: "loads.document_get" });
+  }
+}
+
+/** PATCH {includeInPacket}: a company document goes into the load packet, or stays out of it. */
+export async function PATCH(request: Request, { params }: Params) {
+  try {
+    assertSameOrigin(request);
+    const ctx = await requireTenantContext(request);
+    requirePermission(ctx, "loads.write");
+    const { id, docId } = await params;
+    const body = parseOrThrow(z.object({ includeInPacket: z.boolean() }), await readJson(request));
+    await setDocumentInPacket(ctx, id, docId, body.includeInPacket, requestMeta(request));
+    return NextResponse.json(await loadPaperwork(ctx.organizationId, id));
+  } catch (err) {
+    return errorResponse(err, { route: "loads.document_patch" });
   }
 }
 

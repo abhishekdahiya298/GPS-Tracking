@@ -93,3 +93,5 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 - Claude agents could not push, merge or deploy (safety rules); the owner did those. A human developer or Codex with credentials follows the normal GitHub flow but still needs the owner's go-ahead for production.
 - 2026-12-02: Developers and coding agents use the feature index to trace current behavior before editing. Update feature intent and verification alongside behavior changes so the next contributor can find the reason in Git.
 - Store submissions, legal attestations, passwords and payments are always done by the owner.
+
+- **2026-12-09 · Company documents are office-only.** A rate confirmation shows prices the driver should not see, so company documents are a separate kind of load document that is never returned to the driver app, and each one is opt-in for the load packet (default off) so nothing internal is emailed by accident.

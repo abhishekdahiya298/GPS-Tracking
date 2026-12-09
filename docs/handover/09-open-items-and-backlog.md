@@ -2,6 +2,15 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Company documents on a load (rate confirmation) · 2026-12-09 (local review, PR open)
+
+- The office can keep its own files with a load: Rate confirmation, Carrier packet, Invoice, Other (`load_documents.stop = "office"`, keys `office_*` in `lib/paperwork.ts`). Team upload only (`loads.write`); a driver upload can never become one.
+- The driver never sees them: they are left out of driver paperwork lists, the driver app's paperwork answer, the driver's document history and the shipment timeline (no `paperwork_added` event), and they do not trigger the automatic packet.
+- Each file has an **In packet** switch (`load_documents.include_in_packet`, migration 0056, additive, default off; `PATCH /api/loads/[id]/documents/[docId]`). Files switched on are listed on the packet's first page and added before the driver's documents.
+- UI: "Company documents" block in Load → Paperwork, and a Documents card beside the form on Edit load (`loads/[id]/company-documents.tsx`).
+- Local: the workspace's Start button now applies database changes (`pnpm db:migrate`) after Docker is up.
+- Still open: no company documents when creating a load (the load has no id yet; add them from Edit or the load page); the phone app has no screen for them, by design.
+
 ## Load packet PDF redesign · 2026-12-09 (local review, PR open)
 
 - The packet's first page is now a designed summary (`apps/web/src/lib/load-packet-pdf.ts`, pure drawing): navy header with company and load number, status, one card per stop with appointment (stop's local time) and pickup/delivery number, a details grid, and a paperwork checklist with coloured status. The event timeline is gone from the PDF.

@@ -1,0 +1,1 @@
+ALTER TABLE "load_documents" ADD COLUMN "include_in_packet" boolean DEFAULT false NOT NULL;
