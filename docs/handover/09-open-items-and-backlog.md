@@ -2,6 +2,10 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## App version 3.0.1 · 2026-12-10 (PR open)
+- TestFlight upload of 3.0.0 (29) was refused: Apple already approved a 3.0.0, so its version train is closed (errors 90062, 90186). App version is now 3.0.1; the build number still auto-increments on EAS.
+- Apple warning 90725: from April 2027 builds must use the iOS 27 SDK (Xcode 27). Current builds use iOS 26.5; move the EAS image / Expo SDK before then.
+
 ## App wording matches the website and canvas · 2026-12-10 (PR open, needs a store build)
 - One duration style everywhere ("1 h 5 min", "2 h"): trips, loads, late and no-location alerts.
 - Loads list shows how late ("About 25 min late"), like the load page.
