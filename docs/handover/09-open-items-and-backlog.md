@@ -15,6 +15,12 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 Order agreed by priority: 1) trial: no upgrade prompts for new customers (PR open) · 2) address search misses places Google has · 3) live map: driver panel covers the map; load page route · 4) Settings pages simpler · 5) phone app: loads and edit load like the web · 6) phone app live map sheet (drag height, close) · 7) messages between driver and dispatcher per load (design first) · 8) driver location interval (advice given in chat).
 
 - **Trial prompts**: during a free trial the top-bar trial chip, "See plans" and the side-menu trial card stay hidden until the last days (`trialReminderDays`, Console → Plans → trial, default 5). After the trial the Free plan badge and Upgrade show as before.
+## Settings pages simpler · 2026-12-09 (PR open)
+
+- Settings → Company and My account now use one list of sections on the left (icon, title, a one-line summary of the current choice) and show one section at a time on the right; the open section is kept in the link (`?s=map`). Component: `components/app/settings-sections.tsx`.
+- Company: "Units, time zone & clock", "Map look", "Load paperwork & emails". My account: Profile, Time zone & clock, Look & feel, Password & sign-in, Delete account (red, last).
+- Next: the same layout for Team, Places and Plan & billing if the owner likes it; the Basics card is a little narrower than its column.
+
 ## Live map: driver details no longer cover the map · 2026-12-09 (PR open)
 
 - Clicking a driver on the live map opens their details in the list column (replacing the list, with previous / next / close) instead of a 380 px panel floating over the map, which hid most of the map on laptops. Phones, and the case where the list is hidden, keep the floating panel.
