@@ -9,10 +9,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Battery from "expo-battery";
 import * as Location from "expo-location";
+import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
 import { driver, driverTokens } from "./api";
-import { mergeQueue, permissionFrom, toPoints, type Permission, type ReportPoint } from "./model";
+import { mergeQueue, permissionFrom, stillSharingDelaySeconds, toPoints, type Permission, type ReportPoint } from "./model";
 
 export const LOCATION_TASK = "rio-driver-location";
 const QUEUE_KEY = "rio.driver-queue";
@@ -69,9 +70,35 @@ export async function sendReport(newPoints: ReportPoint[] = []): Promise<boolean
   }
 }
 
+const STILL_SHARING_ID = "rio-still-sharing";
+
+/** Cancels the "stopped sharing" reminder. */
+export async function cancelStillSharing(): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(STILL_SHARING_ID).catch(() => undefined);
+}
+
+/** Pushes the "stopped sharing" reminder back while fixes keep coming (see model stillSharingDelaySeconds). */
+async function armStillSharing(points: ReportPoint[]): Promise<void> {
+  const seconds = stillSharingDelaySeconds(points);
+  await cancelStillSharing();
+  if (seconds == null) return;
+  await Notifications.scheduleNotificationAsync({
+    identifier: STILL_SHARING_ID,
+    content: {
+      title: "RIO GPS stopped sharing your location",
+      body: "Your company can't see your truck. Tap to turn sharing back on.",
+      ...(Platform.OS === "android" ? {} : { sound: "default" }),
+      data: { kind: "still_sharing" }
+    },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds, ...(Platform.OS === "android" ? { channelId: "alerts" } : {}) }
+  }).catch(() => undefined);
+}
+
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
-  await sendReport(toPoints(data.locations));
+  const points = toPoints(data.locations);
+  await armStillSharing(points);
+  await sendReport(points);
 });
 
 /** Starts sharing (after the driver allowed location). Safe to call again. */
@@ -104,6 +131,7 @@ export async function startTracking(companyName: string): Promise<boolean> {
 }
 
 export async function stopTracking(): Promise<void> {
+  await cancelStillSharing();
   try {
     if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
   } catch {

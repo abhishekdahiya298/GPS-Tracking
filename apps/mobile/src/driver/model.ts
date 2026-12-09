@@ -221,3 +221,21 @@ export function canFinish(load: DriverLoad) {
   const count = load.intermediateStops?.length ?? 0;
   return (!count || (load.stopIndex ?? 0) > count) && (load.status === "in_transit" || load.status === "at_delivery");
 }
+
+/**
+ * "Still sharing?" reminder. A phone that stops sending mid-drive was most likely closed (an
+ * iPhone never restarts a swiped-away app). While driving, fixes arrive every minute, so after a
+ * fix at highway speed the phone schedules a local reminder and every newer batch pushes it
+ * back. If the app is closed, the phone itself shows it and one tap starts sharing again.
+ * Parked phones get no location updates at all, so the reminder is armed only at highway
+ * speed: slowing down to park sends slower fixes first, which cancel it.
+ */
+export const STILL_SHARING_KPH = 30;
+export const STILL_SHARING_AFTER_MS = 20 * 60_000;
+
+/** Seconds until the reminder, or null to cancel it (newest point below highway speed, or none). */
+export function stillSharingDelaySeconds(points: ReportPoint[]): number | null {
+  const newest = points.reduce<ReportPoint | null>((a, p) => (!a || p.recordedAt > a.recordedAt ? p : a), null);
+  if (!newest || (newest.speedKph ?? 0) < STILL_SHARING_KPH) return null;
+  return STILL_SHARING_AFTER_MS / 1000;
+}

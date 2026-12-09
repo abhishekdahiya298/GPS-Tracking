@@ -2,6 +2,11 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Phone app: "stopped sharing" reminder · 2026-12-09 (PR open, needs a store build)
+
+- Drivers' iPhones stop sharing when the app is swiped closed (TRUCK-201 on 9 Dec: last fix 106 km/h, then 5 h silent). The app now schedules a local reminder after highway-speed fixes and keeps pushing it back; if the app dies mid-drive the phone shows it and one tap restarts sharing. See 08-mobile-app.md.
+- Ships with the next App Store / Play build (owner submits).
+
 ## Drivers page: truck tracker decides the driver's status · 2026-12-09 (PR open)
 
 - Problem: drivers in trucks with a live tracker showed "No signal" when their phone went quiet (TRUCK-203: tracker "just now", driver row "No signal · 3 h 53 min").
