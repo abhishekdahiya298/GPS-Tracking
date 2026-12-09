@@ -2,6 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Drivers page: why "No signal" · 2026-12-09 (PR open)
+
+- Under "No signal" the row now says why, from what the phone last reported, and what to ask the driver (hover): battery ≤ 10 % and not charging → ran flat; "While using" → set "Always" / "Allow all the time"; Android → battery saver, set Battery "Unrestricted"; iPhone on Always → most likely swiped closed, off or no internet. Rule: `noSignalReason` in `packages/core/src/driver-status.ts`; the row carries `app.permission` and `app.platform`.
+- 9 Dec: all 8 drivers' iPhones (app 3.0.0) report "Always", so the gaps were app closures, not the setting.
+
+## Drivers page: truck tracker decides the driver's status · 2026-12-09 (merged PR #140, Deploy #94)
 ## Live map: driver details no longer cover the map · 2026-12-09 (PR open)
 
 - Clicking a driver on the live map opens their details in the list column (replacing the list, with previous / next / close) instead of a 380 px panel floating over the map, which hid most of the map on laptops. Phones, and the case where the list is hidden, keep the floating panel.
