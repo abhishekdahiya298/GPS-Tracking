@@ -35,6 +35,10 @@ Order agreed by priority: 1) trial: no upgrade prompts for new customers (PR ope
 - Still open: a "still here" check-in for a parked iPhone (and for a phone parked on a load). It needs a silent notification from the server that wakes the app. Test the pace change on real phones before the store build.
 - Also checked: the full Edit load form (`?full=1`) already uses the new address search and date picker; Team, Places and Plan & billing are single lists or a summary page, so the Settings section layout was not applied to them.
 
+## App: Viewers no longer see buttons they can't use · 2026-12-09 (PR open, needs a store build for the app part)
+
+- Found in the simulator signed in as the Viewer of Demo · Free (internal & testing): "+ New load", Edit, Deliver/Cancel, live link and Email packet all showed and would fail with 403.
+- `GET /api/plan` now also returns `permissions` (what the caller's role may do on this plan). The app's `useRole().can("loads.write")` hides New load (Driver + Load, Loads, driver page), Edit, the "…" actions, Share live link and Email packet; "Ask to turn on" needs `vehicles.update`. Older servers send nothing and the app shows everything, as before; the server still checks every write.
 ## App simulator pass: load form fixes · 2026-12-09 (PR open, needs a store build)
 
 Found while testing the app in the iPhone simulator (owner of Demo · RIO Fleet, light and dark):

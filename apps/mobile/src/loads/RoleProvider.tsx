@@ -16,6 +16,8 @@ interface RoleValue {
   /** Days left in the free trial, or null when not on a trial. */
   trialDays: number | null;
   locked: (feature: string) => boolean;
+  /** The person's role allows this ("loads.write"). True until the plan has loaded, and on older servers. */
+  can: (permission: string) => boolean;
   refresh(): Promise<void>;
 }
 
@@ -66,7 +68,7 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   const value = useMemo<RoleValue>(() => {
     const end = plan?.trialEndsAt ? new Date(plan.trialEndsAt).getTime() : null;
     const trialDays = end && end > Date.now() ? Math.ceil((end - Date.now()) / 86_400_000) : null;
-    return { role, plan, trialDays, locked: (f) => !!plan?.lockedFeatures.includes(f), refresh };
+    return { role, plan, trialDays, locked: (f) => !!plan?.lockedFeatures.includes(f), can: (p) => !plan?.permissions || plan.permissions.includes(p), refresh };
   }, [role, plan, refresh]);
 
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>;
