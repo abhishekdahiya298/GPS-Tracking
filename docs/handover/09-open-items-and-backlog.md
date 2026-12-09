@@ -62,6 +62,7 @@ Found by parallel Playwright agents on a local production build with demo data (
 - Trip history custom days kept the old window's start time. Picking a new first day now starts at 00:00–23:59.
 - Devices page said Online for a truck silent 15 min after driving; it now uses the Vehicles silence rule.
 - "Ask to turn on location" is only offered when the driver's phone can get notifications (was a 400 + console error).
+- Free Basic Loads notice said "4 of 5 included loads used · extra loads are at no extra charge" while New load said "5 of 5" and refused. A plan with a hard monthly load limit now counts loads created (like the limit) and says the plan stops new loads. Integration test added.
 - Not changed (by design): a plan feature set to "Hide" in Console → Plans redirects to the dashboard instead of a lock page.
 
 ## Settings pages simpler · 2026-12-09 (PR open)
