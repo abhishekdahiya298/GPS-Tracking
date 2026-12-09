@@ -10,6 +10,8 @@ export interface PlanInfo {
   /** Show the trial reminder in the last N days (older servers leave it out: 5). */
   trialReminderDays?: number;
   lockedFeatures: string[];
+  /** What the signed-in person may do ("loads.write", …). Older servers leave it out: then everything shows and the server decides. */
+  permissions?: string[];
 }
 
 export interface StopInput {
@@ -102,7 +104,7 @@ interface SavedPlace {
 }
 
 export const loadsApi = {
-  plan: () => api.get<{ plan: PlanInfo | null }>("plan").then((r) => r.plan),
+  plan: () => api.get<{ plan: PlanInfo | null; permissions?: string[] }>("plan").then((r) => (r.plan ? { ...r.plan, permissions: r.permissions } : null)),
   list: (filter: "active" | "ended" | "all" = "all") => api.get<{ loads: LoadSummary[] }>("loads", { filter }).then((r) => r.loads),
   get: (id: string) => api.get<LoadDetail>(`loads/${id}`),
   /** Edit load (U8): only the fields sent change. The server tells the driver's app. */
