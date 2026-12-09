@@ -49,6 +49,16 @@ function DriverStatusPill({ k, tail }: { k: DriverStatusKey; tail: string | null
   );
 }
 
+/** One status per driver: the truck's tracker while it reports, otherwise the phone. */
+function driverNow(d: DriverRow) {
+  return driverStatus({
+    appState: d.app.state,
+    lastReportAt: d.app.lastReportAt,
+    position: d.where?.source === "phone" ? { at: d.where.at, speedKph: d.app.speedKph } : null,
+    truck: d.vehicle?.live ?? null
+  });
+}
+
 function DriverWhere({ d }: { d: DriverRow }) {
   const w = d.where;
   const a = useAddressState(w ? w.latitude : null, w ? w.longitude : null, false);
@@ -251,9 +261,9 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           if (d.status === "inactive") return <span className="text-xs text-muted-foreground">Off</span>;
           if (d.link.state !== "active") return <span className="text-xs text-muted-foreground">{d.link.state === "pending" ? "Not sharing until they accept" : "Not sharing with you"}</span>;
           const where = <DriverWhere d={d} />;
-          // The driver's own status from their phone (same rule as the Drivers map); trucks have theirs on Vehicles.
-          const st = driverStatus({ appState: d.app.state, lastReportAt: d.app.lastReportAt, position: d.where?.source === "phone" ? { at: d.where.at, speedKph: d.app.speedKph } : null });
-          const tail = st.key === "driving" ? u.fmtSpeed(d.app.speedKph ?? 0) : st.key === "stopped" || st.key === "no_signal" ? sinceText(st.since) : null;
+          // The truck's tracker first while it reports, otherwise the driver's phone (core driver-status).
+          const st = driverNow(d);
+          const tail = st.key === "driving" ? u.fmtSpeed((st.source === "tracker" ? d.vehicle?.speedKph : d.app.speedKph) ?? 0) :st.key === "stopped" || st.key === "no_signal" ? sinceText(st.since) : null;
           return (
             <span className="grid min-w-0 gap-1">
               <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
@@ -558,7 +568,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           onRowClick={(d) => router.push(`/drivers/${d.id}`)}
           rowLabel={(d) => `Open ${d.name}'s record`}
           mobileRow={(d) => {
-            const st = driverStatus({ appState: d.app.state, lastReportAt: d.app.lastReportAt, position: d.where?.source === "phone" ? { at: d.where.at, speedKph: d.app.speedKph } : null });
+            const st = driverNow(d);
             const live = d.status === "active" && d.link.state === "active";
             return (
               <div className={cn("flex min-w-0 items-start gap-3", d.status === "inactive" && "opacity-60")}>
