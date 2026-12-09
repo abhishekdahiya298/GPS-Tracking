@@ -6,9 +6,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState, Linking, Platform } from "react-native";
 import { driver, type DriverCompany, type DriverRequest, type LoadAnswer, type LoadRequest } from "./api";
 import { useDriverSession } from "./DriverSession";
-import type { DriverLoad, Permission } from "./model";
+import { trackingPace, type DriverLoad, type Permission } from "./model";
 import { openNavigation } from "@/nav/navChoice";
-import { phonePermission, sendReport, startTracking } from "./tracking";
+import { phonePermission, sendReport, setTrackingPace, startTracking } from "./tracking";
 
 interface DriverData {
   loads: DriverLoad[] | null;
@@ -49,8 +49,11 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
     if (p.permission !== "off" && company) void startTracking(company);
     if (await sendReport()) setLastSentAt(new Date().toISOString());
     try {
-      setLoads(await driver.loads());
+      const mine = await driver.loads();
+      setLoads(mine);
       setLoadsError(false);
+      // Every minute on a load; every 5 minutes between loads, to save the battery.
+      if (p.permission !== "off" && company) void setTrackingPace(company, trackingPace(mine));
     } catch {
       setLoadsError(true);
     }

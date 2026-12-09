@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canFinish, driverStop, ago, currentLoad, inviteToken, mergeQueue, permissionFrom, toPoints, type DriverLoad } from "./model";
+import { canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -84,4 +84,17 @@ it("navigates to the current pickup and only offers Finish on the final leg", ()
   expect(canFinish({ ...load, stopIndex: 2 })).toBe(true);
   expect(driverStop({ ...load, stopIndex: 2 })).toMatchObject({ kind: "delivery", lat: 44 });
   expect(driverStop({ ...load, status: "delivered" })).toBeNull();
+});
+
+it("shares less often between loads", () => {
+  const l = (status: string) => ({ id: "a", status }) as DriverLoad;
+  expect(trackingPace(null)).toBe("load"); // not known yet: keep the precise pace
+  expect(trackingPace([])).toBe("idle");
+  expect(trackingPace([l("delivered")])).toBe("idle");
+  expect(trackingPace([l("delivered"), l("in_transit")])).toBe("load");
+  expect(trackingPace([l("invited")])).toBe("load");
+  expect(paceSettings("load", true)).toMatchObject({ precise: true, distanceM: 50, everyMs: 60_000 });
+  expect(paceSettings("idle", false)).toMatchObject({ precise: false, distanceM: 500, everyMs: 300_000 });
+  // Android reports on time alone, so a parked phone still checks in.
+  expect(paceSettings("idle", true).distanceM).toBe(0);
 });
