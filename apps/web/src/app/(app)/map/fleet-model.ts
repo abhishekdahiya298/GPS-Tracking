@@ -2,7 +2,8 @@
  * Pure, framework-free helpers for the live map (unit-tested). Nothing here
  * changes GPS data: interpolation only produces display coordinates.
  */
-import { POWER_CUT_VOLTS, isFixStale, isSilent, maxFixAgeFor } from "@rio-gps/core/freshness";
+import { isFixStale, isSilent, maxFixAgeFor } from "@rio-gps/core/freshness";
+import { isVehiclePowerCut } from "@rio-gps/core/vehicle-status";
 import { addDays, dateFormatter, startOfLocalDay } from "@rio-gps/core/timezones";
 import { splitTrips, type TrackPoint } from "@rio-gps/core/trips";
 import type { CurrentDeviceLocation, LocationPoint } from "@/lib/locations";
@@ -54,7 +55,15 @@ export function hasStaleFix(d: Pick<CurrentDeviceLocation, "lastSeenAt" | "locat
 
 /** True when the vehicle's own power is cut (not for trailers, whose power comes from the tractor). */
 export function isPowerCut(d: Pick<CurrentDeviceLocation, "powerV"> & { vehicle?: { type: string } | null }): boolean {
-  return d.vehicle?.type !== "trailer" && typeof d.powerV === "number" && d.powerV < POWER_CUT_VOLTS;
+  return isVehiclePowerCut(d.powerV, d.vehicle?.type === "trailer");
+}
+
+/**
+ * The words on a vehicle's status pill. A truck that is standing or silent with its power cut
+ * says "Power cut" (the same as the Vehicles list): the silence is explained, so it isn't "No signal".
+ */
+export function stateWords(d: Pick<CurrentDeviceLocation, "powerV"> & { vehicle?: { type: string } | null }, state: MapState, words: Record<MapState, string>): string {
+  return (state === "offline" || state === "stopped") && isPowerCut(d) ? "Power cut" : words[state];
 }
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;

@@ -1,4 +1,5 @@
 "use client";
+import { isSilent } from "@rio-gps/core/freshness";
 import { VehicleDocumentsDialog, VehicleDocumentsPanel } from "./vehicle-documents-panel";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { AlertTriangle, Bell, ChevronLeft, Eye, FileText, Clock, Cpu, Fuel, Gauge, History, IdCard, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Phone, Route, Share2, Tag, Timer, Truck, Wrench } from "lucide-react";
@@ -123,7 +124,8 @@ export function VehiclePageView({
   const v = detail.vehicle;
   const loc = detail.location;
   const ymm = yearMakeModel(v);
-  const silent = ["offline", "never_seen", "inactive", "parked"].includes(detail.state);
+  // Power cut: the tracker may still report on its own battery, or have gone silent after it ran out.
+  const silent = ["offline", "never_seen", "inactive", "parked"].includes(detail.state) || (detail.state === "power_cut" && isSilent(detail.lastSeenAt, detail.location, Date.now()));
   const addr = useAddressState(loc ? loc.latitude : null, loc ? loc.longitude : null, detail.state === "moving");
   const address = addr.address;
   const color = STATUS_THEME[detail.state].color;

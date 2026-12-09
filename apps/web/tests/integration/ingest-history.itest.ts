@@ -307,3 +307,33 @@ describe("ingest: tracker clock ahead", () => {
     expect(late).toMatchObject({ currentUpdated: false });
   });
 });
+
+describe("ingest: vehicle voltage from reports without a position", () => {
+  it("a sleeping tracker's no-fix report updates only the stored voltage (so Power cut is seen)", async () => {
+    const db = getDb();
+    const read = async () => (await db.select().from(schema.currentLocations).where(eq(schema.currentLocations.deviceId, devB)))[0]!;
+    await ingestPosition(pos({ externalDeviceId: IMEI_B, imei: IMEI_B, recordedAt: new Date("2026-12-02T10:00:00Z"), latitude: 43.7, speedKph: 0, externalPowerV: 14.6 }), { now: new Date("2026-12-02T10:00:05Z") });
+    expect(((await read()).rawPayload as { externalPowerV: number }).externalPowerV).toBe(14.6);
+    const before = await db.select({ n: sql<number>`count(*)::int` }).from(schema.locationHistory);
+
+    // Asleep, GPS off, truck battery switched off: no position, 5.7 V.
+    const r = await ingestPosition(pos({ externalDeviceId: IMEI_B, imei: IMEI_B, valid: false, latitude: 0, longitude: 0, recordedAt: new Date("2026-12-02T14:00:00Z"), externalPowerV: 5.7 }), { now: new Date("2026-12-02T14:00:05Z") });
+    expect(r.status).toBe("no_fix");
+    const cur = await read();
+    expect((cur.rawPayload as { externalPowerV: number }).externalPowerV).toBe(5.7);
+    // Position, time and history are untouched.
+    expect(cur.latitude).toBe(43.7);
+    expect(cur.recordedAt.toISOString()).toBe("2026-12-02T10:00:00.000Z");
+    expect((await db.select({ n: sql<number>`count(*)::int` }).from(schema.locationHistory))[0]!.n).toBe(before[0]!.n);
+
+    // Stored backlog older than the current fix, records without a voltage, and backfills change nothing.
+    await ingestPosition(pos({ externalDeviceId: IMEI_B, imei: IMEI_B, valid: false, recordedAt: new Date("2026-12-02T09:00:00Z"), externalPowerV: 13.9 }), { now: new Date("2026-12-02T14:01:00Z") });
+    await ingestPosition(pos({ externalDeviceId: IMEI_B, imei: IMEI_B, valid: false, recordedAt: new Date("2026-12-02T14:02:00Z"), externalPowerV: null }), { now: new Date("2026-12-02T14:02:05Z") });
+    await ingestPosition(pos({ externalDeviceId: IMEI_B, imei: IMEI_B, valid: false, recordedAt: new Date("2026-12-02T14:03:00Z"), externalPowerV: 12 }), { now: new Date("2026-12-02T14:03:05Z"), touchLastSeen: false });
+    expect(((await read()).rawPayload as { externalPowerV: number }).externalPowerV).toBe(5.7);
+
+    // The next real fix replaces everything as before.
+    await ingestPosition(pos({ externalDeviceId: IMEI_B, imei: IMEI_B, recordedAt: new Date("2026-12-02T15:00:00Z"), latitude: 43.8, externalPowerV: 14.2 }), { now: new Date("2026-12-02T15:00:05Z") });
+    expect(((await read()).rawPayload as { externalPowerV: number }).externalPowerV).toBe(14.2);
+  });
+});

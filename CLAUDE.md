@@ -54,7 +54,7 @@ Node 20+, pnpm 9.15. Integration tests need a disposable DB whose name contains 
 
 - Roles: `ORG_ADMIN`, `FLEET_MANAGER`, `DISPATCHER`, `VIEWER`. Platform admins (`users.is_super_admin`) are never org members; they use audited "View as customer".
 - Plans: RIO Fleet ($50/mo), RIO Broker ($100/mo), each with a Free plan; 30-day trial for new sign-ups; all limits, locks, menu layout and prices are set in Console → Plans (`plans.options`, `packages/core/src/plan-features.ts`).
-- Statuses: Moving, Idling, Stopped, No signal, Parked (unhooked), No GPS (stale fix). Thresholds in `packages/core/src/freshness.ts` and env (`GPS_DEVICE_OFFLINE_THRESHOLD_SECONDS` 3900, `GPS_PARKED_OFFLINE_SECONDS` 16200).
+- Statuses: Moving, Idling, Stopped, Power cut (trucks, under 8 V), No signal, Parked (unhooked), No GPS (stale fix). One rule: `packages/core/src/vehicle-status.ts`. Thresholds in `packages/core/src/freshness.ts` and env (`GPS_DEVICE_OFFLINE_THRESHOLD_SECONDS` 3900, `GPS_PARKED_OFFLINE_SECONDS` 16200).
 - Trips: driving = ignition on OR speed ≥ 5 km/h (`TRIP_ENGINE_VERSION` 3).
 - Loads follow a truck tracker first, the driver's phone as backup. Drivers accept work/load requests in the app; there is no browser driver link any more.
 - Mobile uses `/api/v1/*` (rewritten to `/api/*`) with a bearer token; driver endpoints are `/api/driver-app/*`.

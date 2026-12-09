@@ -14,7 +14,8 @@
 | Assignment | Link between a tracker and a vehicle/trailer (`device_assignments`), one open per tracker |
 | Fix | A position with valid GNSS. No-fix records only update "last seen" |
 | Stale fix | Latest fix older than 3900 s while the tracker still reports → "No GPS" |
-| No signal | Vehicle that should report but hasn't (was "Offline") |
+| No signal | Truck whose tracker stopped reporting while it still had truck power (was "Offline") |
+| Power cut | Truck whose power to the tracker is gone (under 8 V): standing on the tracker's own battery, or silent after it ran out |
 | Parked (unhooked) | Silent trailer, shown at its last place |
 | Moving / Idling / Stopped | Speed > threshold / ignition on and still / ignition off |
 | Load | A shipment with pickup and delivery stops, followed by a tracker or a driver's phone |

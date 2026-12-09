@@ -1,7 +1,7 @@
 "use client";
 import { VehicleDocumentsDialog } from "./[id]/vehicle-documents-panel";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleStop, Clock, Cpu, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck, UserPlus } from "lucide-react";
+import { CircleStop, Clock, Cpu, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck, UserPlus, ZapOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -55,7 +55,7 @@ function LocationCell({ lat, lon, moving }: { lat: number; lon: number; moving: 
 }
 
 /** States whose last reading is old: no live speed is shown for them. */
-const SILENT = new Set<string>(["offline", "never_seen", "inactive", "parked"]);
+const SILENT = new Set<string>(["offline", "never_seen", "inactive", "parked", "power_cut"]);
 
 type Can = { create: boolean; update: boolean; remove: boolean; assign: boolean; unassign: boolean; map: boolean };
 
@@ -327,6 +327,7 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
           { value: "moving", label: "Moving", count: c.moving ?? 0, icon: Navigation, color: "#15803d" },
           { value: "idle", label: "Idling", count: c.idle ?? 0, icon: Timer, color: "#c2410c" },
           { value: "stopped", label: "Stopped", count: (c.stopped ?? 0) + (c.parked ?? 0), icon: CircleStop, color: "#b91c1c" },
+          { value: "power_cut", label: "Power cut", count: c.power_cut ?? 0, icon: ZapOff, color: "#a16207" },
           { value: "offline", label: "No signal", count: (c.offline ?? 0) + (c.never_seen ?? 0) + (c.inactive ?? 0), icon: WifiOff, color: "#64748b" },
           { value: "no_device", label: "No device", count: c.no_device ?? 0, icon: Unplug, color: "#0369a1" }
         ]}

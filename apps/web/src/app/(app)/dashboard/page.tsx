@@ -1,5 +1,5 @@
 import { contextHasPermission, units, type TenantContext, type Units } from "@rio-gps/core";
-import { AlertTriangle, PieChart, Zap, CheckCircle2, CalendarClock, ArrowRight, Bell, BarChart3, Download, Hexagon, Map as MapIcon, Navigation, Package, Plus, Route, Siren, Truck, Users, WifiOff, Wrench } from "lucide-react";
+import { AlertTriangle, PieChart, Zap, CheckCircle2, CalendarClock, ArrowRight, Bell, BarChart3, Download, Hexagon, Map as MapIcon, Navigation, Package, Plus, Route, Siren, Truck, Users, WifiOff, Wrench, ZapOff } from "lucide-react";
 import Link from "next/link";
 import { CHART_RANGES, type ChartRange } from "@/lib/daily-stats";
 import { cache, Suspense } from "react";
@@ -156,6 +156,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     attention.push({ key: "maint", tone: maint.overdue ? "red" : "amber", icon: Wrench, title: maint.overdue ? `${maint.overdue} service item${maint.overdue === 1 ? "" : "s"} overdue` : `${maint.dueSoon} service item${maint.dueSoon === 1 ? "" : "s"} due soon`, word: "Maintenance", sub: maint.overdue && maint.dueSoon ? `${maint.dueSoon} more due soon` : "", href: "/maintenance", action: { label: "Plan service", href: "/maintenance" } });
   if (open("maintenance") && renewals && (renewals.overdue > 0 || renewals.dueSoon > 0))
     attention.push({ key: "renew", tone: renewals.overdue ? "red" : "amber", icon: CalendarClock, title: renewals.overdue ? `${renewals.overdue} renewal${renewals.overdue === 1 ? "" : "s"} expired` : `${renewals.dueSoon} renewal${renewals.dueSoon === 1 ? "" : "s"} due soon`, word: "Renewals", sub: "Plates, insurance, licences", href: "/maintenance/renewals", action: { label: "Update", href: "/maintenance/renewals" } });
+  // Trucks whose own power to the tracker is gone: someone has to check the battery or the wire.
+  const powerCut = states.filter((x) => x.s === "power_cut");
+  for (const { d } of powerCut.slice(0, 2))
+    attention.push({ key: `pwr-${d.deviceId}`, tone: "amber", icon: ZapOff, title: d.vehicle?.name ?? deviceDisplayName(d.name, d.model), word: "Power cut", sub: "Truck battery flat or switched off", href: `/map?focus=${d.deviceId}`, action: { label: "View", href: `/map?focus=${d.deviceId}` } });
+  if (powerCut.length > 2) attention.push({ key: "pwr-more", tone: "amber", icon: ZapOff, title: `${powerCut.length - 2} more with power cut`, word: "Power cut", sub: "", href: "/vehicles?state=power_cut", action: { label: "List", href: "/vehicles?state=power_cut" } });
   for (const { d } of offline.slice(0, 2))
     attention.push({ key: `off-${d.deviceId}`, tone: "gray", icon: WifiOff, title: d.vehicle?.name ?? deviceDisplayName(d.name, d.model), word: "No signal", sub: d.lastSeenAt ? `last seen ${relativeTime(d.lastSeenAt, now.getTime(), rc.timeZone)}` : "never reported", href: `/map?focus=${d.deviceId}`, action: { label: "View", href: `/map?focus=${d.deviceId}` } });
   if (offline.length > 2) attention.push({ key: "off-more", tone: "gray", icon: WifiOff, title: `${offline.length - 2} more without signal`, word: "No signal", sub: "", href: "/vehicles?state=offline", action: { label: "List", href: "/vehicles?state=offline" } });
@@ -212,7 +217,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <StatusDonut
             total={devices.length}
             noun={["vehicle", "vehicles"]}
-            parts={(["moving", "idle", "stopped", "offline"] as const).map((k) => ({
+            parts={(powerCut.length > 0 ? (["moving", "idle", "stopped", "power_cut", "offline"] as const) : (["moving", "idle", "stopped", "offline"] as const)).map((k) => ({
               key: k,
               label: k === "offline" ? "No signal" : FLEET_STATE_META[k].label,
               color: STATUS_THEME[k].color,
