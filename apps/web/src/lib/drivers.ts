@@ -128,7 +128,7 @@ export interface DriverRow {
    */
   where: { latitude: number; longitude: number; at: string; source: "tracker" | "phone"; phoneOff: boolean } | null;
   /** The RIO GPS app on the driver's phone (always on while signed in). */
-  app: { state: DriverAppState; batteryPct: number | null; charging: boolean | null; lastReportAt: string | null; phoneDeviceId: string | null; speedKph: number | null; inviteSentAt: string | null; locationAskedAt: string | null; canNotify: boolean };
+  app: { state: DriverAppState; permission: string | null; platform: string | null; batteryPct: number | null; charging: boolean | null; lastReportAt: string | null; phoneDeviceId: string | null; speedKph: number | null; inviteSentAt: string | null; locationAskedAt: string | null; canNotify: boolean };
 }
 
 /** Licence expiring within 30 days (or already expired). */
@@ -206,7 +206,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
              cl.speed_kph as v_speed, cl.recorded_at as v_seen, cl.latitude as v_lat, cl.longitude as v_lon,
              cl.ignition as v_ignition, cl.raw_payload->>'externalPowerV' as v_power,
              pl.latitude as p_lat, pl.longitude as p_lon, pl.recorded_at as p_seen,
-             s.signed_in as s_signed_in, s.permission as s_permission, s.location_enabled as s_loc, s.battery_pct as s_battery, s.charging as s_charging, s.last_report_at as s_report,
+             s.signed_in as s_signed_in, s.permission as s_permission, s.platform as s_platform, s.location_enabled as s_loc, s.battery_pct as s_battery, s.charging as s_charging, s.last_report_at as s_report,
              pl.speed_kph as p_speed,
              (select max(i.created_at) from driver_invites i where i.driver_id = d.id) as s_invited,
              s.location_asked_at as s_asked,
@@ -289,6 +289,8 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
           : null,
         app: {
           state: app,
+          permission: (r.s_permission as string | null) ?? null,
+          platform: (r.s_platform as string | null) ?? null,
           batteryPct: r.s_battery == null ? null : Number(r.s_battery),
           charging: r.s_charging == null ? null : Boolean(r.s_charging),
           lastReportAt: r.s_report ? new Date(r.s_report as string).toISOString() : null,
