@@ -68,7 +68,7 @@ export default async function PlatformOverviewPage() {
             <ShieldCheck className="size-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h1 className="m-0 text-2xl font-semibold tracking-tight text-[#0a2463] dark:text-foreground">{firstName ? `Hello, ${firstName}` : "Platform overview"}</h1>
+            <h1 className="m-0 text-2xl font-semibold tracking-tight text-navy dark:text-foreground">{firstName ? `Hello, ${firstName}` : "Platform overview"}</h1>
             <p className="m-0 mt-0.5 text-sm text-muted-foreground">
               {o.customers.active} active customer{o.customers.active === 1 ? "" : "s"} · {o.trackers.online} of {o.trackers.total} trackers online
               {o.attention.length > 0 ? ` · ${o.attention.length} need${o.attention.length === 1 ? "s" : ""} a look` : ""}
@@ -104,7 +104,7 @@ export default async function PlatformOverviewPage() {
               <span className="grid size-12 place-items-center rounded-full bg-success-soft text-success">
                 <CheckCircle2 className="size-6" aria-hidden="true" />
               </span>
-              <p className="m-0 mt-3 font-semibold text-[#0a2463] dark:text-foreground">Every customer looks healthy</p>
+              <p className="m-0 mt-3 font-semibold text-navy dark:text-foreground">Every customer looks healthy</p>
               <p className="m-0 mt-1 max-w-xs text-sm text-muted-foreground">Silent trackers, customers without trackers and customers nobody uses show up here.</p>
             </CardContent>
           ) : (
@@ -118,12 +118,12 @@ export default async function PlatformOverviewPage() {
                       <look.Icon className="size-4" aria-hidden="true" />
                     </span>
                     <Link href={`/admin/customers/${a.id}`} className="min-w-0 flex-1 text-foreground no-underline hover:underline">
-                      <span className="block truncate text-[13px] font-semibold">{a.name}</span>
+                      <span className="block truncate text-ui font-semibold">{a.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">
                         <b style={{ color: look.color }}>{look.tag}</b> · {a.detail}
                       </span>
                     </Link>
-                    <Link href={`/admin/customers/${a.id}${look.hash}`} className="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-background px-3 text-[13px] font-semibold text-foreground no-underline hover:border-primary/40">
+                    <Link href={`/admin/customers/${a.id}${look.hash}`} className="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-background px-3 text-ui font-semibold text-foreground no-underline hover:border-primary/40">
                       {look.action}
                     </Link>
                   </li>
@@ -260,7 +260,7 @@ function Health({ label, ok, warn, value, icon: Icon }: { label: string; ok: boo
         {ok ? <CheckCircle2 className="size-4" aria-hidden="true" /> : <Icon className="size-4" aria-hidden="true" />}
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-[13px] font-semibold">{label}</span>
+        <span className="block truncate text-ui font-semibold">{label}</span>
         <span className="block truncate text-xs text-muted-foreground">{value}</span>
       </span>
     </div>
@@ -291,8 +291,8 @@ function PlansCard({ plans }: { plans: PlatformPlanStats }) {
         <div className="grid size-28 shrink-0 place-items-center rounded-full" style={{ background: total ? `conic-gradient(${stops.join(",")})` : "var(--color-muted)" }}>
           <div className="grid size-[76px] place-items-center rounded-full bg-card text-center">
             <div>
-              <b className="block text-2xl text-[#0a2463] dark:text-foreground">{total}</b>
-              <span className="text-[11px] text-muted-foreground">customers</span>
+              <b className="block text-2xl text-navy dark:text-foreground">{total}</b>
+              <span className="text-2xs text-muted-foreground">customers</span>
             </div>
           </div>
         </div>
@@ -339,7 +339,7 @@ function SignupsCard({ plans, now }: { plans: PlatformPlanStats; now: Date }) {
             {plans.trials.slice(0, 4).map((t) => (
               <li key={t.id} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2">
                 <Link href={`/admin/customers/${t.id}`} className="min-w-0 flex-1 text-foreground no-underline hover:underline">
-                  <span className="block truncate text-[13px] font-semibold">{t.name}</span>
+                  <span className="block truncate text-ui font-semibold">{t.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">{t.planName} trial</span>
                 </Link>
                 <StatusBadge tone={days(t.endsAt) <= 7 ? "warning" : "neutral"} label={`Ends in ${days(t.endsAt)} d`} />
@@ -365,7 +365,7 @@ function TrackerDaysCard({ days, total }: { days: { day: string; reporting: numb
         <div className="flex h-36 items-end gap-1.5" role="img" aria-label={`Trackers that moved each day, last 14 days: ${days.map((d) => d.reporting).join(", ")}`}>
           {days.map((d, i) => (
             <div key={d.day} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${short(d.day)}: ${d.reporting}`}>
-              <span className="text-[10.5px] font-semibold tabular-nums text-muted-foreground">{d.reporting}</span>
+              <span className="text-2xs font-semibold tabular-nums text-muted-foreground">{d.reporting}</span>
               <div className={cn("w-full rounded-t-md", i === days.length - 1 ? "bg-[linear-gradient(180deg,#22c55e,#15803d)]" : "bg-[linear-gradient(180deg,#3b6fe0,#12357f)]")} style={{ height: `${Math.max(4, (d.reporting / max) * 100)}px` }} />
             </div>
           ))}
@@ -399,9 +399,9 @@ function CustomersCard({ customers }: { customers: PlatformPlanStats["customers"
         </span>
       </CardHeader>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] border-collapse text-sm">
+        <table className="w-full border-collapse text-sm [&_td]:[overflow-wrap:anywhere]">
           <thead>
-            <tr className="border-y border-border bg-muted/50 text-left text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+            <tr className="border-y border-border bg-muted/50 text-left text-2xs font-bold uppercase tracking-wide text-muted-foreground">
               <th className="px-4 py-2">Customer</th>
               <th className="px-3 py-2">Plan</th>
               <th className="px-3 py-2">Trackers</th>

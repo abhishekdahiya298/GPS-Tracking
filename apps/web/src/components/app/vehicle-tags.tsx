@@ -1,4 +1,5 @@
 "use client";
+import { Segmented } from "@/components/ui/segmented";
 import { Power } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
@@ -9,7 +10,7 @@ import type { TableDensity } from "./data-table";
  * page (vehicles, live map, drivers, loads): plate, VIN, list order and ignition.
  */
 
-const tag = "inline-flex h-[18px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[5px] bg-muted px-1.5 text-[10.5px] font-bold text-foreground/80 shadow-[inset_0_0_0_1px_var(--color-border)]";
+const tag = "inline-flex h-[18px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[5px] bg-muted px-1.5 text-2xs font-bold text-foreground/80 shadow-[inset_0_0_0_1px_var(--color-border)]";
 
 export function PlateTag({ plate, region, className }: { plate: string | null | undefined; region?: string | null; className?: string }) {
   if (!plate) return null;
@@ -35,7 +36,7 @@ export function VinTag({ vin, short, className }: { vin: string | null | undefin
 export function OrderBadge({ order, className }: { order: number | null | undefined; className?: string }) {
   if (order == null) return null;
   return (
-    <span title="List order" className={cn("inline-grid h-[18px] min-w-[22px] shrink-0 place-items-center rounded-[6px] bg-primary px-1 text-[10.5px] font-extrabold text-primary-foreground", className)}>
+    <span title="List order" className={cn("inline-grid h-[18px] min-w-[22px] shrink-0 place-items-center rounded-[6px] bg-primary px-1 text-2xs font-extrabold text-primary-foreground", className)}>
       #{order}
     </span>
   );
@@ -58,7 +59,7 @@ export function IgnitionDot({ ignition, className }: { ignition: boolean | null 
       aria-label={label}
       className={cn(
         "inline-grid size-6 shrink-0 place-items-center rounded-full",
-        ignition ? "bg-[#16a34a]/12 text-[#15803d] shadow-[inset_0_0_0_1px_rgb(22_163_74/0.35)] dark:text-[#4ade80]" : "bg-muted text-muted-foreground shadow-[inset_0_0_0_1px_var(--color-border)]",
+        ignition ? "bg-[#16a34a]/12 text-status-moving shadow-[inset_0_0_0_1px_rgb(22_163_74/0.35)] dark:text-[#4ade80]" : "bg-muted text-muted-foreground shadow-[inset_0_0_0_1px_var(--color-border)]",
         className
       )}
     >
@@ -92,22 +93,16 @@ export function useDensity(key: string, fallback: TableDensity = "comfortable") 
 
 export function DensityToggle({ value, onChange }: { value: TableDensity; onChange: (d: TableDensity) => void }) {
   return (
-    <div role="radiogroup" aria-label="Row height" className="hidden h-9 items-center rounded-lg bg-muted p-0.5 md:inline-flex">
-      {(["compact", "comfortable"] as const).map((d) => (
-        <button
-          key={d}
-          type="button"
-          role="radio"
-          aria-checked={value === d}
-          onClick={() => onChange(d)}
-          className={cn(
-            "h-8 cursor-pointer rounded-md border-0 px-2.5 text-xs font-semibold capitalize transition-colors",
-            value === d ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground hover:text-foreground"
-          )}
-        >
-          {d}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label="Row height"
+      size="md"
+      className="hidden md:inline-flex"
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: "compact", label: "Compact" },
+        { value: "comfortable", label: "Comfortable" }
+      ]}
+    />
   );
 }

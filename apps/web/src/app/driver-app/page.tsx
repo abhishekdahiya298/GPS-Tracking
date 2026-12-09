@@ -25,7 +25,7 @@ export default async function DriverAppInvitePage({ searchParams }: { searchPara
           <BrandMark className="h-12" />
         </div>
         {invite?.companyName && <DriverAvatarChip driverName={invite.driverName!} companyName={invite.companyName} />}
-        <h1 className="m-0 mt-4 text-center text-2xl font-semibold tracking-tight text-[#0a2463] dark:text-foreground">{invite?.companyName ? `Join ${invite.companyName}` : "RIO GPS for drivers"}</h1>
+        <h1 className="m-0 mt-4 text-center text-2xl font-semibold tracking-tight text-navy dark:text-foreground">{invite?.companyName ? `Join ${invite.companyName}` : "RIO GPS for drivers"}</h1>
         <p className="m-0 mt-2 text-center text-sm text-muted-foreground">
           {invite?.companyName ? `${invite.companyName} invited you to the RIO GPS driver app.` : "Loads and requests sent to your mobile number are waiting in the app."} You choose who sees your location: only companies you accept, and only while you&apos;re signed in.
         </p>

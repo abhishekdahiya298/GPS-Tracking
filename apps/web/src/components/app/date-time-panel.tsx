@@ -2,7 +2,9 @@
 import { addDays, dateFormatter, NORTH_AMERICA_ZONES, wallTimeToUtc, zoneAbbr, zoneFamily, zoneOffset } from "@rio-gps/core/timezones";
 import { CalendarDays, ChevronLeft, ChevronRight, Globe, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import * as D from "@radix-ui/react-dialog";
 import { Button } from "@/components/ui/button";
+import { DialogOverlay } from "@/components/ui/dialog";
 import { cn } from "@/lib/cn";
 
 /**
@@ -114,7 +116,7 @@ export function DateTimePanel({
     <div role="dialog" aria-label={title} className="grid w-[360px] max-w-[calc(100vw-2rem)] grid-cols-[minmax(0,1fr)] gap-2.5 overflow-hidden rounded-2xl border border-border bg-background p-3 shadow-pop">
       <div className="flex items-center gap-2">
         <CalendarDays className="size-4 text-primary" aria-hidden="true" />
-        <b className="flex-1 text-sm text-[#0a2463] dark:text-foreground">{title}</b>
+        <b className="flex-1 text-sm text-navy dark:text-foreground">{title}</b>
         <button type="button" aria-label="Close" onClick={onCancel} className="grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground">
           <X className="size-4" aria-hidden="true" />
         </button>
@@ -122,26 +124,26 @@ export function DateTimePanel({
       {zonePick && <ZoneSelect pick={zonePick} />}
       <div className="grid grid-cols-4 gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Quick day">
         {quick.map((q) => (
-          <button key={q.day} type="button" aria-pressed={day === q.day} onClick={() => choose(q.day)} className={cn("h-7 cursor-pointer rounded-lg border-0 text-[12.5px] font-semibold", day === q.day ? "bg-background text-primary shadow-sm" : "bg-transparent text-muted-foreground hover:text-foreground")}>
+          <button key={q.day} type="button" aria-pressed={day === q.day} onClick={() => choose(q.day)} className={cn("h-7 cursor-pointer rounded-lg border-0 text-ui font-semibold", day === q.day ? "bg-background text-primary shadow-sm" : "bg-transparent text-muted-foreground hover:text-foreground")}>
             {q.label}
           </button>
         ))}
       </div>
       <div className="grid gap-1 rounded-xl bg-canvas/60 p-2 ring-1 ring-inset ring-border">
         <div className="flex items-center gap-2">
-          <button type="button" aria-label="Previous month" onClick={() => go(-1)} className="grid size-7 cursor-pointer place-items-center rounded-lg border-0 bg-background text-[#0a2463] ring-1 ring-inset ring-border hover:bg-muted dark:text-foreground">
+          <button type="button" aria-label="Previous month" onClick={() => go(-1)} className="grid size-7 cursor-pointer place-items-center rounded-lg border-0 bg-background text-navy ring-1 ring-inset ring-border hover:bg-muted dark:text-foreground">
             <ChevronLeft className="size-4" aria-hidden="true" />
           </button>
-          <b className="flex-1 text-center text-[13px]">
+          <b className="flex-1 text-center text-ui">
             {MONTHS[view.m]} {view.y}
           </b>
-          <button type="button" aria-label="Next month" onClick={() => go(1)} className="grid size-7 cursor-pointer place-items-center rounded-lg border-0 bg-background text-[#0a2463] ring-1 ring-inset ring-border hover:bg-muted dark:text-foreground">
+          <button type="button" aria-label="Next month" onClick={() => go(1)} className="grid size-7 cursor-pointer place-items-center rounded-lg border-0 bg-background text-navy ring-1 ring-inset ring-border hover:bg-muted dark:text-foreground">
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>
         </div>
         <div className="grid grid-cols-7 gap-px" role="grid" aria-label={`${MONTHS[view.m]} ${view.y}`}>
           {WEEKDAYS.map((w) => (
-            <span key={w} className="text-center text-[10.5px] font-bold text-muted-foreground">
+            <span key={w} className="text-center text-2xs font-bold text-muted-foreground">
               {w}
             </span>
           ))}
@@ -154,7 +156,7 @@ export function DateTimePanel({
                 aria-label={c}
                 onClick={() => choose(c)}
                 className={cn(
-                  "h-7 cursor-pointer rounded-lg border-0 text-[12.5px] font-semibold tabular-nums",
+                  "h-7 cursor-pointer rounded-lg border-0 text-ui font-semibold tabular-nums",
                   c === day ? "rounded-full bg-primary font-extrabold text-white" : c === today ? "bg-transparent text-foreground ring-[1.5px] ring-inset ring-primary" : c < floor ? "bg-transparent text-muted-foreground/50 hover:bg-muted" : "bg-transparent text-foreground hover:bg-primary-soft"
                 )}
               >
@@ -168,9 +170,9 @@ export function DateTimePanel({
       </div>
       <div className="grid gap-1">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Time</span>
+          <span className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">Time</span>
           <span className="flex-1" />
-          <label className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
+          <label className="flex items-center gap-1 text-2xs text-muted-foreground">
             Exact
             <input type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value)} aria-label="Exact time" className="h-7 rounded-md border border-input bg-background px-1.5 text-[12px] text-foreground" />
           </label>
@@ -182,7 +184,7 @@ export function DateTimePanel({
             </button>
           ))}
         </div>
-        {!isSlot && <p className="m-0 text-[11.5px] text-muted-foreground">Exact time: {fmtClock(time, h24)}</p>}
+        {!isSlot && <p className="m-0 text-2xs text-muted-foreground">Exact time: {fmtClock(time, h24)}</p>}
       </div>
       <div className="flex items-center gap-2 border-t border-border pt-2.5">
         <span className="min-w-0 flex-1 text-[12px] leading-tight">
@@ -211,7 +213,7 @@ export function DateTimeButton({ id, value, today, h24, placeholder = "Add time"
         type="button"
         aria-haspopup="dialog"
         onClick={onOpen}
-        className={cn("flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-left text-[13px] font-semibold tabular-nums hover:border-primary/50", !value && "font-medium text-muted-foreground")}
+        className={cn("flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-left text-ui font-semibold tabular-nums hover:border-primary/50", !value && "font-medium text-muted-foreground")}
       >
         <CalendarDays className="size-4 shrink-0 text-primary" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">{value ? fmtWhen(value, today, h24) : placeholder}</span>
@@ -240,7 +242,7 @@ function ZoneSelect({ pick }: { pick: NonNullable<Parameters<typeof DateTimePane
         aria-label="Time zone for this stop"
         value={pick.chosen ?? ""}
         onChange={(e) => pick.onChange(e.target.value || null)}
-        className="h-8 w-full min-w-0 cursor-pointer truncate rounded-lg border border-input bg-background px-2 text-[12.5px] font-semibold text-foreground"
+        className="h-8 w-full min-w-0 cursor-pointer truncate rounded-lg border border-input bg-background px-2 text-ui font-semibold text-foreground"
       >
         <option value="">Automatic · {zoneFamily(pick.auto)} ({zoneAbbr(pick.auto, now)})</option>
         {groups.map((g) => (
@@ -253,7 +255,7 @@ function ZoneSelect({ pick }: { pick: NonNullable<Parameters<typeof DateTimePane
           </optgroup>
         ))}
       </select>
-      <span className="col-start-2 text-[11px] leading-tight text-muted-foreground">
+      <span className="col-start-2 text-2xs leading-tight text-muted-foreground">
         {pick.chosen ? `Times below are in ${zoneFamily(tz)} time, chosen for this stop.` : "Times below are the stop's local time, from its address."}
       </span>
     </div>
@@ -269,5 +271,24 @@ function YourTime({ wall, zone, viewer, h24 }: { wall: string; zone: string; vie
       {" · "}
       <b className="font-semibold text-foreground">{dateFormatter(viewer, h24 ? "24h" : "12h").time(at)} {zoneAbbr(viewer, at)}</b> your time
     </>
+  );
+}
+
+/**
+ * The date-time panel as its own popup, centred on the screen. It is never drawn inside the
+ * form's box (a short form would cut its top and its Apply button off); on small screens it
+ * scrolls inside itself.
+ */
+export function DateTimePopup({ onCancel, ...panel }: Parameters<typeof DateTimePanel>[0]) {
+  return (
+    <D.Root open onOpenChange={(o) => !o && onCancel()}>
+      <D.Portal>
+        <DialogOverlay />
+        <D.Content aria-describedby={undefined} className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl shadow-pop focus:outline-none data-[state=open]:animate-in">
+          <D.Title className="sr-only">{panel.title}</D.Title>
+          <DateTimePanel {...panel} onCancel={onCancel} />
+        </D.Content>
+      </D.Portal>
+    </D.Root>
   );
 }

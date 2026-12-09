@@ -29,7 +29,7 @@ export function NotInPlanCard() {
               <b className="block truncate text-sm">{FEATURE_LABEL[f]}</b>
               <span className="block truncate text-xs text-muted-foreground">{FEATURE_PITCH[f]}</span>
             </span>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-2xs font-semibold text-warning">
               <Lock className="size-3" aria-hidden="true" /> Locked
             </span>
           </li>

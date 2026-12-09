@@ -64,7 +64,7 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
         )}
         <aside aria-label="Map of the stops" className="relative min-h-[320px] overflow-hidden rounded-2xl border border-border bg-muted">
           <StopsPreviewMap middle={stops.middle} pickup={stops.pickup} delivery={stops.delivery} driver={driver?.position ?? null} />
-          <p className="absolute left-3 top-3 m-0 w-fit max-w-[calc(100%-4.5rem)] rounded-xl bg-background/95 px-3 py-2 text-[12.5px] shadow-pop">
+          <p className="absolute left-3 top-3 m-0 w-fit max-w-[calc(100%-4.5rem)] rounded-xl bg-background/95 px-3 py-2 text-ui shadow-pop">
             {trip !== null ? (
               <>
                 <b>About {u.fmtDist(trip / 1000, 0)}</b> pickup to delivery
@@ -76,7 +76,7 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
           </p>
         </aside>
       </div>
-      <p className="m-0 text-[12.5px] text-muted-foreground">
+      <p className="m-0 text-ui text-muted-foreground">
         Need the arrival area, carrier name or a different tracker? <Link href="/loads/new?full=1">Use the full form</Link>.
       </p>
     </div>
@@ -106,18 +106,18 @@ function DriverPicker({ drivers, value, onChange }: { drivers: NewLoadDriver[]; 
   };
   return (
     <div ref={box} className="relative grid gap-1">
-      <span id="nlp-driver" className="text-[12.5px] font-semibold">
+      <span id="nlp-driver" className="text-ui font-semibold">
         Driver
       </span>
       <button type="button" aria-labelledby="nlp-driver" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-input bg-background px-2.5 text-left hover:border-primary/50">
-        <span className={cn("grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white", chosen ? "bg-[linear-gradient(135deg,#1d4ed8,#0a2463)]" : "bg-muted-foreground/50")} aria-hidden="true">
+        <span className={cn("grid size-7 shrink-0 place-items-center rounded-full text-2xs font-bold text-white", chosen ? "bg-[linear-gradient(135deg,#1d4ed8,#0a2463)]" : "bg-muted-foreground/50")} aria-hidden="true">
           {chosen ? initials(chosen.name) : value === OTHER ? <Phone className="size-3.5" /> : <UserRound className="size-3.5" />}
         </span>
         <span className="grid min-w-0 flex-1">
-          <span className="truncate text-[13.5px] font-semibold">{chosen ? chosen.name : value === OTHER ? "Someone else · by mobile number" : "Choose a driver"}</span>
-          <span className="truncate text-[11.5px] text-muted-foreground">{chosen ? sub(chosen) : value === OTHER ? "They get the load in the RIO GPS app and accept it" : `${drivers.length} driver${drivers.length === 1 ? "" : "s"} in your company`}</span>
+          <span className="truncate text-ui font-semibold">{chosen ? chosen.name : value === OTHER ? "Someone else · by mobile number" : "Choose a driver"}</span>
+          <span className="truncate text-2xs text-muted-foreground">{chosen ? sub(chosen) : value === OTHER ? "They get the load in the RIO GPS app and accept it" : `${drivers.length} driver${drivers.length === 1 ? "" : "s"} in your company`}</span>
         </span>
-        <span className="text-[12.5px] font-semibold text-primary">{value ? "Change" : "Choose"}</span>
+        <span className="text-ui font-semibold text-primary">{value ? "Change" : "Choose"}</span>
         <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
       </button>
       {open && (
@@ -132,12 +132,12 @@ function DriverPicker({ drivers, value, onChange }: { drivers: NewLoadDriver[]; 
             {list.map((d) => (
               <li key={d.id} role="option" aria-selected={d.id === value}>
                 <button type="button" onClick={() => pick(d.id)} className={cn("flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-2 py-1.5 text-left hover:bg-primary-soft", d.id === value ? "bg-primary-soft" : "bg-transparent")}>
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#1d4ed8,#0a2463)] text-[11px] font-bold text-white" aria-hidden="true">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#1d4ed8,#0a2463)] text-2xs font-bold text-white" aria-hidden="true">
                     {initials(d.name)}
                   </span>
                   <span className="grid min-w-0 flex-1">
-                    <span className="truncate text-[13px] font-semibold">{d.name}</span>
-                    <span className="flex min-w-0 items-center gap-1 truncate text-[11.5px] text-muted-foreground">
+                    <span className="truncate text-ui font-semibold">{d.name}</span>
+                    <span className="flex min-w-0 items-center gap-1 truncate text-2xs text-muted-foreground">
                       {d.vehicle && <Truck className="size-3 shrink-0" aria-hidden="true" />}
                       <span className="truncate">{sub(d)}</span>
                     </span>
@@ -147,7 +147,7 @@ function DriverPicker({ drivers, value, onChange }: { drivers: NewLoadDriver[]; 
               </li>
             ))}
           </ul>
-          <button type="button" onClick={() => pick(OTHER)} className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 border-t border-border bg-transparent px-2 py-2 text-left text-[13px] font-semibold text-primary hover:bg-primary-soft">
+          <button type="button" onClick={() => pick(OTHER)} className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 border-t border-border bg-transparent px-2 py-2 text-left text-ui font-semibold text-primary hover:bg-primary-soft">
             <Phone className="size-4" aria-hidden="true" /> Someone else · by mobile number
           </button>
         </div>

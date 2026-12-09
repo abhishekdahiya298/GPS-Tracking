@@ -92,7 +92,7 @@ export function TeamView({ data, query, you, canManage }: { data: TeamPage; quer
       {
         id: "name",
         header: "Member",
-        meta: { sortKey: "name" } as ColumnMeta,
+        meta: { sortKey: "name", width: "38%" } as ColumnMeta,
         cell: ({ row }) => {
           const m = row.original;
           return (
@@ -111,7 +111,7 @@ export function TeamView({ data, query, you, canManage }: { data: TeamPage; quer
       {
         id: "role",
         header: "Role",
-        meta: { sortKey: "role" } as ColumnMeta,
+        meta: { sortKey: "role", width: "20%" } as ColumnMeta,
         cell: ({ row }) => (
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <RoleChip role={row.original.role} />
@@ -119,7 +119,7 @@ export function TeamView({ data, query, you, canManage }: { data: TeamPage; quer
           </span>
         )
       },
-      { id: "lastActive", header: "Last active", meta: { sortKey: "lastActive", className: "whitespace-nowrap" } as ColumnMeta, cell: ({ row }) => <LastActive iso={row.original.lastSignInAt} /> },
+      { id: "lastActive", header: "Last active", meta: { sortKey: "lastActive", width: "18%", hideBelow: 640 } as ColumnMeta, cell: ({ row }) => <LastActive iso={row.original.lastSignInAt} /> },
       {
         id: "status",
         header: "Status",
@@ -133,7 +133,7 @@ export function TeamView({ data, query, you, canManage }: { data: TeamPage; quer
       {
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
-        meta: { className: "w-0 text-right" } as ColumnMeta,
+        meta: { className: "text-right", width: "56px" } as ColumnMeta,
         cell: ({ row }) => (canManage && row.original.userId !== you ? <RowMenu m={row.original} /> : null)
       }
     ],
@@ -188,6 +188,7 @@ export function TeamView({ data, query, you, canManage }: { data: TeamPage; quer
       />
       <Card>
         <DataTable<MemberDto>
+          fit
           columns={columns}
           data={data.items}
           getRowId={(m) => m.userId}
@@ -234,7 +235,7 @@ export function TeamView({ data, query, you, canManage }: { data: TeamPage; quer
           <span className="grid size-8 place-items-center rounded-lg bg-success-soft text-success">
             <ShieldCheck className="size-4" aria-hidden="true" />
           </span>
-          <h2 className="m-0 text-base font-semibold text-[#0a2463] dark:text-foreground">What each role can do</h2>
+          <h2 className="m-0 text-base font-semibold text-navy dark:text-foreground">What each role can do</h2>
         </div>
         <ul className="m-0 grid list-none gap-2 p-3 sm:grid-cols-2">
           {ROLES.map((r) => (

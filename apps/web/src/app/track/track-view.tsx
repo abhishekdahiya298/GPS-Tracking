@@ -109,7 +109,7 @@ export function TrackView() {
       <header className="flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3">
         <div className="min-w-0">
           <p className="m-0 truncate text-xs font-medium text-muted-foreground">Shipment tracking · {v.organizationName}</p>
-          <h1 className="m-0 mt-0.5 truncate text-lg font-semibold text-[#0a2463] dark:text-foreground">Shipment {v.reference}</h1>
+          <h1 className="m-0 mt-0.5 truncate text-lg font-semibold text-navy dark:text-foreground">Shipment {v.reference}</h1>
         </div>
         <BrandMark className="h-8 shrink-0" />
       </header>
@@ -121,10 +121,10 @@ export function TrackView() {
           <section className="rounded-2xl border border-border bg-background p-4 shadow-card" aria-live="polite">
             <StatusBadge tone={meta.tone} label={meta.shipperLabel} pulse={v.status === "in_transit"} />
             {v.deliveredAt ? (
-              <p className="m-0 mt-2 text-xl font-semibold text-[#0a2463] dark:text-foreground">Delivered {stopTime(v.delivery, v.deliveredAt, v.timeFormat)}</p>
+              <p className="m-0 mt-2 text-xl font-semibold text-navy dark:text-foreground">Delivered {stopTime(v.delivery, v.deliveredAt, v.timeFormat)}</p>
             ) : v.eta ? (
               <>
-                <p className="m-0 mt-2 text-xl font-semibold tabular-nums text-[#0a2463] dark:text-foreground">
+                <p className="m-0 mt-2 text-xl font-semibold tabular-nums text-navy dark:text-foreground">
                   Arriving {v.eta.target === "pickup" ? "at pickup " : ""}about {stopTime(etaStop(v), v.eta.at, v.timeFormat)}
                 </p>
                 {v.eta.late && <p className="m-0 mt-1 text-sm font-medium text-danger">Running later than the appointment</p>}
