@@ -4,7 +4,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 
 ## Live map: status tiles keep their words on one line · 2026-12-10 (PR open)
 - Owner report: on the carrier live map the "Power cut" and "No signal" tiles wrapped ("Power / cut", "No / signal") and looked uneven. Cause: six tiles were squeezed into one row of the 370 px panel (about 54 px each, too narrow for the label plus its dot).
-- The tiles now sit in one row only when every tile has room for its longest label (container query on the panel); otherwise two even rows of three. Labels never wrap; the status dot moved beside the count. Five tiles (no Power cut) stay one row at 1366×768.
+- The tiles always sit in one row (owner asked for one line): each tile is as wide as its label and they share the rest; labels never wrap; the status dot sits beside the count. Six tiles fit at 1366×768 and on phones down to 360 px; a narrower screen scrolls the row sideways instead of wrapping.
 - Group chips keep the name as typed, cut long names with "…" (full name and count in the tooltip) instead of taking a whole row.
 
 ## App version 3.0.1 · 2026-12-10 (PR open)
