@@ -87,15 +87,6 @@ function splitName(name: string): { main: string; imei: string | null } {
 }
 /** Below this width the card sits over the bottom sheet instead of beside the list. */
 const WIDE = "(min-width: 768px)";
-/**
- * Status tiles (All + each status): one row when every tile has room for its longest label
- * ("Power cut", "No signal") on one line, otherwise two even rows. Keyed by tile count; the
- * container is the side panel (370 px on wide screens, the full sheet on phones).
- */
-const STATUS_TILE_COLS: Record<number, string> = {
-  5: "grid-cols-3 @min-[21rem]:grid-cols-5",
-  6: "grid-cols-3 @min-[25.25rem]:grid-cols-6"
-};
 const ZONE_LAYERS = ["fences-fill", "fences-line", "fences-label"];
 type Filter = "all" | Exclude<MapState, "parked">;
 
@@ -902,8 +893,9 @@ export function LiveMap({
                 <Download />
               </Button>
             </div>
-            {/* One row when every label fits on one line, else two even rows (never "Power / cut"). */}
-            <div role="radiogroup" aria-label="Filter by status" className={cn("grid gap-1", STATUS_TILE_COLS[chipStates.length + 1] ?? "grid-cols-3")}>
+            {/* Always one row; each tile is as wide as its label ("Power cut" never wraps) and shares the rest.
+                On a very narrow screen the row scrolls sideways instead of wrapping. */}
+            <div role="radiogroup" aria-label="Filter by status" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {(["all", ...chipStates] as Filter[]).map((f) => {
                 const on = filter === f;
                 const n = counts[f];
@@ -916,7 +908,7 @@ export function LiveMap({
                     aria-checked={on}
                     title={f === "all" ? "Every vehicle" : STATE_HINT[f]}
                     onClick={() => setFilter(f)}
-                    className={cn("grid min-w-0 cursor-pointer justify-items-center gap-px rounded-lg border-0 px-1 py-1 transition-shadow", on ? "text-white" : "text-foreground hover:brightness-95")}
+                    className={cn("grid flex-[1_0_auto] cursor-pointer justify-items-center gap-px rounded-lg border-0 px-1.5 py-1 transition-shadow", on ? "text-white" : "text-foreground hover:brightness-95")}
                     style={
                       on
                         ? { background: `linear-gradient(135deg, ${f === "all" ? "#1849c6" : color}, ${f === "all" ? "#0a2463" : ink(color)})`, boxShadow: `0 4px 10px -4px ${color}` }
@@ -927,7 +919,7 @@ export function LiveMap({
                       {f !== "all" && <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full" style={{ background: on ? "currentColor" : color }} />}
                       {n}
                     </span>
-                    <span className="max-w-full truncate whitespace-nowrap text-2xs font-semibold leading-[14px]">{f === "all" ? "All" : STATE_LABEL[f]}</span>
+                    <span className="whitespace-nowrap text-2xs font-semibold leading-[14px]">{f === "all" ? "All" : STATE_LABEL[f]}</span>
                   </button>
                 );
               })}
