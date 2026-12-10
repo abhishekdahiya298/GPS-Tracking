@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { isLoadLate, LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, LOAD_STATUS_META, loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 
 const REFRESH_MS = 30_000;
@@ -31,10 +31,13 @@ export function LoadStatusCell({ load }: { load: LoadSummaryDto }) {
   const m = LOAD_STATUS_META[load.status];
   // Missed or late for the next stop's appointment: the load reads Late, never a green "In transit".
   const late = isLoadLate(load) && load.status !== "at_pickup" && load.status !== "at_delivery";
+  // A phone load waiting its turn (the driver is on another load) says "Starts later", like the driver app.
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <StatusBadge tone={late ? "danger" : m.tone} label={late ? "Late" : m.label} pulse={load.status === "in_transit" && !late && !load.stale && !load.sharingStopped} />
+      <StatusBadge tone={late ? "danger" : load.startsLater ? "neutral" : m.tone} label={late ? "Late" : loadStatusLabel(load)} pulse={load.status === "in_transit" && !late && !load.stale && !load.sharingStopped} />
       <AppointmentBadge load={load} />
+      {/* Delivered: the verdict against the delivery appointment, like the apps ("1 h late"). */}
+      {load.status === "delivered" && load.delivered && <Badge tone={load.delivered.late ? "danger" : "success"}>{load.delivered.late ? `${fmtMinutes(load.delivered.lateByMinutes)} late` : "On time"}</Badge>}
       {load.sharingStopped && (
         <Badge tone="warning">
           <PauseCircle className="size-3" aria-hidden="true" /> Driver paused

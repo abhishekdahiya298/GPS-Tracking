@@ -69,10 +69,10 @@ export function LoadAttentionCard({ d, limit = 6, className }: { d: LoadDashboar
                     <r.icon className="size-4" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">
+                    <span className="block font-semibold leading-snug [overflow-wrap:anywhere]">
                       {l.reference} <span className="font-normal text-muted-foreground">· {l.driverName ?? l.vehicle?.name ?? "Driver"}</span>
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                    <span className="block text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">
                       {shortPlace(l.pickup.name, l.pickup.address)} → {shortPlace(l.delivery.name, l.delivery.address)}
                     </span>
                   </span>
@@ -116,10 +116,10 @@ export function TodayStopsCard({ d, timeZone, timeFormat }: { d: LoadDashboard; 
                   <span className={cn("w-[7.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums", past ? "text-muted-foreground" : "text-navy dark:text-foreground")}>{stopTime(s, at, f.timeFormat, true)}</span>
                   <span className={cn("size-2.5 shrink-0 rounded-full", stop === "pickup" ? "bg-[#0f5c2c]" : "bg-[#c81e2b]")} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">
+                    <span className="block font-medium leading-snug [overflow-wrap:anywhere]">
                       {stop === "pickup" ? "Pickup" : "Delivery"} · {shortPlace(s.name, s.address)}
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                    <span className="block text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">
                       {l.reference} · {l.driverName ?? l.vehicle?.name ?? "Driver"}
                     </span>
                   </span>

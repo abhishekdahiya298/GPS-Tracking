@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isLoadLate, loadLook, loadMotion, needsAttention, shortPlace } from "./load-meta";
+import { isLoadLate, loadLook, loadMotion, loadStatusLabel, needsAttention, shortPlace, waitingForFirstLocation } from "./load-meta";
+import { isOnRoad } from "./load-list-core";
 
 const now = Date.parse("2026-11-02T12:00:00Z");
 const base = { status: "in_transit", sharingStopped: false, stale: false, eta: null, lastPosition: { speedKph: 90, at: "2026-11-02T11:58:00Z" } };
@@ -40,7 +41,17 @@ describe("loadLook (dashboard and loads map grouping)", () => {
   it("silent, paused or never seen is location off", () => {
     expect(loadLook({ ...base, stale: true })).toBe("off");
     expect(loadLook({ ...base, sharingStopped: true })).toBe("off");
-    expect(loadLook({ ...base, lastPosition: null })).toBe("off");
+    expect(loadLook({ ...base, lastPosition: null, stale: true })).toBe("off");
+  });
+  it("no position yet and not stale: waiting for the first location, not off (2026-12-11)", () => {
+    expect(loadLook({ ...base, status: "tracking", lastPosition: null })).toBe("waiting");
+    expect(waitingForFirstLocation({ ...base, status: "tracking", lastPosition: null })).toBe(true);
+    expect(waitingForFirstLocation({ ...base, status: "tracking", lastPosition: null, stale: true })).toBe(false);
+    // A missed appointment still wins.
+    expect(loadLook({ ...base, status: "tracking", lastPosition: null, appointment: { state: "missed" } as never })).toBe("late");
+  });
+  it("late wins over paused sharing too, like the apps", () => {
+    expect(loadLook({ ...base, sharingStopped: true, eta: { late: true } })).toBe("late");
   });
   it("otherwise on time", () => {
     expect(loadLook(base)).toBe("on_time");
@@ -59,5 +70,18 @@ describe("missed appointment (2026-12-10, load 4903116-1 stayed green In transit
   it("on time stays on time", () => {
     expect(isLoadLate({ eta: null, appointment: { ...missed, state: "on_time", lateByMinutes: null, minutesAgo: null } })).toBe(false);
     expect(loadLook({ ...base, appointment: null })).toBe("on_time");
+  });
+});
+
+describe("a phone load waiting its turn (bugs-matrix W-7)", () => {
+  const later = { status: "tracking" as const, startsLater: true, sharingStopped: false, stale: false, lastPosition: null, eta: null };
+  it("reads Starts later, waits, and is not on the road", () => {
+    expect(loadStatusLabel(later)).toBe("Starts later");
+    expect(loadStatusLabel({ status: "invited", startsLater: true })).toBe("Starts later");
+    expect(loadStatusLabel({ status: "invited" })).toBe("Waiting for driver");
+    expect(loadMotion(later)).toBe("waiting");
+    expect(loadLook(later)).toBe("waiting");
+    expect(isOnRoad(later)).toBe(false);
+    expect(isOnRoad({ status: "tracking" })).toBe(true);
   });
 });

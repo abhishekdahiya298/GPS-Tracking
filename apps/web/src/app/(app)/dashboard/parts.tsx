@@ -81,7 +81,7 @@ export function Tile({ label, value, total, icon: Icon, look, hint, badge, href,
         <Icon className="size-5" />
       </span>
       <span className="relative min-w-0 flex-1">
-        <span className="block truncate text-ui font-semibold text-white/95">{label}</span>
+        <span className="block text-ui font-semibold leading-tight text-white/95 [overflow-wrap:anywhere]">{label}</span>
         <span className="mt-0.5 flex min-w-0 items-center justify-between gap-2">
           <span className="truncate text-[28px] font-bold leading-8 tabular-nums">{value}</span>
           {pill && shortPill && <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-white/25">{pill}</span>}
@@ -132,7 +132,7 @@ export const QA_TONE = {
   green: "bg-success-soft text-success group-hover:bg-success group-hover:text-white",
   purple: "bg-[#e3d6fb] text-accent-purple dark:bg-white/10 dark:text-foreground group-hover:bg-accent-purple group-hover:text-white",
   amber: "bg-warning-soft text-warning group-hover:bg-warning group-hover:text-white",
-  red: "bg-danger-soft text-danger group-hover:bg-danger group-hover:text-white"
+  red: "bg-danger-soft text-danger group-hover:bg-danger group-hover:text-danger-foreground"
 } as const;
 
 export function QuickAction({ href, icon: Icon, label, hint, tone }: { href: string; icon: typeof Truck; label: string; hint: string; tone: keyof typeof QA_TONE }) {

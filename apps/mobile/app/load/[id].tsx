@@ -199,6 +199,13 @@ export default function LoadScreen() {
               {/* The website's rule: late after the 15-minute grace (eta.late), in hours and minutes. */}
               {late != null && !ended && !eta.startsWith("Missed") ? <Text style={[type.small, { color: l.eta?.late ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{l.eta?.late ? `· about ${hoursMinutes(late)} late` : "· on time"}</Text> : null}
             </View>
+            {/* Late wins the pill (same rule as the website); the location problem is said here. */}
+            {st.note ? (
+              <View style={styles.row}>
+                <Ionicons name="location-outline" size={15} color={ink(colors.danger)} />
+                <Text style={[type.small, { color: ink(colors.danger), fontWeight: "600" }]}>{st.note}</Text>
+              </View>
+            ) : null}
             <View style={[styles.row, styles.wrapRow]}>
               <Text style={styles.route} numberOfLines={2}>{routeText(l)}</Text>
               {l.intermediateStops?.length ? <InfoChip label={`+${l.intermediateStops.length} stop${l.intermediateStops.length === 1 ? "" : "s"}`} meaning="extra_stops" /> : null}
@@ -231,7 +238,7 @@ export default function LoadScreen() {
             {where ? (
               <WhereNow text={`${l.stale ? "Last seen: " : ""}${where}`} ago={agoText(l.lastPosition!.at, now)} source={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
             ) : (
-              <Text style={type.small}>{l.status === "invited" ? (l.trackingMode === "phone" ? "Waiting for the driver to accept in the RIO GPS app." : "Starts when the truck reports.") : "No position yet."}</Text>
+              <Text style={type.small}>{l.status === "invited" ? (l.trackingMode === "phone" ? "Waiting for the driver to accept in the RIO GPS app." : "Starts when the truck reports.") : l.stale ? "No position yet." : "Waiting for the first location."}</Text>
             )}
           </Card>
         )}

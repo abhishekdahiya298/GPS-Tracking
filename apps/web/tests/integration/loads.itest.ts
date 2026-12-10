@@ -356,8 +356,15 @@ it("tracks mixed stops in order and only ends after the last delivery", async ()
   expect(view).not.toHaveProperty("driverPhone");
   // Under way: a stop already reached can't move or go; stops still ahead can be added and removed.
   const edit = (stops: object[]) => loadPATCH(req("PATCH", "/api/loads/" + id, "dispatch", { intermediateStops: stops }), p(id));
-  expect((await edit([second, first])).status).toBe(400);
-  expect((await edit([])).status).toBe(400);
+  expect((await edit([second, first])).status).toBe(409);
+  expect((await edit([])).status).toBe(409);
+  // A reached stop is locked whole: its name, address, appointment, number and radius too (2026-12-11),
+  // so its on-time / late verdict can't be rewritten after the fact. 409 with plain words.
+  for (const changed of [{ name: "Renamed after arrival" }, { address: "Somewhere else" }, { appointmentAt: new Date(Date.now() - 5 * 3600_000).toISOString() }, { number: "PO-NEW" }, { radiusM: 900 }]) {
+    const res = await edit([{ ...first, ...changed }, second]);
+    expect(res.status, JSON.stringify(changed)).toBe(409);
+    expect((await res.json()).error.message).toMatch(/already reached can't change/i);
+  }
   const third = { ...DELIVERY, ...north(DELIVERY, -20000), kind: "delivery", address: "Extra drop" };
   expect((await edit([first, second, third])).status).toBe(200);
   expect((await (await loadGET(req("GET", "/api/loads/" + id, "dispatch"), p(id))).json()).intermediateStops.map((s: { address: string }) => s.address)).toEqual([first.address, second.address, third.address]);

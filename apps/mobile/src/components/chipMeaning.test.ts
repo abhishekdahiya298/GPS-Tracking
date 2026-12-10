@@ -85,6 +85,23 @@ describe("loadMeaning", () => {
     expect(l({ status: "tracking" })).toBe("to_pickup");
     expect(l()).toBe("in_transit");
   });
+
+  it("late wins over location off, no signal and paused, like the website (2026-12-11)", () => {
+    expect(l({ stale: true, eta: { late: true } })).toBe("late");
+    expect(l({ stale: true, trackingMode: "phone", eta: { late: true } })).toBe("late");
+    expect(l({ sharingStopped: true, eta: { late: true } })).toBe("late");
+    expect(l({ status: "invited", trackingMode: "phone", eta: { late: true } })).toBe("waiting");
+  });
+
+  it("heading to pickup with no position yet (not stale) waits for the first location", () => {
+    expect(l({ status: "tracking", trackingMode: "phone", lastPosition: null })).toBe("waiting");
+    expect(l({ status: "tracking", trackingMode: "phone", lastPosition: null, stale: true })).toBe("location_off");
+  });
+
+  it("a phone load waiting its turn says Starts later, even if it was started by the old rule (W-7)", () => {
+    expect(l({ status: "invited", trackingMode: "phone", startsLater: true })).toBe("starts_later");
+    expect(l({ status: "tracking", trackingMode: "phone", startsLater: true })).toBe("starts_later");
+  });
 });
 
 describe("toneOf / visibleChips", () => {

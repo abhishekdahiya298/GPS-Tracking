@@ -190,7 +190,7 @@ export function AppShell({
                 <Link href="/alerts" aria-label={unackAlerts > 0 ? `Alerts, ${unackAlerts} unacknowledged` : "Alerts"}>
                   <Bell aria-hidden="true" />
                   {unackAlerts > 0 && (
-                    <span aria-hidden="true" className="absolute right-1 top-1 min-w-4 rounded-full bg-danger px-1 text-center text-3xs font-semibold leading-4 text-white">
+                    <span aria-hidden="true" className="absolute right-1 top-1 min-w-4 rounded-full bg-danger px-1 text-center text-3xs font-semibold leading-4 text-danger-foreground">
                       {unackAlerts > 99 ? "99+" : unackAlerts}
                     </span>
                   )}

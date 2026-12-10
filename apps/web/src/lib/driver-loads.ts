@@ -8,9 +8,10 @@ import { DRIVERS_ORG_SLUG } from "./customer-scope";
 import type { DriverAuth } from "./driver-app";
 import { driverLoads, issueDriverInvite } from "./driver-app";
 import { getServerEnv } from "./env";
-import { NotFoundError, UnauthenticatedError as UnauthorizedError, ValidationError } from "./errors";
+import { ConflictError, NotFoundError, UnauthenticatedError as UnauthorizedError, ValidationError } from "./errors";
 import { raiseLoadAlerts } from "./load-tracking";
 import { logger } from "./logger";
+import { phoneLoadTurns } from "./phone-load-turns";
 import { recordBillableLoad } from "./plans";
 import { sendPushMessages } from "./push";
 
@@ -26,6 +27,7 @@ import { sendPushMessages } from "./push";
  */
 
 export { DRIVERS_ORG_SLUG };
+export { phoneLoadTurns };
 const origin = () => new URL(getServerEnv().AUTH_URL).origin;
 
 let driversOrgCache: string | null = null;
@@ -210,16 +212,21 @@ export async function answerLoad(auth: DriverAuth, loadId: string, action: Exclu
   const db = getDb();
   const [l] = await db.select().from(schema.loads).where(and(eq(schema.loads.id, loadId), eq(schema.loads.trackingMode, "phone")));
   if (!l || !d.phone || l.driverPhone !== d.phone) throw new NotFoundError("That load isn't yours");
-  if (isLoadEnded(l.status)) throw new ValidationError("This load has ended.");
+  // Accept / Decline after another answer (or a cancel) is a conflict, like losing the race (E-08).
+  if (isLoadEnded(l.status)) throw action === "accept" || action === "decline" ? new ConflictError("This load has ended.") : new ValidationError("This load has ended.");
   const event = (type: "accepted" | "declined" | "sharing_stopped" | "sharing_resumed") => db.insert(schema.loadEvents).values({ organizationId: l.organizationId, loadId: l.id, type, at: now, detail: { via: "app" } });
   if (action === "accept") {
     if (l.acceptedAt) return;
-    await accept(l, now, "RIO GPS driver app");
+    if (!(await accept(l, now, "RIO GPS driver app"))) {
+      // Lost a race (bugs-edge E-08): a second Accept is harmless; after a Decline or a cancel it's a 409.
+      const [cur] = await db.select({ status: schema.loads.status, acceptedAt: schema.loads.acceptedAt, driverPhone: schema.loads.driverPhone }).from(schema.loads).where(eq(schema.loads.id, l.id));
+      if (cur?.acceptedAt && cur.driverPhone === d.phone && !isLoadEnded(cur.status)) return;
+      throw new ConflictError(cur && isLoadEnded(cur.status) ? "This load has ended." : "This load changed. Refresh and try again.");
+    }
     await notifyCarriers(d.phone, d.id, l);
   } else if (action === "decline") {
-    if (l.acceptedAt) throw new ValidationError("You already accepted this load. Use Stop sharing instead.");
-    await db.update(schema.loads).set({ status: "declined", endedAt: now, updatedAt: now }).where(eq(schema.loads.id, l.id));
-    await event("declined");
+    if (l.acceptedAt) throw new ConflictError("You already accepted this load. Use Stop sharing instead.");
+    await declineLoad(l, d.phone, now);
   } else if (action === "stop") {
     if (!isLoadTracking(l.status) || l.sharingStoppedAt) return;
     await db.update(schema.loads).set({ sharingStoppedAt: now, updatedAt: now }).where(eq(schema.loads.id, l.id));
@@ -233,16 +240,52 @@ export async function answerLoad(auth: DriverAuth, loadId: string, action: Exclu
   await writeAudit({ action: `load.driver_${action}`, actorUserId: null, organizationId: l.organizationId, targetType: "load", targetId: l.id, metadata: { via: "app" }, ipAddress: null, userAgent: null });
 }
 
-async function accept(l: typeof schema.loads.$inferSelect, now: Date, agent: string) {
+/** Not ended: the statuses an answer can still change. */
+const OPEN_STATUSES = ["invited", "tracking", "at_pickup", "in_transit", "at_delivery"] as const;
+
+/**
+ * Accepts atomically (bugs-edge E-08): one conditional UPDATE … RETURNING decides the winner, so an
+ * Accept racing a Decline (or a cancel, or a re-dispatch to another phone) can't both win. Only the
+ * winner writes the event and the billable load, in the same transaction. Returns false when it lost.
+ */
+async function accept(l: typeof schema.loads.$inferSelect, now: Date, agent: string): Promise<boolean> {
+  return getDb().transaction(async (tx) => {
+    const [upd] = await tx
+      .update(schema.loads)
+      .set({ status: sql`case when ${schema.loads.status} = 'invited' then 'tracking'::load_status else ${schema.loads.status} end`, acceptedAt: now, consentUserAgent: agent, sharingStoppedAt: null, updatedAt: now })
+      .where(and(eq(schema.loads.id, l.id), isNull(schema.loads.acceptedAt), inArray(schema.loads.status, [...OPEN_STATUSES]), l.driverPhone ? eq(schema.loads.driverPhone, l.driverPhone) : isNull(schema.loads.driverPhone)))
+      .returning({ id: schema.loads.id });
+    if (!upd) return false;
+    await tx.insert(schema.loadEvents).values({ organizationId: l.organizationId, loadId: l.id, type: "accepted", at: now, detail: { via: "app" } });
+    await recordBillableLoad(tx, l, now);
+    return true;
+  });
+}
+
+/**
+ * The driver says no, atomically (E-08: only while nobody accepted and the load is open, else 409).
+ * A load already under way (picked up, then handed to this driver) goes back to the company without
+ * a driver ("Needs a driver") so it can be given to someone else (bugs-edge E-09); a new request ends.
+ */
+async function declineLoad(l: typeof schema.loads.$inferSelect, phone: string, now: Date): Promise<void> {
   const db = getDb();
-  const [upd] = await db
-    .update(schema.loads)
-    .set({ status: sql`case when ${schema.loads.status} = 'invited' then 'tracking'::load_status else ${schema.loads.status} end`, acceptedAt: now, consentUserAgent: agent, sharingStoppedAt: null, updatedAt: now })
-    .where(and(eq(schema.loads.id, l.id), isNull(schema.loads.acceptedAt)))
-    .returning({ id: schema.loads.id });
-  if (!upd) return;
-  await db.insert(schema.loadEvents).values({ organizationId: l.organizationId, loadId: l.id, type: "accepted", at: now, detail: { via: "app" } });
-  await recordBillableLoad(db, l, now);
+  const handBack = l.status === "at_pickup" || l.status === "in_transit" || l.status === "at_delivery" || l.stopIndex > 0;
+  const declined = await db.transaction(async (tx) => {
+    const [upd] = await tx
+      .update(schema.loads)
+      .set(handBack ? { driverPhone: null, driverName: null, acceptedAt: null, sharingStoppedAt: null, updatedAt: now, version: sql`${schema.loads.version} + 1` } : { status: "declined", endedAt: now, updatedAt: now })
+      .where(and(eq(schema.loads.id, l.id), isNull(schema.loads.acceptedAt), inArray(schema.loads.status, [...OPEN_STATUSES]), eq(schema.loads.driverPhone, phone)))
+      .returning({ id: schema.loads.id });
+    if (!upd) return false;
+    await tx.insert(schema.loadEvents).values({ organizationId: l.organizationId, loadId: l.id, type: "declined", at: now, detail: { via: "app", ...(handBack ? { handedBack: true, driverName: l.driverName } : {}) } });
+    return true;
+  });
+  if (declined) return;
+  const [cur] = await db.select({ status: schema.loads.status, acceptedAt: schema.loads.acceptedAt, driverPhone: schema.loads.driverPhone }).from(schema.loads).where(eq(schema.loads.id, l.id));
+  if (cur && cur.status === "declined" && !cur.acceptedAt) return; // a second Decline
+  if (cur && cur.driverPhone !== phone) return; // already handed back (a second Decline) or given to someone else
+  if (cur?.acceptedAt) throw new ConflictError("You already accepted this load. Use Stop sharing instead.");
+  throw new ConflictError("This load has ended.");
 }
 
 /** The driver's own companies are told (not asked) when the driver takes a load from someone else. */
@@ -255,22 +298,30 @@ async function notifyCarriers(phone: string, driverId: string, l: typeof schema.
   }
 }
 
-/** Loads from the driver's own companies start without an answer (sent to the phone by the company itself). */
+/**
+ * Loads from the driver's own companies start without an answer (sent to the phone by the company
+ * itself), but only the one that is the driver's turn (core phoneLoadTurn): opening the app must not
+ * start tomorrow's load, or next March's, while the driver is on another one (bugs-matrix W-7).
+ */
 export async function startOwnLoads(phone: string, own: string[], now = new Date()): Promise<void> {
   if (!own.length) return;
   const db = getDb();
   const rows = await db.select().from(schema.loads).where(and(inArray(schema.loads.organizationId, own), eq(schema.loads.trackingMode, "phone"), eq(schema.loads.driverPhone, phone), isNull(schema.loads.acceptedAt), inArray(schema.loads.status, ["invited", "tracking", "at_pickup", "in_transit", "at_delivery"])));
-  for (const l of rows) await accept(l, now, "RIO GPS driver app (own company)");
+  if (!rows.length) return;
+  const turn = await phoneLoadTurns([phone]);
+  for (const l of rows) if (turn.now.has(l.id)) await accept(l, now, "RIO GPS driver app (own company)");
 }
 
-/** Phone loads this phone feeds now: accepted, tracking, not paused. */
+/** Phone loads this phone feeds now: accepted, tracking, not paused, and its turn (a later load gets no positions). */
 export async function feedingLoadIds(phone: string): Promise<string[]> {
   const rows = await getDb()
     .select({ id: schema.loads.id })
     .from(schema.loads)
     .innerJoin(schema.organizations, and(eq(schema.organizations.id, schema.loads.organizationId), eq(schema.organizations.status, "active")))
     .where(and(eq(schema.loads.trackingMode, "phone"), eq(schema.loads.driverPhone, phone), isNotNull(schema.loads.acceptedAt), isNull(schema.loads.sharingStoppedAt), inArray(schema.loads.status, ["tracking", "at_pickup", "in_transit", "at_delivery"])));
-  return rows.map((r) => r.id);
+  if (!rows.length) return [];
+  const turn = await phoneLoadTurns([phone]);
+  return rows.filter((r) => !turn.later.has(r.id)).map((r) => r.id);
 }
 
 export interface DriverLookup {

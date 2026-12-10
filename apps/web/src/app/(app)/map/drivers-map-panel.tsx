@@ -27,7 +27,7 @@ import { DriverAvatar } from "../drivers/drivers-view";
 import { AssignLoadDialog } from "../drivers/assign-load-dialog";
 import { NewLoadDialog } from "../loads/new-load-dialog";
 import { ChangeDriverDialog, LoadQuickView, ProgressLine, progress, StopsTimeline } from "../loads/load-popups";
-import { isLoadLate, LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, loadStatusLabel, shortPlace } from "@/lib/load-meta";
 
 type DFilter = "all" | "driving" | "stopped" | "no_signal" | "location_off" | "no_app";
 interface Row {
@@ -436,7 +436,7 @@ function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }
       <span className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
         <Package className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
         <b className="truncate">{load.reference}</b>
-        <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-2xs font-bold text-primary">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
+        <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-2xs font-bold text-primary">{loadStatusLabel(load)}</span>
         <span className={cn("ml-auto shrink-0 text-2xs font-bold", late ? "text-danger" : "text-success")}>
           {load.appointment?.state === "missed" ? "Missed appt" : load.eta ? (late && load.eta.lateByMinutes ? `${fmtLate(load.eta.lateByMinutes)} late` : `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}`) : ""}
         </span>
@@ -696,7 +696,7 @@ function DriverDock({ inList, r, info, position, canLoads, onPrev, onNext, onClo
                 <Button variant="link" size="text" onClick={() => onLoad(load)} className="text-base font-bold">
                   {load.reference}
                 </Button>
-                <span className="rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
+                <span className="rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">{loadStatusLabel(load)}</span>
                 {load.eta && <span className={cn("ml-auto text-xs font-bold", load.eta.late ? "text-danger" : "text-success")}>ETA {stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}</span>}
               </div>
               <StopsTimeline load={load} />

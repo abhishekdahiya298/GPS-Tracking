@@ -107,6 +107,18 @@ export function stopTime(p: Place, at: string | Date, format: TimeFormat = "12h"
   return short ? stopClockText(p, at, { format, now }) : stopWhen(p, at, { format, now });
 }
 
+/**
+ * A stop time for documents read later (the load packet PDF, emails kept on file): always the full
+ * date with the year, never "Today" (bugs-edge E-05), in the stop's zone with its abbreviation:
+ * "Thu, Dec 10, 2026 · 10:30 AM EST".
+ */
+export function stopDocTime(p: Place | null | undefined, at: string | number | Date, format: TimeFormat = "12h", fallback?: string): string {
+  const d = asDate(at);
+  if (!valid(d)) return "";
+  const day = dayParts(stopZone(p, fallback), d);
+  return `${day.label}, ${day.year} · ${stopHour(p, d, format, fallback)}`;
+}
+
 /** Preserve a saved occurrence of a repeated hour when editing unrelated fields. */
 export function appointmentUtc(wall: string, zone: string, original?: string | null) {
   if (original && toWallTime(original, zone) === wall) return new Date(original);

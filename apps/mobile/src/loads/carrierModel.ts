@@ -210,7 +210,11 @@ export function loadLine(l: LoadSummary, now = Date.now()): { text: string; afte
     const at = l.pickup.appointmentAt;
     return { text: at ? `Pickup ${stopTime(l.pickup, at, "12h", false, now)}` : "Not started", after: null };
   }
-  if (l.stale || l.sharingStopped) return { text: `${stop} · no ETA, ${l.trackingMode === "vehicle" ? "no signal" : "location is off"}`, after: null };
+  if (l.stale || l.sharingStopped) {
+    // The pill says Late (core loadLook); the missed appointment still shows after the location words.
+    const missedOff = missedText(l, now);
+    return { text: `${stop} · no ETA, ${l.trackingMode === "vehicle" ? "no signal" : "location is off"}`, after: missedOff ? { label: missedOff, tone: "bad" } : null };
+  }
   if (l.status === "at_pickup" || l.status === "at_delivery") return { text: `${stop} · at ${l.status === "at_pickup" ? "pickup" : "delivery"}`, after: null };
   // "Missed 10:30 AM EST appt · 1 h 12 min ago": the appointment passed and the stop isn't reached.
   const missed = missedText(l, now);
@@ -231,7 +235,7 @@ export function carrierLoadPill(l: LoadSummary, now = Date.now()): { label: stri
     declined: "Declined",
     location_off: l.sharingStopped ? "Sharing stopped" : "Location off",
     no_signal: "No signal",
-    waiting: "Waiting for driver",
+    waiting: l.status === "invited" ? "Waiting for driver" : "Waiting for first location",
     starts_later: "Starts later",
     late: "Late",
     at_pickup: "At pickup",

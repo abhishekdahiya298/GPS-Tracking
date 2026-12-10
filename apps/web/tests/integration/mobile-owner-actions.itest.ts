@@ -183,7 +183,7 @@ describe("loads from the app", () => {
     expect((await json<{ error: { message: string } }>(pickup)).error.message).toMatch(/pickup can't be changed/i);
     // Drop the reached Kitchener pickup: refused in words.
     const reached = await loadPATCH(app("PATCH", `/api/loads/${multi}`, "dispatch", { intermediateStops: [DROP] }), p(multi));
-    expect(reached.status).toBe(400);
+    expect(reached.status).toBe(409);
     expect((await json<{ error: { message: string } }>(reached)).error.message).toMatch(/already reached/i);
   });
 

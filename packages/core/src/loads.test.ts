@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceRoute, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadSignal, nextLoadStatus, reachedExtraStops, type LoadStop } from "./loads.js";
+import { advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -119,6 +119,18 @@ describe("loadSignal (driver card and load card agree)", () => {
     expect(loadSignal({ ...base, lastPosition: null, startedAt: new Date(now.getTime() - 10 * 60_000) }, now).stale).toBe(false);
   });
 
+  it("a signed-in phone with no report since the load started waits for its first location, like the driver app (2026-12-11)", () => {
+    const fresh = { ...base, startedAt: new Date(now.getTime() - 2 * 60_000), lastPosition: null };
+    expect(loadSignal({ ...fresh, phone: { appState: "stale", position: null } }, now)).toEqual({ stale: false, position: null });
+    // An old position from before the load doesn't count as a report for it.
+    expect(loadSignal({ ...fresh, phone: { appState: "stale", position: at(600) } }, now).stale).toBe(false);
+    // Still nothing LOAD_STALE_MINUTES after the start: stale, as in the driver app.
+    expect(loadSignal({ ...fresh, startedAt: new Date(now.getTime() - 31 * 60_000), phone: { appState: "stale", position: null } }, now).stale).toBe(true);
+    // Location turned off or signed out is off at once.
+    expect(loadSignal({ ...fresh, phone: { appState: "location_off", position: null } }, now).stale).toBe(true);
+    expect(loadSignal({ ...fresh, phone: { appState: "signed_out", position: null } }, now).stale).toBe(true);
+  });
+
   it("truck loads ignore the phone", () => {
     const r = loadSignal({ ...base, trackingMode: "vehicle", lastPosition: at(47), phone: { appState: "sharing", position: at(1) } }, now);
     expect(r.stale).toBe(true);
@@ -194,6 +206,13 @@ describe("deliveryPunctuality", () => {
     expect(deliveryPunctuality("delivered", "2026-12-01T14:00:00Z", appt)).toEqual({ late: false, lateByMinutes: -60 });
     expect(deliveryPunctuality("delivered", "2026-12-01T15:16:00Z", appt)).toEqual({ late: true, lateByMinutes: 16 });
   });
+  it("judges the arrival at the delivery when known, not when it left (bugs-edge E-04)", () => {
+    // Arrived 30 min early, unloaded four hours: on time.
+    expect(deliveryPunctuality("delivered", "2026-12-01T19:00:00Z", appt, "2026-12-01T14:30:00Z")).toEqual({ late: false, lateByMinutes: -30 });
+    expect(deliveryPunctuality("delivered", "2026-12-01T15:20:00Z", appt, "2026-12-01T15:20:00Z")).toEqual({ late: true, lateByMinutes: 20 });
+    // No arrival recorded (marked delivered by hand): when it ended.
+    expect(deliveryPunctuality("delivered", "2026-12-01T15:16:00Z", appt, null)).toEqual({ late: true, lateByMinutes: 16 });
+  });
   it("nothing to say without delivery or appointment", () => {
     expect(deliveryPunctuality("in_transit", "2026-12-01T15:16:00Z", appt)).toBeNull();
     expect(deliveryPunctuality("delivered", null, appt)).toBeNull();
@@ -209,5 +228,107 @@ describe("driverWork (Change driver line)", () => {
     expect(driverWork({ reference: "PO-4461", status: "tracking" }, { reference: "PO-4462" }).text).toBe("on PO-4461");
     expect(driverWork({ reference: "PO-4400", status: "delivered" })).toEqual({ state: "free", text: "free now" });
     expect(driverWork(null, null)).toEqual({ state: "free", text: "free now" });
+  });
+});
+
+describe("phoneLoadTurn (bugs-matrix W-7)", () => {
+  const T = (h: number) => new Date(Date.UTC(2026, 11, 10, 12) + h * 3_600_000);
+  const l = (id: string, status: LoadStatus, over: Partial<PhoneQueueLoad> = {}): PhoneQueueLoad => ({ id, status, trackingMode: "phone", taken: true, pickupAppointmentAt: null, createdAt: T(-48), ...over });
+
+  it("tracks the load under way; tomorrow's and next March's wait", () => {
+    const r = phoneLoadTurn([l("now", "in_transit"), l("tomorrow", "invited", { pickupAppointmentAt: T(20) }), l("march", "tracking", { pickupAppointmentAt: T(2000) })]);
+    expect([...r.now]).toEqual(["now"]);
+    expect([...r.later].sort()).toEqual(["march", "tomorrow"]);
+  });
+
+  it("with nothing under way, the soonest pickup starts (the driver app's Today choice)", () => {
+    const r = phoneLoadTurn([l("march", "invited", { pickupAppointmentAt: T(2000) }), l("tomorrow", "invited", { pickupAppointmentAt: T(20) }), l("done", "delivered")]);
+    expect([...r.now]).toEqual(["tomorrow"]);
+    expect([...r.later]).toEqual(["march"]);
+  });
+
+  it("one the driver started goes before one that hasn't (the driver starts it)", () => {
+    const r = phoneLoadTurn([l("soon", "invited", { pickupAppointmentAt: T(2) }), l("started", "tracking", { pickupAppointmentAt: T(30) })]);
+    expect([...r.now]).toEqual(["started"]);
+    expect([...r.later]).toEqual(["soon"]);
+  });
+
+  it("without appointments, the oldest load goes first", () => {
+    const r = phoneLoadTurn([l("b", "invited", { createdAt: T(-1) }), l("a", "invited", { createdAt: T(-5) })]);
+    expect([...r.now]).toEqual(["a"]);
+  });
+
+  it("a truck load under way for the same driver keeps phone loads waiting", () => {
+    const r = phoneLoadTurn([l("truck", "in_transit", { trackingMode: "vehicle" }), l("phone", "invited", { pickupAppointmentAt: T(1) })]);
+    expect(r.now.size).toBe(0);
+    expect([...r.later]).toEqual(["phone"]);
+  });
+
+  it("a request not answered yet is neither tracked nor waiting", () => {
+    const r = phoneLoadTurn([l("req", "invited", { taken: false, pickupAppointmentAt: T(-1) }), l("own", "invited", { pickupAppointmentAt: T(5) })]);
+    expect([...r.now]).toEqual(["own"]);
+    expect(r.later.size).toBe(0);
+  });
+
+  it("two loads under way both track (both picked up)", () => {
+    const r = phoneLoadTurn([l("a", "in_transit"), l("b", "at_pickup")]);
+    expect([...r.now].sort()).toEqual(["a", "b"]);
+  });
+});
+
+describe("loadLook / loadSignalNote (web, owner app and broker app agree, 2026-12-11)", () => {
+  const base = { status: "in_transit", stale: false, sharingStopped: false, hasPosition: true, late: false, missed: false };
+  it("late (ETA or missed) wins over location off, no signal and paused", () => {
+    expect(loadLook({ ...base, stale: true, late: true })).toBe("late");
+    expect(loadLook({ ...base, sharingStopped: true, late: true })).toBe("late");
+    expect(loadLook({ ...base, stale: true, late: true, missed: true })).toBe("late");
+    expect(loadLook({ ...base, stale: true })).toBe("off");
+    expect(loadLook({ ...base, sharingStopped: true })).toBe("off");
+    expect(loadLook(base)).toBe("on_time");
+  });
+  it("not started waits, unless its appointment was missed", () => {
+    expect(loadLook({ ...base, status: "invited", late: true })).toBe("waiting");
+    expect(loadLook({ ...base, status: "invited", late: true, missed: true })).toBe("late");
+    expect(loadLook({ ...base, status: "tracking", startsLater: true })).toBe("waiting");
+  });
+  it("no position yet: waiting for the first location before pickup, off when stale", () => {
+    const first = { ...base, status: "tracking", hasPosition: false };
+    expect(awaitingFirstLocation(first)).toBe(true);
+    expect(loadLook(first)).toBe("waiting");
+    expect(loadLook({ ...first, late: true, missed: true })).toBe("late");
+    expect(loadLook({ ...first, stale: true })).toBe("off");
+    expect(loadLook({ ...base, hasPosition: false })).toBe("off");
+  });
+  it("the second line says the location side", () => {
+    const n = (o: object) => loadSignalNote({ ...base, trackingMode: "phone", ...o } as Parameters<typeof loadSignalNote>[0]);
+    expect(n({ stale: true })).toBe("location_off");
+    expect(n({ stale: true, trackingMode: "vehicle" })).toBe("no_signal");
+    expect(n({ sharingStopped: true, stale: true })).toBe("paused");
+    expect(n({ status: "tracking", hasPosition: false })).toBe("first_location");
+    expect(n({})).toBeNull();
+    expect(n({ status: "delivered", stale: true })).toBeNull();
+    expect(n({ status: "invited", hasPosition: false })).toBeNull();
+  });
+});
+
+describe("reachedStopChange (reached stops are locked whole, 2026-12-11)", () => {
+  const stored = { kind: "pickup", name: "Kitchener DC", address: "1 King St, Kitchener, ON", latitude: 43.45, longitude: -80.49, radiusM: 300, appointmentAt: "2026-12-10T14:00:00.000Z", number: "PO-7", timeZone: "America/Toronto" };
+  it("the same stop as forms send it back is no change", () => {
+    expect(reachedStopChange(stored, { ...stored })).toBeNull();
+    expect(reachedStopChange(stored, { ...stored, appointmentAt: new Date("2026-12-10T14:00:20Z") })).toBeNull();
+    expect(reachedStopChange({ ...stored, name: null, number: undefined }, { ...stored, name: "", number: null })).toBeNull();
+    // Older app builds leave the zone out: kept.
+    expect(reachedStopChange(stored, { ...stored, timeZone: undefined })).toBeNull();
+  });
+  it("names what changed", () => {
+    expect(reachedStopChange(stored, { ...stored, kind: "delivery" })).toBe("kind");
+    expect(reachedStopChange(stored, { ...stored, latitude: 43.5 })).toBe("place");
+    expect(reachedStopChange(stored, { ...stored, name: "Renamed after arrival" })).toBe("name");
+    expect(reachedStopChange(stored, { ...stored, address: "2 King St, Kitchener, ON" })).toBe("address");
+    expect(reachedStopChange(stored, { ...stored, appointmentAt: "2026-12-10T09:00:00.000Z" })).toBe("appointment");
+    expect(reachedStopChange(stored, { ...stored, appointmentAt: null })).toBe("appointment");
+    expect(reachedStopChange(stored, { ...stored, number: "PO-8" })).toBe("number");
+    expect(reachedStopChange(stored, { ...stored, radiusM: 500 })).toBe("radius");
+    expect(reachedStopChange(stored, { ...stored, timeZone: "America/Chicago" })).toBe("timeZone");
   });
 });

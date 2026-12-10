@@ -10,7 +10,7 @@ import { getCarrierStats, getLoadActivity, getLoadDashboard } from "@/lib/load-d
 import { setCustomerStatus } from "@/lib/organization-status";
 import { getPlatformPlanStats } from "@/lib/platform-plans";
 import { listPlans, organizationPlanAccess, periodOf, recordTrackerMonths, setCustomerPlan, updatePlan, usageStatement, loadAllowanceNotice } from "@/lib/plans";
-import { GET as vehiclesGET } from "@/app/api/vehicles/route";
+import { GET as vehiclesGET, POST as vehiclesPOST } from "@/app/api/vehicles/route";
 import { GET as planGET } from "@/app/api/plan/route";
 import { POST as createLoadPOST } from "@/app/api/loads/route";
 import { DELETE as loadDELETE, PATCH as loadPATCH } from "@/app/api/loads/[id]/route";
@@ -99,7 +99,13 @@ describe("plans: what a customer can use", () => {
   });
 
   it("Loads-only: fleet APIs answer 403, loads work, and a load can't be tracked by an own vehicle", async () => {
-    expect((await vehiclesGET(req("GET", "/api/vehicles", "dispatch"))).status).toBe(403);
+    const fleet = await vehiclesGET(req("GET", "/api/vehicles", "dispatch"));
+    expect(fleet.status).toBe(403);
+    // The role may read vehicles; the plan has no GPS module: say so (bugs-matrix R-1), not "no access".
+    expect(((await fleet.json()) as { error: { code: string; message: string; details: unknown } }).error).toMatchObject({ code: "FEATURE_LOCKED", message: expect.stringMatching(/plan/), details: { feature: "gps" } });
+    // A role without the permission still gets the plain 403 (the plan has nothing to do with it).
+    const viewer = await vehiclesPOST(req("POST", "/api/vehicles", "viewer", { name: "T1" }));
+    expect(((await viewer.json()) as { error: { code: string } }).error.code).toBe("FORBIDDEN");
     const res = await createLoadPOST(req("POST", "/api/loads", "dispatch", { ...newLoad("V-1"), trackingMode: "vehicle", vehicleId: "00000000-0000-4000-8000-000000000000", driverPhone: null }));
     expect([400, 403, 422]).toContain(res.status);
     expect(JSON.stringify(await res.json())).toMatch(/GPS plan/);

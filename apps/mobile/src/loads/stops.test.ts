@@ -115,7 +115,7 @@ describe("reachedText", () => {
     expect(reachedText("pickup", 0, events, tz, now)).toMatch(/^Picked up 9:42/);
     expect(reachedText("delivery", 2, events, tz, now)).toMatch(/^Arrived 12:10/);
     expect(reachedText("pickup", 1, events, tz, now)).toBe("Picked up");
-    expect(reachedText("delivery", 3)).toBe("Delivered");
+    expect(reachedText("delivery", 3, [], tz)).toBe("Delivered");
   });
   it("reads older events without a stop index as the first pickup", () => {
     expect(reachedText("pickup", 0, [{ type: "departed_pickup", at: "2026-12-10T14:42:00Z", actorName: null, latitude: null, longitude: null }], tz, now)).toMatch(/^Picked up/);

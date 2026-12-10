@@ -1,5 +1,6 @@
 "use client";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { CSV_BOM } from "@rio-gps/core/csv";
 import { readMapIcons, useMapIcons } from "@/lib/map-icons";
 import { isFleetIcon, isVehicleTracker } from "@/app/(app)/map/fleet-model";
 import { DEFAULT_ORG_MAP_PREFS, type OrgMapPrefs } from "@/lib/org-map-prefs";
@@ -201,7 +202,7 @@ function ListRow({
             </span>
           )}
           {noTruckPower(d, r.state) && (
-            <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-2xs font-bold text-white" title="Driving, but the tracker gets no power from the truck: its wire or fuse is off. It runs on its own battery.">
+            <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-2xs font-bold text-danger-foreground" title="Driving, but the tracker gets no power from the truck: its wire or fuse is off. It runs on its own battery.">
               <Zap className="size-3" aria-hidden="true" /> No truck power
             </span>
           )}
@@ -685,7 +686,7 @@ export function LiveMap({
         .map(csvSafe)
         .join(",");
     });
-    const blob = new Blob([[head.join(","), ...lines].join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([CSV_BOM + [head.join(","), ...lines].join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `fleet-positions-${time.dayKey(new Date().toISOString())}.csv`;

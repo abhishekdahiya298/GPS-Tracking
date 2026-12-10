@@ -383,7 +383,8 @@ function AddMemberDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
       <DialogContent title="Add a team member" description="They get an email with a link to set their password.">
-        <form method="post" onSubmit={submit} className="grid gap-4">
+        {/* A message goes once the person changes the form (bugs-matrix F-2). */}
+        <form method="post" onSubmit={submit} onChange={() => error && setError(null)} className="grid gap-4">
           <Field id="tm-name" label="Full name" required>
             <Input id="tm-name" name="name" required maxLength={200} autoComplete="off" />
           </Field>

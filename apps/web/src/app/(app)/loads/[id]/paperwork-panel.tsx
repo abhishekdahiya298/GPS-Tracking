@@ -22,7 +22,21 @@ import { uploadChoices } from "@/lib/paperwork-upload-model";
  * Load details → Paperwork (A40): what was sent at pickup and delivery, what's missing, the team's
  * upload, and the load packet (one PDF) to preview or email.
  */
-export function PaperworkPanel({ loadId, canWrite, reference, compact = false }: { loadId: string; canWrite: boolean; reference: string; /** Inside the load page's side panel: one column. */ compact?: boolean }) {
+export function PaperworkPanel({
+  loadId,
+  canWrite,
+  reference,
+  compact = false,
+  dialog = false
+}: {
+  loadId: string;
+  canWrite: boolean;
+  reference: string;
+  /** Inside the load page's side panel: one column. */
+  compact?: boolean;
+  /** Inside the Paperwork dialog: two columns, pickup and delivery side by side, smaller tiles, so the whole dialog and "Send now" fit 1366×768 without scrolling (U-1). */
+  dialog?: boolean;
+}) {
   const [pw, setPw] = useState<LoadPaperworkDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -111,10 +125,11 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
   }
 
   const docUrl = (d: LoadDocumentDto, download = false) => `/api/loads/${loadId}/documents/${d.id}${download ? "?download=1" : ""}`;
+  const tile = dialog ? "h-16" : "h-24";
   const stops = (["pickup", "delivery"] as const).map((s) => ({ s, items: pw?.items.filter((i) => i.stop === s) ?? [] })).filter((x) => x.items.length);
 
   return (
-    <div className={compact ? "grid gap-3" : "mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]"}>
+    <div className={compact ? "grid gap-3" : dialog ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]" : "mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]"}>
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center gap-2">
           <CardTitle className="flex items-center gap-2">
@@ -168,7 +183,11 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
           />
           {error && <p className="m-0 text-sm text-danger">{error}</p>}
           {!pw && !error && <Skeleton className="h-40" />}
-          {pw?.fuelReceipts && (
+          {pw?.fuelReceipts && dialog && !pw.fuelReceipts.length ? (
+            <p className="m-0 rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              <strong className="text-sm text-foreground">Fuel receipts · Carrier only:</strong> none yet. Kept apart from the shipment packet.
+            </p>
+          ) : pw?.fuelReceipts && (
             <section className="grid gap-2 rounded-xl border border-border bg-muted/40 p-3">
               <strong className="text-sm">Fuel receipts ({pw.fuelReceipts.length}) · Carrier only</strong>
               <span className="text-xs text-muted-foreground">Separate from the shipment packet.</span>
@@ -183,60 +202,64 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
             </section>
           )}
           {pw && pw.items.length === 0 && <p className="m-0 text-sm text-muted-foreground">No paperwork is asked for this load. Change the list in Settings → Load paperwork.</p>}
-          {stops.map(({ s, items }) => (
-            <section key={s} className="grid gap-2">
-              <h3 className="m-0 flex items-center gap-2 text-sm font-bold">
-                <i className={cn("size-2.5 rounded-full", s === "pickup" ? "bg-success" : "bg-danger")} aria-hidden="true" />
-                {s === "pickup" ? "Pickup" : "Delivery"}
-              </h3>
-              <ul className={compact ? "m-0 grid list-none grid-cols-2 gap-2.5 p-0" : "m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 xl:grid-cols-4"}>
-                {items.map((i) => (
-                  <li key={i.key} className="grid min-w-0 content-start gap-1.5">
-                    {i.docs.length ? (
-                      <div className="grid gap-1.5">
-                        {i.docs.map((d) => (
-                          <div key={d.id} className="group relative overflow-hidden rounded-xl border border-border bg-background transition-shadow hover:shadow-card">
-                            <a href={docUrl(d)} target="_blank" rel="noreferrer" className="block" aria-label={`Open ${i.label}`}>
-                              {d.contentType.startsWith("image/") && d.contentType !== "image/heic" ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={docUrl(d)} alt={i.label} loading="lazy" className="h-24 w-full object-cover" />
-                              ) : (
-                                <span className="grid h-24 place-items-center bg-muted/50 text-xs font-semibold text-muted-foreground">
-                                  <FileText className="size-6" aria-hidden="true" />
-                                  {d.contentType === "application/pdf" ? "PDF" : "Photo"}
+          {stops.length > 0 && (
+            <div className={dialog ? "grid gap-4 sm:grid-cols-2" : "contents"}>
+              {stops.map(({ s, items }) => (
+                <section key={s} className="grid content-start gap-2">
+                  <h3 className="m-0 flex items-center gap-2 text-sm font-bold">
+                    <i className={cn("size-2.5 rounded-full", s === "pickup" ? "bg-success" : "bg-danger")} aria-hidden="true" />
+                    {s === "pickup" ? "Pickup" : "Delivery"}
+                  </h3>
+                  <ul className={compact ? "m-0 grid list-none grid-cols-2 gap-2.5 p-0" : dialog ? "m-0 grid list-none grid-cols-3 gap-2 p-0" : "m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 xl:grid-cols-4"}>
+                    {items.map((i) => (
+                      <li key={i.key} className="grid min-w-0 content-start gap-1.5">
+                        {i.docs.length ? (
+                          <div className="grid gap-1.5">
+                            {i.docs.map((d) => (
+                              <div key={d.id} className="group relative overflow-hidden rounded-xl border border-border bg-background transition-shadow hover:shadow-card">
+                                <a href={docUrl(d)} target="_blank" rel="noreferrer" className="block" aria-label={`Open ${i.label}`}>
+                                  {d.contentType.startsWith("image/") && d.contentType !== "image/heic" ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={docUrl(d)} alt={i.label} loading="lazy" className={cn(tile, "w-full object-cover")} />
+                                  ) : (
+                                    <span className={cn(tile, "grid place-items-center bg-muted/50 text-xs font-semibold text-muted-foreground")}>
+                                      <FileText className="size-6" aria-hidden="true" />
+                                      {d.contentType === "application/pdf" ? "PDF" : "Photo"}
+                                    </span>
+                                  )}
+                                </a>
+                                {canWrite && (
+                                  <button type="button" onClick={() => void remove(d)} aria-label={`Remove this ${i.label}`} className="absolute right-1 top-1 hidden size-7 cursor-pointer place-items-center rounded-md border-0 bg-background/90 text-danger shadow-card group-hover:grid">
+                                    <Trash2 className="size-3.5" aria-hidden="true" />
+                                  </button>
+                                )}
+                                <span className="flex items-center gap-1 px-2 py-1 text-2xs text-success">
+                                  <Check className="size-3" aria-hidden="true" />
+                                  {d.method === "scan" ? "Scanned" : d.method === "camera" ? <Camera className="size-3" aria-hidden="true" /> : null} {t.time(d.at)}
+                                  {d.by === "team" && <span className="text-muted-foreground"> · team</span>}
                                 </span>
-                              )}
-                            </a>
-                            {canWrite && (
-                              <button type="button" onClick={() => void remove(d)} aria-label={`Remove this ${i.label}`} className="absolute right-1 top-1 hidden size-7 cursor-pointer place-items-center rounded-md border-0 bg-background/90 text-danger shadow-card group-hover:grid">
-                                <Trash2 className="size-3.5" aria-hidden="true" />
-                              </button>
-                            )}
-                            <span className="flex items-center gap-1 px-2 py-1 text-2xs text-success">
-                              <Check className="size-3" aria-hidden="true" />
-                              {d.method === "scan" ? "Scanned" : d.method === "camera" ? <Camera className="size-3" aria-hidden="true" /> : null} {t.time(d.at)}
-                              {d.by === "team" && <span className="text-muted-foreground"> · team</span>}
-                            </span>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!canWrite}
-                        onClick={() => (setTarget(i.key), fileRef.current?.click())}
-                        className={cn("grid h-24 place-items-center rounded-xl border-2 border-dashed text-xs font-semibold transition-colors", i.missing ? "border-danger/50 bg-danger-soft text-danger" : "border-border bg-muted/30 text-muted-foreground", canWrite && "cursor-pointer hover:border-primary/60")}
-                      >
-                        {i.missing ? "Missing" : i.mode === "required" ? (i.due ? "Missing" : "Required") : "Optional"}
-                      </button>
-                    )}
-                    <b className="truncate text-ui">{i.label}</b>
-                    {i.missing && <span className="text-2xs font-semibold text-danger">Required</span>}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canWrite}
+                            onClick={() => (setTarget(i.key), fileRef.current?.click())}
+                            className={cn(tile, "grid place-items-center rounded-xl border-2 border-dashed text-xs font-semibold transition-colors", i.missing ? "border-danger/50 bg-danger-soft text-danger" : "border-border bg-muted/30 text-muted-foreground", canWrite && "cursor-pointer hover:border-primary/60")}
+                          >
+                            {i.missing ? "Missing" : i.mode === "required" ? (i.due ? "Missing" : "Required") : "Optional"}
+                          </button>
+                        )}
+                        <b className="truncate text-ui" title={i.label}>{i.label}</b>
+                        {i.missing && <span className="text-2xs font-semibold text-danger">Required</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
           {pw?.office && <CompanyDocuments loadId={loadId} docs={pw.office} canWrite={canWrite} onChange={setPw} />}
           {pw && pw.missing > 0 && (
             <p className="m-0 flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
@@ -337,7 +360,7 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
               <textarea rows={2} className="w-full resize-y rounded-lg border border-border bg-background p-2 text-sm font-normal text-foreground"
                 placeholder="billing@example.com, customer@example.com" value={recipientText}
                 onChange={e => setAddresses(e.target.value)} />
-              <span className="text-xs font-normal text-muted-foreground">Only the addresses above will receive this email. Separate addresses with commas.</span>
+              <span className="text-xs font-normal text-muted-foreground">{dialog ? "Only these addresses get it. Separate them with commas." : "Only the addresses above will receive this email. Separate addresses with commas."}</span>
             </Label>
           )}
           {pw?.packet.sentAt ? (
@@ -359,7 +382,8 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
                   </a>
                 </Button>
               )}
-              {pw && pw.missing > 0 && (
+              {/* The dialog already says so in the missing-paperwork note on the left. */}
+              {pw && pw.missing > 0 && !dialog && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <Bell className="size-3.5" aria-hidden="true" /> Driver reminders are sent in the app
                 </span>

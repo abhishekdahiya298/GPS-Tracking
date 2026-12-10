@@ -44,6 +44,21 @@ describe("filter chips", () => {
     const c = countBroker([load(), load({ status: "delivered" }), load({ stale: true })]);
     expect(c).toMatchObject({ all: 3, road: 2, off: 1, done: 1, late: 0 });
   });
+  it("a late load with its location off is under Late too, like the website (2026-12-11, MTZ-1002)", () => {
+    const late = { target: "delivery" as const, at: "2026-12-10T21:55:00Z", distanceM: 1, lateByMinutes: 25, late: true };
+    expect(brokerChipsOf(load({ stale: true, eta: late }))).toEqual(["all", "road", "late", "off"]);
+    expect(brokerChipsOf(load({ sharingStopped: true, eta: late }))).toEqual(["all", "road", "late", "off"]);
+    expect(countBroker([load({ stale: true, eta: late }), load({ stale: true })])).toMatchObject({ late: 1, off: 2 });
+    expect(progressTone(load({ stale: true, eta: late }))).toBe("bad");
+  });
+  it("a missed appointment with the location off: the missed words still show after 'location is off'", () => {
+    const l = load({ stale: true, eta: null, stopIndex: 1, delivery: stop("1771 Oldmans Creek Rd, Swedesboro, NJ 08085, USA", null, "2026-12-10T15:30:00Z") });
+    const after = Date.parse("2026-12-10T16:42:00Z");
+    expect(brokerChipsOf(l, after)).toContain("late");
+    const p = progressText(l, after);
+    expect(p.text).toMatch(/no ETA, location is off/);
+    expect(p.after).toMatchObject({ tone: "bad", label: expect.stringMatching(/^Missed /) });
+  });
 });
 
 describe("time window", () => {

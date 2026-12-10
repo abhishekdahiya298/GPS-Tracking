@@ -198,8 +198,12 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
     </>
   );
 
-  const notice = load.status === "invited"
-    ? { tone: "info" as const, title: "Waiting for the driver to accept.", text: load.inviteSentAt ? `Sent to their app ${t.dateTime(load.inviteSentAt)}.` : "If they don't have the app yet, send them the app link." }
+  // Company clock, named: "Dec 10, 6:52 AM PST" (never an unlabelled time).
+  const sent = load.inviteSentAt ? `Sent to their app ${t.dateTime(load.inviteSentAt)} ${t.abbr(load.inviteSentAt)}.` : null;
+  const notice = load.startsLater
+    ? { tone: "info" as const, title: "Starts later.", text: `${load.driverName?.split(" ")[0] ?? "The driver"} is on another load now; tracking starts when this one is next. ${sent ?? ""}`.trim() }
+    : load.status === "invited"
+    ? { tone: "info" as const, title: "Waiting for the driver to accept.", text: sent ?? "If they don't have the app yet, send them the app link." }
     : load.sharingStopped
       ? { tone: "warning" as const, title: "The driver paused location sharing.", text: "Call them; tracking continues when they tap Resume." }
         : null;
@@ -270,7 +274,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                       <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
                       <span className="min-w-0">
                         {/* Wraps instead of cutting off ("Dec 12, 4:22 PM EST" in a half-width tile at 1366). */}
-                        <dd className="m-0 text-ui font-semibold leading-tight tabular-nums [overflow-wrap:anywhere]" style={label.startsWith("ETA") && load.eta?.late ? { color: "#b91c1c" } : undefined}>
+                        <dd className={cn("m-0 text-ui font-semibold leading-tight tabular-nums [overflow-wrap:anywhere]", label.startsWith("ETA") && load.eta?.late && "text-danger")}>
                           {value}
                         </dd>
                         <dt className="truncate text-2xs text-muted-foreground">{label}</dt>
@@ -306,7 +310,8 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                     </a>
                   )}
                 </div>
-                {load.endedAt && <p className="m-0 text-xs text-muted-foreground">Ended {t.dateTime(load.endedAt)}</p>}
+                {/* Delivered: in the delivery's own zone, like "Arrived …" above; otherwise the company clock, named (bugs-matrix W-4). */}
+                {load.endedAt && <p className="m-0 text-xs text-muted-foreground" suppressHydrationWarning>Ended {load.status === "delivered" ? stopTime(load.delivery, load.endedAt, t.timeFormat) : `${t.dateTime(load.endedAt)} ${t.abbr(load.endedAt)}`}</p>}
                 {load.status === "cancelled" && load.cancelReason && <p className="m-0 rounded-lg bg-muted px-2.5 py-1.5 text-ui">Cancelled: {load.cancelReason}</p>}
                 {load.notes && (
                   <p className="m-0 line-clamp-3 whitespace-pre-wrap text-ui text-muted-foreground" title={load.notes}>

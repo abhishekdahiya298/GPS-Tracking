@@ -218,7 +218,7 @@ export function StopsEditor({
   return (
     <>
       {pickupLocked ? (
-        <LockedStop title={pTitle} place={pickup.place} when={reachedText("pickup", 0, events, pickup.place ? stopZone(pickup.place, tz) : tz)}>
+        <LockedStop title={pTitle} place={pickup.place} when={reachedText("pickup", 0, events, stopZone(pickup.place, tz))}>
           <Field label={`${pTitle} number (optional)`} value={pickup.number} onChangeText={(number) => onPickup({ ...pickup, number })} placeholder="PO, pickup #" autoCapitalize="characters" maxLength={40} />
         </LockedStop>
       ) : (
@@ -227,7 +227,7 @@ export function StopsEditor({
         </StopCard>
       )}
       {reached.map((r) => (
-        <LockedStop key={r.id} title={titles.get(r.id)!} place={r.place} number={r.number} when={reachedText(r.kind, r.routeIndex ?? 0, events, r.place ? stopZone(r.place, tz) : tz)} />
+        <LockedStop key={r.id} title={titles.get(r.id)!} place={r.place} number={r.number} when={reachedText(r.kind, r.routeIndex ?? 0, events, stopZone(r.place, tz))} />
       ))}
       {open("pickup")}
       <AddStopButton kind="pickup" disabled={full} onPress={() => change((all) => [...all, newStop(nextId(), "pickup")])} />

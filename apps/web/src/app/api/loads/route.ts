@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/errors";
 import { createLoad, listLoads, LOAD_LIST_FILTERS, LoadInputSchema } from "@/lib/loads";
 import { readJson, requestMeta } from "@/lib/request-meta";
 import { parseOrThrow } from "@/lib/vehicles";
+import { cleanQuery } from "@/lib/text-input";
 
 export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
     const sp = new URL(request.url).searchParams;
     const f = sp.get("filter");
     const filter = (LOAD_LIST_FILTERS as readonly string[]).includes(f ?? "") ? (f as (typeof LOAD_LIST_FILTERS)[number]) : "active";
-    return NextResponse.json({ loads: await listLoads(ctx.organizationId, { filter, q: sp.get("q") ?? undefined }) }, { headers: NO_STORE });
+    return NextResponse.json({ loads: await listLoads(ctx.organizationId, { filter, q: cleanQuery(sp.get("q") ?? undefined) }) }, { headers: NO_STORE });
   } catch (err) {
     return errorResponse(err, { route: "loads.list" });
   }

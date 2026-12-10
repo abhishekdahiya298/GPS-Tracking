@@ -355,7 +355,8 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
     setError(null);
     try {
       if (initial) {
-        await api(`/api/loads/${initial.id}`, { method: "PATCH", json: body });
+        // The version this form was opened on: someone else's save in between is a 409, not lost (bugs-edge E-10).
+        await api(`/api/loads/${initial.id}`, { method: "PATCH", json: { ...body, ...(typeof initial.version === "number" ? { version: initial.version } : {}) } });
         toast.success("Load saved.");
         router.push(`/loads/${initial.id}`);
         router.refresh();

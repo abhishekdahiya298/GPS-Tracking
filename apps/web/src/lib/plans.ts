@@ -1,4 +1,5 @@
 import { cleanFeatures, cleanLimits, cleanMenuLayout, FEATURES, LIMITS, MENU_ITEMS, MENU_PLACES, menuLayoutOf, MODULES, PLAN_MENUS, planMenuOf, type Feature, type MenuLayout, type Module, type PlanLimits, type PlanMenu } from "@rio-gps/core";
+import { CSV_BOM } from "@rio-gps/core/csv";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -656,7 +657,7 @@ export function statementCsv(lines: UsageLine[]): string {
       .map(cell)
       .join(",")
   );
-  return [head.join(","), ...body].join("\n") + "\n";
+  return CSV_BOM + [head.join(","), ...body].join("\n") + "\n";
 }
 
 // ---------- scheduler ----------

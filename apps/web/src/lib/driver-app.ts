@@ -1,5 +1,5 @@
 import { phoneHealthAlerts, type NormalizedPosition, type PhoneHealth, type TenantContext } from "@rio-gps/core";
-import { appointmentStatus, etaWithAppointment, type AppointmentStatus } from "@rio-gps/core/appointments";
+import { appointmentStatus, etaWithAppointment, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { estimateLoadEta, etaPositionFresh, isLoadPositionStale, isLoadTracking, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
 import { PHONE_STALE_MS, phoneAppState } from "@rio-gps/core/driver-status";
 import { getDb, schema } from "@rio-gps/db";
@@ -20,6 +20,7 @@ import { getPlatformSettings } from "./platform-settings";
 import { sendPushMessages } from "./push";
 import { phoneCodesVia } from "./firebase-phone";
 import { createSelfDriver, feedingLoadIds, ownOrgIds, startOwnLoads } from "./driver-loads";
+import { laterPhoneLoads } from "./phone-load-turns";
 import { assertDriverAccountInput, checkDriverPassword, driverHasPassword, findDriverAccount, setDriverPassword } from "./driver-password";
 import { recordAppLoadPositions } from "./load-public";
 import { raiseLoadAlerts } from "./load-tracking";
@@ -332,13 +333,19 @@ export async function signOutDriver(auth: DriverAuth): Promise<void> {
 /** The carrier signs a driver out of every phone (or making them inactive does). */
 export async function signOutDriverEverywhere(organizationId: string, driverId: string, actorUserId: string | null): Promise<number> {
   const db = getDb();
+  // Another company's driver (or a made-up id) is "not found" and nothing is written (bugs-edge E-12).
+  const [own] = await db.select({ id: schema.drivers.id }).from(schema.drivers).where(and(eq(schema.drivers.id, driverId), eq(schema.drivers.organizationId, organizationId)));
+  if (!own) throw new NotFoundError("Driver not found");
   const tokens = await openPushTokens(organizationId, driverId);
   const rows = await db
     .update(schema.driverAppSessions)
     .set({ revokedAt: new Date() })
     .where(and(eq(schema.driverAppSessions.driverId, driverId), eq(schema.driverAppSessions.organizationId, organizationId), isNull(schema.driverAppSessions.revokedAt)))
     .returning({ id: schema.driverAppSessions.id });
-  await db.update(schema.driverAppStatus).set({ signedIn: false, updatedAt: new Date() }).where(eq(schema.driverAppStatus.driverId, driverId));
+  await db
+    .update(schema.driverAppStatus)
+    .set({ signedIn: false, updatedAt: new Date() })
+    .where(and(eq(schema.driverAppStatus.driverId, driverId), eq(schema.driverAppStatus.organizationId, organizationId)));
   if (rows.length) await writeAudit({ action: "driver.app_signed_out_by_company", actorUserId, organizationId, targetType: "driver", targetId: driverId, metadata: { sessions: rows.length }, ipAddress: null, userAgent: null });
   // The phone shows "You're signed out" (D15) even before the app next talks to the server.
   if (tokens.length) await sendPushMessages(tokens.map((to) => ({ to, title: "You're signed out", body: "Your company signed you out of RIO GPS. Location sharing has stopped.", data: { type: "driver_signed_out" }, sound: "default" as const, channelId: "alerts" })));
@@ -395,7 +402,7 @@ export async function askDriverLocation(ctx: TenantContext, driverId: string, ac
   const { sent } = await sendPushMessages(
     tokens.map((to) => ({ to, title: `${actor.name} asks: turn on location`, body, data: { type: "location_request", from: actor.name, message: message?.trim() ?? "", at: now.toISOString() }, sound: "default" as const, channelId: "alerts" }))
   );
-  await db.update(schema.driverAppStatus).set({ locationAskedAt: now, locationAskedBy: actor.userId, updatedAt: now }).where(eq(schema.driverAppStatus.driverId, driverId));
+  await db.update(schema.driverAppStatus).set({ locationAskedAt: now, locationAskedBy: actor.userId, updatedAt: now }).where(and(eq(schema.driverAppStatus.driverId, driverId), eq(schema.driverAppStatus.organizationId, ctx.organizationId)));
   await writeAudit({ action: "driver.location_requested", actorUserId: actor.userId, organizationId: ctx.organizationId, targetType: "driver", targetId: driverId, metadata: { sent, message: message?.trim() ?? null }, ipAddress: null, userAgent: null });
   return { sent, askedAt: now.toISOString(), nextAt: new Date(now.getTime() + ASK_LOCATION_EVERY_MS).toISOString() };
 }
@@ -873,6 +880,10 @@ export interface DriverLoadDto {
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
   /** The next stop's appointment: on time, late or missed (core appointmentStatus). */
   appointment?: AppointmentStatus | null;
+  /** Late for the next stop (late ETA or missed appointment), also when the position is stale (W-5). */
+  late: boolean;
+  /** Waiting its turn: the driver is on another load (core phoneLoadTurn); no position or ETA. */
+  startsLater?: boolean;
   /** Tracking, but no position for a while. */
   stale: boolean;
   /** Required paperwork sent / asked for (GET /driver-app/loads only; other callers leave it out). */
@@ -915,14 +926,16 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
     limit 50`);
   const iso = (v: Date | string | null) => (v ? new Date(v).toISOString() : null);
   const now = new Date();
-  const brokers = await brokerIds(rows.map((r) => r.org_id));
+  const [brokers, later] = await Promise.all([brokerIds(rows.map((r) => r.org_id)), phone ? laterPhoneLoads(rows.map((r) => ({ trackingMode: r.tracking_mode, status: r.status, driverPhone: phone }))) : Promise.resolve(new Set<string>())]);
   return rows.map((r) => {
     const status = r.status as LoadStatus;
+    // Waiting its turn (core phoneLoadTurn): no position or ETA from the phone's other load (W-7), like the company's list.
+    const waits = later.has(r.id) && r.tracking_mode === "phone";
     const at = r.last_position_at ? new Date(r.last_position_at) : null;
     const last = at && r.last_lat !== null && r.last_lon !== null ? { latitude: Number(r.last_lat), longitude: Number(r.last_lon), speedKph: r.last_speed_kph === null ? null : Number(r.last_speed_kph), at: at.toISOString() } : null;
     const stop = (k: "pickup" | "delivery") => ({ latitude: Number(r[`${k}_lat`]), longitude: Number(r[`${k}_lon`]), radiusM: 0, appointmentAt: r[`${k}_appointment_at`] ? new Date(r[`${k}_appointment_at`]!) : null });
     // Same estimate as the company's load list (toLoadSummary): only from a fresh position, never while paused.
-    const raw = last && at && !r.sharing_stopped_at && etaPositionFresh(at, now) ? estimateLoadEta(status, last, at, stop("pickup"), stop("delivery"), r.intermediate_stops[r.stop_index - 1]) : null;
+    const raw = last && at && !waits && !r.sharing_stopped_at && etaPositionFresh(at, now) ? estimateLoadEta(status, last, at, stop("pickup"), stop("delivery"), r.intermediate_stops[r.stop_index - 1]) : null;
     const appointment = appointmentStatus({ status, stopIndex: r.stop_index, pickup: stop("pickup"), delivery: stop("delivery"), intermediateStops: r.intermediate_stops, eta: raw ? { at: raw.eta } : null }, now);
     const eta = etaWithAppointment(raw ? { target: raw.target, at: raw.eta.toISOString(), distanceM: raw.distanceM, lateByMinutes: raw.lateByMinutes, late: raw.late } : null, appointment);
     const since = at ?? (r.accepted_at ? new Date(r.accepted_at) : new Date(r.created_at));
@@ -948,10 +961,12 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
     distance: loadDistance(r.route_distance_m === null ? null : Number(r.route_distance_m), { latitude: Number(r.pickup_lat), longitude: Number(r.pickup_lon) }, { latitude: Number(r.delivery_lat), longitude: Number(r.delivery_lon) }, r.intermediate_stops),
     units: r.unit_system === "metric" ? "metric" : "imperial",
     routeDistanceM: r.intermediate_stops.length || r.route_distance_m === null ? null : Number(r.route_distance_m),
-    lastPosition: r.sharing_stopped_at ? null : last,
+    lastPosition: r.sharing_stopped_at || waits ? null : last,
     eta,
     appointment,
-    stale: isLoadTracking(status) && !r.sharing_stopped_at && isLoadPositionStale(since, now)
+    late: Boolean(eta?.late) || isAppointmentLate(appointment),
+    ...(waits ? { startsLater: true } : {}),
+    stale: isLoadTracking(status) && !waits && !r.sharing_stopped_at && isLoadPositionStale(since, now)
   } satisfies DriverLoadDto;
   });
 }

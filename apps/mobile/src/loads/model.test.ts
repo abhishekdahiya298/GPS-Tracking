@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apptWhen, countLoads, driverState, etaText, isLoadLate, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary, trialNotice, pastedStop } from "./model";
+import { apptWhen, countLoads, driverState, loadLook, signalNote, etaText, isLoadLate, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary, trialNotice, pastedStop } from "./model";
 
 const stop = (address: string, name: string | null = null) => ({ name, address, latitude: 43.6, longitude: -79.6, radiusM: 300, appointmentAt: null });
 const load = (over: Partial<LoadSummary> = {}): LoadSummary => ({
@@ -26,9 +26,35 @@ const load = (over: Partial<LoadSummary> = {}): LoadSummary => ({
   ...over
 });
 
+describe("one rule with the website (core loadLook, 2026-12-11)", () => {
+  const late = { target: "delivery" as const, at: "2026-12-03T15:00:00Z", distanceM: 1000, lateByMinutes: 20, late: true };
+  const pos = { latitude: 43.6, longitude: -79.6, accuracyM: 10, speedKph: 0, at: "2026-12-03T10:00:00Z" };
+  it("Late wins over Location off; Location off is the second line", () => {
+    expect(loadState(load({ stale: true, trackingMode: "phone", eta: late, lastPosition: pos }))).toEqual({ label: "About 20 min late", tone: "bad", attention: true, note: "Location off" });
+    expect(loadState(load({ stale: true, eta: late, lastPosition: pos }))).toMatchObject({ label: "About 20 min late", note: "No signal" });
+    expect(loadState(load({ sharingStopped: true, eta: late, lastPosition: pos }))).toMatchObject({ label: "About 20 min late", note: "Sharing stopped" });
+    expect(loadLook(load({ stale: true, eta: late, lastPosition: pos }))).toBe("late");
+  });
+  it("a missed appointment with the location off reads Late", () => {
+    const l = load({ stale: true, trackingMode: "phone", lastPosition: pos, stopIndex: 1, delivery: { ...stop("1771 Oldmans Creek Rd, Swedesboro, NJ 08085, USA"), appointmentAt: "2026-12-10T15:30:00Z", timeZone: "America/New_York" } });
+    expect(loadState(l, Date.parse("2026-12-10T16:42:00Z"))).toEqual({ label: "Late", tone: "bad", attention: true, note: "Location off" });
+  });
+  it("counts: a late load with the location off is Late and Off", () => {
+    const c = countLoads([load({ stale: true, eta: late, lastPosition: pos }), load({ stale: true, lastPosition: pos }), load({ lastPosition: pos })]);
+    expect(c).toMatchObject({ late: 1, off: 2, attention: 2, onTime: 1 });
+  });
+  it("no position yet, not stale: Waiting for first location (not Location off), not needing anyone", () => {
+    expect(loadState(load({ status: "tracking", trackingMode: "phone" }))).toEqual({ label: "Waiting for first location", tone: "warn", attention: false, note: null });
+    expect(signalNote(load({ status: "tracking", trackingMode: "phone" }))).toBe("Waiting for first location");
+    // Its missed pickup still reads Late.
+    const missed = load({ status: "tracking", trackingMode: "phone", pickup: { ...stop("Toronto, ON"), appointmentAt: "2026-12-10T15:00:00Z" } });
+    expect(loadState(missed, Date.parse("2026-12-10T16:00:00Z"))).toEqual({ label: "Late", tone: "bad", attention: true, note: "Waiting for first location" });
+  });
+});
+
 describe("loadState", () => {
   it("says what needs attention first", () => {
-    expect(loadState(load({ stale: true, trackingMode: "phone" }))).toEqual({ label: "Location off", tone: "bad", attention: true });
+    expect(loadState(load({ stale: true, trackingMode: "phone" }))).toEqual({ label: "Location off", tone: "bad", attention: true, note: null });
     expect(loadState(load({ stale: true }))).toMatchObject({ label: "No signal" });
     expect(loadState(load({ sharingStopped: true }))).toMatchObject({ label: "Sharing stopped", attention: true });
     expect(loadState(load({ eta: { target: "delivery", at: "2026-12-03T15:00:00Z", distanceM: 1000, lateByMinutes: 20, late: true } }))).toMatchObject({ label: "About 20 min late", tone: "bad" });
@@ -173,7 +199,7 @@ describe("owner app: appointments in the stop's zone (2026-12-10, load 4903116-1
     expect(loadState(l, before)).toMatchObject({ label: "In transit", tone: "good" });
     expect(etaText(l, undefined, before)).toBe("Appt Today · 10:30 AM EST");
     const after = Date.parse("2026-12-10T16:42:00Z");
-    expect(loadState(l, after)).toEqual({ label: "Late", tone: "bad", attention: true });
+    expect(loadState(l, after)).toEqual({ label: "Late", tone: "bad", attention: true, note: null });
     expect(etaText(l, undefined, after)).toBe("Missed 10:30 AM EST appt · 1 h 12 min ago");
     expect(isLoadLate(l, after)).toBe(true);
     expect(loadState({ ...l, status: "at_delivery" }, after).label).toBe("At delivery");

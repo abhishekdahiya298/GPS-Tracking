@@ -7,8 +7,8 @@
  */
 import type { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import type { FleetState } from "../fleet/model";
-import { appointmentStatus, type AppointmentLoad } from "@rio-gps/core/appointments";
-import type { LoadStatus } from "@rio-gps/core/loads";
+import { appointmentStatus, isAppointmentLate, type AppointmentLoad } from "@rio-gps/core/appointments";
+import { loadLook, type LoadStatus } from "@rio-gps/core/loads";
 
 /** Colour pairs for status pills and status filter chips. Text on its tint is at least 4.5:1. */
 export type ChipTone = "good" | "brand" | "warn" | "bad" | "neutral" | "quiet" | "idle" | "power" | "parked";
@@ -148,16 +148,22 @@ export function driverMeaning(key: string): Meaning {
  * The meaning of a load's status pill, the same order of checks as loadState: ended first,
  * then anything that needs someone (sharing stopped, no position, late), then where it is.
  */
-export function loadMeaning(l: { status: string; stale: boolean; sharingStopped: boolean; trackingMode: "phone" | "vehicle"; eta: { late: boolean; at?: string } | null; driverName?: string | null; vehicle?: unknown } & Partial<Pick<AppointmentLoad, "pickup" | "delivery" | "intermediateStops" | "stopIndex">>, now = Date.now()): Meaning {
+export function loadMeaning(l: { status: string; startsLater?: boolean; stale: boolean; sharingStopped: boolean; trackingMode: "phone" | "vehicle"; eta: { late: boolean; at?: string } | null; driverName?: string | null; vehicle?: unknown; lastPosition?: unknown } & Partial<Pick<AppointmentLoad, "pickup" | "delivery" | "intermediateStops" | "stopIndex">>, now = Date.now()): Meaning {
   if (l.status === "delivered") return "delivered";
   if (l.status === "cancelled") return "cancelled";
   if (l.status === "declined") return "declined";
+  // One rule with the website and the owner app (core loadLook, 2026-12-11): late, also a missed
+  // appointment, wins over location off / no signal / paused; those are said on a second line.
+  const appt = l.pickup && l.delivery ? appointmentStatus({ status: l.status as LoadStatus, stopIndex: l.stopIndex, pickup: l.pickup, delivery: l.delivery, intermediateStops: l.intermediateStops, eta: l.eta?.at ? { at: l.eta.at } : null }, now) : null;
+  const look = loadLook({ status: l.status, startsLater: l.startsLater, stale: l.stale, sharingStopped: l.sharingStopped, hasPosition: l.lastPosition !== null, late: Boolean(l.eta?.late) || isAppointmentLate(appt), missed: appt?.state === "missed" });
+  if (look === "late") return "late";
   if (l.sharingStopped) return "location_off";
   if (l.stale) return l.trackingMode === "vehicle" ? "no_signal" : "location_off";
-  // The next stop's appointment passed and it isn't reached: late, whatever the ETA says (2026-12-10).
-  if (l.pickup && l.delivery && appointmentStatus({ status: l.status as LoadStatus, stopIndex: l.stopIndex, pickup: l.pickup, delivery: l.delivery, intermediateStops: l.intermediateStops, eta: l.eta?.at ? { at: l.eta.at } : null }, now)?.state === "missed") return "late";
+  // A phone load waiting its turn (the driver is on another load; server phoneLoadTurn): like the driver app.
+  if (l.startsLater) return "starts_later";
   if (l.status === "invited") return l.trackingMode === "phone" ? "waiting" : "starts_later";
-  if (l.eta?.late) return "late";
+  // Tracking with no position yet (not stale): waiting for the first location.
+  if (look === "waiting") return "waiting";
   if (l.status === "at_pickup") return "at_pickup";
   if (l.status === "at_delivery") return "at_delivery";
   if (l.status === "tracking") return "to_pickup";

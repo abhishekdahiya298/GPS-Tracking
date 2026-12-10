@@ -19,9 +19,11 @@ export function useClearOnChange(values: readonly unknown[], clear: () => void):
 }
 
 /** What a new load still needs, from the fields as they are now (the dialog shows it after a submit). */
-export function newLoadMissing(f: { broker: boolean; editing: boolean; brokerPhone: string; reference: string; pickup: unknown; delivery: unknown; noPhone: boolean; driverFirstName: string }): string | null {
+export function newLoadMissing(f: { broker: boolean; editing: boolean; brokerPhone: string; reference: string; pickup: unknown; delivery: unknown; noPhone: boolean; driverFirstName: string; /** Stops between the first pickup and the final delivery. */ extraStops?: number }): string | null {
   if (f.broker && !f.editing && !f.brokerPhone.trim()) return "Enter the driver's mobile number. They get the load in the RIO GPS app.";
   if (!f.reference.trim()) return "Enter the load number.";
+  // With added stops, "Add delivery" leaves the new final delivery empty: name the rule, not "the delivery".
+  if ((!f.pickup || !f.delivery) && (f.extraStops ?? 0) > 0) return "Choose an address for every stop.";
   if (!f.pickup || !f.delivery) return "Find the pickup and the delivery.";
   if (f.noPhone) return `Add ${f.driverFirstName}'s mobile number first, or follow the truck's tracker.`;
   return null;

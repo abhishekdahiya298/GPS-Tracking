@@ -15,7 +15,7 @@ export type FieldSpec =
   | { name: string; label: ReactNode; kind: "select"; options: { value: string; label: string }[]; defaultValue?: string; description?: ReactNode; half?: boolean }
   | { name: string; label: ReactNode; kind: "checkbox"; description?: ReactNode; defaultValue?: boolean; half?: boolean }
   | { name: string; label: ReactNode; kind: "customer"; required?: boolean; excludeId?: string | null; description?: ReactNode }
-  | { name: string; label: ReactNode; kind: "timezone"; defaultValue?: string; half?: boolean };
+  | { name: string; label: ReactNode; kind: "timezone"; defaultValue?: string; half?: boolean; /** Wide dialog: two of the three columns (zone names are long). */ twoThirds?: boolean };
 
 export type FormValues = Record<string, string | boolean>;
 
@@ -93,7 +93,7 @@ export function FormDialog({
               const id = `fd-${f.name}`;
               const full = !("half" in f && f.half);
               const wrap = (node: ReactNode) => (
-                <div key={f.name} className={cn(full && "sm:col-span-2", full && wide && "lg:col-span-3")}>
+                <div key={f.name} className={cn(full && "sm:col-span-2", full && wide && "lg:col-span-3", "twoThirds" in f && f.twoThirds && "sm:col-span-2")}>
                   {node}
                 </div>
               );

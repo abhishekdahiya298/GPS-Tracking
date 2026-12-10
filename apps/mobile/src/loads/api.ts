@@ -126,8 +126,11 @@ export const loadsApi = {
       rememberLoad(l);
       return l;
     }),
-  /** Edit load (U8): only the fields sent change. The server tells the driver's app. */
-  update: (id: string, patch: { reference?: string; pickupNumber?: string | null; deliveryNumber?: string | null; customerName?: string | null; notes?: string | null; intermediateStops?: NewLoadInput["intermediateStops"]; pickup?: StopInput; delivery?: StopInput; driverName?: string | null; driverPhone?: string | null; trackingMode?: "vehicle" | "phone"; vehicleId?: string }) =>
+  /**
+   * Edit load (U8): only the fields sent change. The server tells the driver's app. `version` (servers
+   * since 2026-12-11): the load's version the form was opened on; a newer save in between is a 409.
+   */
+  update: (id: string, patch: { version?: number; reference?: string; pickupNumber?: string | null; deliveryNumber?: string | null; customerName?: string | null; notes?: string | null; intermediateStops?: NewLoadInput["intermediateStops"]; pickup?: StopInput; delivery?: StopInput; driverName?: string | null; driverPhone?: string | null; trackingMode?: "vehicle" | "phone"; vehicleId?: string }) =>
     api.send<unknown>(`loads/${id}`, { method: "PATCH", body: patch }).then((r) => r.data),
   create: (input: NewLoadInput) => api.post<{ id: string; driverLink: string | null; hasApp?: boolean; share?: { phone: string | null; message: string } | null }>("loads", input),
   shipperLink: (id: string) => api.post<{ shipperLink: string }>(`loads/${id}/shipper-link`),

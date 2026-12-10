@@ -289,7 +289,9 @@ function NewScheduleDialog({
             </Field>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          {/* Recipients get the wider column (names and emails on one line) and room for a team without
+              scrolling at 1366×768 (rule 9, bugs-matrix V-1). */}
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
           <fieldset className="m-0 grid min-w-0 content-start gap-2 border-0 p-0">
             <legend className="mb-1 text-sm font-medium">Vehicles</legend>
             <CheckLabel>
@@ -308,10 +310,11 @@ function NewScheduleDialog({
 
           <fieldset className="m-0 grid min-w-0 content-start gap-1.5 border-0 p-0">
             <legend className="mb-1 text-sm font-medium">Recipients</legend>
-            <div className="grid max-h-36 gap-1.5 overflow-auto rounded-md border border-border p-2">
+            <div className="grid max-h-48 gap-1.5 overflow-auto rounded-md border border-border p-2">
               {members.map((m) => (
-                <CheckLabel key={m.id}>
-                  <Checkbox name="recipient" value={m.id} defaultChecked={m.id === myUserId} /> {m.label}
+                // One line per person (name first; the full address is in the tooltip), so no row is cut in half (U-7).
+                <CheckLabel key={m.id} className="min-w-0" title={m.label}>
+                  <Checkbox name="recipient" value={m.id} defaultChecked={m.id === myUserId} className="shrink-0" /> <span className="min-w-0 truncate">{m.label}</span>
                 </CheckLabel>
               ))}
             </div>

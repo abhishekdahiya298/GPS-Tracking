@@ -16,12 +16,13 @@ import {
   loadDistance,
   loadSignal,
   reachedExtraStops,
+  reachedStopChange,
   type LoadDistance,
   type LoadEventType,
   type LoadStatus
 } from "@rio-gps/core/loads";
 import { phoneAppState, type PhoneAppState } from "@rio-gps/core/driver-status";
-import { appointmentStatus, etaWithAppointment, type AppointmentStatus } from "@rio-gps/core/appointments";
+import { appointmentStatus, etaWithAppointment, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { getDb, schema } from "@rio-gps/db";
 import { getPlatformSettings } from "./platform-settings";
 import { logger } from "./logger";
@@ -34,6 +35,7 @@ import { recordBillableLoad } from "./plans";
 import { paperworkCounts } from "./paperwork";
 import { assertRateLimit } from "./rate-limit";
 import { appAccessForPhone, notifyDriverPhone } from "./driver-loads";
+import { laterPhoneLoads } from "./phone-load-turns";
 import { inviteTextsEnabled, sendSms, type SmsResult } from "./sms";
 import { rememberStops } from "./load-places";
 import { noteGoogleStops, noteIntermediatePlaces } from "./google-place-refs";
@@ -151,10 +153,18 @@ export type LoadInput = z.infer<typeof LoadInputSchema>;
 export const LoadPatchSchema = LoadFields.extend({
   vehicleId: z.string().uuid(),
   /** Before pickup, a load can move between the driver's phone and a truck's tracker (Assign from the map). */
-  trackingMode: z.enum(["phone", "vehicle"])
+  trackingMode: z.enum(["phone", "vehicle"]),
+  /**
+   * The load's `version` the form was opened with. A different current version means someone else
+   * saved in between: 409 (bugs-edge E-10). Optional so older app builds keep working.
+   */
+  version: z.number().int().min(0).max(2_147_483_647)
 })
   .partial()
-  .refine((v) => Object.keys(v).length > 0, "Nothing to update");
+  .refine((v) => Object.keys(v).some((k) => k !== "version"), "Nothing to update");
+
+/** The 409 for a save from a form opened before someone else's save (bugs-edge E-10). */
+export const STALE_LOAD_MESSAGE = "Someone else changed this load — reload to see their changes";
 
 export const LoadActionSchema = z.object({ action: z.enum(["delivered", "cancel"]), reason: z.string().trim().max(300).nullish() });
 
@@ -201,10 +211,25 @@ export interface LoadSummaryDto {
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
   /** The next stop's appointment: on time, late (ETA past it) or missed (passed, not reached). Core appointmentStatus. */
   appointment?: AppointmentStatus | null;
+  /**
+   * Late for the next stop: the ETA is past its appointment, or the appointment passed and the stop
+   * isn't reached. A property of the load, so it stays when the position goes stale and the ETA
+   * disappears (bugs-matrix W-5).
+   */
+  late: boolean;
+  /**
+   * A phone load waiting its turn: the driver is on another load (core phoneLoadTurn). Shown as
+   * "Starts later", with no position or ETA (bugs-matrix W-7). Left out otherwise.
+   */
+  startsLater?: boolean;
   /** When it was delivered, cancelled or declined (lists show this as the delivered time, like the detail). */
   endedAt: string | null;
-  /** Delivered loads: on time or late against the delivery appointment (LATE_GRACE_MINUTES); null without one. */
+  /** Delivered loads: on time or late against the delivery appointment (LATE_GRACE_MINUTES), judged at the arrival at the delivery; null without one. */
   delivered: { late: boolean; lateByMinutes: number } | null;
+  /** When it arrived at the final delivery (the position's time), when known (bugs-edge E-04). */
+  deliveryArrivedAt?: string | null;
+  /** Edit version: send it back with PATCH so a save from an older form is refused with 409 (bugs-edge E-10). */
+  version: number;
   /** The town at the last position, from our own list (no outside lookup): "8 km W of Woodstock, ON". */
   near: NearTown | null;
   hasShipperLink: boolean;
@@ -252,9 +277,12 @@ export interface LoadPhoneSignal {
   position: { latitude: number; longitude: number; accuracyM: number | null; speedKph: number | null; at: Date } | null;
 }
 
-export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string | null = null, phone: LoadPhoneSignal | null = null): LoadSummaryDto {
+export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string | null = null, phone: LoadPhoneSignal | null = null, later = false): LoadSummaryDto {
+  // A phone load waiting its turn (core phoneLoadTurn: the driver is on another load) has no
+  // position, no ETA and no "no signal": whatever the phone says now is about another load (W-7).
+  const startsLater = later && r.trackingMode === "phone" && (r.status === "invited" || r.status === "tracking");
   // One rule with the driver card (core loadSignal): the phone's own state and newest position count.
-  const signal = loadSignal(
+  const signal = startsLater ? { position: null, stale: false } : loadSignal(
     {
       status: r.status,
       trackingMode: r.trackingMode,
@@ -275,6 +303,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
   const eta = etaWithAppointment(raw ? { target: raw.target, at: raw.eta.toISOString(), distanceM: raw.distanceM, lateByMinutes: raw.lateByMinutes, late: raw.late } : null, appointment);
   return {
     id: r.id,
+    ...(startsLater ? { startsLater: true } : {}),
     reference: r.reference,
     status: r.status,
     carrierName: r.carrierName,
@@ -297,8 +326,11 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     stale: signal.stale,
     eta,
     appointment,
+    late: Boolean(eta?.late) || isAppointmentLate(appointment),
     endedAt: r.endedAt?.toISOString() ?? null,
-    delivered: deliveryPunctuality(r.status, r.endedAt, r.deliveryAppointmentAt),
+    delivered: deliveryPunctuality(r.status, r.endedAt, r.deliveryAppointmentAt, r.deliveryArrivedAt),
+    deliveryArrivedAt: r.deliveryArrivedAt?.toISOString() ?? null,
+    version: r.version,
     near: last ? nearestTown(last.latitude, last.longitude) : null,
     hasShipperLink: r.shipperTokenHash !== null,
     createdAt: r.createdAt.toISOString(),
@@ -369,7 +401,7 @@ export async function loadPhoneSignals(organizationId: string, rows: LoadRow[], 
 
 /** Load rows → summaries: the driver's phone (loadPhoneSignals) and paperwork counts added. Both lookups run at once. */
 export async function summarizeLoads(organizationId: string, items: { row: LoadRow; vehicleName: string | null }[], now = new Date()): Promise<LoadSummaryDto[]> {
-  const [phones, counts] = await Promise.all([
+  const [phones, counts, turns] = await Promise.all([
     loadPhoneSignals(
       organizationId,
       items.map((x) => x.row),
@@ -378,10 +410,11 @@ export async function summarizeLoads(organizationId: string, items: { row: LoadR
       logger.error("loads.phone_signals_failed", { organizationId }, err);
       return new Map<string, LoadPhoneSignal>();
     }),
-    paperworkFor(organizationId, items.map((x) => x.row))
+    paperworkFor(organizationId, items.map((x) => x.row)),
+    laterPhoneLoads(items.map((x) => x.row))
   ]);
   return items.map((x) => {
-    const dto = toLoadSummary(x.row, now, x.vehicleName, phones.get(x.row.id) ?? null);
+    const dto = toLoadSummary(x.row, now, x.vehicleName, phones.get(x.row.id) ?? null, turns.has(x.row.id));
     return counts.has(x.row.id) ? { ...dto, paperwork: counts.get(x.row.id) } : dto;
   });
 }
@@ -419,7 +452,7 @@ export async function getLoad(organizationId: string, id: string, now = new Date
   const trailFrom = r.acceptedAt ?? r.createdAt;
   const trailTo = r.endedAt;
   // One round trip: the driver's phone signal is read alongside the timeline and trail.
-  const [events, pings, creator, vehicle, phone] = await Promise.all([
+  const [events, pings, creator, vehicle, phone, later] = await Promise.all([
     db
       .select({ detail: e.detail, type: e.type, at: e.at, latitude: e.latitude, longitude: e.longitude, actorName: schema.users.name })
       .from(e)
@@ -442,10 +475,11 @@ export async function getLoad(organizationId: string, id: string, now = new Date
           .limit(TRAIL_LIMIT),
     r.createdBy ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, r.createdBy)) : Promise.resolve([]),
     r.vehicleId ? db.select({ name: schema.vehicles.name }).from(schema.vehicles).where(and(eq(schema.vehicles.id, r.vehicleId), eq(schema.vehicles.organizationId, organizationId))) : Promise.resolve([]),
-    loadPhoneSignals(organizationId, [r], now).catch(() => new Map<string, LoadPhoneSignal>())
+    loadPhoneSignals(organizationId, [r], now).catch(() => new Map<string, LoadPhoneSignal>()),
+    laterPhoneLoads([r])
   ]);
   return {
-    ...toLoadSummary(r, now, vehicle[0]?.name ?? null, phone.get(r.id) ?? null),
+    ...toLoadSummary(r, now, vehicle[0]?.name ?? null, phone.get(r.id) ?? null, later.has(r.id)),
     notes: r.notes,
     inviteSentAt: r.inviteSentAt?.toISOString() ?? null,
     acceptedAt: r.acceptedAt?.toISOString() ?? null,
@@ -553,6 +587,7 @@ async function vehicleForLoad(organizationId: string, vehicleId: string) {
 }
 
 export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Meta, now = new Date()): Promise<CreatedLoad> {
+  // Fail fast; checked again under the lock in the insert's transaction (bugs-edge E-11).
   await assertCanAdd(ctx.organizationId, "loadsPerMonth");
   const token = newToken();
   const byVehicle = input.trackingMode === "vehicle";
@@ -564,32 +599,35 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
   if (willText && !input.driverConsent) throw new ValidationError("Confirm the driver agreed to receive a text about this load, or untick the automatic text and send the link yourself.");
   let id: string;
   try {
-    const [row] = await getDb()
-      .insert(schema.loads)
-      .values({
-        organizationId: ctx.organizationId,
-        reference: input.reference,
-        carrierName: input.carrierName,
-        customerName: input.customerName,
-        intermediateStops: storedStops(input.intermediateStops ?? []),
-        pickupNumber: input.pickupNumber,
-        deliveryNumber: input.deliveryNumber,
-        driverName: input.driverName,
-        driverPhone: input.driverPhone,
-        trackingMode: input.trackingMode,
-        vehicleId: byVehicle ? input.vehicleId : null,
-        ...(byVehicle ? { status: "tracking" as const, acceptedAt: now } : {}),
-        ...(vehicle?.loc ? { lastLat: vehicle.loc.latitude, lastLon: vehicle.loc.longitude, lastSpeedKph: vehicle.loc.speedKph, lastPositionAt: vehicle.loc.recordedAt } : {}),
-        notes: input.notes,
-        paperwork: input.paperwork?.length ? input.paperwork : null,
-        ...(stopColumns("pickup", input.pickup) as object),
-        ...(stopColumns("delivery", input.delivery) as object),
-        driverTokenHash: hashLoadToken(token),
-        createdBy: ctx.userId,
-        createdAt: now,
-        updatedAt: now
-      } as typeof schema.loads.$inferInsert)
-      .returning({ id: schema.loads.id });
+    const [row] = await getDb().transaction(async (tx) => {
+      await assertCanAdd(ctx.organizationId, "loadsPerMonth", tx);
+      return tx
+        .insert(schema.loads)
+        .values({
+          organizationId: ctx.organizationId,
+          reference: input.reference,
+          carrierName: input.carrierName,
+          customerName: input.customerName,
+          intermediateStops: storedStops(input.intermediateStops ?? []),
+          pickupNumber: input.pickupNumber,
+          deliveryNumber: input.deliveryNumber,
+          driverName: input.driverName,
+          driverPhone: input.driverPhone,
+          trackingMode: input.trackingMode,
+          vehicleId: byVehicle ? input.vehicleId : null,
+          ...(byVehicle ? { status: "tracking" as const, acceptedAt: now } : {}),
+          ...(vehicle?.loc ? { lastLat: vehicle.loc.latitude, lastLon: vehicle.loc.longitude, lastSpeedKph: vehicle.loc.speedKph, lastPositionAt: vehicle.loc.recordedAt } : {}),
+          notes: input.notes,
+          paperwork: input.paperwork?.length ? input.paperwork : null,
+          ...(stopColumns("pickup", input.pickup) as object),
+          ...(stopColumns("delivery", input.delivery) as object),
+          driverTokenHash: hashLoadToken(token),
+          createdBy: ctx.userId,
+          createdAt: now,
+          updatedAt: now
+        } as typeof schema.loads.$inferInsert)
+        .returning({ id: schema.loads.id });
+    });
     id = row!.id;
   } catch (err) {
     if (isUniqueViolation(err)) throw new ConflictError(`Load ${input.reference} already exists`);
@@ -662,6 +700,8 @@ async function sendToDriverApp(ctx: TenantContext, row: { id: string; reference:
 export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<typeof LoadPatchSchema>, meta: Meta, now = new Date()): Promise<void> {
   const row = await loadRow(ctx.organizationId, id);
   if (isLoadEnded(row.status)) throw new ValidationError("This load has ended and can no longer be changed");
+  // Optimistic concurrency (bugs-edge E-10): a form opened on an older version can't silently undo a newer save.
+  if (patch.version !== undefined && patch.version !== row.version) throw new ConflictError(STALE_LOAD_MESSAGE);
   // After pickup the trip is under way: the pickup stays as it happened (a new shipment is a new load).
   if (patch.pickup && (row.stopIndex > 0 || row.status === "in_transit" || row.status === "at_delivery")) throw new ValidationError("The pickup can't be changed after the load was picked up. Create a new load for a new shipment.");
   const mode = patch.trackingMode ?? row.trackingMode;
@@ -678,7 +718,7 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
     if (mode !== "vehicle") throw new ValidationError("This load is tracked by the driver's phone");
     truck = await vehicleForLoad(ctx.organizationId, patch.vehicleId);
   }
-  const set: Record<string, unknown> = { updatedAt: now };
+  const set: Record<string, unknown> = { updatedAt: now, version: row.version + 1 };
   if (switching && mode === "vehicle") {
     // A truck's tracker needs no consent: tracking starts now, from the truck's latest fix.
     Object.assign(set, { trackingMode: "vehicle", status: "tracking", acceptedAt: row.acceptedAt ?? now, sharingStoppedAt: null });
@@ -693,9 +733,10 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   if (patch.intermediateStops) {
     // Under way: stops already reached stay as they were, in front; the ones still ahead can change.
     const reached = reachedExtraStops(row.status, row.stopIndex, row.intermediateStops.length);
-    const same = (a: { latitude: number; longitude: number; kind?: string }, b: { latitude: number; longitude: number; kind?: string }) => a.kind === b.kind && Math.abs(a.latitude - b.latitude) < 1e-6 && Math.abs(a.longitude - b.longitude) < 1e-6;
-    if (patch.intermediateStops.length < reached || row.intermediateStops.slice(0, reached).some((s, i) => !same(s, patch.intermediateStops![i]!)))
-      throw new ValidationError("Stops the load already reached can't change. Add, remove or reorder only the stops still ahead.");
+    // Locked whole (core reachedStopChange): place, name, address, appointment, number, radius, zone.
+    // 409: the edit conflicts with where the load is now (an old screen, another API client).
+    if (patch.intermediateStops.length < reached || row.intermediateStops.slice(0, reached).some((s, i) => reachedStopChange(s, patch.intermediateStops![i]!) !== null))
+      throw new ConflictError("Stops the load already reached can't change (name, address, time, number or radius). Add, remove or reorder only the stops still ahead.");
     Object.assign(set, { intermediateStops: storedStops(patch.intermediateStops), routeDistanceM: null });
   }
   if (patch.pickup) Object.assign(set, stopColumns("pickup", patch.pickup));
@@ -704,9 +745,9 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
     const changed = await getDb()
       .update(schema.loads)
       .set(set)
-      .where(and(eq(schema.loads.id, id), eq(schema.loads.organizationId, ctx.organizationId), eq(schema.loads.status, row.status), eq(schema.loads.stopIndex, row.stopIndex)))
+      .where(and(eq(schema.loads.id, id), eq(schema.loads.organizationId, ctx.organizationId), eq(schema.loads.status, row.status), eq(schema.loads.stopIndex, row.stopIndex), eq(schema.loads.version, row.version)))
       .returning({ id: schema.loads.id });
-    if (!changed.length) throw new ConflictError("The load moved to another stop. Refresh and try again.");
+    if (!changed.length) throw new ConflictError(await updateConflictMessage(ctx.organizationId, id, row));
   } catch (err) {
     if (isUniqueViolation(err)) throw new ConflictError(`Load ${patch.reference} already exists`);
     throw err;
@@ -716,8 +757,9 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   if (patch.pickup || patch.delivery || patch.intermediateStops) await rememberStops(ctx.organizationId, [patch.pickup, ...(patch.intermediateStops ?? []), patch.delivery].filter((x): x is z.infer<typeof StopSchema> => Boolean(x)).map(placeOf), now);
   if (patch.pickup || patch.delivery || patch.intermediateStops) void import("./road-distance").then((m) => m.updateLoadRoadDistance(ctx.organizationId, id)).catch(() => undefined);
   if (switching && mode === "vehicle" && !row.acceptedAt) await recordBillableLoad(getDb(), { organizationId: ctx.organizationId, id, reference: patch.reference ?? row.reference }, now);
-  await addEvent(ctx.organizationId, id, "updated", ctx.userId, now, { fields: Object.keys(patch) });
-  await writeAudit({ action: "load.updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { fields: Object.keys(patch) }, ...meta });
+  const fields = Object.keys(patch).filter((k) => k !== "version");
+  await addEvent(ctx.organizationId, id, "updated", ctx.userId, now, { fields });
+  await writeAudit({ action: "load.updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { fields }, ...meta });
   if (newDriver) await sendToDriverApp(ctx, { id, reference: patch.reference ?? row.reference, driverPhone: (patch.driverPhone ?? row.driverPhone)!, driverName: patch.driverName ?? row.driverName }, false);
   // A truck load given to another truck or driver: tell the new one.
   const truckChanged = mode === "vehicle" && ((patch.vehicleId !== undefined && patch.vehicleId !== row.vehicleId) || (patch.driverPhone != null && patch.driverPhone !== row.driverPhone) || switching);
@@ -728,6 +770,12 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
     await notifyDriverPhone(phoneNow, `Load ${patch.reference ?? row.reference} changed`, "Open RIO GPS to see the new stops, times or numbers.", { type: "load", loadId: id });
   if (truckChanged)
     await notifyTruckLoad(ctx.organizationId, { reference: patch.reference ?? row.reference, vehicleId: patch.vehicleId !== undefined ? patch.vehicleId : row.vehicleId, driverPhone: patch.driverPhone !== undefined ? patch.driverPhone : row.driverPhone, pickup: patch.pickup ? (patch.pickup.name ?? patch.pickup.address) : (row.pickupName ?? row.pickupAddress), delivery: patch.delivery ? (patch.delivery.name ?? patch.delivery.address) : (row.deliveryName ?? row.deliveryAddress) });
+}
+
+/** Why the conditional update matched nothing: the load moved on (positions), or someone else saved first (E-10). */
+async function updateConflictMessage(organizationId: string, id: string, before: LoadRow): Promise<string> {
+  const [now] = await getDb().select({ status: schema.loads.status, stopIndex: schema.loads.stopIndex }).from(schema.loads).where(and(eq(schema.loads.id, id), eq(schema.loads.organizationId, organizationId)));
+  return now && (now.status !== before.status || now.stopIndex !== before.stopIndex) ? "The load moved to another stop. Refresh and try again." : STALE_LOAD_MESSAGE;
 }
 
 /**

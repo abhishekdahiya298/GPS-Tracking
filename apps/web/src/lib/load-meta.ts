@@ -1,4 +1,4 @@
-import type { LoadStatus } from "@rio-gps/core/loads";
+import { awaitingFirstLocation, loadLook as coreLoadLook, type LoadLook, type LoadStatus } from "@rio-gps/core/loads";
 import { isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import type { StatusTone } from "@/components/app/status-badge";
 
@@ -13,6 +13,15 @@ export const LOAD_STATUS_META: Record<LoadStatus, { label: string; tone: StatusT
   cancelled: { label: "Cancelled", tone: "neutral", shipperLabel: "Cancelled" },
   declined: { label: "Driver declined", tone: "danger", shipperLabel: "Not available" }
 };
+
+/**
+ * The status words for a load: "Starts later" for a phone load waiting its turn (the driver is on
+ * another load; server core phoneLoadTurn), the same words as the driver app; else the status.
+ */
+export function loadStatusLabel(l: { status: LoadStatus; startsLater?: boolean }): string {
+  if (l.startsLater) return "Starts later";
+  return LOAD_STATUS_META[l.status]?.label ?? l.status;
+}
 
 export const LOAD_EVENT_LABEL: Record<string, string> = {
   created: "Load created",
@@ -74,6 +83,8 @@ export const MOTION_META: Record<LoadMotion, { label: string; color: string; ord
 
 interface MotionInput {
   status: string;
+  /** Waiting its turn (the driver is on another load): reads like a load not started yet. */
+  startsLater?: boolean;
   sharingStopped: boolean;
   stale: boolean;
   lastPosition: { speedKph: number | null; at: string } | null;
@@ -88,7 +99,7 @@ export function isLoadLate(l: Pick<MotionInput, "eta" | "appointment">): boolean
 }
 
 export function loadMotion(l: MotionInput, now = Date.now()): LoadMotion {
-  if (l.status === "invited") return "waiting";
+  if (l.status === "invited" || l.startsLater) return "waiting";
   if (l.sharingStopped) return "paused";
   if (l.stale || !l.lastPosition) return "no_signal";
   const fresh = now - Date.parse(l.lastPosition.at) <= MOVING_FRESH_MS;
@@ -100,15 +111,26 @@ export function needsAttention(l: MotionInput): boolean {
   return isLoadLate(l) || l.stale || l.sharingStopped;
 }
 
-export type LoadLook = "on_time" | "late" | "off" | "waiting";
+export type { LoadLook };
 
-/** Dashboard grouping (A45): one rule for the tiles, the ring, the map chips and the cards. */
+/**
+ * Dashboard grouping (A45): one rule for the tiles, the ring, the map chips and the cards, and the
+ * same one the apps use (core loadLook): a missed appointment or a late ETA reads Late even with the
+ * location off; no position yet (not stale) is waiting for the first location, not off.
+ */
 export function loadLook(l: MotionInput & { status: string }): LoadLook {
-  // A missed appointment reads Late even before the driver accepts (2026-12-10).
-  if (l.appointment?.state === "missed") return "late";
-  if (l.status === "invited") return "waiting";
-  if (isLoadLate(l)) return "late";
-  if (l.stale || l.sharingStopped || !l.lastPosition) return "off";
-  return "on_time";
+  return coreLoadLook({
+    status: l.status,
+    startsLater: l.startsLater,
+    stale: l.stale,
+    sharingStopped: l.sharingStopped,
+    hasPosition: Boolean(l.lastPosition),
+    late: isLoadLate(l),
+    missed: l.appointment?.state === "missed"
+  });
 }
 
+/** No position yet, tracking and not stale: "Waiting for first location" (core awaitingFirstLocation). */
+export function waitingForFirstLocation(l: Pick<MotionInput, "status" | "startsLater" | "stale" | "sharingStopped" | "lastPosition">): boolean {
+  return awaitingFirstLocation({ ...l, hasPosition: Boolean(l.lastPosition) });
+}
