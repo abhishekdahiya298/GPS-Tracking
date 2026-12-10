@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, type DriverLoad } from "./model";
+import { driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -317,6 +317,35 @@ describe("sign-up and map helpers", () => {
     expect(myPosition({ latitude: 5, longitude: 6 }, [])).toEqual({ latitude: 5, longitude: 6 });
     expect(myPosition(null, [load("2", "2026-12-10T01:00:00Z"), load("3", "2026-12-10T02:00:00Z"), load("4", "2026-12-10T03:00:00Z", false)])).toEqual({ latitude: 1, longitude: 3 });
     expect(myPosition(null, [load("2", "2026-12-10T01:00:00Z", true, "delivered")])).toBeNull();
+  });
+
+  it("Map: a truck-tracked load shows the truck first, and You only from a fresh phone fix", () => {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    const truckLoad = { byPhone: false, vehicleId: "v1", vehicle: { id: "v1", name: "Truck 101" }, paused: false, lastPosition: { latitude: 43, longitude: -79, speedKph: 90, at: "2026-12-10T11:59:00Z" } } as DriverLoad;
+    const stop = { lat: 42.9, lon: -78.9 };
+    const fresh = { latitude: 44, longitude: -80, at: now - 60_000 };
+    const r = driveMarkers(truckLoad, fresh, [], stop, now);
+    expect(r.main).toEqual({ latitude: 43, longitude: -79, label: "Truck 101", kind: "truck" });
+    expect(r.you).toEqual({ latitude: 44, longitude: -80, label: "You", kind: "you" });
+    expect(r.fit).toEqual([{ latitude: 43, longitude: -79 }, { latitude: 44, longitude: -80 }, { latitude: 42.9, longitude: -78.9 }]);
+    // An old phone fix (or one with no time) is not drawn over the truck's newer position.
+    expect(driveMarkers(truckLoad, { ...fresh, at: now - 3 * 3_600_000 }, [], stop, now).you).toBeNull();
+    expect(driveMarkers(truckLoad, { ...fresh, at: null }, [], stop, now).you).toBeNull();
+    expect(driveMarkers(truckLoad, null, [], null, now).fit).toEqual([{ latitude: 43, longitude: -79 }]);
+    // The truck's name from the driver's own truck when the load has none.
+    expect(driveMarkers({ ...truckLoad, vehicle: null }, null, [], null, now, { id: "v1", name: "Truck 7" }).main?.label).toBe("Truck 7");
+  });
+
+  it("Map: phone loads (and a truck load with no position yet) use the phone for You", () => {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    const phoneLoad = { byPhone: true, vehicleId: null, vehicle: null, paused: false, lastPosition: { latitude: 1, longitude: 2, speedKph: 0, at: "2026-12-10T11:00:00Z" } } as DriverLoad;
+    const r = driveMarkers(phoneLoad, { latitude: 5, longitude: 6, at: now - 3 * 3_600_000 }, [], { lat: 7, lon: 8 }, now);
+    expect(r.main).toEqual({ latitude: 5, longitude: 6, label: "You", kind: "you" });
+    expect(r.you).toBeNull();
+    expect(r.fit).toHaveLength(2);
+    const waiting = { byPhone: false, vehicleId: "v1", vehicle: { id: "v1", name: "Truck 101" }, paused: false, lastPosition: null } as DriverLoad;
+    expect(driveMarkers(waiting, { latitude: 5, longitude: 6, at: now }, [], null, now).main?.kind).toBe("you");
+    expect(driveMarkers(null, null, [], null, now)).toEqual({ main: null, you: null, fit: [] });
   });
 
   it("fits every point in a region", () => {

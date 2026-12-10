@@ -8,21 +8,21 @@ import { StatusPill } from "@/components/chips";
 import { DriveMap } from "@/driver/DriveMap";
 import { navigateTo, useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { driverStop, currentLoad, loadStage, myPosition, placeName } from "@/driver/model";
+import { driverStop, currentLoad, driveMarkers, loadStage, placeName } from "@/driver/model";
 import { colors, elevation, space, themed } from "@/theme";
 
 /** The phone's own position while this screen is open (the last known fix, then a fresh one). */
 function usePhoneFix(on: boolean) {
-  const [fix, setFix] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [fix, setFix] = useState<{ latitude: number; longitude: number; at: number | null } | null>(null);
   useFocusEffect(
     useCallback(() => {
       if (!on) return;
       let live = true;
       const read = async () => {
         const last = await Location.getLastKnownPositionAsync().catch(() => null);
-        if (live && last) setFix({ latitude: last.coords.latitude, longitude: last.coords.longitude });
+        if (live && last) setFix({ latitude: last.coords.latitude, longitude: last.coords.longitude, at: Number.isFinite(last.timestamp) ? last.timestamp : null });
         const now = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
-        if (live && now) setFix({ latitude: now.coords.latitude, longitude: now.coords.longitude });
+        if (live && now) setFix({ latitude: now.coords.latitude, longitude: now.coords.longitude, at: Number.isFinite(now.timestamp) ? now.timestamp : Date.now() });
       };
       void read();
       const t = setInterval(() => void read(), 30_000);
@@ -46,10 +46,12 @@ export default function Drive() {
   const s = load ? driverStop(load) : null;
   const sharing = data.permission !== "off" && data.locationEnabled;
   const fix = usePhoneFix(sharing);
-  const you = myPosition(fix, data.loads ?? []);
+  // Truck-tracked load: the truck's position first ("Truck 101"), You only from a fresh phone fix.
+  const nextStop = s && st?.next ? { lat: s.lat, lon: s.lon, kind: s.kind, title: placeName(s) } : null;
+  const markers = driveMarkers(load, fix, data.loads ?? [], nextStop, Date.now(), me?.vehicle ? { id: me.vehicle.id, name: me.vehicle.name } : null);
   return (
     <View style={styles.screen}>
-      <DriveMap me={you} stop={s && st?.next ? { lat: s.lat, lon: s.lon, kind: s.kind, title: placeName(s) } : null} />
+      <DriveMap main={markers.main} you={markers.you} fit={markers.fit} stop={nextStop} />
       {/* Owner decision 2026-12-10: say nothing while location is on; only "Location is off" when it's off. */}
       {sharing ? null : (
         <View style={[styles.chip, { top: insets.top + space.sm }]}>

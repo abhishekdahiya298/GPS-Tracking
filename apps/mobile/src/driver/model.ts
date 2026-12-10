@@ -265,6 +265,48 @@ export function myPosition(phone: { latitude: number; longitude: number } | null
   return byPhone?.lastPosition ? { latitude: byPhone.lastPosition.latitude, longitude: byPhone.lastPosition.longitude } : null;
 }
 
+/** The phone's own fix counts as "where you are" for this long (the same "not heard from" time as the Drivers list). */
+export const PHONE_FIX_FRESH_MS = 30 * 60_000;
+
+export interface DriveMarker {
+  latitude: number;
+  longitude: number;
+  /** "Truck 101" for the truck's tracker, "You" for the phone. */
+  label: string;
+  kind: "truck" | "you";
+}
+
+/**
+ * What the driver's Map (D10) draws. A load that follows the truck's tracker: the truck's last
+ * position is the main marker ("Truck 101"), and the phone's "You" dot is added only when the
+ * phone's own fix is known and fresh (never a stale phone position over a newer truck one). A
+ * load on the phone, or no load: "You" from the phone (myPosition). `fit` = every marker plus the
+ * next stop, for the camera.
+ */
+export function driveMarkers(
+  load: Pick<DriverLoad, "byPhone" | "lastPosition" | "vehicle" | "vehicleId" | "paused"> | null,
+  phone: { latitude: number; longitude: number; at: number | null } | null,
+  loads: DriverLoad[],
+  stop: { lat: number; lon: number } | null,
+  now = Date.now(),
+  myTruck: { id: string; name: string } | null = null
+): { main: DriveMarker | null; you: DriveMarker | null; fit: { latitude: number; longitude: number }[] } {
+  const truck = load && load.byPhone === false && load.lastPosition ? load.lastPosition : null;
+  let main: DriveMarker | null = null;
+  let you: DriveMarker | null = null;
+  if (load && truck) {
+    main = { latitude: truck.latitude, longitude: truck.longitude, label: loadTruckName(load, myTruck) ?? "Your truck", kind: "truck" };
+    const fresh = phone && phone.at !== null && now - phone.at <= PHONE_FIX_FRESH_MS;
+    if (fresh) you = { latitude: phone.latitude, longitude: phone.longitude, label: "You", kind: "you" };
+  } else {
+    const me = myPosition(phone, loads);
+    if (me) main = { ...me, label: "You", kind: "you" };
+  }
+  const fit = [main, you].filter((m): m is DriveMarker => m !== null).map((m) => ({ latitude: m.latitude, longitude: m.longitude }));
+  if (stop) fit.push({ latitude: stop.lat, longitude: stop.lon });
+  return { main, you, fit };
+}
+
 /** A map region that holds every point with some room around it (react-native-maps). */
 export function regionFor(points: { latitude: number; longitude: number }[], minDelta = 0.05): { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number } | null {
   if (!points.length) return null;

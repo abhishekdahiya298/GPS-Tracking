@@ -1,29 +1,40 @@
 /**
  * The driver's Map tab (D10): where I am, and the next stop. Uses the same map engine choice as
- * the owner app (the phone's own map, or OpenStreetMap). "You" is drawn from the phone's own fix
- * (or the last position it sent), so it shows even before the map finds the phone, and the map
- * fits both you and the next stop.
+ * the owner app (the phone's own map, or OpenStreetMap). What to draw comes from driveMarkers
+ * (driver/model.ts): for a load that follows the truck's tracker, the truck ("Truck 101") is the
+ * main marker and "You" is added only from a fresh phone fix; otherwise "You" from the phone (or
+ * the last position it sent). The map fits every marker and the next stop.
  */
 import { Camera, Map, Marker as MlMarker, UserLocation, type CameraRef } from "@maplibre/maplibre-react-native";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 import { useMapEngine, useNativeProvider } from "@/map/mapEngine";
 import { DEFAULT_CENTER, styleUrl } from "@/map/model";
-import { regionFor } from "@/driver/model";
+import { regionFor, type DriveMarker } from "@/driver/model";
 import { isDark } from "@/theme";
 
 export type Stop = { lat: number; lon: number; kind: "pickup" | "delivery"; title: string } | null;
-export type Me = { latitude: number; longitude: number } | null;
 
 /** Room for the next-stop card at the bottom and the status chip at the top. */
 const EDGE = { top: 90, right: 60, bottom: 230, left: 60 };
 
-export function DriveMap({ stop, me }: { stop: Stop; me: Me }) {
+/** The marker's look: the blue "You" dot, or the truck with its name. */
+function MarkerBody({ m }: { m: DriveMarker }) {
+  if (m.kind === "you") return <View style={styles.me} />;
+  return (
+    <View style={styles.truck}>
+      <Text style={styles.truckText} numberOfLines={1}>{m.label}</Text>
+    </View>
+  );
+}
+
+export function DriveMap({ stop, main, you, fit }: { stop: Stop; main: DriveMarker | null; you: DriveMarker | null; fit: { latitude: number; longitude: number }[] }) {
   const engine = useMapEngine();
   const provider = useNativeProvider();
   const color = stop?.kind === "pickup" ? "#136c35" : "#d81e2c";
-  const points = [...(me ? [me] : []), ...(stop ? [{ latitude: stop.lat, longitude: stop.lon }] : [])];
+  const points = fit;
+  const markers = [main, you].filter((m): m is DriveMarker => m !== null);
   const key = points.map((p) => `${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`).join("|");
   const native = useRef<MapView>(null);
   const camera = useRef<CameraRef>(null);
@@ -57,11 +68,11 @@ export function DriveMap({ stop, me }: { stop: Stop; me: Me }) {
         onMapReady={() => setReady(true)}
         toolbarEnabled={false}
       >
-        {me ? (
-          <Marker coordinate={me} title="You" anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
-            <View style={styles.me} />
+        {markers.map((m) => (
+          <Marker key={m.kind} coordinate={{ latitude: m.latitude, longitude: m.longitude }} title={m.label} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
+            <MarkerBody m={m} />
           </Marker>
-        ) : null}
+        ))}
         {stop ? <Marker coordinate={{ latitude: stop.lat, longitude: stop.lon }} title={stop.title} pinColor={color} /> : null}
       </MapView>
     );
@@ -70,11 +81,13 @@ export function DriveMap({ stop, me }: { stop: Stop; me: Me }) {
     <Map style={StyleSheet.absoluteFill} mapStyle={styleUrl(isDark ? "dark" : "streets")} logo={false} attribution={false} compass={false} onDidFinishLoadingMap={() => setReady(true)}>
       <Camera ref={camera} initialViewState={{ center: first ? [first.longitude, first.latitude] : DEFAULT_CENTER, zoom: first ? 9 : 5 }} />
       <UserLocation heading accuracy />
-      {me ? (
-        <MlMarker lngLat={[me.longitude, me.latitude]} anchor="center">
-          <View style={styles.me} />
+      {markers.map((m) => (
+        <MlMarker key={m.kind} lngLat={[m.longitude, m.latitude]} anchor="center">
+          <View accessible accessibilityLabel={m.label}>
+            <MarkerBody m={m} />
+          </View>
         </MlMarker>
-      ) : null}
+      ))}
       {stop ? (
         <MlMarker lngLat={[stop.lon, stop.lat]} anchor="bottom">
           <View style={[styles.pin, { backgroundColor: color }]} />
@@ -86,5 +99,7 @@ export function DriveMap({ stop, me }: { stop: Stop; me: Me }) {
 
 const styles = StyleSheet.create({
   pin: { width: 22, height: 22, borderRadius: 11, borderWidth: 3, borderColor: "#ffffff" },
+  truck: { maxWidth: 140, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 2, borderColor: "#ffffff", backgroundColor: "#0a2463", shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 3 },
+  truckText: { color: "#ffffff", fontSize: 12, fontWeight: "700" },
   me: { width: 20, height: 20, borderRadius: 10, borderWidth: 3, borderColor: "#ffffff", backgroundColor: "#1d4ed8", shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 3 }
 });
