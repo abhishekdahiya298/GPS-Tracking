@@ -14,6 +14,7 @@ import { loadsApi } from "@/loads/api";
 import { agoText, etaText, isEnded, loadState, stopName, stopTimes, time } from "@/loads/model";
 import { useFleet } from "@/fleet/FleetProvider";
 import { StopLine, ToneChip, toneColors } from "@/loads/parts";
+import { PacketSheet } from "@/loads/PacketSheet";
 import { useRole } from "@/loads/RoleProvider";
 import { hoursMinutes } from "@/driver/model";
 import { usePolled } from "@/loads/useLoads";
@@ -42,6 +43,8 @@ export default function LoadScreen() {
   const scroll = useRef<ScrollView>(null);
   const docsY = useRef(0);
   const { opening, open } = useOpenDocument("loads", id);
+  // Email packet (F4P, F4Q): a sheet to choose what to send and to whom.
+  const [packetOpen, setPacketOpen] = useState(false);
   const l = load.data;
   const addr = useAddress(l?.lastPosition?.latitude, l?.lastPosition?.longitude);
 
@@ -80,19 +83,6 @@ export default function LoadScreen() {
       void load.refresh();
     } catch (e) {
       Alert.alert("Couldn't make the link", e instanceof Error ? e.message : "Try again.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function emailPacket() {
-    setBusy("packet");
-    try {
-      await loadsApi.emailPacket(l!.id);
-      Alert.alert("Packet sent", "The paperwork packet went to your company's packet email list.");
-      void paper.refresh();
-    } catch (e) {
-      Alert.alert("Couldn't send the packet", e instanceof Error ? e.message : "Try again.");
     } finally {
       setBusy(null);
     }
@@ -287,7 +277,7 @@ export default function LoadScreen() {
             </Card>
           )}
           {write && paper.data && fileCount > 0 ? (
-            <Button variant="outline" title={paper.data.packet.sentAt ? "Email packet again" : "Email packet"} icon="mail-outline" loading={busy === "packet"} onPress={() => void emailPacket()} />
+            <Button variant="outline" title={paper.data.packet.sentAt ? "Email packet again" : "Email packet"} icon="mail-outline" onPress={() => setPacketOpen(true)} />
           ) : null}
           <Text style={docStyles.note}>{`View only in the app. To add a file or change what goes into the packet, use the website: Loads › ${l.reference} › Paperwork.`}</Text>
         </View>
@@ -295,6 +285,7 @@ export default function LoadScreen() {
         {!ended && write ? <Button title={l.hasShipperLink ? "Share live link again" : "Share live link with customer"} icon="link-outline" loading={busy === "share"} onPress={() => void share()} /> : null}
         {!ended && write ? <Text style={styles.hint}>Your customer sees the truck, the stops and the ETA, without signing in. Driver name and phone stay hidden.</Text> : null}
       </ScrollView>
+      {write && paper.data ? <PacketSheet visible={packetOpen} onClose={() => setPacketOpen(false)} loadId={l.id} reference={l.reference} paperwork={paper.data} onSent={() => void paper.refresh()} /> : null}
     </View>
   );
 }

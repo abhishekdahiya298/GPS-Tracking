@@ -1,5 +1,6 @@
 /** Owner and broker load calls (web /api/loads, /api/drivers, /api/plan) with the signed-in token. */
 import { api, ApiError } from "../api";
+import type { PacketPart } from "@rio-gps/core/packet";
 import type { DriverItem, LoadDetail, LoadSummary } from "./model";
 
 export interface PlanInfo {
@@ -49,8 +50,9 @@ export interface PaperworkDoc {
   by: "driver" | "team";
   byName: string | null;
   contentType: string;
+  /** "pickup", "delivery" or "office" (company document). */
   stop?: string;
-  /** Company documents only: what it is ("Rate confirmation") and whether it goes into the packet. */
+  /** Company documents: what it is ("Rate confirmation") and whether the whole packet includes it. */
   label?: string;
   includeInPacket?: boolean;
 }
@@ -58,7 +60,7 @@ export interface LoadPaperwork {
   items: { key: string; stop: "pickup" | "delivery"; label: string; kind: "doc" | "photo"; mode: "off" | "optional" | "required"; docs: PaperworkDoc[]; due: boolean; missing: boolean }[];
   other: PaperworkDoc[];
   fuelReceipts?: PaperworkDoc[];
-  /** Company documents (rate confirmation…): the team only, never the driver. */
+  /** Company documents (rate confirmation...): the load's team only. Older servers leave it out. */
   office?: PaperworkDoc[];
   requiredCount: number;
   requiredDone: number;
@@ -120,8 +122,9 @@ export const loadsApi = {
   shipperLink: (id: string) => api.post<{ shipperLink: string }>(`loads/${id}/shipper-link`),
   outcome: (id: string, action: "delivered" | "cancel") => api.post<unknown>(`loads/${id}/status`, { action }),
   paperwork: (id: string) => api.get<LoadPaperwork>(`loads/${id}/paperwork`),
-  /** Emails the packet now to the company's packet list. */
-  emailPacket: (id: string) => api.post<{ sent?: boolean; to?: string[] }>(`loads/${id}/packet`, {}),
+  /** Emails the packet now (F4P): the whole packet, one stop's paperwork or chosen files, to the addresses given. */
+  sendPacket: (id: string, body: { to: string[]; part: PacketPart; documentIds?: string[] }) =>
+    api.post<{ sentTo: string[]; paperwork?: LoadPaperwork }>(`loads/${id}/packet`, body),
   driverDocs: (driverId: string) => api.get<{ documents: DriverDocument[] }>(`drivers/${driverId}/documents`).then((r) => r.documents),
   /** Every active driver (up to 2,000), for pickers: the first page tells how many more to ask for at once. */
   async drivers(): Promise<DriverItem[]> {

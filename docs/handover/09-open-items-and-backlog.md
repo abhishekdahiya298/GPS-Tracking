@@ -2,6 +2,13 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Mobile: Email packet sheet with what to send · 2026-12-10 (PR open, needs a store build)
+- Load details (carriers F4, brokers B3) → Paperwork → "Email packet" now opens a sheet (canvas F4P, F4Q): What to send (Whole / Pickup · n / Delivery · n / Choose; a choice with no files is greyed out), one line on what goes in, To (the company's packet emails from `GET /api/loads/:id/paperwork` → `packet.recipients`, removable, "Add email", up to 11, for this send only), the file name (`L-2062-pickup.pdf`), Preview and Send ("Send pickup paperwork", "Send 2 files"…). Choose lists the files by Pickup / Delivery / Company documents with a checkbox each and "2 of 4 chosen".
+- Counts and what goes in use `@rio-gps/core/packet` (`packetDocuments`), the same rule as the website; sheet logic in `apps/mobile/src/loads/packet.ts` (unit-tested). Send = `POST /api/loads/:id/packet { to, part, documentIds }`; the server's words ("No pickup paperwork on this load yet.", "Choose at least one file for the packet.") show under the buttons.
+- Preview downloads the PDF with the app's bearer token into the phone's cache, then opens it: iOS in the share sheet's preview (Save to Files, Print, Mail), Android in the phone's PDF viewer through a content link (falls back to the share sheet). To check on a real Android phone: whether a PDF viewer opens the content link.
+- The canvas shows "3 pages" next to the file name; the app shows "n files + summary page" because the page count is only known after the PDF is made.
+- Needs PR #168 (web API with `part`) deployed first; this PR's base is that branch.
+
 ## Load packet: send the whole packet, pickup only, delivery only, or chosen files · 2026-12-10 (PR open)
 - Load page → Paperwork → Load packet has "What to send": Whole, Pickup, Delivery, Choose (tick files, company documents included). Preview, Download and Send use the choice; the PDF title, file name (`L-2062-pickup.pdf`) and email subject ("Load L-2062: pickup paperwork") say which part.
 - Rule in `packages/core/src/packet.ts` (`packetDocuments`, `packetShowsStop`, `PACKET_PART_META`) so the mobile app sends the same thing. API: GET `/api/loads/:id/packet?part=pickup|delivery|custom&docs=id,id`, POST `{ to, part, documentIds }`.
@@ -31,6 +38,7 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - App: Driver details → Documents · N (pill when something expires) → driver documents screen; Vehicle/trailer details → Documents · N → vehicle documents (hidden on plans without vehicle paperwork); Load details: Documents entry and the Load documents block, View on every file (fuel receipts too). View only; adding stays on the website. Viewers can view. Pure rules in `apps/mobile/src/docs/model.ts` (expiry pills reuse `expiryLabel`).
 - Opening a file: the in-app browser can't send the bearer token, so the app asks the file's own route for a 90-second ticket (`POST /api/drivers|vehicles|loads/:id/documents/:docId`, same permission as reading) and opens the GET with `?ticket=`. The ticket names one file and dies with the session or the membership (`apps/web/src/lib/document-tickets.ts`). Vehicle document lists now include `createdAt`.
 - Tests: `owner-document-tickets.itest.ts`, ticket case in `paperwork.itest.ts`, app unit tests `src/docs/model.test.ts`.
+- Mobile: the "Email packet" sheet is in the next entry (canvas F4P, F4Q).
 
 ## App version 3.0.1 · 2026-12-10 (PR open)
 - TestFlight upload of 3.0.0 (29) was refused: Apple already approved a 3.0.0, so its version train is closed (errors 90062, 90186). App version is now 3.0.1; the build number still auto-increments on EAS.
