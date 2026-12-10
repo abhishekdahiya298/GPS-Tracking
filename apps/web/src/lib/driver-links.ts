@@ -131,7 +131,7 @@ export async function leaveCompany(auth: DriverAuth, rowId: string): Promise<{ s
   await db.update(schema.drivers).set({ appLink: "left", appLinkAt: now, updatedAt: now }).where(eq(schema.drivers.id, row.id));
   // The company stops seeing this phone: off its live map and out of its trucks.
   if (row.phoneDeviceId) await db.update(schema.deviceAssignments).set({ unassignedAt: now }).where(and(eq(schema.deviceAssignments.deviceId, row.phoneDeviceId), isNull(schema.deviceAssignments.unassignedAt)));
-  await db.update(schema.driverAppStatus).set({ signedIn: false, updatedAt: now }).where(eq(schema.driverAppStatus.driverId, row.id));
+  await db.update(schema.driverAppStatus).set({ signedIn: false, updatedAt: now }).where(and(eq(schema.driverAppStatus.driverId, row.id), eq(schema.driverAppStatus.organizationId, row.organizationId)));
   await writeAudit({ action: "driver.left_company", actorUserId: null, organizationId: row.organizationId, targetType: "driver", targetId: row.id, metadata: {}, ipAddress: null, userAgent: null });
   if (row.id !== auth.driverId) return { signedOut: false, movedTo: null };
   const next = (await linkedRows(auth)).find((r) => r.appLink === "active" && r.id !== row.id);
@@ -388,7 +388,7 @@ export async function releaseDriverFromCompany(organizationId: string, driverId:
   const { createSelfDriver, driversOrgId } = await import("./driver-loads");
   const target = other ?? { id: await createSelfDriver(d.phone, d.name), organizationId: await driversOrgId() };
   await db.update(schema.driverAppSessions).set({ driverId: target.id, organizationId: target.organizationId }).where(inArray(schema.driverAppSessions.id, sessions.map((s) => s.id)));
-  await db.update(schema.driverAppStatus).set({ signedIn: false, updatedAt: new Date() }).where(eq(schema.driverAppStatus.driverId, d.id));
+  await db.update(schema.driverAppStatus).set({ signedIn: false, updatedAt: new Date() }).where(and(eq(schema.driverAppStatus.driverId, d.id), eq(schema.driverAppStatus.organizationId, organizationId)));
   const tokens = [...new Set(sessions.map((s) => s.pushToken).filter((t): t is string => Boolean(t)))];
   if (tokens.length)
     await sendPushMessages(tokens.map((to) => ({ to, title: `${d.orgName} removed you`, body: "They no longer see your location. Your account and record stay with you.", data: { type: "driver_removed", company: d.orgName }, sound: "default" as const, channelId: "alerts" }))).catch(() => undefined);

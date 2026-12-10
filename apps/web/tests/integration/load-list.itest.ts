@@ -109,10 +109,14 @@ describe("Loads list paging (server)", () => {
   it("writes times in the company's zone and status words, not UTC ISO (bug 6)", async () => {
     await getDb().insert(schema.loads).values(row(orgA, "APPT-1", "in_transit", daysAgo(0), { pickupAppointmentAt: new Date("2026-12-10T15:00:00Z") }));
     const res = await exportGET(new Request(`${BASE}/api/loads/export?chip=road&q=APPT-1`, { headers: { cookie } }));
-    const [head, line] = (await res.text()).trim().split("\r\n");
-    expect(head).toContain("Pickup time,Delivery,Delivery time,ETA,Time zone");
-    expect(line).toContain("2026-12-10 10:00");
-    expect(line).toContain(",EST,");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    // UTF-8 byte order mark first, so Excel reads accents (bugs-edge E-14).
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const text = new TextDecoder().decode(bytes);
+    const [head, line] = text.trim().split("\r\n");
+    // Each time with its own zone (bugs-edge E-15).
+    expect(head).toContain("Pickup time,Pickup zone,Delivery,Delivery time,Delivery zone,ETA,ETA zone");
+    expect(line).toContain("2026-12-10 10:00,EST,");
     expect(line).not.toMatch(/\d{4}-\d\d-\d\dT\d\d|in_transit/);
   });
 

@@ -1,6 +1,6 @@
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { pdfText, renderLoadPacket, wrapText, type PacketData } from "./load-packet-pdf";
+import { pdfText, renderLoadPacket, scriptRuns, wrapText, type PacketData } from "./load-packet-pdf";
 
 const base: PacketData = {
   org: "Demo Carrier",
@@ -18,8 +18,38 @@ const base: PacketData = {
 };
 
 describe("load packet PDF", () => {
-  it("keeps text Helvetica can draw", () => {
-    expect(pdfText("A → B · “ok” – 完了")).toBe('A -> B - "ok" - ');
+  it("simplifies typography; letters no font has show as ? instead of vanishing (bugs-edge E-16)", () => {
+    expect(pdfText("A → B · “ok” – 完了")).toBe('A -> B - "ok" - ??');
+    expect(pdfText("Łukasz Wiśniewski · Dvořák · Nguyễn · Андрій · Ελένη")).toBe("Łukasz Wiśniewski - Dvořák - Nguyễn - Андрій - Ελένη");
+    expect(pdfText("ਹਰਜੀਤ ਸਿੰਘ / राजेश कुमार")).toBe("ਹਰਜੀਤ ਸਿੰਘ / राजेश कुमार");
+    // Invisible controls go; an emoji with its variation selector is one "?".
+    expect(pdfText("a\u202eb\u200bc 🚛️ d")).toBe("abc ? d");
+  });
+
+  it("draws each script with a face that has it", () => {
+    expect(scriptRuns("Harjit ਹਰਜੀਤ ਸਿੰਘ (राजेश)")).toEqual([
+      { script: "latin", text: "Harjit " },
+      { script: "gurmukhi", text: "ਹਰਜੀਤ ਸਿੰਘ " },
+      { script: "latin", text: "(" },
+      { script: "devanagari", text: "राजेश" },
+      { script: "latin", text: ")" }
+    ]);
+  });
+
+  it("embeds the fonts subset: Polish and Punjabi names survive, the file stays small", async () => {
+    const pdf = await renderLoadPacket({ ...base, details: [{ label: "Driver", value: "Łukasz Wiśniewski" }, { label: "Co-driver", value: "ਹਰਜੀਤ ਸਿੰਘ" }] });
+    expect(pdf.byteLength).toBeLessThan(150_000);
+    const doc = await PDFDocument.load(pdf);
+    expect(doc.getPageCount()).toBe(1);
+    const fonts = doc.context
+      .enumerateIndirectObjects()
+      .map(([, o]) => (o instanceof PDFDict && o.get(PDFName.of("Type")) === PDFName.of("Font") ? String(o.get(PDFName.of("BaseFont"))) : null))
+      .filter(Boolean)
+      .join(" ");
+    expect(fonts).toMatch(/NotoSans-Regular/);
+    expect(fonts).toMatch(/NotoSans-Bold/);
+    expect(fonts).toMatch(/NotoSansGurmukhi/);
+    expect(fonts).not.toMatch(/Helvetica/);
   });
 
   it("wraps to the width and marks cut text", async () => {

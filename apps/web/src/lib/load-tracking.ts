@@ -41,6 +41,9 @@ export interface AppliedPositions {
  */
 export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[], now = new Date()): Promise<AppliedPositions> {
   const lastAt = l.lastPositionAt?.getTime() ?? 0;
+  // A tracker uploading its buffer can send positions from before the load existed: they don't move
+  // it (bugs-edge E-07). Two minutes of slack for phone clocks.
+  const notBefore = l.createdAt.getTime() - LOAD_CLOCK_SLACK_MS;
   let status = l.status;
   const events: AppliedPositions["events"] = [];
   const pickup = { latitude: l.pickupLat, longitude: l.pickupLon, radiusM: l.pickupRadiusM };
@@ -48,14 +51,22 @@ export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[]
   let index = l.stopIndex;
   const stops = orderedStops(pickup, l.intermediateStops, delivery);
   let newest: LoadPoint | null = null;
+  let arrivedFinalAt: Date | null = null;
+  let endedAt: Date | null = null;
   for (const p of points) {
-    if (p.at.getTime() <= lastAt) continue;
+    if (p.at.getTime() <= lastAt || p.at.getTime() < notBefore) continue;
     newest = p;
     const step = advanceRoute(status, index, p, stops);
     for (const type of step.events) events.push({ stopIndex: type.startsWith("departed") ? index : step.index, type, at: p.at, latitude: p.latitude, longitude: p.longitude });
+    // On time or late is judged at the arrival at the final delivery, by the position's own time (E-04).
+    if (step.events.includes("arrived_delivery") && step.index === stops.length - 1) arrivedFinalAt = p.at;
     index = step.index;
     status = step.status;
-    if (isLoadEnded(status)) break;
+    if (isLoadEnded(status)) {
+      // Ended by this position: at its time, not when the server got it (a backlog can be hours late).
+      endedAt = p.at;
+      break;
+    }
   }
   if (newest) {
     await tx
@@ -70,7 +81,8 @@ export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[]
         lastSpeedKph: newest.speedKph,
         lastPositionAt: newest.at,
         staleAlertedAt: null,
-        ...(isLoadEnded(status) ? { endedAt: now } : {}),
+        ...(arrivedFinalAt ? { deliveryArrivedAt: arrivedFinalAt } : {}),
+        ...(endedAt ? { endedAt } : {}),
         updatedAt: now
       })
       .where(eq(schema.loads.id, l.id));
@@ -81,6 +93,9 @@ export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[]
   }
   return { status, events };
 }
+
+/** Positions recorded up to this long before the load was created still count (phone clocks drift). */
+export const LOAD_CLOCK_SLACK_MS = 120_000;
 
 // ---------- alerts ----------
 

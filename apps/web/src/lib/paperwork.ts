@@ -1,7 +1,7 @@
 import type { TenantContext } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
-import { stopTime } from "@rio-gps/core/stop-time";
+import { stopDocTime } from "@rio-gps/core/stop-time";
 import { dateFormatter } from "@rio-gps/core/timezones";
 import { displayPhone } from "@rio-gps/core/phone";
 import { packetDocuments, packetShowsStop, PACKET_PART_META, type PacketPart } from "@rio-gps/core/packet";
@@ -403,6 +403,8 @@ export interface PacketChoice {
 
 export async function buildLoadPacket(organizationId: string, loadId: string, choice: PacketChoice = {}): Promise<{ pdf: Buffer; filename: string; reference: string; part: PacketPart; documents: number }> {
   const part = choice.part ?? "all";
+  // Not a load id at all (bugs-edge E-01): "not found" like every other load route, not a database error.
+  if (!z.string().uuid().safeParse(loadId).success) throw new NotFoundError("Load not found");
   const db = getDb();
   const [l] = await db
     .select({ l: schema.loads, org: schema.organizations.name, tz: schema.organizations.timeZone, timeFormat: schema.organizations.timeFormat, units: schema.organizations.unitSystem, vehicle: schema.vehicles.name })
@@ -420,9 +422,14 @@ export async function buildLoadPacket(organizationId: string, loadId: string, ch
   const tz = l.tz ?? "America/Toronto";
   const company = dateFormatter(tz, l.timeFormat);
   const when = (d: Date | string) => `${company.dateTime(d)} ${company.abbr(d)}`;
-  /** Appointments read in the stop's own local time, as on the load page. */
-  const appt = (place: { latitude: number; longitude: number; timeZone?: string | null }, at: Date | string | null) => (at ? stopTime({ ...place, timeZone: place.timeZone ?? undefined }, at, l.timeFormat) : null);
+  /**
+   * Appointments read in the stop's own local time, as on the load page, with the full date: the PDF
+   * is kept and read days later, so never "Today" (bugs-edge E-05).
+   */
+  const appt = (place: { latitude: number; longitude: number; timeZone?: string | null }, at: Date | string | null) => (at ? stopDocTime({ ...place, timeZone: place.timeZone ?? undefined }, at, l.timeFormat, tz) : null);
   const load = l.l;
+  /** The final delivery, whose zone the load's end is told in (as on the load page: bugs-edge E-06). */
+  const deliveryPlace = { latitude: load.deliveryLat, longitude: load.deliveryLon, timeZone: load.deliveryTimeZone ?? undefined };
   const stops: PacketData["stops"] = [
     { kind: "pickup", name: load.pickupName, address: load.pickupAddress, appointment: appt({ latitude: load.pickupLat, longitude: load.pickupLon, timeZone: load.pickupTimeZone }, load.pickupAppointmentAt), number: load.pickupNumber },
     ...load.intermediateStops.map((s) => ({ kind: s.kind, name: s.name, address: s.address, appointment: appt(s, s.appointmentAt), number: s.number ?? null })),
@@ -449,7 +456,7 @@ export async function buildLoadPacket(organizationId: string, loadId: string, ch
     status: {
       label: meta?.label ?? load.status,
       tone: load.status === "cancelled" ? "neutral" : load.status === "delivered" || load.status === "in_transit" ? "success" : "info",
-      detail: load.endedAt ? `${load.status === "cancelled" ? "Cancelled" : "Completed"} ${when(load.endedAt)}` : null
+      detail: load.endedAt ? `${load.status === "cancelled" ? "Cancelled" : "Completed"} ${stopDocTime(deliveryPlace, load.endedAt, l.timeFormat, tz)}` : null
     },
     details: [
       { label: "Customer", value: load.customerName },

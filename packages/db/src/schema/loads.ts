@@ -90,6 +90,10 @@ export const loads = pgTable(
     /** Set while the driver has paused sharing; cleared when they resume. */
     sharingStoppedAt: timestamp("sharing_stopped_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
+    /** When the truck/phone arrived at the final delivery (geofence entry, the position's own time): on time or late is judged here (bugs-edge E-04). */
+    deliveryArrivedAt: timestamp("delivery_arrived_at", { withTimezone: true }),
+    /** Bumped by every edit (web, app): a save from a form opened on an older version is refused (bugs-edge E-10). Positions don't change it. */
+    version: integer("version").notNull().default(0),
 
     lastLat: doublePrecision("last_lat"),
     lastLon: doublePrecision("last_lon"),

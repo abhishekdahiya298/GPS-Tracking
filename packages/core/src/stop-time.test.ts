@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appointmentUtc, missingHour, stopAbbr, stopClockText, stopHour, stopSlots, stopTime, stopWhen, stopZone, viewerTime } from "./stop-time.js";
+import { appointmentUtc, missingHour, stopAbbr, stopClockText, stopDocTime, stopHour, stopSlots, stopTime, stopWhen, stopZone, viewerTime } from "./stop-time.js";
 import { wallTimeToUtc } from "./timezones.js";
 
 it("uses the stop's local time across US zones, including Arizona in summer", () => {
@@ -75,5 +75,15 @@ describe("one stop-time format everywhere (2026-12-10, Swedesboro NJ appointment
   it("never throws on a bad instant", () => {
     expect(stopWhen(nj, "garbage")).toBe("");
     expect(stopClockText(nj, "garbage")).toBe("");
+  });
+});
+
+describe("stopDocTime: documents read later (bugs-edge E-05)", () => {
+  const newark = { latitude: 40.7357, longitude: -74.1724 };
+  const at = "2026-12-10T15:25:00Z";
+  it("always has the full date with the year, never Today, in the stop's zone", () => {
+    expect(stopDocTime(newark, at)).toBe("Thu, Dec 10, 2026 · 10:25 AM EST");
+    expect(stopDocTime({ timeZone: "America/Los_Angeles" }, at, "24h")).toBe("Thu, Dec 10, 2026 · 07:25 PST");
+    expect(stopDocTime(newark, "not a date")).toBe("");
   });
 });

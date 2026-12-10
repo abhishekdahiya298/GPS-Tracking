@@ -333,13 +333,19 @@ export async function signOutDriver(auth: DriverAuth): Promise<void> {
 /** The carrier signs a driver out of every phone (or making them inactive does). */
 export async function signOutDriverEverywhere(organizationId: string, driverId: string, actorUserId: string | null): Promise<number> {
   const db = getDb();
+  // Another company's driver (or a made-up id) is "not found" and nothing is written (bugs-edge E-12).
+  const [own] = await db.select({ id: schema.drivers.id }).from(schema.drivers).where(and(eq(schema.drivers.id, driverId), eq(schema.drivers.organizationId, organizationId)));
+  if (!own) throw new NotFoundError("Driver not found");
   const tokens = await openPushTokens(organizationId, driverId);
   const rows = await db
     .update(schema.driverAppSessions)
     .set({ revokedAt: new Date() })
     .where(and(eq(schema.driverAppSessions.driverId, driverId), eq(schema.driverAppSessions.organizationId, organizationId), isNull(schema.driverAppSessions.revokedAt)))
     .returning({ id: schema.driverAppSessions.id });
-  await db.update(schema.driverAppStatus).set({ signedIn: false, updatedAt: new Date() }).where(eq(schema.driverAppStatus.driverId, driverId));
+  await db
+    .update(schema.driverAppStatus)
+    .set({ signedIn: false, updatedAt: new Date() })
+    .where(and(eq(schema.driverAppStatus.driverId, driverId), eq(schema.driverAppStatus.organizationId, organizationId)));
   if (rows.length) await writeAudit({ action: "driver.app_signed_out_by_company", actorUserId, organizationId, targetType: "driver", targetId: driverId, metadata: { sessions: rows.length }, ipAddress: null, userAgent: null });
   // The phone shows "You're signed out" (D15) even before the app next talks to the server.
   if (tokens.length) await sendPushMessages(tokens.map((to) => ({ to, title: "You're signed out", body: "Your company signed you out of RIO GPS. Location sharing has stopped.", data: { type: "driver_signed_out" }, sound: "default" as const, channelId: "alerts" })));
@@ -396,7 +402,7 @@ export async function askDriverLocation(ctx: TenantContext, driverId: string, ac
   const { sent } = await sendPushMessages(
     tokens.map((to) => ({ to, title: `${actor.name} asks: turn on location`, body, data: { type: "location_request", from: actor.name, message: message?.trim() ?? "", at: now.toISOString() }, sound: "default" as const, channelId: "alerts" }))
   );
-  await db.update(schema.driverAppStatus).set({ locationAskedAt: now, locationAskedBy: actor.userId, updatedAt: now }).where(eq(schema.driverAppStatus.driverId, driverId));
+  await db.update(schema.driverAppStatus).set({ locationAskedAt: now, locationAskedBy: actor.userId, updatedAt: now }).where(and(eq(schema.driverAppStatus.driverId, driverId), eq(schema.driverAppStatus.organizationId, ctx.organizationId)));
   await writeAudit({ action: "driver.location_requested", actorUserId: actor.userId, organizationId: ctx.organizationId, targetType: "driver", targetId: driverId, metadata: { sent, message: message?.trim() ?? null }, ipAddress: null, userAgent: null });
   return { sent, askedAt: now.toISOString(), nextAt: new Date(now.getTime() + ASK_LOCATION_EVERY_MS).toISOString() };
 }

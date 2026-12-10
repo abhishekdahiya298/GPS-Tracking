@@ -79,16 +79,21 @@ export async function organizationUsage(organizationId: string, db: Db | Tx = ge
   return { vehicles: r?.vehicles ?? 0, drivers: r?.drivers ?? 0, members: r?.members ?? 0, trackers: r?.trackers ?? 0, loadsPerMonth: r?.loads ?? 0 };
 }
 
+/** Advisory lock class for "adding one more" per organization (with hashtext(organization id)). */
+const PLAN_LIMIT_LOCK = 72_610_027;
+
 /**
- * Refuses to add one more of something when the plan's limit is reached. Call inside the same
- * transaction as the insert when possible (the organization row is locked so two quick adds
- * can't both slip under the limit).
+ * Refuses to add one more of something when the plan's limit is reached. Call it inside the same
+ * transaction as the insert (`db` = that transaction): it takes a per-organization advisory lock
+ * held until the transaction ends, so quick double submits are counted one after another and
+ * can't all slip under the limit (bugs-edge E-11). An advisory lock, not FOR UPDATE on the
+ * organization row, so inserts elsewhere (positions, whose foreign key share-locks that row) never wait.
  */
 export async function assertCanAdd(organizationId: string, limit: Exclude<LimitKey, "historyDays">, db: Db | Tx = getDb()): Promise<void> {
   const access = await organizationPlanAccess(organizationId);
   const max = access?.limits[limit];
   if (max === undefined) return;
-  await db.execute(sql`select 1 from organizations where id = ${organizationId}::uuid for update`);
+  await db.execute(sql`select pg_advisory_xact_lock(${PLAN_LIMIT_LOCK}::int, hashtext(${organizationId}))`);
   const used = (await organizationUsage(organizationId, db))[limit];
   if (atLimit(access!.limits, limit, used)) throw new LimitReachedError(limit, used, max, access!.planName);
 }

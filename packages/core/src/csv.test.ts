@@ -24,6 +24,6 @@ describe("csv exports", () => {
     expect(csvCell("=HYPERLINK(1)")).toBe("'=HYPERLINK(1)");
     expect(csvCell("-80.31")).toBe("-80.31");
     expect(csvCell(-80.31)).toBe("-80.31");
-    expect(csvFile(["A", "B"], [[1, null]])).toBe("A,B\r\n1,\r\n");
+    expect(csvFile(["A", "B"], [[1, null]])).toBe("\ufeffA,B\r\n1,\r\n");
   });
 });

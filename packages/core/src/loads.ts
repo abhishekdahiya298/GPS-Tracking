@@ -158,12 +158,20 @@ export const ETA_AVERAGE_KPH = 80;
 export const LATE_GRACE_MINUTES = 15;
 
 /**
- * Was a delivered load on time? Compares when it was delivered (loads.ended_at) with the delivery
- * appointment, with the same grace as the ETA. Null when it isn't delivered or had no appointment.
+ * Was a delivered load on time? Compares when it arrived at the final delivery (loads.delivery_arrived_at;
+ * when it was delivered, loads.ended_at, if no arrival was recorded) with the delivery appointment,
+ * with the same grace as the ETA. Null when it isn't delivered or had no appointment.
  */
-export function deliveryPunctuality(status: string, endedAt: Date | string | null | undefined, appointmentAt: Date | string | null | undefined): { late: boolean; lateByMinutes: number } | null {
-  if (status !== "delivered" || !endedAt || !appointmentAt) return null;
-  const ended = new Date(endedAt).getTime();
+export function deliveryPunctuality(
+  status: string,
+  endedAt: Date | string | null | undefined,
+  appointmentAt: Date | string | null | undefined,
+  /** When it arrived at the final delivery (geofence entry, the position's time). Judged here when known (bugs-edge E-04): unloading time doesn't make a load late. */
+  arrivedAt?: Date | string | null
+): { late: boolean; lateByMinutes: number } | null {
+  const at = arrivedAt ?? endedAt;
+  if (status !== "delivered" || !at || !appointmentAt) return null;
+  const ended = new Date(at).getTime();
   const appt = new Date(appointmentAt).getTime();
   if (!Number.isFinite(ended) || !Number.isFinite(appt)) return null;
   const lateByMinutes = Math.round((ended - appt) / 60_000);

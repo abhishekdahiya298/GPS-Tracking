@@ -1,5 +1,6 @@
 "use client";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { CSV_BOM } from "@rio-gps/core/csv";
 import { readMapIcons, useMapIcons } from "@/lib/map-icons";
 import { isFleetIcon, isVehicleTracker } from "@/app/(app)/map/fleet-model";
 import { DEFAULT_ORG_MAP_PREFS, type OrgMapPrefs } from "@/lib/org-map-prefs";
@@ -685,7 +686,7 @@ export function LiveMap({
         .map(csvSafe)
         .join(",");
     });
-    const blob = new Blob([[head.join(","), ...lines].join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([CSV_BOM + [head.join(","), ...lines].join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `fleet-positions-${time.dayKey(new Date().toISOString())}.csv`;
