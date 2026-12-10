@@ -125,6 +125,10 @@ export const loads = pgTable(
     // A driver's open load by phone (driver lists, Driver + Load); without it every driver scans all loads.
     index("loads_open_driver_phone_idx")
       .on(t.organizationId, t.driverPhone)
+      .where(sql`${t.status} not in ('delivered', 'cancelled', 'declined')`),
+    // A truck's open load (Drivers list "on PO-1", "No load" filter): skips the finished loads.
+    index("loads_open_vehicle_idx")
+      .on(t.organizationId, t.vehicleId)
       .where(sql`${t.status} not in ('delivered', 'cancelled', 'declined')`)
   ]
 );

@@ -1,5 +1,5 @@
 import { DEFAULT_OFFLINE_SECONDS } from "@rio-gps/core/freshness";
-import { isVehiclePowerCut, vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { isVehiclePowerCut, trackerLiveState } from "@rio-gps/core/vehicle-status";
 
 /**
  * Presentation state of a vehicle/device, shared by dashboard, map and lists.
@@ -50,20 +50,24 @@ export function fleetState(
 ): FleetState {
   const nowMs = opts.nowMs ?? Date.now();
   const offlineSeconds = opts.offlineSeconds ?? DEFAULT_OFFLINE_SECONDS;
-  if (d.connectivity === "never_seen" || !d.location) return d.connectivity === "offline" ? "offline" : "never_seen";
-  const towed = isTowed(d.vehicle?.type);
-  const silent: FleetState = towed ? "parked" : isVehiclePowerCut(d.powerV, towed) ? "power_cut" : "offline";
-  // Callers without lastSeenAt go by the server's connectivity flag: online counts as seen just now.
-  const lastSeenAt = d.lastSeenAt ?? (d.connectivity === "online" ? new Date(nowMs) : null);
-  if (!lastSeenAt) return silent;
-  const state = vehicleLiveState(
-    { towed, lastSeenAt, fix: { recordedAt: d.location.recordedAt ?? lastSeenAt, speedKph: d.location.speedKph, ignition: d.location.ignition }, powerV: d.powerV },
+  if (d.connectivity === "never_seen") return "never_seen";
+  // Without lastSeenAt the server's connectivity flag decides: online counts as seen just now,
+  // offline as silent long ago.
+  const lastSeenAt = d.lastSeenAt ?? (d.connectivity === "online" ? new Date(nowMs) : d.connectivity === "offline" ? new Date(0).toISOString() : null);
+  if (!lastSeenAt) return "never_seen";
+  // One rule (core trackerLiveState): a tracker that reports without a GPS position is Stopped,
+  // not No signal, the same as the live map chips and the Vehicles list.
+  return trackerLiveState(
+    {
+      towed: isTowed(d.vehicle?.type),
+      lastSeenAt,
+      fix: d.location ? { recordedAt: d.location.recordedAt ?? lastSeenAt, speedKph: d.location.speedKph, ignition: d.location.ignition } : null,
+      powerV: d.powerV,
+      serverSilent: d.connectivity === "offline"
+    },
     nowMs,
     offlineSeconds
   );
-  // The server already counted it as not reporting (its threshold can be longer than the default).
-  if (d.connectivity !== "online" && (state === "moving" || state === "idle" || state === "stopped")) return silent;
-  return state;
 }
 
 export const FLEET_STATE_META: Record<FleetState, { label: string; tone: "success" | "warning" | "danger" | "info" | "neutral" | "parked"; color: string }> = {

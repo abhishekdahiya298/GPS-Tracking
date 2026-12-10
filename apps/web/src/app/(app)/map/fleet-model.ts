@@ -3,7 +3,7 @@
  * changes GPS data: interpolation only produces display coordinates.
  */
 import { isFixStale, isSilent, maxFixAgeFor } from "@rio-gps/core/freshness";
-import { isVehiclePowerCut, phoneVehicleState, vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { isVehiclePowerCut, phoneVehicleState, trackerLiveState } from "@rio-gps/core/vehicle-status";
 import { addDays, dateFormatter, startOfLocalDay } from "@rio-gps/core/timezones";
 import { splitTrips, type TrackPoint } from "@rio-gps/core/trips";
 import type { CurrentDeviceLocation, LocationPoint } from "@/lib/locations";
@@ -39,8 +39,8 @@ export function mapState(d: StateInput, nowMs: number, offlineSeconds: number): 
     if (!d.lastSeenAt) return "offline";
     return phoneVehicleState({ lastCheckInAt: d.lastSeenAt, fix: d.location ? { recordedAt: d.location.recordedAt, speedKph: d.location.speedKph } : null }, nowMs);
   }
-  if (!d.lastSeenAt) return "offline";
-  return vehicleLiveState(
+  // Core trackerLiveState: the same rule as the dashboard tiles and donut (never reported = No signal).
+  const s = trackerLiveState(
     {
       towed: d.vehicle?.type === "trailer",
       lastSeenAt: d.lastSeenAt,
@@ -50,6 +50,7 @@ export function mapState(d: StateInput, nowMs: number, offlineSeconds: number): 
     nowMs,
     offlineSeconds
   );
+  return s === "never_seen" ? "offline" : s;
 }
 
 /**

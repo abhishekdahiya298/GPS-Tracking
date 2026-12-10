@@ -34,6 +34,7 @@ import { currentUsage } from "@/lib/plans";
 import { FleetTrends, TrendsSkeleton } from "./fleet-trends";
 import { IconTitle } from "@/components/app/icon-title";
 import { deviceDisplayName } from "@/lib/device-name";
+import { fleetMovingText, loadsSummaryText } from "@/lib/dashboard-model";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard · RIO GPS" };
@@ -70,7 +71,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const loadUsage = usage?.plan?.modules.includes("loads") ? { loadsUsed: usage.loadsUsed, included: usage.plan.includedLoads, extraLoadCents: usage.plan.extraLoadCents } : null;
   const dateLabel = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: rc.timeZone }).format(now);
   const hello = `${greeting(now, rc.timeZone)}${(user.name || "").split(" ")[0] ? `, ${(user.name || "").split(" ")[0]}` : ""}`;
-  const loadsSummary = loadsDash ? `${loadsDash.active} active load${loadsDash.active === 1 ? "" : "s"}${loadsDash.counts.attention ? ` · ${loadsDash.counts.attention} need${loadsDash.counts.attention === 1 ? "s" : ""} attention` : ""}` : "";
+  const loadsSummary = loadsDash ? loadsSummaryText(loadsDash) : "";
 
   // Broker plan (A45): loads moved by any carrier.
   if (brokerView && loadsDash) {
@@ -179,7 +180,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <>
       <DashHeader
         greeting={`${greeting(now, rc.timeZone)}${firstName ? `, ${firstName}` : ""}`}
-        sub={`${dateLabel} · ${count("moving")} of ${trackers.length} vehicle${trackers.length === 1 ? "" : "s"} on the road${loadsDash ? ` · ${loadsSummary}` : ""}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`}
+        sub={`${dateLabel} · ${fleetMovingText(tally.moving, tally.all)}${loadsDash ? ` · ${loadsSummary}` : ""}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`}
         actions={
           <>
             {can("history.read") && open("reports") && (
@@ -199,12 +200,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         }
       />
 
-      <section aria-label="Fleet summary" className="stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <section aria-label="Fleet summary" className={cn("stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3", tally.power_cut > 0 ? "xl:grid-cols-6" : "xl:grid-cols-5")}>
         <Tile label="Total vehicles" value={tally.all} icon={Truck} look="total" badge="All live" hint={unack > 0 ? `${unack} unread alert${unack === 1 ? "" : "s"}` : "All tracked"} href="/vehicles" className="col-span-2 md:col-span-1" />
-        <Tile label="Moving" value={count("moving")} total={trackers.length} icon={Navigation} look="moving" href="/vehicles?state=moving" />
-        <Tile label="Idling" value={count("idle")} total={trackers.length} icon={STATUS_THEME.idle.icon} look="idle" hint="engine on" href="/vehicles?state=idle" />
-        <Tile label="Stopped" value={tally.stopped} total={trackers.length} icon={STATUS_THEME.stopped.icon} look="stopped" href="/vehicles?state=stopped" />
-        <Tile label="No signal" value={tally.offline} total={trackers.length} icon={STATUS_THEME.offline.icon} look="offline" href="/vehicles?state=offline" />
+        <Tile label="Moving" value={tally.moving} total={tally.all} icon={Navigation} look="moving" href="/vehicles?state=moving" />
+        <Tile label="Idling" value={tally.idle} total={tally.all} icon={STATUS_THEME.idle.icon} look="idle" hint="engine on" href="/vehicles?state=idle" />
+        <Tile label="Stopped" value={tally.stopped} total={tally.all} icon={STATUS_THEME.stopped.icon} look="stopped" href="/vehicles?state=stopped" />
+        {/* Every vehicle is in exactly one tile (core countFleet), so the tiles add up to the total. */}
+        {tally.power_cut > 0 && <Tile label="Power cut" value={tally.power_cut} total={tally.all} icon={STATUS_THEME.power_cut.icon} look="power_cut" hint="truck power off" href="/vehicles?state=power_cut" />}
+        <Tile label="No signal" value={tally.offline} total={tally.all} icon={STATUS_THEME.offline.icon} look="offline" href="/vehicles?state=offline" />
       </section>
 
       {/* A01: the live map is the big tile; status and alerts beside it; actions, distance and attention below. */}
@@ -223,9 +226,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </Link>
           </CardHeader>
           <StatusDonut
-            total={trackers.length}
+            total={tally.all}
             noun={["vehicle", "vehicles"]}
-            parts={(powerCut.length > 0 ? (["moving", "idle", "stopped", "power_cut", "offline"] as const) : (["moving", "idle", "stopped", "offline"] as const)).map((k) => ({
+            parts={(tally.power_cut > 0 ? (["moving", "idle", "stopped", "power_cut", "offline"] as const) : (["moving", "idle", "stopped", "offline"] as const)).map((k) => ({
               key: k,
               label: k === "offline" ? "No signal" : FLEET_STATE_META[k].label,
               color: STATUS_THEME[k].color,

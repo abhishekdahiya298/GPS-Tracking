@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fleetState } from "./fleet-status";
 import { durationMin, relativeTime } from "./format";
+import { mapState } from "@/app/(app)/map/fleet-model";
 
 describe("format", () => {
   const now = Date.parse("2026-09-25T12:00:00Z");
@@ -53,5 +54,16 @@ describe("format", () => {
     expect(fleetState({ connectivity: "online", lastSeenAt: "2026-11-27T11:50:00Z", location: { ...driving, recordedAt: "2026-11-27T11:50:00Z" } }, { nowMs })).toBe("moving");
     // A trailer silent past its allowance is Parked (unhooked).
     expect(fleetState({ connectivity: "online", lastSeenAt: "2026-11-27T07:00:00Z", location: parked, vehicle: { type: "trailer" } }, { nowMs })).toBe("parked");
+  });
+});
+
+describe("dashboard tiles (fleetState) and map chips (mapState) agree", () => {
+  it("a tracker that reports without a GPS position is Stopped on both (2026-12-10: tiles said No signal)", () => {
+    const nowMs = Date.parse("2026-12-10T15:00:00Z");
+    const seen = "2026-12-10T14:50:00Z";
+    expect(fleetState({ connectivity: "online", lastSeenAt: seen, location: null, vehicle: { type: "truck" } }, { nowMs })).toBe("stopped");
+    expect(mapState({ lastSeenAt: seen, location: null, vehicle: { type: "truck" } }, nowMs, 16_200)).toBe("stopped");
+    expect(fleetState({ connectivity: "online", lastSeenAt: seen, location: null, vehicle: { type: "truck" }, powerV: 0.2 }, { nowMs })).toBe("power_cut");
+    expect(mapState({ lastSeenAt: seen, location: null, vehicle: { type: "truck" }, powerV: 0.2 }, nowMs, 16_200)).toBe("power_cut");
   });
 });

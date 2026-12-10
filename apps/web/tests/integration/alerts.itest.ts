@@ -154,7 +154,12 @@ describe("evaluation through the real webhook", () => {
     let sp = (await events(orgA)).filter((e) => e.type === "speeding");
     expect(sp).toHaveLength(1);
     expect(sp[0]!.details).toMatchObject({ limitKph: 100 });
-    await drive(IMEI_A, 43.8, -79.8, 80); // re-arm
+    // One slow minute is not the end of the episode (2026-12-10: speeding alerts every few minutes).
+    await drive(IMEI_A, 43.8, -79.8, 80);
+    await drive(IMEI_A, 43.8, -79.8, 115);
+    expect((await events(orgA)).filter((e) => e.type === "speeding")).toHaveLength(1);
+    // Below limit − 8 km/h for 2 minutes: re-armed.
+    for (const v of [80, 80, 80]) await drive(IMEI_A, 43.8, -79.8, v);
     await drive(IMEI_A, 43.8, -79.8, 130); // second episode
     sp = (await events(orgA)).filter((e) => e.type === "speeding");
     expect(sp).toHaveLength(2);

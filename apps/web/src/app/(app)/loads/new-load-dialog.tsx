@@ -18,6 +18,7 @@ import Link from "next/link";
 import * as D from "@radix-ui/react-dialog";
 import { Cpu, Info, Package, Smartphone, Truck, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { newLoadMissing, useClearOnChange } from "@/lib/client/form-errors";
 import { useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Button } from "@/components/ui/button";
@@ -116,6 +117,14 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const toPickup = pickup && driver.position ? haversineMeters([driver.position.longitude, driver.position.latitude], [pickup.longitude, pickup.latitude]) : null;
   const noPhone = !edit && !broker && follow === "phone" && !driver.phone;
 
+  // What is still missing, worked out from the fields as they are now: after a submit the message
+  // follows the form, so "Enter the load number." goes away as soon as it is typed (2026-12-10).
+  const missingMessage = () => newLoadMissing({ broker: Boolean(broker), editing: Boolean(edit), brokerPhone: bPhone, reference, pickup, delivery, noPhone, driverFirstName: first });
+  const missing = tried ? missingMessage() : null;
+  // Any other message (server error, clock change, a stop without an address) clears when the form changes.
+  useClearOnChange([reference, pickup, delivery, pickupAt, deliveryAt, bPhone, follow, extra.incomplete, extra.invalidTime], () => setError(null));
+  const shownError = missing ?? error;
+
   // One request per click: a double click (or Enter twice) while saving must not send the load twice.
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -129,14 +138,8 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
       return setError("A clock change skips that local time. Choose another appointment time.");
     if (extra.incomplete) return setError("Choose an address for every stop.");
     setTried(true);
-    if (broker && !edit && !bPhone.trim()) {
-      setError("Enter the driver's mobile number. They get the load in the RIO GPS app.");
-      return;
-    }
-    if (!reference.trim() || !pickup || !delivery || noPhone) {
-      setError(!reference.trim() ? "Enter the load number." : !pickup || !delivery ? "Find the pickup and the delivery." : `Add ${first}'s mobile number first, or follow the truck's tracker.`);
-      return;
-    }
+    // The message itself is `missing` (derived from the fields, so it clears as they are filled).
+    if (missingMessage() || !pickup || !delivery) return;
     const stop = (p: Place, at: string) => {
       const tz = p === pickup ? pickupTz : deliveryTz;
       return { name: p.name || null, address: p.address, latitude: p.latitude, longitude: p.longitude, googlePlaceId: p.googlePlaceId ?? null, radiusM: LOAD_RADIUS_DEFAULT_M, timeZone: tz, appointmentAt: at ? appointmentUtc(at, stopZone(zoned(p, tz), t.timeZone), p === pickup ? edit?.pickup.appointmentAt : edit?.delivery.appointmentAt).toISOString() : null };
@@ -409,10 +412,10 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
               )}
             </div>
             {/* The error sits above the buttons so it is never hidden. */}
-            {error && (
+            {shownError && (
               <p role="alert" className="m-0 mx-5 mb-2 flex items-start gap-1.5 rounded-lg bg-danger-soft px-3 py-2 text-ui text-danger">
                 <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-                {error}
+                {shownError}
               </p>
             )}
 

@@ -59,6 +59,27 @@ export function vehicleLiveState(d: VehicleLiveInput, nowMs: number, offlineSeco
   return d.fix?.ignition === true ? "idle" : "stopped";
 }
 
+/**
+ * The status of one GPS tracker as every screen shows it (dashboard tiles, donut and map chips,
+ * Vehicles list SQL, live map, phone app): vehicleLiveState, plus "never_seen" for a tracker that
+ * has not reported yet. A tracker that reports but has no GPS position yet is NOT "No signal":
+ * it is reporting, so it is Stopped (or Power cut), like the Vehicles list. Until 2026-12-10 the
+ * dashboard tiles counted it as No signal while the map chips counted it as Stopped.
+ *
+ * `serverSilent`: the server's own connectivity flag said "not reporting" (its threshold can be
+ * longer than the caller's); a live state then becomes the silent one.
+ */
+export function trackerLiveState(
+  d: { towed: boolean; lastSeenAt: string | Date | null | undefined; fix: VehicleLiveInput["fix"]; powerV?: number | null; serverSilent?: boolean },
+  nowMs: number,
+  offlineSeconds: number = DEFAULT_OFFLINE_SECONDS
+): VehicleLiveState | "never_seen" {
+  if (!d.lastSeenAt) return "never_seen";
+  const state = vehicleLiveState({ towed: d.towed, lastSeenAt: d.lastSeenAt, fix: d.fix, powerV: d.powerV }, nowMs, offlineSeconds);
+  if (d.serverSilent && (state === "moving" || state === "idle" || state === "stopped")) return d.towed ? "parked" : isVehiclePowerCut(d.powerV, d.towed) ? "power_cut" : "offline";
+  return state;
+}
+
 /** A phone that hasn't checked in for this long is "No signal" (the Drivers page uses the same 30 minutes). */
 export const PHONE_SILENT_SECONDS = 30 * 60;
 
@@ -84,7 +105,7 @@ export const VEHICLE_LIVE_LABEL: Record<VehicleLiveState, string> = {
   offline: "No signal"
 };
 
-/** The five groups the dashboard tiles and the dashboard's live map chips count by. */
+/** The five groups the dashboard tiles, donut and live map chips count by (they always sum to "all"). */
 export type FleetBucket = "moving" | "idle" | "stopped" | "power_cut" | "offline";
 
 /** Parked (unhooked) trailers count as Stopped; never-reported trackers count as No signal. */
