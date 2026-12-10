@@ -1,13 +1,14 @@
 import { test, expect, type Browser, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
+import { e2eDir } from "./base-url";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 
 // Settings, plans, sign-in and platform console checks. Every test records console errors,
 // uncaught page errors and HTTP >= 400 responses, and attaches them to the report.
-// Sign-ins are cached per user in /tmp/agent-settings because the login endpoint rate limits
+// Sign-ins are cached per user (e2e scratch folder, one per server) because the login endpoint rate limits
 // (HTTP 429) repeated sign-ins; a 429 on a fresh sign-in waits out the window and retries once.
 
 const PASSWORD = "Demo@2026";
-const OUT = "/tmp/agent-settings";
+const OUT = e2eDir("settings");
 const ADMIN = "demo-plan-free-internal-testing-admin@example.com";
 const VIEWER = "demo-plan-free-internal-testing-viewer@example.com";
 const TRIAL_ADMIN = "demo-plan-free-basic-admin@example.com";

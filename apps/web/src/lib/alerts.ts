@@ -50,7 +50,9 @@ export const GeofenceInputSchema = z.discriminatedUnion("kind", [
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     ring: z.array(z.tuple([lon, lat])).min(3).max(200)
   })
-]);
+], {
+  errorMap: (issue, ctx) => (issue.code === "invalid_union_discriminator" ? { message: "Choose a zone shape: circle or polygon." } : { message: ctx.defaultError })
+});
 export const GeofencePatchSchema = z
   .object({ name: z.string().trim().min(1).max(120).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() })
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
@@ -68,10 +70,10 @@ export const AlertRuleInputSchema = z
   })
   .superRefine((r, ctx) => {
     if ((r.type === "geofence_enter" || r.type === "geofence_exit") && !r.geofenceId)
-      ctx.addIssue({ code: "custom", path: ["geofenceId"], message: "required for geofence rules" });
-    if (r.type === "speeding" && !r.speedKph) ctx.addIssue({ code: "custom", path: ["speedKph"], message: "required for speeding rules" });
+      ctx.addIssue({ code: "custom", path: ["geofenceId"], message: "Choose a zone for a zone alert." });
+    if (r.type === "speeding" && !r.speedKph) ctx.addIssue({ code: "custom", path: ["speedKph"], message: "Enter a speed limit for a speeding alert." });
     if (r.type === "device_offline" && !r.offlineMinutes)
-      ctx.addIssue({ code: "custom", path: ["offlineMinutes"], message: "required for offline rules" });
+      ctx.addIssue({ code: "custom", path: ["offlineMinutes"], message: "Enter how many minutes without signal before the alert." });
   });
 export const AlertRulePatchSchema = z
   .object({ name: z.string().trim().min(1).max(120).optional(), active: z.boolean().optional(), notifyEmail: z.boolean().optional() })

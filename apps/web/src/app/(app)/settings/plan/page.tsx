@@ -49,7 +49,8 @@ export default async function PlanPage() {
   // A paid plan (RIO Fleet / RIO Broker) is never "limited": no Request upgrade there, even though
   // it locks the other kind of company's features (a carrier never needs the broker pages).
   const onPaid = !!access?.offers.some((o) => o.current) && !access?.trialEndsAt;
-  const limited = !!access && !onPaid && (access.lockedFeatures.length > 0 || Object.keys(access.limits).length > 0);
+  // The top plan (nothing higher offered) is never "limited" either.
+  const limited = !!access && !onPaid && access.canUpgrade && (access.lockedFeatures.length > 0 || Object.keys(access.limits).length > 0);
   // A free plan with limits: the page above says it all (no prices, no bill).
   const freeOnly = limited && !!plan && plan.monthlyFeeCents === 0 && plan.perTrackerCents === 0 && plan.extraLoadCents === 0;
   const trialDaysLeft = access?.trialEndsAt ? Math.max(0, Math.ceil((Date.parse(access.trialEndsAt) - now.getTime()) / 86_400_000)) : null;

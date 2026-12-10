@@ -3,7 +3,7 @@ import { FileText, Upload } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { DateField } from "@/components/app/date-field";
 import { DocumentList, DocumentRow, Optional } from "@/components/app/document-row";
-import { FileDrop } from "@/components/app/file-drop";
+import { DOCUMENT_ACCEPT, FileDrop } from "@/components/app/file-drop";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,8 +16,8 @@ import type { listVehicleDocuments } from "@/lib/vehicle-documents";
 type Documents = Awaited<ReturnType<typeof listVehicleDocuments>>;
 
 const CATEGORIES = ["Registration", "Insurance", "Inspection", "Permit", "Other"] as const;
-/** What the vehicle documents route accepts (lib/vehicle-documents.ts). */
-const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
+/** What the vehicle documents route accepts (lib/vehicle-documents.ts): PDF, JPG, PNG, WebP, HEIC/HEIF. */
+const ACCEPT = DOCUMENT_ACCEPT;
 
 export function VehicleDocumentsPanel({ vehicleId, canWrite, inDialog = false }: { vehicleId: string; canWrite: boolean; inDialog?: boolean }) {
   const url = `/api/vehicles/${vehicleId}/documents`;

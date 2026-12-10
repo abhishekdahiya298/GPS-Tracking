@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 
 /** The upload limit of every document route (vehicle, driver and load documents). */
 export const DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
-export const DOCUMENT_ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/heic";
+export const DOCUMENT_ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
 /** "312 KB", "2.4 MB". */
 export function fileSize(bytes: number): string {

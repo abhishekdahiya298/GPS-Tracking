@@ -17,6 +17,8 @@ describe("friendlyZodMessage", () => {
     expect(msg(z.object({ intervalDays: z.number().int() }), { intervalDays: 1.5 })).toMatch(/Time interval must be a whole number|Time interval is not valid/);
     expect(msg(z.object({ vehicleId: z.string().uuid() }), { vehicleId: "x" })).toBe("Vehicle is not valid. Reload the page and try again.");
     expect(msg(z.object({ type: z.enum(["a", "b"]) }), { type: "c" })).toBe("Choose a type from the list.");
+    const shapes = z.discriminatedUnion("kind", [z.object({ kind: z.literal("circle") }), z.object({ kind: z.literal("polygon") })]);
+    expect(msg(shapes, {})).toBe("Choose a type: circle or polygon.");
   });
   it("keeps messages the schema author wrote, without a field-key prefix", () => {
     expect(msg(z.object({ name: z.string().min(1, "Enter the driver's name") }), { name: "" })).toBe("Enter the driver's name");

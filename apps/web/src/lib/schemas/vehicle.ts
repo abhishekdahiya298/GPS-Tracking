@@ -139,8 +139,15 @@ export const VehicleInputSchema = z.object({
     .transform((v, ctx) => {
       if (v === null || v === undefined || (typeof v === "string" && v.trim() === "")) return null;
       const n = typeof v === "number" ? v : Number(String(v).replace(/[,\s]/g, ""));
-      if (!Number.isFinite(n) || n < 0 || n > 10_000_000) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Enter the odometer as a number" });
+      const problem = !Number.isFinite(n)
+        ? "Enter the odometer as a number."
+        : n < 0
+          ? "The odometer can't be negative."
+          : n > 10_000_000
+            ? "Enter an odometer under 10,000,000."
+            : null;
+      if (problem) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
         return z.NEVER;
       }
       return Math.round(n * 10) / 10;

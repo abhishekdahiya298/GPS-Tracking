@@ -11,6 +11,7 @@ import { POST as devicesPOST } from "@/app/api/admin/customers/[id]/devices/rout
 import { GET as customersGET, POST as customersPOST } from "@/app/api/admin/customers/route";
 import { POST as viewAsPOST } from "@/app/api/admin/view-as/route";
 import { GET as vehiclesGET } from "@/app/api/vehicles/route";
+import { GET as reverseGET } from "@/app/api/geocode/reverse/route";
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
@@ -78,6 +79,18 @@ describe("admin: access control", () => {
     expect((await customersGET(new Request(`${BASE}/api/admin/customers`))).status).toBe(401);
     const res = await customersPOST(req("POST", "/api/admin/customers", "root", { name: "Evil", slug: "evil", admin: { email: "e@e.test", name: "E" } }, "https://evil.example"));
     expect(res.status).toBe(403);
+  });
+});
+
+describe("admin: address lookups", () => {
+  it("a platform admin with no customer chosen can look up addresses (Console → All drivers); anonymous cannot", async () => {
+    const url = "/api/geocode/reverse?lat=43.6532&lon=-79.3832";
+    const root = await reverseGET(req("GET", url, "root"));
+    expect(root.status).toBe(200);
+    expect(await root.json()).toHaveProperty("town");
+    expect((await reverseGET(req("GET", url, "bob"))).status).toBe(200);
+    expect((await reverseGET(new Request(`${BASE}${url}`))).status).toBe(401);
+    expect((await reverseGET(req("GET", "/api/geocode/reverse?lat=x", "root"))).status).toBe(400);
   });
 });
 

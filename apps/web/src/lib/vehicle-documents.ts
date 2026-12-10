@@ -2,7 +2,7 @@ import { getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { sharingTargets, type DriverAuth } from "./driver-app";
-import { deleteDocument, getDocument, putDocument, sniffType } from "./document-store";
+import { deleteDocument, DOCUMENT_TYPES, getDocument, putDocument, sniffType } from "./document-store";
 import { NotFoundError, ValidationError } from "./errors";
 import { isCarrierPlan } from "./fuel-receipts";
 import { dateOnly } from "./date-input";
@@ -66,8 +66,9 @@ export function listVehicleDocuments(organizationId: string, vehicleId: string) 
 
 export async function addVehicleDocument(organizationId: string, vehicleId: string, input: z.infer<typeof VehicleDocumentInput>, data: Buffer) {
   const contentType = sniffType(data);
-  if (!contentType || !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(contentType)) {
-    throw new ValidationError("Choose a PDF, JPEG, PNG or WebP file.");
+  // Same types as driver and load paperwork, including iPhone photos (HEIC/HEIF).
+  if (!contentType || !DOCUMENT_TYPES.includes(contentType)) {
+    throw new ValidationError("Choose a PDF or a photo (JPG, PNG, WebP or HEIC).");
   }
   const fileKey = await putDocument(organizationId, vehicleId, contentType, data);
   try {

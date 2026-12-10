@@ -29,7 +29,7 @@ export function ResetForm({ token }: { token: string }) {
     const { error } = await authClient.resetPassword({ newPassword, token });
     setBusy(false);
     if (error) {
-      setMsg(error.status === 400 ? "This link is invalid or has expired. Request a new one." : error.message || "Could not set the password.");
+      setMsg(error.status === 400 ? "This link was already used or has expired. Ask your admin for a new invite, or use Forgot password on the sign-in page." : error.message || "Could not set the password.");
       return;
     }
     setDone(true);

@@ -1,6 +1,7 @@
 import { planMenuOf, type PlanMenu } from "@rio-gps/core";
 import { getDb } from "@rio-gps/db";
 import { sql } from "drizzle-orm";
+import { customerScope } from "./customer-scope";
 
 /**
  * Plan-side numbers for the platform overview (C01): customers per plan, trials and new sign-ups,
@@ -44,7 +45,7 @@ export interface PlatformPlanStats {
 export async function getPlatformPlanStats(onlineThresholdSeconds: number, now = new Date(), hideDemo = false): Promise<PlatformPlanStats> {
   const db = getDb();
   const at = now.toISOString();
-  const nd = hideDemo ? sql`not o.is_demo` : sql`true`;
+  const nd = customerScope(hideDemo);
   const [rows, [counts], days] = await Promise.all([
     db.execute<{
       id: string;

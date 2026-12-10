@@ -5,7 +5,7 @@ import { FileText, Plus, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import * as D from "@radix-ui/react-dialog";
 import { DocumentList, DocumentRow, Optional } from "@/components/app/document-row";
-import { FileDrop, fileSize } from "@/components/app/file-drop";
+import { DOCUMENT_ACCEPT, FileDrop, fileSize } from "@/components/app/file-drop";
 import { useTime } from "@/components/app/time-context";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -191,7 +191,7 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
                 </Field>
               </div>
               <Field id="dd-file" label="File" required>
-                <FileDrop id="dd-file" value={file} onChange={setFile} accept="image/*,application/pdf" placeholder="Choose a photo or PDF · up to 15 MB" disabled={busy} />
+                <FileDrop id="dd-file" value={file} onChange={setFile} accept={DOCUMENT_ACCEPT} placeholder="Choose a photo or PDF · up to 15 MB" disabled={busy} />
               </Field>
               {error && (
                 <p role="alert" className="m-0 text-ui text-danger">

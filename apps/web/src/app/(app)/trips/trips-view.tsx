@@ -110,7 +110,7 @@ export function TripsView({ vehicles, deviceId, initial, canExport, drivers = []
           onClose={() => router.push("/map")}
           mapSlot={<div ref={div} className="h-full w-full" />}
           vehiclePicker={
-            <span className="flex items-center gap-1.5">
+            <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
               <Segmented
                 label="Show trips by"
                 size="md"
@@ -121,13 +121,13 @@ export function TripsView({ vehicles, deviceId, initial, canExport, drivers = []
                   { value: "driver", label: "Driver", icon: IdCard, disabled: drivers.length === 0 }
                 ]}
               />
-              <label className="relative inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-background pl-3 pr-2 text-sm font-semibold shadow-sm">
+              <label className="relative inline-flex h-9 min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-background pl-3 pr-2 text-sm font-semibold shadow-sm">
                 {byDriver ? <IdCard className="size-4 text-primary" aria-hidden="true" /> : <Truck className="size-4 text-primary" aria-hidden="true" />}
                 <span className="sr-only">{byDriver ? "Driver" : "Vehicle"}</span>
                 <select
                   value={byDriver ? driverId! : deviceId!}
                   onChange={(e) => router.replace(byDriver ? `/trips?driver=${e.target.value}` : `/trips?device=${e.target.value}`)}
-                  className="max-w-[260px] cursor-pointer appearance-none border-0 bg-transparent pr-5 text-sm font-semibold outline-none"
+                  className="min-w-0 max-w-[260px] cursor-pointer appearance-none truncate border-0 bg-transparent pr-5 text-sm font-semibold outline-none"
                 >
                   {byDriver
                     ? drivers.map((d) => (
