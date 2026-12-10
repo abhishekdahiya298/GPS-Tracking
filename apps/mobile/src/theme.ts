@@ -97,7 +97,9 @@ const BRIGHT: Record<string, string> = {
   "#c42b2b": "#f87171",
   "#1d4ed8": "#8fb0ff",
   "#133a8f": "#8fb0ff",
-  "#6b7280": "#9ca3af"
+  "#6b7280": "#9ca3af",
+  "#8a5a00": "#fbbf24",
+  "#0f1f4d": "#8fb0ff"
 };
 /** A status or alert colour as text or icon colour on the current surface. */
 export const ink = (color: string): string => (isDark ? (BRIGHT[color.toLowerCase()] ?? color) : color);

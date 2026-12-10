@@ -41,6 +41,7 @@
     "./phone": "./src/phone.ts",
     "./map-usage": "./src/map-usage.ts",
     "./map-packages": "./src/map-packages.ts",
-    "./truck": "./src/truck.ts"
+    "./truck": "./src/truck.ts",
+    "./load-progress": "./src/load-progress.ts"
   }
 }
