@@ -15,6 +15,7 @@ import { agoText, etaText, isEnded, loadState, stopName, stopTimes, time } from 
 import { useFleet } from "@/fleet/FleetProvider";
 import { StopLine, ToneChip, toneColors } from "@/loads/parts";
 import { PacketSheet } from "@/loads/PacketSheet";
+import { BrokerDriver, BrokerSummary } from "@/loads/BrokerSummary";
 import { useRole } from "@/loads/RoleProvider";
 import { hoursMinutes } from "@/driver/model";
 import { usePolled } from "@/loads/useLoads";
@@ -167,58 +168,60 @@ export default function LoadScreen() {
           )}
         </View>
 
-        <Card style={styles.card}>
-          <View style={styles.row}>
-            <ToneChip label={st.label} tone={st.tone} />
-            {eta ? <Text style={styles.strong}>{eta}</Text> : null}
-            {/* The website's rule: late after the 15-minute grace (eta.late), in hours and minutes. */}
-            {late != null && !ended ? <Text style={[type.small, { color: l.eta?.late ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{l.eta?.late ? `· about ${hoursMinutes(late)} late` : "· on time"}</Text> : null}
-          </View>
-          {miles || l.pickupNumber ? (
-            <View style={styles.facts}>
-              {miles ? (
-                <View style={styles.fact}>
-                  <Text style={styles.factK}>DISTANCE</Text>
-                  <Text style={styles.factV}>{miles}</Text>
-                </View>
-              ) : null}
-              {l.pickupNumber ? (
-                <View style={styles.fact}>
-                  <Text style={styles.factK}>PICKUP #</Text>
-                  <Text style={styles.factV} selectable>
-                    {l.pickupNumber}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          {l.customerName ? (
+        {broker ? (
+          <BrokerSummary load={l} address={addr?.label ?? null} now={now} />
+        ) : (
+          <Card style={styles.card}>
             <View style={styles.row}>
-              <Ionicons name="business-outline" size={16} color={colors.mutedForeground} />
-              <Text style={type.small} numberOfLines={1}>{l.customerName}</Text>
+              <ToneChip label={st.label} tone={st.tone} />
+              {eta ? <Text style={styles.strong}>{eta}</Text> : null}
+              {/* The website's rule: late after the 15-minute grace (eta.late), in hours and minutes. */}
+              {late != null && !ended ? <Text style={[type.small, { color: l.eta?.late ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{l.eta?.late ? `· about ${hoursMinutes(late)} late` : "· on time"}</Text> : null}
             </View>
-          ) : null}
-          {where ? (
-            <View style={styles.row}>
-              <Ionicons name="location-outline" size={16} color={colors.mutedForeground} />
-              <Text style={[styles.body, styles.flex]} numberOfLines={2}>{`${where} · ${agoText(l.lastPosition!.at, now)}`}</Text>
-            </View>
-          ) : (
-            <Text style={type.small}>{l.status === "invited" ? (l.trackingMode === "phone" ? "Waiting for the driver to accept in the RIO GPS app." : "Starts when the truck reports.") : "No position yet."}</Text>
-          )}
-        </Card>
+            {miles || l.pickupNumber ? (
+              <View style={styles.facts}>
+                {miles ? (
+                  <View style={styles.fact}>
+                    <Text style={styles.factK}>DISTANCE</Text>
+                    <Text style={styles.factV}>{miles}</Text>
+                  </View>
+                ) : null}
+                {l.pickupNumber ? (
+                  <View style={styles.fact}>
+                    <Text style={styles.factK}>PICKUP #</Text>
+                    <Text style={styles.factV} selectable>
+                      {l.pickupNumber}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+            {l.customerName ? (
+              <View style={styles.row}>
+                <Ionicons name="business-outline" size={16} color={colors.mutedForeground} />
+                <Text style={type.small} numberOfLines={1}>{l.customerName}</Text>
+              </View>
+            ) : null}
+            {where ? (
+              <View style={styles.row}>
+                <Ionicons name="location-outline" size={16} color={colors.mutedForeground} />
+                <Text style={[styles.body, styles.flex]} numberOfLines={2}>{`${where} · ${agoText(l.lastPosition!.at, now)}`}</Text>
+              </View>
+            ) : (
+              <Text style={type.small}>{l.status === "invited" ? (l.trackingMode === "phone" ? "Waiting for the driver to accept in the RIO GPS app." : "Starts when the truck reports.") : "No position yet."}</Text>
+            )}
+          </Card>
+        )}
 
         {paper.data ? <DocumentsEntry count={fileCount} pill={docsPill} onPress={() => scroll.current?.scrollTo({ y: Math.max(0, docsY.current - space.md), animated: true })} /> : null}
 
-        <Card style={styles.card}>
-          <Person icon="person" title={l.driverName ?? "No driver yet"} sub={l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} · truck tracker` : "Driver's phone"} phone={l.driverPhone} onCall={call} />
-          {broker && l.carrierName ? (
-            <>
-              <View style={styles.line} />
-              <Person icon="business" title={l.carrierName} sub="Carrier" phone={null} onCall={call} />
-            </>
-          ) : null}
-        </Card>
+        {broker ? (
+          <BrokerDriver load={l} now={now} />
+        ) : (
+          <Card style={styles.card}>
+            <Person icon="person" title={l.driverName ?? "No driver yet"} sub={l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} · truck tracker` : "Driver's phone"} phone={l.driverPhone} onCall={call} />
+          </Card>
+        )}
 
         <SectionLabel text="Stops" />
         <Card style={styles.card}>
@@ -290,7 +293,7 @@ export default function LoadScreen() {
   );
 }
 
-function Person({ icon, title, sub, phone, onCall }: { icon: "person" | "business"; title: string; sub: string; phone: string | null; onCall: (p: string) => void }) {
+function Person({ icon, title, sub, phone, onCall }: { icon: "person"; title: string; sub: string; phone: string | null; onCall: (p: string) => void }) {
   return (
     <View style={styles.row}>
       <View style={styles.avatar}>
@@ -330,7 +333,6 @@ const styles = themed(() => ({
   flex: { flex: 1, minWidth: 0 },
   strong: { fontSize: 14, fontWeight: "800", color: colors.foreground },
   body: { fontSize: 14, lineHeight: 20, color: colors.foreground },
-  line: { height: 1, backgroundColor: colors.border },
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   call: { flexDirection: "row", alignItems: "center", gap: 5, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   callText: { fontSize: 13, fontWeight: "700", color: colors.foreground },

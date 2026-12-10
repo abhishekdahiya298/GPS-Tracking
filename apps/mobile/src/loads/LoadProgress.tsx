@@ -13,7 +13,7 @@ import { memo, useMemo, type ReactNode } from "react";
 import { Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { colors, ink, isDark, themed } from "../theme";
 
-export const LoadProgress = memo(function LoadProgress({ load, system, variant = "inline", text, after, style }: {
+export const LoadProgress = memo(function LoadProgress({ load, system, variant = "inline", text, after, color, style }: {
   load: LoadProgressInput;
   system: UnitSystem;
   variant?: "inline" | "detail";
@@ -21,11 +21,13 @@ export const LoadProgress = memo(function LoadProgress({ load, system, variant =
   text?: string | null;
   /** Something after the text on the same line, such as "· On time" in its colour. */
   after?: ReactNode;
+  /** The bar's colour when the load's state says so (late red, location off grey, delivered green). Default brand blue. */
+  color?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const p = useMemo(() => loadProgress(load), [load]);
   const line = text !== undefined ? text : progressLine(p, system, load.status);
-  const blue = ink("#133a8f");
+  const blue = color ?? ink("#133a8f");
   const detail = variant === "detail";
   const dot = detail ? 10 : 8;
   const mark = detail ? 22 : 12;

@@ -367,9 +367,10 @@ export function Segmented<T extends string | number | boolean>({ options, value,
   );
 }
 
-export function SearchBox({ value, onChangeText, placeholder, label }: { value: string; onChangeText: (text: string) => void; placeholder: string; label: string }) {
+/** A search field. `right` sits inside the box after a thin rule (B1: the This week / Today / All time picker). */
+export function SearchBox({ value, onChangeText, placeholder, label, right }: { value: string; onChangeText: (text: string) => void; placeholder: string; label: string; right?: ReactNode }) {
   return (
-    <View style={styles.search}>
+    <View style={[styles.search, right ? styles.searchWithRight : null]}>
       <Ionicons name="search" size={size.icon} color={colors.mutedForeground} />
       <TextInput
         value={value}
@@ -387,6 +388,12 @@ export function SearchBox({ value, onChangeText, placeholder, label }: { value: 
         <Pressable onPress={() => onChangeText("")} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search">
           <Ionicons name="close-circle" size={18} color={colors.offline} />
         </Pressable>
+      ) : null}
+      {right ? (
+        <>
+          <View style={styles.searchRule} />
+          {right}
+        </>
       ) : null}
     </View>
   );
@@ -526,6 +533,8 @@ const styles = themed(() => ({
   segmentTextOn: { color: colors.foreground },
   search: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: 14, height: size.controlSm, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   // 16px text: iOS zooms the screen on focus for anything smaller.
+  searchWithRight: { paddingRight: 0, overflow: "hidden" },
+  searchRule: { width: 1, height: 24, backgroundColor: colors.border },
   searchInput: { flex: 1, fontSize: 16, color: colors.foreground, paddingVertical: 0 },
   card: { backgroundColor: colors.background, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, padding: space.lg },
   sectionLabel: { ...type.label, paddingHorizontal: space.xs, marginBottom: space.sm },

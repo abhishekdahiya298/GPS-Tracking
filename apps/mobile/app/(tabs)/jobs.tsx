@@ -1,16 +1,20 @@
 import { TrialNotice } from "@/loads/TrialNotice";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, RefreshControl, ScrollView, Text, View } from "react-native";
-import { Banner, Chip, EmptyState, ListSkeleton, ScreenHeader, SearchBox } from "@/components/kit";
+import { FlatList, RefreshControl, Text, View } from "react-native";
+import { Banner, EmptyState, ListSkeleton, ScreenHeader, SearchBox } from "@/components/kit";
 import { FadeInUp, LoadingBar, PressableScale } from "@/components/motion";
 import { Button } from "@/components/ui";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
 import { Ionicons } from "@expo/vector-icons";
 import { AlertsBell } from "@/loads/AlertsBell";
 import { loadsApi } from "@/loads/api";
-import { countLoads, driverState, filterLoads, licenceChip, LOAD_FILTERS, loadState, type DriverItem, type LoadFilter, type LoadSummary } from "@/loads/model";
-import { BigSwitch, CountTile, LoadCard, PlainRow } from "@/loads/parts";
+import { driverState, licenceChip, loadState, type DriverItem, type LoadSummary } from "@/loads/model";
+import { BigSwitch, PlainRow } from "@/loads/parts";
+import { BrokerLoadCard } from "@/loads/BrokerLoadCard";
+import { BROKER_FILTERS, brokerList, windowStart, type BrokerFilter, type LoadWindow } from "@/loads/brokerModel";
+import { WhenPicker } from "@/loads/WhenPicker";
+import { FilterChipRow } from "@/components/chips";
 import { Locked } from "@/loads/Locked";
 import { useRole } from "@/loads/RoleProvider";
 import { usePolled } from "@/loads/useLoads";
@@ -20,7 +24,8 @@ type Side = "drivers" | "loads";
 
 /**
  * Carriers: "Driver + Load" (owner's reference): a big Drivers | Load switch and plain rows.
- * Brokers: "Loads" (B1): on time / late / location off tiles, search, filters and load cards.
+ * Brokers: "Loads" (B1): search with This week / Today / All time inside, filter chips with counts
+ * (All, On the road, At pickup, Late, Location off, Not started, Done) and compact load cards.
  */
 export default function JobsScreen() {
   const { role, locked } = useRole();
@@ -170,16 +175,19 @@ function DriverAndLoad() {
 function BrokerLoads() {
   const router = useRouter();
   const { can } = useRole();
-  const { orgName } = useFleet();
+  const { orgName, timeZone } = useFleet();
   const now = useNow();
-  const [filter, setFilter] = useState<LoadFilter>("active");
+  const [filter, setFilter] = useState<BrokerFilter>("all");
+  const [when, setWhen] = useState<LoadWindow>("week");
   const [search, setSearch] = useState("");
   const [pulling, setPulling] = useState(false);
   const loads = usePolled(() => loadsApi.list("all"));
   const all = loads.data ?? [];
-  const counts = useMemo(() => countLoads(all), [all]);
-  const rows = useMemo(() => filterLoads(all, filter, search), [all, filter, search]);
+  // The week starts on Monday in the company's time zone (the website's rule); re-worked as the clock ticks.
+  const since = useMemo(() => windowStart(when, timeZone, new Date(now)), [when, timeZone, now]);
+  const { rows, counts } = useMemo(() => brokerList(all, { filter, q: search, since }), [all, filter, search, since]);
   const open = useCallback((id: string) => router.push({ pathname: "/load/[id]", params: { id } }), [router]);
+  const options = useMemo(() => BROKER_FILTERS.map((f) => ({ ...f, count: loads.data ? counts[f.key] : undefined })), [counts, loads.data]);
 
   async function onPull() {
     setPulling(true);
@@ -188,19 +196,11 @@ function BrokerLoads() {
   }
 
   const header = (
-    <ScreenHeader org={orgName} title="Loads" badge={loads.data ? String(counts.active) : undefined} brandRight={<AlertsBell />} right={can("loads.write") ? <NewButton onPress={() => router.push("/load/new")} /> : undefined}>
-      <View style={styles.tiles}>
-        <CountTile value={counts.onTime} label="On time" tone="good" onPress={() => setFilter("active")} />
-        <CountTile value={counts.late} label="Late" tone="bad" onPress={() => setFilter("attention")} />
-        <CountTile value={counts.off} label="No signal" tone="bad" onPress={() => setFilter("attention")} />
-        <CountTile value={counts.waiting} label="Not started" tone="warn" onPress={() => setFilter("waiting")} />
+    <ScreenHeader org={orgName} title="Loads" badge={loads.data ? String(counts.all) : undefined} brandRight={<AlertsBell />} right={can("loads.write") ? <NewButton onPress={() => router.push("/load/new")} /> : undefined}>
+      <SearchBox value={search} onChangeText={setSearch} placeholder="Load #, driver or city" label="Search loads" right={<WhenPicker value={when} onChange={setWhen} />} />
+      <View style={styles.chipRow}>
+        <FilterChipRow label="Filters" options={options} value={filter} onChange={setFilter} />
       </View>
-      <SearchBox value={search} onChangeText={setSearch} placeholder="Load #, carrier, driver or city" label="Search loads" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chips}>
-        {LOAD_FILTERS.map((f) => (
-          <Chip key={f.key} label={f.label} count={loads.data ? counts[f.key] : undefined} selected={f.key === filter} dot={f.key === "attention" ? colors.danger : f.key === "waiting" ? colors.warning : undefined} onPress={() => setFilter(f.key)} />
-        ))}
-      </ScrollView>
     </ScreenHeader>
   );
 
@@ -221,9 +221,11 @@ function BrokerLoads() {
           <FlatList
             data={rows}
             keyExtractor={(l) => l.id}
-            renderItem={({ item }) => <LoadCard load={item} broker onPress={open} now={now} />}
+            renderItem={({ item }) => <BrokerLoadCard load={item} onPress={open} now={now} />}
             contentContainerStyle={rows.length ? styles.list : styles.emptyList}
             ItemSeparatorComponent={Gap}
+            initialNumToRender={8}
+            windowSize={9}
             keyboardDismissMode="on-drag"
             refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}
             ListEmptyComponent={
@@ -232,7 +234,7 @@ function BrokerLoads() {
                   {can("loads.write") ? <Button title="New load" icon="add" onPress={() => router.push("/load/new")} /> : null}
                 </EmptyState>
               ) : (
-                <EmptyState icon="search" title="Nothing here" note="Try another filter or search." />
+                <EmptyState icon="search" title="Nothing here" note={when === "any" ? "Try another filter or search." : "Try another filter or search, or show All time."} />
               )
             }
           />
@@ -249,9 +251,7 @@ const styles = themed(() => ({
   flex: { flex: 1 },
   list: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xl },
   emptyList: { flexGrow: 1 },
-  tiles: { flexDirection: "row", gap: 6 },
-  chipScroll: { marginHorizontal: -space.lg },
-  chips: { paddingHorizontal: space.lg, gap: 6 },
+  chipRow: { marginHorizontal: -space.lg },
   newBtn: { flexDirection: "row", alignItems: "center", gap: 4, height: 38, paddingHorizontal: 12, borderRadius: radius.lg, backgroundColor: colors.primary },
   newText: { ...type.small, color: colors.primaryForeground, fontWeight: "700" }
 }));
