@@ -78,6 +78,23 @@ export function appClient(token: string | null = null) {
 }
 export type AppClient = ReturnType<typeof appClient>;
 
+/**
+ * Frees a demo driver for a flow. One phone tracks one load at a time (core phoneLoadTurn, #193
+ * W-7): a new load for a driver with another load under way (the demo seed gives every driver one,
+ * often a truck load naming the phone) waits its turn as "Starts later", and the flow's positions
+ * never reach it. So the flow first finishes that load, as the owner would ("Mark as delivered";
+ * a load not started yet is cancelled). Local database only. Returns the references finished.
+ */
+export async function freeDriver(owner: AppClient, phone: string): Promise<string[]> {
+  const { loads } = await owner.api.get<{ loads: { id: string; reference: string; status: string; driverPhone: string | null }[] }>("loads", { filter: "active" });
+  const done: string[] = [];
+  for (const l of loads.filter((x) => x.driverPhone === phone)) {
+    await owner.api.post(`loads/${l.id}/status`, { action: l.status === "invited" ? "cancel" : "delivered" });
+    done.push(l.reference);
+  }
+  return done;
+}
+
 /** Clears the sign-in / phone-code rate limits in the test Redis db (local only). */
 export function clearRateLimits() {
   const db = process.env.APP_FLOWS_REDIS_DB ?? "14";

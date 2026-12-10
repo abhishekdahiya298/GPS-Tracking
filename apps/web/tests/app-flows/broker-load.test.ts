@@ -11,9 +11,10 @@ import { type LoadDetail, type LoadSummary } from "../../../mobile/src/loads/mod
 import { BROKER_FILTERS, brokerChipsOf, brokerList, countBroker, inWindow, loadMapPoint, progressText, windowStart } from "../../../mobile/src/loads/brokerModel";
 import { packetBody, packetFiles } from "../../../mobile/src/loads/packet";
 import { apptClock, driverStop, type DriverLoad } from "../../../mobile/src/driver/model";
-import { driverCodeSignIn, expectApiError, fileForm, fix, hasZoneAbbr, northOf, ownerSignIn, pdf, PNG, waitForCaptured, webSession, type AppClient } from "./helpers";
+import { driverCodeSignIn, expectApiError, fileForm, fix, freeDriver, hasZoneAbbr, northOf, ownerSignIn, pdf, PNG, waitForCaptured, webSession, type AppClient } from "./helpers";
 
 const BROKER = "demo-plan-rio-broker-admin@example.com";
+const FLEET_OWNER = "demo-plan-rio-fleet-admin@example.com";
 const DRIVER_PHONE = "+16475550116"; // Gurpreet Kaur: a driver of Demo · RIO Fleet, outside driver for the broker
 const TAG = Date.now().toString(36).toUpperCase();
 const H = 3_600_000;
@@ -30,6 +31,10 @@ const mine = async (id: string) => (await driver.api.get<{ loads: DriverLoad[] }
 
 beforeAll(async () => {
   broker = await ownerSignIn(BROKER);
+  // The driver's own company (Demo · RIO Fleet) has a load under way for them in the seed: finish
+  // it first, or the broker's load waits its turn as "Starts later" (one phone, one load: W-7).
+  await freeDriver(await ownerSignIn(FLEET_OWNER), DRIVER_PHONE);
+  await freeDriver(broker, DRIVER_PHONE);
   driver = await driverCodeSignIn(DRIVER_PHONE);
 });
 
