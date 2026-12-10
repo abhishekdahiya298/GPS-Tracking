@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, type DriverLoad } from "./model";
+import { cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -119,5 +119,97 @@ describe("assigned vehicle (D3B)", () => {
     expect(refreshesToday("vehicle_assigned")).toBe(true);
     expect(refreshesToday("location_request")).toBe(false);
     expect(refreshesToday(undefined)).toBe(false);
+  });
+});
+
+describe("Today and Loads cards (D4, D9)", () => {
+  const NOW = Date.parse("2026-12-10T17:00:00Z"); // 12:00 PM in Toronto
+  const base: DriverLoad = {
+    id: "l1",
+    reference: "L-2062",
+    status: "in_transit",
+    notes: null,
+    stopIndex: 1,
+    intermediateStops: [
+      { kind: "delivery", name: "Metro DC Kingston", address: "1046 Gardiners Rd, Kingston, ON K7P 1R7", latitude: 44.26, longitude: -76.57, radiusM: 500, appointmentAt: "2026-12-10T18:30:00Z", timeZone: "America/Toronto" },
+      { kind: "pickup", name: "Brockville yard", address: "Brockville, ON", latitude: 44.59, longitude: -75.68, radiusM: 500, appointmentAt: null }
+    ],
+    pickup: { name: "Maple Leaf Foods", address: "100 Ethel Ave, Toronto, ON M6N 4Z7", lat: 43.65, lon: -79.38, appointmentAt: "2026-12-10T13:00:00Z" },
+    delivery: { name: "Metro DC Montréal", address: "Montréal, QC, Canada", lat: 45.5, lon: -73.57, appointmentAt: null },
+    deliveredAt: null,
+    from: { id: "o1", name: "Dhillon Transport", phone: null },
+    kind: "own",
+    units: "metric",
+    distance: { meters: 541_000, estimated: true },
+    lastPosition: { latitude: 44.0, longitude: -77.6, speedKph: 74.4, at: "2026-12-10T16:58:00Z" },
+    eta: { target: "delivery", at: "2026-12-10T18:05:00Z", distanceM: 90_000, lateByMinutes: -25, late: false }
+  };
+
+  it("names the towns of the route", () => {
+    expect(cityOf("1046 Gardiners Rd, Kingston, ON K7P 1R7")).toBe("Kingston");
+    expect(cityOf("Montréal, QC, Canada")).toBe("Montréal");
+    expect(cityOf("Toronto")).toBe("Toronto");
+    expect(routeTitle(base)).toBe("Toronto → Montréal");
+    expect(fromLine(base)).toBe("Maple Leaf Foods · from Dhillon Transport");
+  });
+
+  it("shows moving with the speed in the company's units, only from a fresh position", () => {
+    expect(loadPill(base, true, NOW)).toEqual({ meaning: "moving", label: "Moving", detail: "74 km/h" });
+    expect(loadPill({ ...base, units: "imperial" }, true, NOW).detail).toBe("46 mph");
+    expect(loadPill(base, true, NOW + 30 * 60_000)).toMatchObject({ label: "In transit" });
+    expect(loadPill({ ...base, lastPosition: { ...base.lastPosition!, speedKph: 2 } }, true, NOW).label).toBe("In transit");
+  });
+
+  it("puts problems before movement and says Starts later for loads that haven't begun", () => {
+    expect(loadPill({ ...base, eta: { ...base.eta!, late: true, lateByMinutes: 40 } }, true, NOW).label).toBe("Late");
+    expect(loadPill({ ...base, stale: true }, true, NOW)).toMatchObject({ meaning: "no_signal", label: "No signal" });
+    expect(loadPill({ ...base, stale: true, byPhone: true }, true, NOW)).toMatchObject({ meaning: "location_off" });
+    expect(loadPill({ ...base, paused: true }, true, NOW).label).toBe("Sharing paused");
+    expect(loadPill({ ...base, status: "tracking" }, false, NOW).label).toBe("Starts later");
+    expect(loadPill({ ...base, status: "tracking", lastPosition: null }, true, NOW).label).toBe("To pickup");
+    expect(loadPill({ ...base, status: "at_delivery" }, true, NOW).label).toBe("At delivery");
+    expect(loadPill({ ...base, status: "delivered" }, true, NOW).label).toBe("Delivered");
+  });
+
+  it("writes the progress line with what's left", () => {
+    const t = progressText(base)!;
+    expect(t).toMatch(/^Stop 2 of 4 · \d+ of \d+ km done · \d+ km left$/);
+    expect(stopOfText(base)).toBe("Stop 2 of 4");
+    expect(stopOfText({ ...base, intermediateStops: [] })).toBeNull();
+    expect(progressText({ ...base, status: "delivered", deliveredAt: "2026-12-10T19:00:00Z" })).toBe("4 stops · 541 km done");
+  });
+
+  it("says the ETA in the stop's zone and whether it's on time", () => {
+    const stop = { ...base.intermediateStops![0]!, lat: 44.26, lon: -76.57 };
+    expect(etaWords(base, stop, NOW)).toEqual({ eta: "ETA 1:05 PM EST", verdict: "On time", late: false });
+    expect(etaWords({ ...base, eta: { ...base.eta!, lateByMinutes: 27, late: true } }, stop, NOW)).toMatchObject({ verdict: "About 25 min late", late: true });
+    expect(etaWords({ ...base, eta: null }, stop, NOW)).toBeNull();
+    expect(stopClock(stop, "2026-12-11T12:00:00Z", NOW)).toBe("Dec 11, 7:00 AM EST");
+  });
+
+  it("says when a load was delivered and against its appointment", () => {
+    const d = { ...base, status: "delivered", deliveredAt: "2026-12-09T19:14:00Z", delivery: { ...base.delivery, appointmentAt: "2026-12-09T19:00:00Z" } };
+    expect(deliveredWords(d)).toEqual({ when: "Delivered 2:14 PM EST", verdict: "On time", late: false });
+    expect(deliveredWords({ ...d, deliveredAt: "2026-12-09T19:40:00Z" })).toMatchObject({ verdict: "About 40 min late", late: true });
+    expect(deliveredWords({ ...d, delivery: { ...d.delivery, appointmentAt: null } }).verdict).toBeNull();
+  });
+
+  it("writes the Up next line", () => {
+    const next = { ...base, status: "tracking", intermediateStops: [], distance: { meters: 395_000, estimated: false }, pickup: { name: "Sobeys DC Vaughan", address: "Vaughan, ON", lat: 43.8, lon: -79.5, appointmentAt: "2026-12-11T12:00:00Z" } };
+    expect(upNextLine(next, NOW)).toBe("395 km · Pickup Dec 11, 7:00 AM EST · Sobeys DC Vaughan");
+  });
+
+  it("groups Done loads by day, newest first", () => {
+    const now = new Date(2026, 11, 10, 12);
+    const at = (d: number, h: number) => new Date(2026, 11, d, h).toISOString();
+    const loads = [
+      { ...base, id: "a", status: "delivered", deliveredAt: at(7, 11) },
+      { ...base, id: "b", status: "delivered", deliveredAt: at(9, 14) },
+      { ...base, id: "c", status: "delivered", deliveredAt: at(9, 18) },
+      { ...base, id: "d" }
+    ];
+    const g = doneByDay(loads, now);
+    expect(g.map((x) => x.title)).toEqual(["Yesterday · Wed, Dec 9", "Mon, Dec 7"]);
+    expect(g[0]!.loads.map((l) => l.id)).toEqual(["c", "b"]);
   });
 });

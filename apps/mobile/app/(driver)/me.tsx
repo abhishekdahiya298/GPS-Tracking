@@ -3,11 +3,12 @@ import Constants from "expo-constants";
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Alert, AppState, Linking, ScrollView, Text, View } from "react-native";
+import { StatusPill } from "@/components/chips";
 import { driver, type DriverDocument } from "@/driver/api";
 import { expiryLabel } from "@/driver/model";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { DriverHeader, driverStyles as ds, Group, Pill, Row } from "@/driver/parts";
+import { DriverHeader, driverStyles as ds, Group, Row } from "@/driver/parts";
 import { notificationsAllowed, registerDriverPush } from "@/driver/push";
 import { NAV_APP_INFO } from "@/nav/navApps";
 import { useNavApp } from "@/nav/navChoice";
@@ -56,7 +57,8 @@ export default function DriverAccount() {
             <Text style={styles.sub}>{data.companies.length > 1 ? `Driver · ${data.companies.length} companies` : me.link === "self" && !data.companies.length ? "Independent driver" : `Driver · ${data.companies[0]?.company.name ?? me.company.name}`}</Text>
             {me.driver.phone ? <Text style={styles.sub}>{me.driver.phone}</Text> : null}
           </View>
-          <Pill text={sharing ? "Sharing" : "Off"} color={sharing ? "#136c35" : "#ad1f1f"} soft={sharing ? "#c8e8d2" : "#f6cdcd"} />
+          {/* Only when it's off (owner decision 2026-12-10): no "Sharing" badge while location is on. */}
+          {sharing ? null : <StatusPill meaning="location_off" label="Location off" />}
         </View>
 
         <View style={styles.privacy}>

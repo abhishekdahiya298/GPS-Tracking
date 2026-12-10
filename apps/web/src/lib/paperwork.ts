@@ -256,6 +256,23 @@ export async function paperworkCounts(organizationId: string, loads: { id: strin
   return out;
 }
 
+/**
+ * Required paperwork sent / asked for, per load, for the driver app's load cards ("Docs 1/2").
+ * Loads come from the driver's own list (already checked as theirs); counted per company.
+ */
+export async function driverDocCounts(loads: { id: string; status: string; from: { id: string } }[]): Promise<Map<string, { done: number; total: number }>> {
+  const out = new Map<string, { done: number; total: number }>();
+  if (!loads.length) return out;
+  const rows = await getDb().select({ id: schema.loads.id, paperwork: schema.loads.paperwork }).from(schema.loads).where(inArray(schema.loads.id, loads.map((l) => l.id)));
+  const paper = new Map(rows.map((r) => [r.id, r.paperwork] as const));
+  const byOrg = new Map<string, { id: string; status: string; paperwork: unknown }[]>();
+  for (const l of loads) byOrg.set(l.from.id, [...(byOrg.get(l.from.id) ?? []), { id: l.id, status: l.status, paperwork: paper.get(l.id) ?? null }]);
+  for (const [org, list] of byOrg) {
+    for (const [id, c] of await paperworkCounts(org, list)) out.set(id, { done: c.requiredDone, total: c.requiredCount });
+  }
+  return out;
+}
+
 export async function setLoadPaperwork(ctx: TenantContext, loadId: string, input: z.infer<typeof LoadPaperworkSchema>): Promise<LoadPaperworkDto> {
   await loadFor(ctx.organizationId, loadId);
   await getDb()

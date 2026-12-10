@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusPill } from "@/components/chips";
 import { DriveMap } from "@/driver/DriveMap";
 import { navigateTo, useDriverData } from "@/driver/DriverData";
 import { driverStop, currentLoad, loadStage, placeName } from "@/driver/model";
@@ -17,10 +18,12 @@ export default function Drive() {
   return (
     <View style={styles.screen}>
       <DriveMap stop={s && st?.next ? { lat: s.lat, lon: s.lon, kind: s.kind, title: placeName(s) } : null} />
-      <View style={[styles.chip, { top: insets.top + space.sm }, !sharing && { backgroundColor: "#fdecec" }]}>
-        <View style={[styles.dot, { backgroundColor: sharing ? "#16a34a" : "#c42b2b" }]} />
-        <Text style={[styles.chipText, !sharing && { color: "#9c1818" }]}>{sharing ? "Sharing location" : "Location is off"}</Text>
-      </View>
+      {/* Owner decision 2026-12-10: say nothing while location is on; only "Location is off" when it's off. */}
+      {sharing ? null : (
+        <View style={[styles.chip, { top: insets.top + space.sm }]}>
+          <StatusPill meaning="location_off" label="Location is off" />
+        </View>
+      )}
       {s && st?.next && load ? (
         <View style={styles.card}>
           <View style={styles.row}>
@@ -50,9 +53,7 @@ export default function Drive() {
 const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
-  chip: { position: "absolute", left: space.lg, flexDirection: "row", alignItems: "center", gap: 8, height: 36, paddingHorizontal: 14, borderRadius: 99, backgroundColor: colors.background, ...elevation.md },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  chipText: { fontSize: 13.5, fontWeight: "700", color: colors.foreground },
+  chip: { position: "absolute", left: space.lg, padding: 6, borderRadius: 99, backgroundColor: colors.background, ...elevation.md },
   card: { position: "absolute", left: space.md, right: space.md, bottom: space.md, gap: space.md, padding: 14, borderRadius: 18, backgroundColor: colors.background, ...elevation.lg },
   row: { flexDirection: "row", alignItems: "center", gap: space.md },
   icon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
