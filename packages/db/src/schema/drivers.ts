@@ -38,5 +38,10 @@ export const drivers = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
   },
-  (t) => [index("drivers_org_idx").on(t.organizationId), uniqueIndex("drivers_vehicle_uq").on(t.vehicleId).where(sql`${t.vehicleId} is not null`)]
+  (t) => [
+    index("drivers_org_idx").on(t.organizationId),
+    uniqueIndex("drivers_vehicle_uq").on(t.vehicleId).where(sql`${t.vehicleId} is not null`),
+    // The driver of a phone device (Vehicles list: a truck followed by its driver's phone).
+    index("drivers_phone_device_idx").on(t.phoneDeviceId).where(sql`${t.phoneDeviceId} is not null`)
+  ]
 );

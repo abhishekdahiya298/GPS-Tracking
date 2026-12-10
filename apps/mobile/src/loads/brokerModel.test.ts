@@ -79,7 +79,7 @@ describe("card lines", () => {
     expect(routeLine(load({ intermediateStops: [mid] })).extra).toBe("+1 stop");
   });
   it("says stop, ETA and on time or late once", () => {
-    expect(progressText(load(), NOW)).toEqual({ text: "Stop 2 of 2 · ETA 4:55 PM", after: { label: "On time", tone: "good" } });
+    expect(progressText(load(), NOW)).toEqual({ text: "Stop 2 of 2 · ETA 4:55 PM EST", after: { label: "On time", tone: "good" } });
     expect(progressText(load({ eta: { target: "delivery", at: "2026-12-10T21:55:00Z", distanceM: 1, lateByMinutes: 25, late: true } }), NOW).after).toEqual({ label: "About 25 min late", tone: "bad" });
     expect(progressText(load({ intermediateStops: [mid], stopIndex: 1 }), NOW).text).toMatch(/^Stop 2 of 3 · ETA/);
     expect(progressText(load({ stale: true }), NOW)).toEqual({ text: "Stop 2 of 2 · no ETA, location is off", after: null });
@@ -88,20 +88,28 @@ describe("card lines", () => {
   });
   it("not started: pickup time and how long until it", () => {
     const r = progressText(load({ status: "invited", eta: null, pickup: stop("x, Milton, ON", null, "2026-12-10T23:00:00Z") }), NOW);
-    expect(r).toEqual({ text: "Pickup today 6:00 PM", after: { label: "in 4 h", tone: "quiet" } });
+    expect(r).toEqual({ text: "Pickup today 6:00 PM EST", after: { label: "in 4 h", tone: "quiet" } });
   });
   it("long form for the load summary: date and zone", () => {
-    expect(progressText(load(), NOW, true).text).toBe("Stop 2 of 2 · ETA Dec 10, 4:55 PM EST");
+    expect(progressText(load(), NOW, true).text).toBe("Stop 2 of 2 · ETA 4:55 PM EST");
     const r = progressText(load({ status: "invited", eta: null, pickup: stop("x, Milton, ON", null, "2026-12-10T23:00:00Z") }), NOW, true);
-    expect(r).toEqual({ text: "Pickup Dec 10, 6:00 PM EST", after: { label: "Starts in 4 h", tone: "quiet" } });
+    expect(r).toEqual({ text: "Pickup Today · 6:00 PM EST", after: { label: "Starts in 4 h", tone: "quiet" } });
   });
   it("delivered: the delivered time and on time or late against the appointment", () => {
-    expect(progressText(load({ status: "delivered", updatedAt: "2026-12-10T16:40:00Z" }), NOW).text).toBe("Delivered today 11:40 AM");
+    expect(progressText(load({ status: "delivered", updatedAt: "2026-12-10T16:40:00Z" }), NOW).text).toBe("Delivered today 11:40 AM EST");
     const appt = stop("x, Kitchener, ON", null, "2026-12-10T15:00:00Z");
-    expect(progressText(load({ status: "delivered", endedAt: "2026-12-10T16:00:00Z", updatedAt: "2026-12-10T18:00:00Z", delivery: appt, delivered: { late: true, lateByMinutes: 60 } }), NOW)).toEqual({ text: "Delivered today 11:00 AM", after: { label: "About 1 h late", tone: "bad" } });
+    expect(progressText(load({ status: "delivered", endedAt: "2026-12-10T16:00:00Z", updatedAt: "2026-12-10T18:00:00Z", delivery: appt, delivered: { late: true, lateByMinutes: 60 } }), NOW)).toEqual({ text: "Delivered today 11:00 AM EST", after: { label: "About 1 h late", tone: "bad" } });
     expect(progressText(load({ status: "delivered", endedAt: "2026-12-10T15:10:00Z", delivery: appt, delivered: { late: false, lateByMinutes: 10 } }), NOW).after).toEqual({ label: "On time", tone: "good" });
     // Older servers: worked out here with the same grace.
     expect(progressText(load({ status: "delivered", endedAt: "2026-12-10T15:40:00Z", delivery: appt }), NOW).after?.tone).toBe("bad");
+  });
+  it("a passed appointment the load hasn't reached reads late, with when and how long ago (2026-12-10)", () => {
+    const appt = stop("1771 Oldmans Creek Road, Swedesboro, NJ", null, "2026-12-10T15:30:00Z");
+    const l = load({ delivery: { ...appt, latitude: 39.74, longitude: -75.33 }, eta: null });
+    const after = Date.parse("2026-12-10T16:42:00Z");
+    expect(progressText(l, after)).toEqual({ text: "Stop 2 of 2", after: { label: "Missed 10:30 AM EST appt · 1 h 12 min ago", tone: "bad" } });
+    expect(brokerChipsOf(l, after)).toContain("late");
+    expect(brokerChipsOf(l, Date.parse("2026-12-10T14:00:00Z"))).not.toContain("late");
   });
   it("bar colour", () => {
     expect(progressTone(load())).toBe("brand");
@@ -126,8 +134,8 @@ describe("card lines", () => {
   });
   it("summary labels and who follows the load", () => {
     const d = { ...load(), events: [{ type: "departed_pickup", at: "2026-12-10T14:48:00Z" }] };
-    expect(endLabels(d, new Date(NOW))).toEqual({ from: "A · Brampton · left 9:48 AM", to: "B · Kitchener" });
-    expect(followedLine({ ...load(), acceptedAt: "2026-12-10T13:41:00Z" }, new Date(NOW))).toBe("Followed by the driver's phone · (416) 555-0142 · accepted 8:41 AM");
+    expect(endLabels(d, new Date(NOW))).toEqual({ from: "A · Brampton · left 9:48 AM EST", to: "B · Kitchener" });
+    expect(followedLine({ ...load(), acceptedAt: "2026-12-10T13:41:00Z" }, new Date(NOW))).toBe("Followed by the driver's phone · (416) 555-0142 · accepted 8:41 AM EST");
     expect(followedLine({ ...load({ trackingMode: "vehicle", vehicle: { id: "v", name: "Truck 12" } }), acceptedAt: null })).toBe("Followed by Truck 12's tracker");
   });
 });

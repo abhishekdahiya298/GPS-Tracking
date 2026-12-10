@@ -27,7 +27,7 @@ import { DriverAvatar } from "../drivers/drivers-view";
 import { AssignLoadDialog } from "../drivers/assign-load-dialog";
 import { NewLoadDialog } from "../loads/new-load-dialog";
 import { ChangeDriverDialog, LoadQuickView, ProgressLine, progress, StopsTimeline } from "../loads/load-popups";
-import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
 
 type DFilter = "all" | "driving" | "stopped" | "no_signal" | "location_off" | "no_app";
 interface Row {
@@ -421,7 +421,7 @@ function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }
   const u = useUnits();
   const t = useTime();
   const p = progress(load);
-  const late = load.eta?.late;
+  const late = isLoadLate(load);
   const pw = load.paperwork;
   return (
     <button
@@ -438,7 +438,7 @@ function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }
         <b className="truncate">{load.reference}</b>
         <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-2xs font-bold text-primary">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
         <span className={cn("ml-auto shrink-0 text-2xs font-bold", late ? "text-danger" : "text-success")}>
-          {load.eta ? (late && load.eta.lateByMinutes ? `${fmtLate(load.eta.lateByMinutes)} late` : `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}`) : ""}
+          {load.appointment?.state === "missed" ? "Missed appt" : load.eta ? (late && load.eta.lateByMinutes ? `${fmtLate(load.eta.lateByMinutes)} late` : `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}`) : ""}
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-xs">

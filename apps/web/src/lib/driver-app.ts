@@ -1,4 +1,5 @@
 import { phoneHealthAlerts, type NormalizedPosition, type PhoneHealth, type TenantContext } from "@rio-gps/core";
+import { appointmentStatus, etaWithAppointment, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { estimateLoadEta, etaPositionFresh, isLoadPositionStale, isLoadTracking, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
 import { PHONE_STALE_MS, phoneAppState } from "@rio-gps/core/driver-status";
 import { getDb, schema } from "@rio-gps/db";
@@ -870,6 +871,8 @@ export interface DriverLoadDto {
   lastPosition: { latitude: number; longitude: number; speedKph: number | null; at: string } | null;
   /** Arrival estimate at the stop it's heading to, from a fresh position; null otherwise. */
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  /** The next stop's appointment: on time, late or missed (core appointmentStatus). */
+  appointment?: AppointmentStatus | null;
   /** Tracking, but no position for a while. */
   stale: boolean;
   /** Required paperwork sent / asked for (GET /driver-app/loads only; other callers leave it out). */
@@ -919,7 +922,9 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
     const last = at && r.last_lat !== null && r.last_lon !== null ? { latitude: Number(r.last_lat), longitude: Number(r.last_lon), speedKph: r.last_speed_kph === null ? null : Number(r.last_speed_kph), at: at.toISOString() } : null;
     const stop = (k: "pickup" | "delivery") => ({ latitude: Number(r[`${k}_lat`]), longitude: Number(r[`${k}_lon`]), radiusM: 0, appointmentAt: r[`${k}_appointment_at`] ? new Date(r[`${k}_appointment_at`]!) : null });
     // Same estimate as the company's load list (toLoadSummary): only from a fresh position, never while paused.
-    const eta = last && at && !r.sharing_stopped_at && etaPositionFresh(at, now) ? estimateLoadEta(status, last, at, stop("pickup"), stop("delivery"), r.intermediate_stops[r.stop_index - 1]) : null;
+    const raw = last && at && !r.sharing_stopped_at && etaPositionFresh(at, now) ? estimateLoadEta(status, last, at, stop("pickup"), stop("delivery"), r.intermediate_stops[r.stop_index - 1]) : null;
+    const appointment = appointmentStatus({ status, stopIndex: r.stop_index, pickup: stop("pickup"), delivery: stop("delivery"), intermediateStops: r.intermediate_stops, eta: raw ? { at: raw.eta } : null }, now);
+    const eta = etaWithAppointment(raw ? { target: raw.target, at: raw.eta.toISOString(), distanceM: raw.distanceM, lateByMinutes: raw.lateByMinutes, late: raw.late } : null, appointment);
     const since = at ?? (r.accepted_at ? new Date(r.accepted_at) : new Date(r.created_at));
     return {
     id: r.id,
@@ -944,7 +949,8 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
     units: r.unit_system === "metric" ? "metric" : "imperial",
     routeDistanceM: r.intermediate_stops.length || r.route_distance_m === null ? null : Number(r.route_distance_m),
     lastPosition: r.sharing_stopped_at ? null : last,
-    eta: eta ? { target: eta.target, at: eta.eta.toISOString(), distanceM: eta.distanceM, lateByMinutes: eta.lateByMinutes, late: eta.late } : null,
+    eta,
+    appointment,
     stale: isLoadTracking(status) && !r.sharing_stopped_at && isLoadPositionStale(since, now)
   } satisfies DriverLoadDto;
   });

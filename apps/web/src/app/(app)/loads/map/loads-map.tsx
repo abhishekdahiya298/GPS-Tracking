@@ -1,4 +1,5 @@
 "use client";
+import { appointmentWords } from "@rio-gps/core/appointments";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import "maplibre-gl/dist/maplibre-gl.css";
 /**
@@ -620,7 +621,7 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
   const color = LOOK_COLOR[r.look];
   const pw = l.paperwork;
   const late = r.look === "late";
-  const statusText = late && l.eta?.lateByMinutes ? `Late ${l.eta.lateByMinutes >= 60 ? `${Math.floor(l.eta.lateByMinutes / 60)} h ${l.eta.lateByMinutes % 60} min` : `${l.eta.lateByMinutes} min`}` : r.look === "waiting" ? "Not started" : LOAD_STATUS_META[l.status].label;
+  const statusText = late && l.appointment?.state === "missed" ? (appointmentWords(l, l.appointment, { format: t.timeFormat }) ?? "Late") : late && l.eta?.lateByMinutes ? `Late ${l.eta.lateByMinutes >= 60 ? `${Math.floor(l.eta.lateByMinutes / 60)} h ${l.eta.lateByMinutes % 60} min` : `${l.eta.lateByMinutes} min`}` : r.look === "waiting" ? "Not started" : LOAD_STATUS_META[l.status].label;
   const silentMin = l.lastPosition ? Math.round((now - Date.parse(l.lastPosition.at)) / 60_000) : null;
   return (
     <div

@@ -15,12 +15,13 @@ import { PageHeader } from "@/components/app/page-header";
 import { SearchInput } from "@/components/app/search-input";
 import { EmptyState } from "@/components/app/states";
 import { StatusBadge } from "@/components/app/status-badge";
+import { AppointmentBadge } from "@/components/app/stop-when";
 import { useTime } from "@/components/app/time-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 
 const REFRESH_MS = 30_000;
@@ -28,9 +29,12 @@ const REFRESH_MS = 30_000;
 /** Status, plus what needs attention (paused sharing, no recent location, running late). */
 export function LoadStatusCell({ load }: { load: LoadSummaryDto }) {
   const m = LOAD_STATUS_META[load.status];
+  // Missed or late for the next stop's appointment: the load reads Late, never a green "In transit".
+  const late = isLoadLate(load) && load.status !== "at_pickup" && load.status !== "at_delivery";
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <StatusBadge tone={m.tone} label={m.label} pulse={load.status === "in_transit" && !load.stale && !load.sharingStopped} />
+      <StatusBadge tone={late ? "danger" : m.tone} label={late ? "Late" : m.label} pulse={load.status === "in_transit" && !late && !load.stale && !load.sharingStopped} />
+      <AppointmentBadge load={load} />
       {load.sharingStopped && (
         <Badge tone="warning">
           <PauseCircle className="size-3" aria-hidden="true" /> Driver paused
@@ -99,7 +103,7 @@ export function RouteCell({ load }: { load: LoadSummaryDto }) {
   const ended = load.status === "delivered";
   const left = ended ? 0 : load.eta && load.eta.target === "delivery" ? load.eta.distanceM : total;
   const pct = ended ? 100 : load.intermediateStops.length ? 100 * load.stopIndex / (load.intermediateStops.length + 2) : total > 0 && load.eta?.target === "delivery" ? Math.min(100, Math.max(2, (1 - left / total) * 100)) : 2;
-  const color = load.eta?.late ? "#b91c1c" : ended ? "#1d4ed8" : load.eta?.target === "delivery" ? "#15803d" : "#c2410c";
+  const color = isLoadLate(load) ? "#b91c1c" : ended ? "#1d4ed8" : load.eta?.target === "delivery" ? "#15803d" : "#c2410c";
   return (
     <div className="grid min-w-0 gap-1">
       <span className="flex min-w-0 items-center gap-1 text-xs font-medium">

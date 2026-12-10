@@ -99,7 +99,7 @@ function HomeScreen() {
               {greeting(new Date(now).getHours())}
               {name ? `, ${name}` : ""}
             </Text>
-            <Text style={type.small}>{loading ? "Loading your fleet…" : summary.total === 0 ? "No vehicles yet" : `${movingCount} of ${summary.total} on the road`}</Text>
+            <Text style={type.small}>{loading ? "Loading your fleet…" : summary.total === 0 ? "No vehicles yet" : `${movingCount} of ${summary.total} moving`}</Text>
           </View>
           <View style={[styles.livePill, { backgroundColor: softTint(live ? STATE_META.moving.color : STATE_META.idle.color, live ? STATE_META.moving.soft : STATE_META.idle.soft) }]}>
             <PulseDot size={7} color={ink(live ? STATE_META.moving.color : STATE_META.idle.color)} live={live} />

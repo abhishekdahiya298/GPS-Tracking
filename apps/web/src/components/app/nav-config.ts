@@ -59,8 +59,19 @@ const SETTINGS_TABS: { href: string; label: string; permission?: Permission; mod
   { href: "/settings/account", label: "My account" }
 ];
 
+/** A platform admin looking at a customer ("View as customer"): never a member, so no role. */
+export function isViewingAsCustomer(ctx: Pick<TenantContext, "isSuperAdmin" | "role">): boolean {
+  return ctx.isSuperAdmin === true && ctx.role === null;
+}
+
 export function settingsTabs(ctx: TenantContext): { href: string; label: string }[] {
-  return SETTINGS_TABS.filter((t) => (!t.permission || contextHasPermission(ctx, t.permission)) && (!t.module || contextHasModule(ctx, t.module))).map(({ href, label }) => ({ href, label }));
+  return SETTINGS_TABS.filter(
+    (t) =>
+      (!t.permission || contextHasPermission(ctx, t.permission)) &&
+      (!t.module || contextHasModule(ctx, t.module)) &&
+      // In customer view "My account" would be the admin's own sign-in: it opens from the console.
+      !(t.href === "/settings/account" && isViewingAsCustomer(ctx))
+  ).map(({ href, label }) => ({ href, label }));
 }
 
 /**

@@ -219,8 +219,11 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
               <span title={d.status === "active" ? "Active" : "Archived"} className={cn("absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-background", d.status === "active" ? "bg-success" : "bg-muted-foreground/60")} />
             </span>
             <div className="min-w-0">
-              <p className="m-0 flex items-center gap-1.5 truncate font-semibold text-foreground">
-                {d.name}
+              {/* Long names wrap to two lines instead of "Abhishek Dahiya…" (same rule as the app). */}
+              <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-semibold leading-snug text-foreground">
+                <span className="line-clamp-2 min-w-0 break-words" title={d.name}>
+                  {d.name}
+                </span>
                 {d.status === "inactive" && <span className="inline-flex h-[18px] items-center rounded-full bg-muted px-1.5 text-2xs font-bold text-muted-foreground">Archived</span>}
                 {d.status === "active" && LINK_CHIP[d.link.state] && (
                   <span title={LINK_CHIP[d.link.state]!.title} className={cn("inline-flex h-[18px] shrink-0 items-center rounded-full px-1.5 text-2xs font-bold", LINK_CHIP[d.link.state]!.cls)}>
@@ -605,7 +608,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                 <DriverAvatar name={d.name} className="size-9 shrink-0 text-xs" />
                 <div className="grid min-w-0 flex-1 gap-1">
                   <span className="flex min-w-0 items-center gap-2">
-                    <b className="min-w-0 flex-1 truncate text-sm">{d.name}</b>
+                    <b className="line-clamp-2 min-w-0 flex-1 break-words text-sm leading-snug">{d.name}</b>
                     {live ? <DriverStatusPill k={st.key} tail={null} /> : <span className="text-2xs font-semibold text-muted-foreground">{d.status === "inactive" ? "Archived" : "Not sharing"}</span>}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">{[d.phone, d.vehicle?.name].filter(Boolean).join(" · ") || "No vehicle"}</span>

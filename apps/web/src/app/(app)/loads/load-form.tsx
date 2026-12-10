@@ -10,6 +10,7 @@ import { StopPinMap as StopMap } from "@/components/app/stop-pin-map";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useClearOnChange } from "@/lib/client/form-errors";
 import { useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Alert } from "@/components/ui/alert";
@@ -293,6 +294,11 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
   const [error, setError] = useState<string | null>(null);
   const [stopErrors, setStopErrors] = useState<{ pickup: string | null; delivery: string | null }>({ pickup: null, delivery: null });
   const [created, setCreated] = useState<{ id: string; reference: string; driverLink: string | null; sms: SmsResult | null; share: DriverShare | null; hasApp?: boolean } | null>(null);
+
+  // Messages follow the form: a fixed field clears its message (2026-12-10).
+  useClearOnChange([pickup.latitude, delivery.latitude, pickup.appointment, delivery.appointment, mode, vehicleId, sendInvite, driverConsent, extra.incomplete, extra.invalidTime], () => setError(null));
+  useClearOnChange([pickup.latitude], () => setStopErrors((e) => (e.pickup ? { ...e, pickup: null } : e)));
+  useClearOnChange([delivery.latitude], () => setStopErrors((e) => (e.delivery ? { ...e, delivery: null } : e)));
 
   const stopBody = (s: StopState, original?: string | null) => ({
     name: s.name.trim() || null,

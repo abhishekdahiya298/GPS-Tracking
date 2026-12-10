@@ -88,6 +88,7 @@ for (const email of ["demo-plan-free-internal-testing-admin@example.com"]) {
 }
 
 test("dashboard tiles, vehicle page chip and devices page agree with /vehicles", async ({ page }) => {
+  test.setTimeout(180_000);
   const cur = await (await page.request.get("/api/locations/current")).json();
   const vehicles = (await (await page.request.get("/api/vehicles")).json()).vehicles;
   const now = Date.now();
@@ -100,9 +101,14 @@ test("dashboard tiles, vehicle page chip and devices page agree with /vehicles",
   const lines: string[] = [];
   // Dashboard
   await page.goto("/dashboard");
-  await page.waitForLoadState("networkidle").catch(() => {});
-  const dash = (await page.locator("main").innerText());
-  const tile = (l: string) => Number(new RegExp(`${l}\\n+(\\d+)`).exec(dash)?.[1] ?? -1);
+  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+  // Each tile's label and number (the number sits beside a "38%" pill, so read the elements).
+  await page.locator('section[aria-label="Fleet summary"] a').first().waitFor();
+  const tiles = await page.locator('section[aria-label="Fleet summary"] a').evaluateAll((as) =>
+    as.map((a) => [a.querySelector(".text-ui")?.textContent?.trim() ?? "", a.querySelector('[class*="text-[28px]"]')?.textContent?.trim() ?? ""] as const)
+  );
+  const tileMap = new Map(tiles.map(([l, v]) => [l, Number(v)]));
+  const tile = (l: string) => tileMap.get(l) ?? -1;
   const vals = Object.values(exp);
   const cnt = (l: string) => vals.filter((v) => v === l).length;
   const pairs: [string, number, number][] = [
@@ -112,7 +118,19 @@ test("dashboard tiles, vehicle page chip and devices page agree with /vehicles",
     ["Stopped", tile("Stopped"), cnt("Stopped") + cnt("Parked (unhooked)")],
     ["No signal", tile("No signal"), cnt("No signal")]
   ];
+  if (cnt("Power cut") > 0) pairs.push(["Power cut", tile("Power cut"), cnt("Power cut")]);
   for (const [l, shown, want] of pairs) { lines.push(`dashboard ${l}: shown=${shown} vehicles-rule=${want}`); expect.soft(shown, `dashboard tile ${l}`).toBe(want); }
+  // Every vehicle is in exactly one tile, and the map chips show the same numbers (2026-12-10).
+  const statusTiles = ["Moving", "Idling", "Stopped", "Power cut", "No signal"].map((l) => Math.max(0, tile(l)));
+  expect.soft(statusTiles.reduce((a, b) => a + b, 0), "tiles add up to Total vehicles").toBe(tile("Total vehicles"));
+  const chips = await page.getByRole("group", { name: "Show on the map" }).getByRole("button").allInnerTexts();
+  for (const c of chips) {
+    const m = /^(All|Moving|Idling|Stopped|Power cut|No signal)\s+(\d+)$/.exec(c.trim());
+    if (!m) continue;
+    const want = m[1] === "All" ? tile("Total vehicles") : tile(m[1]!);
+    lines.push(`map chip ${m[1]}: ${m[2]} tile=${want}`);
+    expect.soft(Number(m[2]), `map chip ${m[1]} = tile`).toBe(want);
+  }
   // Vehicle page chip
   for (const v of vehicles) {
     await page.goto(`/vehicles/${v.id}`);

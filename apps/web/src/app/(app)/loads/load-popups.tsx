@@ -79,6 +79,9 @@ export function StopsTimeline({ load }: { load: LoadSummaryDto }) {
     { k: "Pickup", s: load.pickup, color: "#15803d", note: pickedUp ? "Picked up" : load.status === "at_pickup" ? "At pickup now" : load.eta?.target === "pickup" ? `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}` : "" },
     { k: "Delivery", s: load.delivery, color: "#b91c1c", note: load.status === "at_delivery" ? "At delivery now" : load.eta?.target === "delivery" ? (load.eta.late ? `Late · ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}` : `On time · ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}`) : "" }
   ];
+  // The appointment passed and the stop isn't reached: that stop says Late whatever the ETA says.
+  const missed = load.appointment?.state === "missed" ? load.appointment.stopIndex : null;
+  if (missed !== null && stops[missed]) stops[missed] = { ...stops[missed]!, note: "Late · missed appt" };
   const tone = (note: string) => (note.startsWith("Late") ? "bg-danger-soft text-danger" : note.startsWith("Picked") || note.startsWith("On time") ? "bg-success-soft text-success" : "bg-primary-soft text-primary");
   return (
     <ol className="m-0 grid list-none gap-2.5 p-0">

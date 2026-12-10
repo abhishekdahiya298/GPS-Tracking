@@ -1,5 +1,5 @@
 import { useCompanyTimeZone } from "../fleet/FleetProvider";
-import { stopZone, stopSlots, stopTime } from "@rio-gps/core/stop-time";
+import { stopHour, stopZone, stopSlots, stopTime } from "@rio-gps/core/stop-time";
 /**
  * An optional time for a stop (pickup time, appointment): a field that opens a sheet with a day
  * (today and the next 6) and a time every 30 minutes. No native picker needed.
@@ -59,7 +59,7 @@ export function TimeField({ label, a11yLabel = label, value, onChange, place }: 
                 style={[styles.time, value?.getTime() === t.getTime() && styles.dayOn]}
                 accessibilityRole="button"
               >
-                <Text style={[styles.dayText, value?.getTime() === t.getTime() && styles.dayTextOn]}>{stopTime({ timeZone: zone }, t, "12h", true)}</Text>
+                <Text style={[styles.dayText, value?.getTime() === t.getTime() && styles.dayTextOn]}>{stopHour({ timeZone: zone }, t)}</Text>
               </Pressable>
             ))}
           </ScrollView>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadLook, loadMotion, needsAttention, shortPlace } from "./load-meta";
+import { isLoadLate, loadLook, loadMotion, needsAttention, shortPlace } from "./load-meta";
 
 const now = Date.parse("2026-11-02T12:00:00Z");
 const base = { status: "in_transit", sharingStopped: false, stale: false, eta: null, lastPosition: { speedKph: 90, at: "2026-11-02T11:58:00Z" } };
@@ -44,5 +44,20 @@ describe("loadLook (dashboard and loads map grouping)", () => {
   });
   it("otherwise on time", () => {
     expect(loadLook(base)).toBe("on_time");
+  });
+});
+
+describe("missed appointment (2026-12-10, load 4903116-1 stayed green In transit)", () => {
+  const missed = { stopIndex: 1, kind: "delivery" as const, appointmentAt: "2026-11-02T10:00:00Z", state: "missed" as const, lateByMinutes: 120, minutesAgo: 120 };
+  it("reads Late even without an ETA, and needs attention", () => {
+    expect(isLoadLate({ eta: null, appointment: missed })).toBe(true);
+    expect(loadLook({ ...base, appointment: missed })).toBe("late");
+    expect(needsAttention({ ...base, appointment: missed })).toBe(true);
+    // A missed pickup before the driver accepted is late too, not just "waiting".
+    expect(loadLook({ ...base, status: "invited", appointment: { ...missed, kind: "pickup", stopIndex: 0 } })).toBe("late");
+  });
+  it("on time stays on time", () => {
+    expect(isLoadLate({ eta: null, appointment: { ...missed, state: "on_time", lateByMinutes: null, minutesAgo: null } })).toBe(false);
+    expect(loadLook({ ...base, appointment: null })).toBe("on_time");
   });
 });

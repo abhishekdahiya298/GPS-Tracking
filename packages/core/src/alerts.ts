@@ -12,12 +12,20 @@ export type LoadAlertType = (typeof LOAD_ALERT_TYPES)[number];
 /** Every type an alert event can have. */
 export type AlertEventType = AlertType | LoadAlertType;
 
-/** Speeding re-arms only after dropping this far below the limit. */
-export const SPEED_HYSTERESIS_KPH = 5;
+/** Speeding re-arms only after dropping this far below the limit (5 mph). */
+export const SPEED_HYSTERESIS_KPH = 8;
+/** ...and staying there this long (a dip on a highway is not the end of the speeding). */
+export const SPEED_REARM_MS = 2 * 60_000;
+/** A drop below the re-arm speed this long after the last alert re-arms at once. */
+export const SPEED_COOLDOWN_MS = 15 * 60_000;
 
 export interface AlertState {
   inside?: boolean;
   speeding?: boolean;
+  /** Speeding: when the last speeding alert fired (ISO). */
+  speedingAt?: string;
+  /** Speeding: since when the speed has been below the re-arm speed (ISO). */
+  slowSince?: string;
   ignition?: boolean | null;
   offline?: boolean;
   lastEmailAt?: string;
@@ -26,8 +34,13 @@ export interface AlertState {
 export interface PositionInput {
   speedKph: number | null;
   ignition: boolean | null;
-  /** Only for geofence rules: is the point inside the rule's fence. */
+  /**
+   * Only for geofence rules: is the point clearly inside the rule's fence (core geofenceSide);
+   * undefined near the edge, where the last clear side stands.
+   */
   inside?: boolean;
+  /** When the position was recorded (speeding re-arm timing). Without it, re-arming is immediate. */
+  at?: string | Date;
 }
 
 export interface Evaluation {
@@ -47,13 +60,8 @@ export function evaluatePosition(type: AlertType, params: { speedKph?: number },
       const fire = type === "geofence_enter" ? !prev.inside && p.inside : prev.inside && !p.inside;
       return { fire, details: {}, next };
     }
-    case "speeding": {
-      const limit = params.speedKph ?? Infinity;
-      const v = p.speedKph ?? 0;
-      if (!prev.speeding && v > limit) return { fire: true, details: { speedKph: v, limitKph: limit }, next: { ...prev, speeding: true } };
-      if (prev.speeding && v < limit - SPEED_HYSTERESIS_KPH) return { fire: false, details: {}, next: { ...prev, speeding: false } };
-      return { fire: false, details: {}, next: prev };
-    }
+    case "speeding":
+      return evaluateSpeeding(params.speedKph ?? Infinity, prev, p);
     case "ignition_on":
     case "ignition_off": {
       if (p.ignition === null) return { fire: false, details: {}, next: prev };
@@ -66,6 +74,34 @@ export function evaluatePosition(type: AlertType, params: { speedKph?: number },
       // Any received position means the device is online again: re-arm.
       return { fire: false, details: {}, next: prev.offline ? { ...prev, offline: false } : prev };
   }
+}
+
+/**
+ * Speeding fires when the vehicle goes over the limit, once per episode ("Alerts fire when the
+ * condition starts, not repeatedly"). The episode ends (re-arms) only when the speed has been below
+ * the limit minus 8 km/h (5 mph) for 2 minutes, or drops below it at least 15 minutes after the last
+ * alert. Before this, GPS speed wobbling around 65 mph fired every few minutes (2026-12-10: one
+ * company had 12,316 alerts).
+ */
+function evaluateSpeeding(limit: number, prev: AlertState, p: PositionInput): Evaluation {
+  const v = p.speedKph ?? 0;
+  const atMs = p.at === undefined ? Number.NaN : typeof p.at === "string" ? Date.parse(p.at) : p.at.getTime();
+  const iso = Number.isFinite(atMs) ? new Date(atMs).toISOString() : undefined;
+  if (!prev.speeding) {
+    if (v > limit) return { fire: true, details: { speedKph: v, limitKph: limit }, next: { ...prev, speeding: true, speedingAt: iso, slowSince: undefined } };
+    return { fire: false, details: {}, next: prev };
+  }
+  if (v >= limit - SPEED_HYSTERESIS_KPH) {
+    // Still fast (or back up before re-arming): the same episode.
+    return { fire: false, details: {}, next: prev.slowSince ? { ...prev, slowSince: undefined } : prev };
+  }
+  // Slow enough. Without times (older callers) re-arm at once, as before.
+  if (!Number.isFinite(atMs)) return { fire: false, details: {}, next: { ...prev, speeding: false, slowSince: undefined } };
+  const slowSince = prev.slowSince && Date.parse(prev.slowSince) <= atMs ? prev.slowSince : iso!;
+  const slowFor = atMs - Date.parse(slowSince);
+  const sinceAlert = prev.speedingAt ? atMs - Date.parse(prev.speedingAt) : Number.POSITIVE_INFINITY;
+  if (slowFor >= SPEED_REARM_MS || sinceAlert >= SPEED_COOLDOWN_MS) return { fire: false, details: {}, next: { ...prev, speeding: false, slowSince: undefined } };
+  return { fire: false, details: {}, next: { ...prev, slowSince } };
 }
 
 /** Offline check (scheduler): fires once when last_seen is older than the rule's threshold. */

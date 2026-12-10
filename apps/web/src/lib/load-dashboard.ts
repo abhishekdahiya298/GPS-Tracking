@@ -2,7 +2,7 @@ import { localDay } from "@rio-gps/core";
 import { addDays } from "@rio-gps/core/timezones";
 import { getDb } from "@rio-gps/db";
 import { sql } from "drizzle-orm";
-import { needsAttention } from "./load-meta";
+import { isLoadLate, needsAttention } from "./load-meta";
 import { listLoads, type LoadSummaryDto } from "./loads";
 
 /** Arrived up to this long after the appointment still counts as on time. */
@@ -53,7 +53,7 @@ export async function getLoadDashboard(organizationId: string, timeZone: string,
         and l.ended_at >= (${monthStart}::date)::timestamp at time zone ${timeZone}`)
   ]);
 
-  const reason = (l: LoadSummaryDto): LoadAttentionReason | null => (l.eta?.late ? "late" : l.stale ? "no_signal" : l.sharingStopped ? "paused" : null);
+  const reason = (l: LoadSummaryDto): LoadAttentionReason | null => (isLoadLate(l) ? "late" : l.stale ? "no_signal" : l.sharingStopped ? "paused" : null);
   const attention = active
     .filter((l) => needsAttention(l))
     .map((l) => ({ load: l, reason: reason(l)! }))

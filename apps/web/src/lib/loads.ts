@@ -21,6 +21,7 @@ import {
   type LoadStatus
 } from "@rio-gps/core/loads";
 import { phoneAppState, type PhoneAppState } from "@rio-gps/core/driver-status";
+import { appointmentStatus, etaWithAppointment, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { getDb, schema } from "@rio-gps/db";
 import { getPlatformSettings } from "./platform-settings";
 import { logger } from "./logger";
@@ -198,6 +199,8 @@ export interface LoadSummaryDto {
   /** Tracking, but no position for 30 minutes. */
   stale: boolean;
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  /** The next stop's appointment: on time, late (ETA past it) or missed (passed, not reached). Core appointmentStatus. */
+  appointment?: AppointmentStatus | null;
   /** When it was delivered, cancelled or declined (lists show this as the delivered time, like the detail). */
   endedAt: string | null;
   /** Delivered loads: on time or late against the delivery appointment (LATE_GRACE_MINUTES); null without one. */
@@ -267,7 +270,9 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
   const last = pos ? { latitude: pos.latitude, longitude: pos.longitude, accuracyM: pos.accuracyM, speedKph: pos.speedKph, at: pos.at.toISOString() } : null;
   const pickup = { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt };
   const delivery = { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt };
-  const eta = last && pos && !r.sharingStoppedAt && etaPositionFresh(pos.at, now) ? estimateLoadEta(r.status, last, pos.at, pickup, delivery, r.intermediateStops[r.stopIndex - 1]) : null;
+  const raw = last && pos && !r.sharingStoppedAt && etaPositionFresh(pos.at, now) ? estimateLoadEta(r.status, last, pos.at, pickup, delivery, r.intermediateStops[r.stopIndex - 1]) : null;
+  const appointment = appointmentStatus({ status: r.status, stopIndex: r.stopIndex, pickup, delivery, intermediateStops: r.intermediateStops, eta: raw ? { at: raw.eta } : null }, now);
+  const eta = etaWithAppointment(raw ? { target: raw.target, at: raw.eta.toISOString(), distanceM: raw.distanceM, lateByMinutes: raw.lateByMinutes, late: raw.late } : null, appointment);
   return {
     id: r.id,
     reference: r.reference,
@@ -290,7 +295,8 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     lastPosition: last,
     sharingStopped: r.sharingStoppedAt !== null && isLoadTracking(r.status),
     stale: signal.stale,
-    eta: eta ? { target: eta.target, at: eta.eta.toISOString(), distanceM: eta.distanceM, lateByMinutes: eta.lateByMinutes, late: eta.late } : null,
+    eta,
+    appointment,
     endedAt: r.endedAt?.toISOString() ?? null,
     delivered: deliveryPunctuality(r.status, r.endedAt, r.deliveryAppointmentAt),
     near: last ? nearestTown(last.latitude, last.longitude) : null,
@@ -361,25 +367,36 @@ export async function loadPhoneSignals(organizationId: string, rows: LoadRow[], 
   return out;
 }
 
-/** Load rows → summaries: the driver's phone (loadPhoneSignals) and paperwork counts added. */
+/** Load rows → summaries: the driver's phone (loadPhoneSignals) and paperwork counts added. Both lookups run at once. */
 export async function summarizeLoads(organizationId: string, items: { row: LoadRow; vehicleName: string | null }[], now = new Date()): Promise<LoadSummaryDto[]> {
-  const phones = await loadPhoneSignals(
-    organizationId,
-    items.map((x) => x.row),
-    now
-  ).catch((err) => {
-    logger.error("loads.phone_signals_failed", { organizationId }, err);
-    return new Map<string, LoadPhoneSignal>();
+  const [phones, counts] = await Promise.all([
+    loadPhoneSignals(
+      organizationId,
+      items.map((x) => x.row),
+      now
+    ).catch((err) => {
+      logger.error("loads.phone_signals_failed", { organizationId }, err);
+      return new Map<string, LoadPhoneSignal>();
+    }),
+    paperworkFor(organizationId, items.map((x) => x.row))
+  ]);
+  return items.map((x) => {
+    const dto = toLoadSummary(x.row, now, x.vehicleName, phones.get(x.row.id) ?? null);
+    return counts.has(x.row.id) ? { ...dto, paperwork: counts.get(x.row.id) } : dto;
   });
-  return withPaperwork(organizationId, items.map((x) => ({ row: x.row, dto: toLoadSummary(x.row, now, x.vehicleName, phones.get(x.row.id) ?? null) })));
+}
+
+/** Paperwork counts per load (one query for all of them). Never fails the list. */
+function paperworkFor(organizationId: string, rows: Pick<LoadRow, "id" | "status" | "paperwork">[]) {
+  return paperworkCounts(
+    organizationId,
+    rows.map((r) => ({ id: r.id, status: r.status, paperwork: r.paperwork }))
+  ).catch(() => new Map<string, NonNullable<LoadSummaryDto["paperwork"]>>());
 }
 
 /** Adds paperwork counts to load summaries (one query for all of them). Never fails the list. */
 export async function withPaperwork(organizationId: string, items: { row: LoadRow; dto: LoadSummaryDto }[]): Promise<LoadSummaryDto[]> {
-  const counts = await paperworkCounts(
-    organizationId,
-    items.map((x) => ({ id: x.row.id, status: x.row.status, paperwork: x.row.paperwork }))
-  ).catch(() => new Map<string, NonNullable<LoadSummaryDto["paperwork"]>>());
+  const counts = await paperworkFor(organizationId, items.map((x) => x.row));
   return items.map((x) => (counts.has(x.row.id) ? { ...x.dto, paperwork: counts.get(x.row.id) } : x.dto));
 }
 
@@ -401,7 +418,8 @@ export async function getLoad(organizationId: string, id: string, now = new Date
   const h = schema.locationHistory;
   const trailFrom = r.acceptedAt ?? r.createdAt;
   const trailTo = r.endedAt;
-  const [events, pings, creator, vehicle] = await Promise.all([
+  // One round trip: the driver's phone signal is read alongside the timeline and trail.
+  const [events, pings, creator, vehicle, phone] = await Promise.all([
     db
       .select({ detail: e.detail, type: e.type, at: e.at, latitude: e.latitude, longitude: e.longitude, actorName: schema.users.name })
       .from(e)
@@ -423,10 +441,11 @@ export async function getLoad(organizationId: string, id: string, now = new Date
           .orderBy(desc(p.recordedAt))
           .limit(TRAIL_LIMIT),
     r.createdBy ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, r.createdBy)) : Promise.resolve([]),
-    r.vehicleId ? db.select({ name: schema.vehicles.name }).from(schema.vehicles).where(and(eq(schema.vehicles.id, r.vehicleId), eq(schema.vehicles.organizationId, organizationId))) : Promise.resolve([])
+    r.vehicleId ? db.select({ name: schema.vehicles.name }).from(schema.vehicles).where(and(eq(schema.vehicles.id, r.vehicleId), eq(schema.vehicles.organizationId, organizationId))) : Promise.resolve([]),
+    loadPhoneSignals(organizationId, [r], now).catch(() => new Map<string, LoadPhoneSignal>())
   ]);
   return {
-    ...toLoadSummary(r, now, vehicle[0]?.name ?? null, (await loadPhoneSignals(organizationId, [r], now).catch(() => new Map<string, LoadPhoneSignal>())).get(r.id) ?? null),
+    ...toLoadSummary(r, now, vehicle[0]?.name ?? null, phone.get(r.id) ?? null),
     notes: r.notes,
     inviteSentAt: r.inviteSentAt?.toISOString() ?? null,
     acceptedAt: r.acceptedAt?.toISOString() ?? null,

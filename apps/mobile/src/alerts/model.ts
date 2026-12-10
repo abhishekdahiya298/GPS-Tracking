@@ -2,6 +2,7 @@
  * Alerts as the server sends them (GET /api/v1/alerts) and the pure logic the screen uses.
  * Labels match the web app's src/lib/alert-meta.ts.
  */
+import { lateAlertWords } from "@rio-gps/core/appointments";
 import { durationText } from "../trips/model";
 export interface AlertEvent {
   id: number;
@@ -90,6 +91,9 @@ export function alertDetail(e: AlertEvent, fmtSpeed: (kph: number | null) => str
     return `No location for ${durationText(rounded)}`;
   }
   if (e.type === "load_late") {
+    // The stop's own time and zone ("Missed the delivery appointment at 10:30 AM EST · 1 h 12 min ago").
+    const words = typeof e.details?.appointmentAt === "string" ? lateAlertWords(e.details, e.occurredAt) : null;
+    if (words) return words;
     const late = num(e.details?.lateByMinutes);
     if (late === null) return null;
     const rounded = Math.round(late);

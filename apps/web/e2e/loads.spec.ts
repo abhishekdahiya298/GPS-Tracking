@@ -589,6 +589,55 @@ test.describe("load page", () => {
     await s.done();
   });
 
+  // Regression (2026-12-10): "Add delivery" in the Edit load popup left the whole page blank for
+  // 10–20 s in Chrome (DOM fine, nothing painted or hit-testable). Cause: CSS container queries on
+  // the Stops box. Each click must keep the popup on screen and its new row visible at once.
+  test("Edit load popup: Add delivery / Add pickup keep the page painted (blank page regression)", async ({ browser }, info) => {
+    const s = await session(browser, FREE("admin"), info);
+    const { page } = s;
+    const load = await apiLoad(page, "BLANK");
+
+    /** The popup is drawn and hit-testable: the point over its title hits the popup, and the screen is not one flat colour. */
+    const expectPainted = async (dlg: Locator) => {
+      await expect
+        .poll(() => dlg.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 30);
+          return Boolean(hit && el.contains(hit));
+        }), { timeout: 1_000, intervals: [100] })
+        .toBe(true);
+      // A blank frame (only the page background) is a ~5 KB PNG; the real popup is far bigger.
+      expect((await page.screenshot()).length).toBeGreaterThan(20_000);
+    };
+    const addStops = async (dlg: Locator) => {
+      await expect(dlg).toBeVisible();
+      // The Stops box must not be a CSS size container (the cause of the blank page).
+      expect(await dlg.locator("section[aria-label=Stops]").evaluate((el) => getComputedStyle(el).containerType)).toBe("normal");
+      await expect(dlg.locator("section[aria-label=Stops]")).toHaveAttribute("data-stops", "wide");
+      await dlg.getByRole("button", { name: "Add delivery" }).click();
+      await expect(dlg.getByRole("combobox", { name: "Delivery 4", exact: true })).toBeVisible({ timeout: 1_000 });
+      await expectPainted(dlg);
+      await dlg.getByRole("button", { name: "Add pickup" }).click();
+      await expect(dlg.getByRole("combobox", { name: "Pickup 3 address", exact: true })).toBeVisible({ timeout: 1_000 });
+      await expectPainted(dlg);
+      await dlg.getByRole("button", { name: "Cancel" }).click();
+      await expect(dlg).toBeHidden();
+    };
+
+    // From the load page (MapLibre map behind the popup)
+    await page.goto(`/loads/${load.id}`);
+    await expect(page.getByRole("heading", { name: `Load ${load.ref}` })).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Edit load", exact: true }).click();
+    await addStops(page.getByRole("dialog", { name: new RegExp(`Edit load ${load.ref}`) }));
+
+    // From the list's row menu
+    await gotoList(page);
+    await openRowMenu(page, load.ref);
+    await page.getByRole("menuitem", { name: /^Edit load/ }).click();
+    await addStops(page.getByRole("dialog", { name: new RegExp(`Edit load ${load.ref}`) }));
+    await s.done();
+  });
+
   test("Edit load page (compact) and ?full=1: forms, company documents card, save", async ({ browser }, info) => {
     const s = await session(browser, FREE("admin"), info);
     const { page } = s;

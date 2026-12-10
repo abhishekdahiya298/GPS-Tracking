@@ -3,7 +3,8 @@ import { useSingleFlight } from "@/lib/client/single-flight";
 import { Label } from "@/components/ui/label";
 import { DialogOverlay } from "@/components/ui/dialog";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
-import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, STOP_PLACE, StopLabel, useStops, zoned } from "./intermediate-stops";
+import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, STOP_PLACE, STOP_TIME_WIDE, STOPS_BOX, StopLabel, useStops, zoned } from "./intermediate-stops";
+import { useStopsLayout } from "@/lib/client/stops-layout";
 /**
  * Quick new load (A09): one 760 px popup, no scrolling on a 1366×768 laptop. Load # and
  * customer, then one row per stop (type-ahead place + calendar time), then how we follow it,
@@ -18,6 +19,7 @@ import Link from "next/link";
 import * as D from "@radix-ui/react-dialog";
 import { Cpu, Info, Package, Smartphone, Truck, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { newLoadMissing, useClearOnChange } from "@/lib/client/form-errors";
 import { useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Button } from "@/components/ui/button";
@@ -92,6 +94,8 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const [deliveryNumber, setDeliveryNumber] = useState(edit?.deliveryNumber ?? "");
   const [bPhone, setBPhone] = useState("");
   const [bName, setBName] = useState("");
+  // Stop rows follow the width of the Stops box (one line, two lines or stacked).
+  const stopsBox = useStopsLayout<HTMLElement>();
   const stopsCb = useRef(onStops);
   stopsCb.current = onStops;
   // Tell the page (map preview) only when a stop really changed. extra.rows is a new array on every
@@ -116,6 +120,14 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const toPickup = pickup && driver.position ? haversineMeters([driver.position.longitude, driver.position.latitude], [pickup.longitude, pickup.latitude]) : null;
   const noPhone = !edit && !broker && follow === "phone" && !driver.phone;
 
+  // What is still missing, worked out from the fields as they are now: after a submit the message
+  // follows the form, so "Enter the load number." goes away as soon as it is typed (2026-12-10).
+  const missingMessage = () => newLoadMissing({ broker: Boolean(broker), editing: Boolean(edit), brokerPhone: bPhone, reference, pickup, delivery, noPhone, driverFirstName: first });
+  const missing = tried ? missingMessage() : null;
+  // Any other message (server error, clock change, a stop without an address) clears when the form changes.
+  useClearOnChange([reference, pickup, delivery, pickupAt, deliveryAt, bPhone, follow, extra.incomplete, extra.invalidTime], () => setError(null));
+  const shownError = missing ?? error;
+
   // One request per click: a double click (or Enter twice) while saving must not send the load twice.
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -129,14 +141,8 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
       return setError("A clock change skips that local time. Choose another appointment time.");
     if (extra.incomplete) return setError("Choose an address for every stop.");
     setTried(true);
-    if (broker && !edit && !bPhone.trim()) {
-      setError("Enter the driver's mobile number. They get the load in the RIO GPS app.");
-      return;
-    }
-    if (!reference.trim() || !pickup || !delivery || noPhone) {
-      setError(!reference.trim() ? "Enter the load number." : !pickup || !delivery ? "Find the pickup and the delivery." : `Add ${first}'s mobile number first, or follow the truck's tracker.`);
-      return;
-    }
+    // The message itself is `missing` (derived from the fields, so it clears as they are filled).
+    if (missingMessage() || !pickup || !delivery) return;
     const stop = (p: Place, at: string) => {
       const tz = p === pickup ? pickupTz : deliveryTz;
       return { name: p.name || null, address: p.address, latitude: p.latitude, longitude: p.longitude, googlePlaceId: p.googlePlaceId ?? null, radiusM: LOAD_RADIUS_DEFAULT_M, timeZone: tz, appointmentAt: at ? appointmentUtc(at, stopZone(zoned(p, tz), t.timeZone), p === pickup ? edit?.pickup.appointmentAt : edit?.delivery.appointmentAt).toISOString() : null };
@@ -216,7 +222,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
           {isPickup ? "Pickup number" : "Delivery number"} (optional)
         </Label>
         <input id={`nl-${key}-no`} className={NUMBER_INPUT} value={isPickup ? pickupNumber : deliveryNumber} onChange={(e) => (isPickup ? setPickupNumber : setDeliveryNumber)(e.target.value)} maxLength={40} placeholder={isPickup ? "Pickup #" : "Delivery #"} />
-        <div className="@md:col-span-2">
+        <div className={STOP_TIME_WIDE}>
           <Label htmlFor={`nl-${key}-at`} className="sr-only">
             {isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
           </Label>
@@ -271,7 +277,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
               </div>
 
               {/* Where and when: one row per stop. */}
-              <section aria-label="Stops" className="@container grid gap-2 rounded-xl border border-border bg-canvas/40 p-3">
+              <section ref={stopsBox} aria-label="Stops" className={cn(STOPS_BOX, "grid gap-2 rounded-xl border border-border bg-canvas/40 p-3")}>
                 {extra.locked ? (
                   // Picked up: the first pickup and the stops already reached stay as they happened.
                   <div className="grid gap-1 text-sm text-muted-foreground">
@@ -409,10 +415,10 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
               )}
             </div>
             {/* The error sits above the buttons so it is never hidden. */}
-            {error && (
+            {shownError && (
               <p role="alert" className="m-0 mx-5 mb-2 flex items-start gap-1.5 rounded-lg bg-danger-soft px-3 py-2 text-ui text-danger">
                 <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-                {error}
+                {shownError}
               </p>
             )}
 

@@ -475,11 +475,14 @@ function UserMenu({ user, orgName, organizations, viewingAs, platform }: { user:
           </>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/settings/account">
-            <UserCircle aria-hidden="true" /> My account
-          </Link>
-        </DropdownMenuItem>
+        {/* In customer view "My account" would be the admin's own sign-in: it opens from the console. */}
+        {!viewingAs && (
+          <DropdownMenuItem asChild>
+            <Link href="/settings/account">
+              <UserCircle aria-hidden="true" /> My account
+            </Link>
+          </DropdownMenuItem>
+        )}
         {user.isSuperAdmin && !platform && (
           <DropdownMenuItem asChild>
             <Link href="/admin">

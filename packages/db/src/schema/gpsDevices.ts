@@ -1,4 +1,4 @@
-import { pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { gpsProviders } from "./gpsProviders";
 import { organizations } from "./organizations";
 
@@ -50,6 +50,8 @@ export const gpsDevices = pgTable(
   },
   (table) => ({
     imeiUnique: uniqueIndex("gps_devices_imei_unique").on(table.imei),
+    // Every live view lists one company's devices (listCurrentLocations, Vehicles, GPS devices).
+    orgIdx: index("gps_devices_org_idx").on(table.organizationId),
     providerExternalIdUnique: uniqueIndex("gps_devices_provider_external_id_unique").on(
       table.providerId,
       table.externalDeviceId

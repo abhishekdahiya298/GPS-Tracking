@@ -13,7 +13,7 @@ import { stopTime, stopZone } from "@rio-gps/core/stop-time";
 import { startOfLocalDay, toWallTime } from "@rio-gps/core/timezones";
 import type { ChipTone, Meaning } from "../components/chipMeaning";
 import { durationText } from "../trips/model";
-import { deliveredAt, deliveredVerdict, isEnded, stopTown, time, type LoadStop, type LoadSummary } from "./model";
+import { deliveredAt, deliveredVerdict, isEnded, isLoadLate, missedText, stopTown, time, type LoadStop, type LoadSummary } from "./model";
 
 /* ---------- Filter chips (B1) ---------- */
 
@@ -33,7 +33,7 @@ export const BROKER_FILTERS: { key: BrokerFilter; label: string; meaning: Meanin
 export const locationOff = (l: Pick<LoadSummary, "status" | "stale" | "sharingStopped">): boolean => !isEnded(l.status) && (l.stale || l.sharingStopped);
 
 /** Every chip a load belongs to ("all" always). A late load on the road counts under both. */
-export function brokerChipsOf(l: LoadSummary): BrokerFilter[] {
+export function brokerChipsOf(l: LoadSummary, now = Date.now()): BrokerFilter[] {
   const out: BrokerFilter[] = ["all"];
   if (isEnded(l.status)) {
     if (l.status === "delivered") out.push("done");
@@ -41,7 +41,7 @@ export function brokerChipsOf(l: LoadSummary): BrokerFilter[] {
   }
   if (l.status === "tracking" || l.status === "in_transit" || l.status === "at_delivery") out.push("road");
   if (l.status === "at_pickup") out.push("pickup");
-  if (l.eta?.late && !locationOff(l)) out.push("late");
+  if (isLoadLate(l, now) && !locationOff(l)) out.push("late");
   if (locationOff(l)) out.push("off");
   if (l.status === "invited") out.push("later");
   return out;
@@ -142,13 +142,16 @@ export function progressText(l: LoadSummary, now = Date.now(), long = false): { 
     const at = l.pickup.appointmentAt;
     if (!at) return { text: "Not started", after: null };
     const until = inText(at, now);
-    return { text: `Pickup ${long ? stopTime(l.pickup, at) : dayTime(at, l.pickup, nowD)}`, after: until ? { label: long ? `Starts ${until}` : until, tone: "quiet" } : null };
+    return { text: `Pickup ${long ? stopTime(l.pickup, at, "12h", false, now) : dayTime(at, l.pickup, nowD)}`, after: until ? { label: long ? `Starts ${until}` : until, tone: "quiet" } : null };
   }
   if (locationOff(l)) return { text: `${stop} · no ETA, ${l.trackingMode === "vehicle" && !l.sharingStopped ? "no signal" : "location is off"}`, after: null };
   if (l.status === "at_pickup") return { text: `${stop} · at pickup`, after: null };
   if (l.status === "at_delivery") return { text: `${stop} · at delivery`, after: null };
+  // "Missed 10:30 AM EST appt · 1 h 12 min ago": the appointment passed and the stop isn't reached.
+  const missed = missedText(l, now);
+  if (missed) return { text: stop, after: { label: missed, tone: "bad" } };
   if (!l.eta) return { text: stop, after: null };
-  const eta = `${stop} · ETA ${long ? stopTime(nextStop(l), l.eta.at) : time(l.eta.at, stopZone(nextStop(l)), nowD)}`;
+  const eta = `${stop} · ETA ${long ? stopTime(nextStop(l), l.eta.at, "12h", true, now) : time(l.eta.at, stopZone(nextStop(l)), nowD)}`;
   if (l.eta.late) return { text: eta, after: { label: l.eta.lateByMinutes != null ? `About ${durationText(Math.round(l.eta.lateByMinutes))} late` : "Late", tone: "bad" } };
   return { text: eta, after: { label: "On time", tone: "good" } };
 }
@@ -157,7 +160,7 @@ export function progressText(l: LoadSummary, now = Date.now(), long = false): { 
 export function progressTone(l: LoadSummary): ChipTone {
   if (l.status === "delivered") return "good";
   if (locationOff(l)) return "neutral";
-  if (l.eta?.late) return "bad";
+  if (isLoadLate(l)) return "bad";
   return "brand";
 }
 

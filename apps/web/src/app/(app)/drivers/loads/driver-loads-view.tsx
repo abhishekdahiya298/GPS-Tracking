@@ -1,6 +1,7 @@
 "use client";
 import { Segmented } from "@/components/ui/segmented";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
+import { appointmentWords } from "@rio-gps/core/appointments";
 /**
  * Drivers → Loads (A09L): every load of your own drivers on one list. One row per load: who
  * drives it and how we follow it, pickup → delivery with times, where it is (progress), ETA and
@@ -26,7 +27,7 @@ import { Card } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
-import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { isOnRoad, needsDriver, type LoadChip, type LoadListPage, type LoadListQuery, type LoadWindow } from "@/lib/load-list-core";
 import { useListParams } from "@/components/app/use-list-params";
@@ -106,6 +107,8 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
   const etaText = (l: LoadSummaryDto): { text: string; tone: "success" | "danger" | "muted"; sub?: string } =>
     l.status === "delivered"
       ? { text: "Delivered", tone: "success" }
+      : l.appointment?.state === "missed"
+        ? { text: "Late", tone: "danger", sub: appointmentWords(l, l.appointment, { format: t.timeFormat }) ?? undefined }
       : l.eta
         ? l.eta.late && l.eta.lateByMinutes
           ? { text: `${lateText(l.eta.lateByMinutes)} late`, tone: "danger", sub: stopTime(etaStop(l), l.eta.at, t.timeFormat, true) }
@@ -231,7 +234,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
         const ended = ENDED.includes(l.status);
         const delivered = l.status === "delivered";
         const started = isOnRoad(l) || l.status === "at_pickup" || delivered;
-        const bar = l.eta?.late ? "var(--color-status-stopped)" : delivered ? "var(--color-status-moving)" : "var(--color-status-progress)";
+        const bar = isLoadLate(l) ? "var(--color-status-stopped)" : delivered ? "var(--color-status-moving)" : "var(--color-status-progress)";
         return (
           <div className="grid min-w-0 gap-1.5">
             {/* 1. Status and how far along. */}
@@ -507,7 +510,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
           onPageSize={(n) => set({ pageSize: n === 25 ? null : n })}
           onRowClick={(l) => setPopup({ kind: "quick", load: l })}
           rowLabel={(l) => `Open ${l.reference}`}
-          rowClassName={(l) => l.eta?.late && !checked.has(l.id) && "bg-danger-soft/25"}
+          rowClassName={(l) => isLoadLate(l) && !checked.has(l.id) && "bg-danger-soft/25"}
           mobileRow={(l) => <LoadCard load={l} label={statusLabel(l)} pill={statusPill(l)} eta={etaText(l)} />}
           empty={<EmptyState icon={Package} title={counts.all || q ? "No loads in this view" : "No loads yet"} description={counts.all || q ? "Try another filter or search, or All time." : "Create a load and give it to one of your drivers."} />}
           footer={data.truncated ? `Showing the latest ${data.inWindow.toLocaleString("en-US")} loads. Search to find older ones.` : "Driving now → ETA soonest first. Late and missing paperwork stand out in red."}

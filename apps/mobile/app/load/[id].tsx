@@ -1,5 +1,5 @@
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
-import { stopTime, stopZone } from "@rio-gps/core/stop-time";
+import { stopZone } from "@rio-gps/core/stop-time";
 import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -12,7 +12,7 @@ import { Placeholder } from "@/components/Placeholder";
 import { Button } from "@/components/ui";
 import { useNow } from "@/fleet/FleetProvider";
 import { loadsApi } from "@/loads/api";
-import { agoText, etaText, isEnded, loadState, stopName, stopTimes, time } from "@/loads/model";
+import { agoText, apptWhen, etaText, isEnded, loadState, stopName, stopTimes, time } from "@/loads/model";
 import { useFleet } from "@/fleet/FleetProvider";
 import { StopLine, ToneChip, toneColors } from "@/loads/parts";
 import { PacketSheet } from "@/loads/PacketSheet";
@@ -197,7 +197,7 @@ export default function LoadScreen() {
               <StatusPill label={pill.label} meaning={pill.meaning} />
               {eta ? <Text style={styles.strong}>{eta}</Text> : null}
               {/* The website's rule: late after the 15-minute grace (eta.late), in hours and minutes. */}
-              {late != null && !ended ? <Text style={[type.small, { color: l.eta?.late ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{l.eta?.late ? `· about ${hoursMinutes(late)} late` : "· on time"}</Text> : null}
+              {late != null && !ended && !eta.startsWith("Missed") ? <Text style={[type.small, { color: l.eta?.late ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{l.eta?.late ? `· about ${hoursMinutes(late)} late` : "· on time"}</Text> : null}
             </View>
             <View style={[styles.row, styles.wrapRow]}>
               <Text style={styles.route} numberOfLines={2}>{routeText(l)}</Text>
@@ -252,13 +252,13 @@ export default function LoadScreen() {
 
         <SectionLabel text="Stops" />
         <Card style={styles.card}>
-          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${stopName(l.pickup)} · pickup`} address={l.pickup.address} when={stopTimes(l.events.filter(e => !e.stopIndex), "pickup", stopZone(l.pickup)) ?? (l.pickup.appointmentAt ? `Pickup ${stopTime(l.pickup, l.pickup.appointmentAt)}` : null)} chip={stopChip("pickup")} />
+          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${stopName(l.pickup)} · pickup`} address={l.pickup.address} when={stopTimes(l.events.filter(e => !e.stopIndex), "pickup", stopZone(l.pickup)) ?? (l.pickup.appointmentAt ? apptWhen("Pickup", l.pickup, l.pickup.appointmentAt, timeZone) : null)} chip={stopChip("pickup")} />
           {l.intermediateStops?.map((s, i) => (
             <StopLine key={i} letter={String(i + 2)} color={ink(s.kind === "pickup" ? colors.success : colors.primary)}
               title={`${s.name || s.address.split(",")[0]} · ${s.kind}${s.number ? ` · #${s.number}` : ""}`} address={s.address}
-              when={stopTimes(l.events.filter(e => e.stopIndex === i + 1), s.kind, stopZone(s)) ?? (s.appointmentAt ? stopTime(s, s.appointmentAt) : null)} chip={null} />
+              when={stopTimes(l.events.filter(e => e.stopIndex === i + 1), s.kind, stopZone(s)) ?? (s.appointmentAt ? apptWhen("", s, s.appointmentAt, timeZone) : null)} chip={null} />
           ))}
-          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={stopTimes(l.events.filter(e => e.stopIndex == null || e.stopIndex === (l.intermediateStops?.length ?? 0) + 1), "delivery", stopZone(l.delivery)) ?? (l.delivery.appointmentAt ? `Appt ${stopTime(l.delivery, l.delivery.appointmentAt)}` : null)} chip={stopChip("delivery")} last />
+          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={stopTimes(l.events.filter(e => e.stopIndex == null || e.stopIndex === (l.intermediateStops?.length ?? 0) + 1), "delivery", stopZone(l.delivery)) ?? (l.delivery.appointmentAt ? apptWhen("Appt", l.delivery, l.delivery.appointmentAt, timeZone) : null)} chip={stopChip("delivery")} last />
         </Card>
 
         {preview ? <Loading text="Loading the rest of the load…" /> : null}

@@ -29,6 +29,7 @@
     "./timezones": "./src/timezones.ts",
     "./renewals": "./src/renewals.ts",
     "./stop-time": "./src/stop-time.ts",
+    "./appointments": "./src/appointments.ts",
     "./driver-status": "./src/driver-status.ts",
     "./loads": "./src/loads.ts",
     "./packet": "./src/packet.ts",

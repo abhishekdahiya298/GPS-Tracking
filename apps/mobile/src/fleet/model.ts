@@ -1,5 +1,5 @@
 import { isFixStale, maxFixAgeFor } from "@rio-gps/core/freshness";
-import { countFleet, isVehiclePowerCut, vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { countFleet, trackerLiveState } from "@rio-gps/core/vehicle-status";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 
 /**
@@ -60,16 +60,25 @@ export const MOVING_KPH = 5;
  * quiet for hours (4 h 30 min); a parked fix stays true while the tracker reports.
  */
 export function fleetState(d: Pick<FleetDevice, "connectivity" | "location"> & { vehicle?: FleetDevice["vehicle"]; powerV?: number | null; lastSeenAt?: string | null }, now: number = Date.now()): FleetState {
-  if (d.connectivity === "never_seen" || !d.location) return d.connectivity === "offline" ? "offline" : "never_seen";
+  if (d.connectivity === "never_seen") return "never_seen";
+  // Without lastSeenAt the server's connectivity flag decides: online counts as seen just now,
+  // offline as silent long ago.
+  const lastSeenAt = d.lastSeenAt ?? (d.connectivity === "online" ? new Date(now).toISOString() : d.connectivity === "offline" ? new Date(0).toISOString() : null);
+  if (!lastSeenAt) return "never_seen";
+  // Core trackerLiveState: one rule with the website. A tracker that reports without a GPS
+  // position yet is Stopped, not No signal (2026-12-10: tiles and map chips disagreed on this).
   const towed = d.vehicle?.type === "trailer";
-  const silent: FleetState = towed ? "parked" : isVehiclePowerCut(d.powerV, towed) ? "power_cut" : "offline";
-  // Without lastSeenAt the server's connectivity flag decides: online counts as seen just now.
-  const lastSeenAt = d.lastSeenAt ?? (d.connectivity === "online" ? new Date(now).toISOString() : null);
-  if (!lastSeenAt) return silent;
-  const state = vehicleLiveState({ towed, lastSeenAt, fix: { recordedAt: d.location.recordedAt, speedKph: d.location.speedKph, ignition: d.location.ignition }, powerV: d.powerV }, now);
-  // The server already counted it as not reporting (its threshold can be longer than the default).
-  if (d.connectivity !== "online" && (state === "moving" || state === "idle" || state === "stopped")) return silent;
-  return state;
+  return trackerLiveState(
+    {
+      towed,
+      lastSeenAt,
+      fix: d.location ? { recordedAt: d.location.recordedAt, speedKph: d.location.speedKph, ignition: d.location.ignition } : null,
+      powerV: d.powerV,
+      // The server already counted it as not reporting (its threshold can be longer than the default).
+      serverSilent: d.connectivity === "offline"
+    },
+    now
+  );
 }
 
 /** Reporting, but the newest GPS position is too old to say what the vehicle is doing now (only a driving fix ages out). */

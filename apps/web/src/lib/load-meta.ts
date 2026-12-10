@@ -1,4 +1,5 @@
 import type { LoadStatus } from "@rio-gps/core/loads";
+import { isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import type { StatusTone } from "@/components/app/status-badge";
 
 /** Labels for a load's status (broker, driver and shipper pages). Client-safe. */
@@ -77,6 +78,13 @@ interface MotionInput {
   stale: boolean;
   lastPosition: { speedKph: number | null; at: string } | null;
   eta: { late: boolean } | null;
+  /** The next stop's appointment (server: core appointmentStatus); missed counts as late even with no ETA. */
+  appointment?: AppointmentStatus | null;
+}
+
+/** Late: the ETA is past the next appointment, or the appointment passed and the stop isn't reached. */
+export function isLoadLate(l: Pick<MotionInput, "eta" | "appointment">): boolean {
+  return Boolean(l.eta?.late) || isAppointmentLate(l.appointment);
 }
 
 export function loadMotion(l: MotionInput, now = Date.now()): LoadMotion {
@@ -89,15 +97,17 @@ export function loadMotion(l: MotionInput, now = Date.now()): LoadMotion {
 
 /** Late, silent or paused: the loads a dispatcher should look at first. */
 export function needsAttention(l: MotionInput): boolean {
-  return Boolean(l.eta?.late) || l.stale || l.sharingStopped;
+  return isLoadLate(l) || l.stale || l.sharingStopped;
 }
 
 export type LoadLook = "on_time" | "late" | "off" | "waiting";
 
 /** Dashboard grouping (A45): one rule for the tiles, the ring, the map chips and the cards. */
 export function loadLook(l: MotionInput & { status: string }): LoadLook {
+  // A missed appointment reads Late even before the driver accepts (2026-12-10).
+  if (l.appointment?.state === "missed") return "late";
   if (l.status === "invited") return "waiting";
-  if (l.eta?.late) return "late";
+  if (isLoadLate(l)) return "late";
   if (l.stale || l.sharingStopped || !l.lastPosition) return "off";
   return "on_time";
 }

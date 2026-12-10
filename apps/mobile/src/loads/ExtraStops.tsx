@@ -9,6 +9,7 @@
  */
 import { Ionicons } from "@expo/vector-icons";
 import type { IntermediateStop, StopKind } from "@rio-gps/core/loads";
+import { stopZone } from "@rio-gps/core/stop-time";
 import { useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Field } from "@/components/ui";
@@ -217,7 +218,7 @@ export function StopsEditor({
   return (
     <>
       {pickupLocked ? (
-        <LockedStop title={pTitle} place={pickup.place} when={reachedText("pickup", 0, events, tz)}>
+        <LockedStop title={pTitle} place={pickup.place} when={reachedText("pickup", 0, events, pickup.place ? stopZone(pickup.place, tz) : tz)}>
           <Field label={`${pTitle} number (optional)`} value={pickup.number} onChangeText={(number) => onPickup({ ...pickup, number })} placeholder="PO, pickup #" autoCapitalize="characters" maxLength={40} />
         </LockedStop>
       ) : (
@@ -226,7 +227,7 @@ export function StopsEditor({
         </StopCard>
       )}
       {reached.map((r) => (
-        <LockedStop key={r.id} title={titles.get(r.id)!} place={r.place} number={r.number} when={reachedText(r.kind, r.routeIndex ?? 0, events, tz)} />
+        <LockedStop key={r.id} title={titles.get(r.id)!} place={r.place} number={r.number} when={reachedText(r.kind, r.routeIndex ?? 0, events, r.place ? stopZone(r.place, tz) : tz)} />
       ))}
       {open("pickup")}
       <AddStopButton kind="pickup" disabled={full} onPress={() => change((all) => [...all, newStop(nextId(), "pickup")])} />

@@ -20,13 +20,18 @@ export const STOP_COLOR = { pickup: "#15803d", delivery: "#b91c1c" } as const;
 const iconButton = "grid size-7 cursor-pointer place-items-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-default disabled:opacity-35";
 /** One line per stop: label · place · pickup # / delivery # · time · actions. */
 /**
- * One stop row. Sized by the Stops box (a CSS container), not the screen: in a wide box everything
- * sits on one line; in a narrower one (the Edit load page, half a laptop screen) the place gets the
- * whole first line so its name and address show in full, and number, time and buttons go under it.
+ * One stop row. Sized by the Stops box, not the screen: in a wide box everything sits on one line;
+ * in a narrower one (the Edit load page, half a laptop screen) the place gets the whole first line
+ * so its name and address show in full, and number, time and buttons go under it.
+ * The box is `group/stops` with `data-stops` from useStopsLayout (lib/client/stops-layout.ts). Not CSS
+ * container queries: with them Chrome stopped painting the page for 10–20 s after "Add delivery".
  */
-export const STOP_GRID = "grid items-center gap-2 @md:grid-cols-[92px_112px_minmax(0,1fr)_92px] @3xl:grid-cols-[92px_minmax(0,1fr)_112px_168px_92px]";
-export const STOP_PLACE = "min-w-0 @md:col-span-3 @3xl:col-span-1";
-export const NUMBER_INPUT = "h-10 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-ui text-foreground placeholder:text-muted-foreground @md:col-start-2 @3xl:col-start-auto";
+export const STOPS_BOX = "group/stops";
+export const STOP_GRID = "grid items-center gap-2 group-data-[stops=two]/stops:grid-cols-[92px_112px_minmax(0,1fr)_92px] group-data-[stops=wide]/stops:grid-cols-[92px_minmax(0,1fr)_112px_168px_92px]";
+export const STOP_PLACE = "min-w-0 group-data-[stops=two]/stops:col-span-3";
+/** The time cell of a main stop spans the last two columns in a two- or one-line layout. */
+export const STOP_TIME_WIDE = "group-data-[stops=two]/stops:col-span-2 group-data-[stops=wide]/stops:col-span-2";
+export const NUMBER_INPUT = "h-10 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-ui text-foreground placeholder:text-muted-foreground group-data-[stops=two]/stops:col-start-2";
 
 /** "PICKUP 2" with its dot, and the stop's time zone under it once a place is chosen. */
 export function StopLabel({ kind, title, zone }: { kind: StopKind; title: string; zone: string | null }) {

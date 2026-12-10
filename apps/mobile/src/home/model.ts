@@ -26,7 +26,7 @@ export interface SummaryPart {
 
 /** The four status groups with their counts, in a fixed order, for the tiles and the coloured bar. */
 export function fleetSummary(devices: FleetDevice[]): { total: number; parts: SummaryPart[] } {
-  // Vehicles with trackers only (core countFleet), so "6 of 8 on the road" matches the website.
+  // Vehicles with trackers only (core countFleet), so "6 of 8 moving" matches the website.
   const counts = countByFilter(devices);
   const total = counts.all;
   const keys: SummaryKey[] = ["moving", "idle", "stopped", "offline"];

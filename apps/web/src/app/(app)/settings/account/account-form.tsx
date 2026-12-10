@@ -47,7 +47,10 @@ export function AccountForm({
   orgDefaults,
   twoStep,
   theme,
+  platformAdmin = false
 }: {
+  /** A platform admin's own account: removed by another platform admin, never from here. */
+  platformAdmin?: boolean;
   name: string;
   email: string;
   prefs: Prefs;
@@ -223,7 +226,7 @@ export function AccountForm({
               </>
             )
           },
-          { id: "delete", title: "Delete account", summary: "Remove your sign-in", icon: Trash2, tone: "danger", content: <DeleteAccountCard /> }
+          ...(platformAdmin ? [] : [{ id: "delete", title: "Delete account", summary: "Remove your sign-in", icon: Trash2, tone: "danger" as const, content: <DeleteAccountCard /> }])
         ]}
       />
     </>
