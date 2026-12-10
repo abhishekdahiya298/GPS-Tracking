@@ -2,6 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## App live map: one vehicle card, no previous/next pager · 2026-12-10 (PR open, needs a store build)
+- Owner: the vehicle rail on the left already switches vehicles, so the selected-vehicle card no longer has the previous/next side cards, arrows, swipe or "1 of 24". Tap another truck in the rail or on the map to switch. Canvas M5 (Proposed design) and M6 updated to match.
+- The card shows the picture and name, the status pill ("Moving · 74 km/h"), driver, today's distance (from the trips report; left out while unknown), and the full address with when it was updated (wraps, no "…").
+- The low stop now uses the card's measured height (`sheetStops` in `src/map/cardModel.ts`) instead of a fixed 158 px, which cut ~12 px off the action row. Follow / Trips / Navigate / Details and the close button are 44 px or taller (the action bar on Vehicle details grows with it).
+- Not yet seen on a phone: check the low card on a small iPhone (SE) and an Android phone, and with a long address and long driver name.
+
 ## App version 3.0.1 · 2026-12-10 (PR open)
 - TestFlight upload of 3.0.0 (29) was refused: Apple already approved a 3.0.0, so its version train is closed (errors 90062, 90186). App version is now 3.0.1; the build number still auto-increments on EAS.
 - Apple warning 90725: from April 2027 builds must use the iOS 27 SDK (Xcode 27). Current builds use iOS 26.5; move the EAS image / Expo SDK before then.
