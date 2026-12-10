@@ -21,6 +21,7 @@ import { createSelfDriver, feedingLoadIds, ownOrgIds, startOwnLoads } from "./dr
 import { assertDriverAccountInput, checkDriverPassword, driverHasPassword, findDriverAccount, setDriverPassword } from "./driver-password";
 import { recordAppLoadPositions } from "./load-public";
 import { raiseLoadAlerts } from "./load-tracking";
+import { pickAssignedVehicle, sessionHomeRow } from "./driver-vehicle-model";
 
 /**
  * The driver app. A driver signs in with a personal invite link (works today) or with their phone
@@ -257,6 +258,35 @@ export async function authenticateDriver(request: Request): Promise<DriverAuth> 
   if (!s || s.revokedAt || s.status !== "active") throw new UnauthorizedError("Your sign-in has ended. Sign in again.");
   if (Date.now() - s.lastSeenAt.getTime() > 5 * 60_000) await db.update(schema.driverAppSessions).set({ lastSeenAt: new Date() }).where(eq(schema.driverAppSessions.id, s.id));
   return { sessionId: s.id, driverId: s.driverId, organizationId: s.organizationId };
+}
+
+/**
+ * A sign-in made on the driver's own free account (link "self") moves to a company once the driver
+ * has accepted one, like a fresh sign-in would pick it. Without this the app kept reading the
+ * own-account row: "RIO GPS" in the header and "No vehicle assigned" after the owner gave a truck.
+ * Returns the sign-in as it is now.
+ */
+export async function settleDriverSession(auth: DriverAuth): Promise<DriverAuth> {
+  const db = getDb();
+  const [cur] = await db.select({ id: schema.drivers.id, appLink: schema.drivers.appLink, phone: schema.drivers.phone }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
+  if (!cur?.phone || cur.appLink !== "self") return auth;
+  const rows = await db
+    .select({ id: schema.drivers.id, organizationId: schema.drivers.organizationId, name: schema.drivers.name, appLink: schema.drivers.appLink, appLinkAt: schema.drivers.appLinkAt, vehicleId: schema.drivers.vehicleId, assignedAt: schema.drivers.assignedAt })
+    .from(schema.drivers)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
+    .where(and(eq(schema.drivers.phone, cur.phone), eq(schema.drivers.status, "active"), eq(schema.organizations.status, "active"), eq(schema.drivers.appLink, "active")));
+  const home = sessionHomeRow(cur, rows);
+  if (!home) return auth;
+  await db.transaction(async (tx) => {
+    await ensurePhoneDevice(tx, home.id, home.organizationId, home.name);
+    await tx.update(schema.driverAppSessions).set({ driverId: home.id, organizationId: home.organizationId }).where(eq(schema.driverAppSessions.id, auth.sessionId));
+    await tx
+      .insert(schema.driverAppStatus)
+      .values({ driverId: home.id, organizationId: home.organizationId, signedIn: true })
+      .onConflictDoUpdate({ target: schema.driverAppStatus.driverId, set: { signedIn: true, updatedAt: new Date() } });
+  });
+  await writeAudit({ action: "driver.app_session_moved", actorUserId: null, organizationId: home.organizationId, targetType: "driver", targetId: home.id, metadata: { from: "own_account" }, ipAddress: null, userAgent: null });
+  return { sessionId: auth.sessionId, driverId: home.id, organizationId: home.organizationId };
 }
 
 export async function signOutDriver(auth: DriverAuth): Promise<void> {
@@ -532,7 +562,8 @@ export interface DriverMeDto {
   /** Companies that see the driver's location now. */
   companiesSharing: number;
   company: { id: string; name: string; phone: string | null };
-  vehicle: { id: string; name: string; type: string; licensePlate: string | null; plateRegion: string | null; unitNumber: string | null; description: string | null } | null;
+  /** The truck the driver's company assigned; `company` says which company (a driver can work for several). */
+  vehicle: { id: string; name: string; type: string; licensePlate: string | null; plateRegion: string | null; unitNumber: string | null; description: string | null; company: { id: string; name: string } } | null;
   sharing: { always: true; note: string };
   /** The company asked to turn location on in the last hour. */
   locationRequest: { at: string; from: string | null } | null;
@@ -551,15 +582,48 @@ async function recentLocationRequest(driverId: string): Promise<{ at: string; fr
   return { at: r.at.toISOString(), from: r.from ?? null };
 }
 
-export async function driverMe(auth: DriverAuth): Promise<DriverMeDto> {
+/**
+ * The truck on Today (D3B). The owner assigns it on the company's driver row (drivers.vehicle_id,
+ * PATCH /api/drivers/:id); the sign-in's company comes first, then other companies the driver
+ * accepted. Each vehicle is read inside its own company.
+ */
+async function assignedVehicle(driverId: string, phone: string | null): Promise<DriverMeDto["vehicle"]> {
   const db = getDb();
-  const [r] = await db
-    .select({ id: schema.drivers.id, name: schema.drivers.name, phone: schema.drivers.phone, email: schema.drivers.email, lic: schema.drivers.licenseNumber, licExp: schema.drivers.licenseExpiresOn, link: schema.drivers.appLink, orgId: schema.organizations.id, orgName: schema.organizations.name, orgPhone: schema.organizations.contactPhone, vId: schema.vehicles.id, vName: schema.vehicles.name, vPlate: schema.vehicles.licensePlate, vRegion: schema.vehicles.plateRegion, vType: schema.vehicles.type, vUnit: schema.vehicles.unitNumber, vMake: schema.vehicles.make, vModel: schema.vehicles.model, vYear: schema.vehicles.modelYear })
+  const rows = await db
+    .select({ id: schema.drivers.id, organizationId: schema.drivers.organizationId, appLink: schema.drivers.appLink, appLinkAt: schema.drivers.appLinkAt, vehicleId: schema.drivers.vehicleId, assignedAt: schema.drivers.assignedAt })
     .from(schema.drivers)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
-    .leftJoin(schema.vehicles, and(eq(schema.vehicles.id, schema.drivers.vehicleId), eq(schema.vehicles.organizationId, schema.drivers.organizationId)))
+    .where(and(phone ? eq(schema.drivers.phone, phone) : eq(schema.drivers.id, driverId), eq(schema.drivers.status, "active"), eq(schema.organizations.status, "active"), isNotNull(schema.drivers.vehicleId)));
+  const pick = pickAssignedVehicle(driverId, rows);
+  if (!pick?.vehicleId) return null;
+  const [v] = await db
+    .select({ id: schema.vehicles.id, name: schema.vehicles.name, type: schema.vehicles.type, plate: schema.vehicles.licensePlate, region: schema.vehicles.plateRegion, unit: schema.vehicles.unitNumber, make: schema.vehicles.make, model: schema.vehicles.model, year: schema.vehicles.modelYear, orgId: schema.organizations.id, orgName: schema.organizations.name })
+    .from(schema.vehicles)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.vehicles.organizationId))
+    .where(and(eq(schema.vehicles.id, pick.vehicleId), eq(schema.vehicles.organizationId, pick.organizationId)));
+  if (!v || v.name === null || v.type === null) return null;
+  return {
+    id: v.id,
+    name: v.name,
+    type: v.type,
+    licensePlate: v.plate,
+    plateRegion: v.region,
+    unitNumber: v.unit,
+    description: [v.year, v.make, v.model].filter(Boolean).join(" ") || null,
+    company: { id: v.orgId, name: v.orgName }
+  };
+}
+
+export async function driverMe(signIn: DriverAuth): Promise<DriverMeDto> {
+  const auth = await settleDriverSession(signIn);
+  const db = getDb();
+  const [r] = await db
+    .select({ id: schema.drivers.id, name: schema.drivers.name, phone: schema.drivers.phone, email: schema.drivers.email, lic: schema.drivers.licenseNumber, licExp: schema.drivers.licenseExpiresOn, link: schema.drivers.appLink, orgId: schema.organizations.id, orgName: schema.organizations.name, orgPhone: schema.organizations.contactPhone })
+    .from(schema.drivers)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
     .where(and(eq(schema.drivers.id, auth.driverId), eq(schema.drivers.organizationId, auth.organizationId)));
   if (!r) throw new UnauthorizedError("Your sign-in has ended. Sign in again.");
+  const vehicle = await assignedVehicle(auth.driverId, r.phone);
   let pendingRequests = 0;
   let companiesSharing = r.link === "active" ? 1 : 0;
   if (r.phone) {
@@ -579,15 +643,7 @@ export async function driverMe(auth: DriverAuth): Promise<DriverMeDto> {
     pendingRequests,
     companiesSharing,
     company: self ? { id: r.orgId, name: "RIO GPS", phone: null } : { id: r.orgId, name: r.orgName, phone: r.orgPhone },
-    vehicle: r.vId && r.vName !== null && r.vType !== null ? {
-      id: r.vId,
-      name: r.vName,
-      type: r.vType,
-      licensePlate: r.vPlate,
-      plateRegion: r.vRegion,
-      unitNumber: r.vUnit,
-      description: [r.vYear, r.vMake, r.vModel].filter(Boolean).join(" ") || null
-    } : null,
+    vehicle,
     sharing: { always: true, note: self && companiesSharing === 0 ? "No company sees your location. A company you accept a load from sees that load only." : companiesSharing > 1 ? `${companiesSharing} companies see your location while you're signed in.` : companiesSharing === 1 ? `${r.link === "active" ? r.orgName : "One company"} sees your location while you're signed in.` : "No company sees your location yet." },
     locationRequest: await recentLocationRequest(auth.driverId),
     account: await driverHasPassword(r.phone)

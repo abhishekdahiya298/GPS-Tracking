@@ -3,7 +3,8 @@ import { getDb, schema } from "@rio-gps/db";
 import { and, eq, gte, inArray, isNotNull, isNull, lte, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
-import type { DriverAuth } from "./driver-app";
+import { settleDriverSession, type DriverAuth } from "./driver-app";
+import { vehicleAssignedMessage } from "./driver-vehicle-model";
 import { logger } from "./logger";
 import { sendPushMessages } from "./push";
 import { NotFoundError, UnauthenticatedError as UnauthorizedError, ValidationError } from "./errors";
@@ -100,7 +101,9 @@ export async function respondToRequest(auth: DriverAuth, rowId: string, accept: 
   const link: AppLink = accept ? "active" : "declined";
   await getDb().update(schema.drivers).set({ appLink: link, appLinkAt: new Date(), updatedAt: new Date() }).where(eq(schema.drivers.id, row.id));
   await writeAudit({ action: accept ? "driver.request_accepted" : "driver.request_declined", actorUserId: null, organizationId: row.organizationId, targetType: "driver", targetId: row.id, metadata: {}, ipAddress: null, userAgent: null });
-  return { companies: await driverCompanies(auth), requests: await driverRequests(auth) };
+  // Signed in on their own account: the sign-in now belongs to the company they accepted.
+  const now = accept ? await settleDriverSession(auth) : auth;
+  return { companies: await driverCompanies(now), requests: await driverRequests(now) };
 }
 
 /**
@@ -279,6 +282,38 @@ export async function notifyDriverRequest(organizationId: string, phone: string 
     return sent;
   } catch (err) {
     logger.error("driver_links.notify_failed", { organizationId }, err);
+    return 0;
+  }
+}
+
+/**
+ * The owner gave this driver a truck (PATCH /api/drivers/:id {vehicleId}): the driver's phone gets
+ * "Dhillon Transport assigned you Truck 101" and the app refreshes Today. Only for a driver who
+ * accepted the company (it can't reach a number that hasn't). Best effort.
+ */
+export async function notifyVehicleAssigned(organizationId: string, driverId: string, vehicleId: string): Promise<number> {
+  try {
+    const db = getDb();
+    const [d] = await db
+      .select({ phone: schema.drivers.phone, appLink: schema.drivers.appLink, status: schema.drivers.status, orgName: schema.organizations.name })
+      .from(schema.drivers)
+      .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
+      .where(and(eq(schema.drivers.id, driverId), eq(schema.drivers.organizationId, organizationId)));
+    if (!d || d.appLink !== "active" || d.status !== "active") return 0;
+    const [v] = await db.select({ name: schema.vehicles.name }).from(schema.vehicles).where(and(eq(schema.vehicles.id, vehicleId), eq(schema.vehicles.organizationId, organizationId)));
+    if (!v) return 0;
+    const rows = await db
+      .select({ token: schema.driverAppSessions.pushToken })
+      .from(schema.driverAppSessions)
+      .innerJoin(schema.drivers, eq(schema.drivers.id, schema.driverAppSessions.driverId))
+      .where(and(d.phone ? eq(schema.drivers.phone, d.phone) : eq(schema.drivers.id, driverId), isNull(schema.driverAppSessions.revokedAt), isNotNull(schema.driverAppSessions.pushToken)));
+    const tokens = [...new Set(rows.map((r) => r.token!).filter(Boolean))];
+    if (!tokens.length) return 0;
+    const msg = vehicleAssignedMessage(d.orgName, v.name);
+    const { sent } = await sendPushMessages(tokens.map((to) => ({ to, ...msg, data: { type: "vehicle_assigned", vehicleId }, sound: "default" as const, channelId: "alerts" })));
+    return sent;
+  } catch (err) {
+    logger.error("driver_links.vehicle_notify_failed", { organizationId }, err);
     return 0;
   }
 }

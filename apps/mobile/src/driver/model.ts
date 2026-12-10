@@ -242,3 +242,18 @@ export function failReason(reason: string | null | undefined): string {
   if (!r || /didn.t go through/i.test(r)) return ".";
   return `: ${r}.`;
 }
+
+/**
+ * The line under the truck's name on Today (D3B): its year/make/model (or type), and the company
+ * that assigned it when that isn't the company this sign-in shows ("· Bravo Haul").
+ */
+export function vehicleLine(vehicle: { description?: string | null; company?: { id: string; name: string } } | null, typeName: string | null, homeCompanyId: string): string {
+  if (!vehicle) return "Your company can assign a vehicle to you.";
+  const what = vehicle.description || typeName || "Vehicle details pending";
+  return vehicle.company && vehicle.company.id !== homeCompanyId ? `${what} · ${vehicle.company.name}` : what;
+}
+
+/** Notifications that change the driver's company or truck: ask for them again at once instead of within a minute. */
+export function refreshesToday(type: unknown): boolean {
+  return type === "vehicle_assigned";
+}
