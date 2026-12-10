@@ -61,7 +61,7 @@ export const LoadCard = memo(function LoadCard({ load, broker, onPress, now }: {
   const { timeZone } = useFleet();
   const eta = etaText(load, timeZone);
   const addr = useAddress(load.lastPosition?.latitude, load.lastPosition?.longitude);
-  const where = load.lastPosition ? `${addr?.label ?? NO_PLACE_TEXT} · ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : "No position yet";
+  const where = load.lastPosition ? `${addr?.label ?? NO_PLACE_TEXT} · ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : load.stale ? "No position yet" : "Waiting for first location";
   return (
     <PressableScale onPress={() => onPress(load.id)} style={[styles.card, { backgroundColor: w.bg, borderColor: w.border }]} accessibilityRole="button" accessibilityLabel={`Load ${load.reference}, ${st.label}`}>
       <View style={[styles.edge, { backgroundColor: c.fg }]} />
@@ -96,7 +96,7 @@ export const LoadCard = memo(function LoadCard({ load, broker, onPress, now }: {
         <View style={[styles.warn, { backgroundColor: c.bg }]}>
           <Ionicons name={load.stale ? "location-outline" : "alert-circle-outline"} size={15} color={c.fg} />
           <Text style={[styles.warnText, { color: c.fg }]} numberOfLines={1}>
-            {load.stale && load.lastPosition ? `${st.label} · last seen ${agoText(load.lastPosition.at, now)}` : st.label}
+            {`${st.label}${st.note ? ` · ${st.note}` : ""}${load.stale && load.lastPosition ? ` · last seen ${agoText(load.lastPosition.at, now)}` : ""}`}
           </Text>
         </View>
       ) : null}

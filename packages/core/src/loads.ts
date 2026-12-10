@@ -55,6 +55,42 @@ export function reachedExtraStops(status: LoadStatus, stopIndex: number | null |
   return Math.max(0, Math.min(extraCount, stopIndex - 1 + atStop));
 }
 
+/** A stop as stored on a load or as an edit sends it (reachedStopChange). */
+export interface LockedStop {
+  kind?: string;
+  name?: string | null;
+  address: string;
+  latitude: number;
+  longitude: number;
+  radiusM?: number | null;
+  appointmentAt?: string | Date | null;
+  number?: string | null;
+  timeZone?: string | null;
+}
+
+/**
+ * What an edit changes on a stop the load already reached, or null when it sends the stop as it
+ * was. Reached stops are locked whole (2026-12-11): kind, place, name, address, appointment (a new
+ * one would rewrite the on-time / late verdict after the fact), its number, radius and zone.
+ * Forms send times to the minute and empty text as null, so those compare loosely; a zone left
+ * out (older app builds) means "keep".
+ */
+export function reachedStopChange(stored: LockedStop, sent: LockedStop): "kind" | "place" | "name" | "address" | "appointment" | "number" | "radius" | "timeZone" | null {
+  const text = (v: string | null | undefined) => (v ?? "").trim().replace(/\s+/g, " ");
+  const ms = (v: string | Date | null | undefined) => (v == null || v === "" ? null : new Date(v).getTime());
+  if ((stored.kind ?? null) !== (sent.kind ?? null)) return "kind";
+  if (Math.abs(stored.latitude - sent.latitude) >= 1e-6 || Math.abs(stored.longitude - sent.longitude) >= 1e-6) return "place";
+  if (text(stored.name) !== text(sent.name)) return "name";
+  if (text(stored.address) !== text(sent.address)) return "address";
+  const a = ms(stored.appointmentAt);
+  const b = ms(sent.appointmentAt);
+  if ((a === null) !== (b === null) || (a !== null && b !== null && Math.abs(a - b) >= 60_000)) return "appointment";
+  if (text(stored.number) !== text(sent.number)) return "number";
+  if (sent.radiusM != null && stored.radiusM != null && stored.radiusM !== sent.radiusM) return "radius";
+  if (sent.timeZone !== undefined && (stored.timeZone ?? null) !== (sent.timeZone ?? null)) return "timeZone";
+  return null;
+}
+
 export const LOAD_RADIUS_MIN_M = 100;
 export const LOAD_RADIUS_MAX_M = 5_000;
 export const LOAD_RADIUS_DEFAULT_M = 500;
@@ -217,6 +253,66 @@ export interface LoadSignal<P> {
 }
 
 /**
+ * Heading to pickup, not paused, not stale and no position yet: "Waiting for first location"
+ * (never "Location off": the driver may have signed in seconds ago). Later stages were reached by
+ * positions, so they always have one. Clients work it out from the summary.
+ */
+export function awaitingFirstLocation(l: { status: LoadStatus | string; startsLater?: boolean; stale: boolean; sharingStopped: boolean; hasPosition: boolean }): boolean {
+  return l.status === "tracking" && !l.startsLater && !l.stale && !l.sharingStopped && !l.hasPosition;
+}
+
+/** Dashboard grouping (web A45 and both apps): one rule for tiles, ring, map chips, pills and chips. */
+export type LoadLook = "on_time" | "late" | "off" | "waiting";
+
+export interface LoadLookInput {
+  status: LoadStatus | string;
+  /** A phone load waiting its turn (phoneLoadTurn): reads like a load not started yet. */
+  startsLater?: boolean;
+  stale: boolean;
+  sharingStopped: boolean;
+  hasPosition: boolean;
+  /** The ETA is past the next appointment, or that appointment passed unreached. */
+  late: boolean;
+  /** The next stop's appointment passed unreached (appointmentStatus state "missed"). */
+  missed: boolean;
+}
+
+/**
+ * One rule for web loadLook, the owner app's pill and the broker app's chips (2026-12-11):
+ * - a missed appointment is Late, even before the driver accepts;
+ * - not started (invited / starts later) is Waiting;
+ * - Late (ETA or appointment) wins over Location off / No signal / paused: the location problem is
+ *   then a second line (loadSignalNote), so the Late counts agree everywhere;
+ * - no position yet and not stale: Waiting (for the first location), not off.
+ */
+export function loadLook(l: LoadLookInput): LoadLook {
+  if (l.missed) return "late";
+  if (l.status === "invited" || l.startsLater) return "waiting";
+  if (l.late) return "late";
+  if (l.stale || l.sharingStopped) return "off";
+  if (!l.hasPosition) return awaitingFirstLocation(l) ? "waiting" : "off";
+  return "on_time";
+}
+
+/** The location side of a load, said on its own (a second line under a Late pill). */
+export type LoadSignalNote = "paused" | "location_off" | "no_signal" | "first_location";
+
+export const LOAD_SIGNAL_WORDS: Record<LoadSignalNote, string> = {
+  paused: "Sharing stopped",
+  location_off: "Location off",
+  no_signal: "No signal",
+  first_location: "Waiting for first location"
+};
+
+export function loadSignalNote(l: Omit<LoadLookInput, "late" | "missed"> & { trackingMode: "phone" | "vehicle" }): LoadSignalNote | null {
+  if (!isLoadTracking(l.status as LoadStatus) || l.startsLater) return null;
+  if (l.sharingStopped) return "paused";
+  if (l.stale) return l.trackingMode === "vehicle" ? "no_signal" : "location_off";
+  if (awaitingFirstLocation(l)) return "first_location";
+  return null;
+}
+
+/**
  * One rule for "is this load's location off", so the driver card and the load card agree
  * (2026-12-10, Priya Nair: Drivers said "Driving · 60 mph", the load said "Location off").
  *
@@ -234,6 +330,10 @@ export function loadSignal<P extends { at: Date }>(i: LoadSignalInput<P>, now: D
   const phone = i.trackingMode === "phone" ? i.phone ?? null : null;
   const p = phone?.position ?? null;
   if (p && p.at.getTime() >= i.startedAt.getTime() - PHONE_CLOCK_SLACK_MS && p.at.getTime() <= now.getTime() + PHONE_CLOCK_SLACK_MS && (!position || p.at > position.at)) position = p;
+  // Signed in, location not refused, but nothing heard since the load started (no position for the
+  // load, none from the phone since then): waiting for the first location, like the driver's own
+  // app (stale only LOAD_STALE_MINUTES after the start), never "Location off" at once (2026-12-11).
+  if (phone && phone.appState === "stale" && !position) return { stale: isLoadPositionStale(i.startedAt, now), position };
   if (phone && phone.appState !== "no_app") return { stale: phone.appState !== "sharing", position };
   return { stale: isLoadPositionStale(position?.at ?? i.startedAt, now), position };
 }

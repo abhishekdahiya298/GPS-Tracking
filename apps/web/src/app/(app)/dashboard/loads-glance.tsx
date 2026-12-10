@@ -15,7 +15,8 @@ import { api } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import { mainCluster } from "@/lib/map-fit";
 import { preferredStyleUrl } from "@/lib/map-style";
-import { loadLook, shortPlace, type LoadLook } from "@/lib/load-meta";
+import { loadLook, shortPlace, waitingForFirstLocation, type LoadLook } from "@/lib/load-meta";
+import { LOAD_SIGNAL_WORDS } from "@rio-gps/core/loads";
 import type { LoadSummaryDto } from "@/lib/loads";
 
 const REFRESH_MS = 30_000;
@@ -38,6 +39,7 @@ function lateText(m: number | null | undefined) {
 function markerSub(l: LoadSummaryDto, look: LoadLook) {
   if (look === "late") return lateText(l.eta?.lateByMinutes);
   if (look === "off") return l.sharingStopped ? "Driver paused" : "Location off";
+  if (look === "waiting" && waitingForFirstLocation(l)) return LOAD_SIGNAL_WORDS.first_location;
   if (l.status === "at_pickup") return "At pickup";
   if (l.status === "at_delivery") return "At delivery";
   return "On time";

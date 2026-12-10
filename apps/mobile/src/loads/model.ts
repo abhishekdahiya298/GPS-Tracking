@@ -1,6 +1,6 @@
 import { stopTime, etaStop, viewerTime, type StopPlace } from "@rio-gps/core/stop-time";
 import { appointmentStatus, appointmentWords, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
-import { deliveryPunctuality, type LoadDistance } from "@rio-gps/core/loads";
+import { deliveryPunctuality, LOAD_SIGNAL_WORDS, loadLook as coreLoadLook, loadSignalNote, type LoadDistance, type LoadLook } from "@rio-gps/core/loads";
 import { driverLastSeen, driverStatus, sinceText } from "@rio-gps/core/driver-status";
 import { durationText } from "../trips/model";
 /**
@@ -100,6 +100,8 @@ export interface LoadState {
   tone: Tone;
   /** Needs someone to act: location off, late, sharing stopped. */
   attention: boolean;
+  /** Under a Late pill: the location problem too ("Location off"), said as a second line; else null. */
+  note: string | null;
 }
 
 type ApptFields = Partial<Pick<LoadSummary, "pickup" | "delivery" | "intermediateStops" | "stopIndex">>;
@@ -122,21 +124,50 @@ export function missedText(l: Pick<LoadSummary, "status" | "eta"> & ApptFields, 
   return a?.state === "missed" && l.pickup && l.delivery ? appointmentWords({ pickup: l.pickup, delivery: l.delivery, intermediateStops: l.intermediateStops }, a, { now }) : null;
 }
 
-export function loadState(l: Pick<LoadSummary, "status" | "stale" | "sharingStopped" | "eta" | "trackingMode" | "driverName" | "vehicle"> & ApptFields, now = Date.now()): LoadState {
-  if (l.status === "delivered") return { label: "Delivered", tone: "neutral", attention: false };
-  if (l.status === "cancelled") return { label: "Cancelled", tone: "neutral", attention: false };
-  if (l.status === "declined") return { label: "Declined", tone: "bad", attention: true };
-  if (l.sharingStopped) return { label: "Sharing stopped", tone: "bad", attention: true };
-  if (l.stale) return { label: l.trackingMode === "vehicle" ? "No signal" : "Location off", tone: "bad", attention: true };
-  // The appointment passed and the stop isn't reached: Late, never a green "In transit" (2026-12-10).
-  if (loadAppointment(l, now)?.state === "missed") return { label: "Late", tone: "bad", attention: true };
-  if (l.status === "invited") return { label: l.trackingMode === "phone" ? "Waiting for driver" : "Not started", tone: "warn", attention: false };
-  // How late, like the load page: "About 25 min late".
-  if (l.eta?.late) return { label: l.eta.lateByMinutes != null ? `About ${durationText(Math.round(l.eta.lateByMinutes))} late` : "Late", tone: "bad", attention: true };
-  if (l.status === "at_pickup") return { label: "At pickup", tone: "brand", attention: false };
-  if (l.status === "at_delivery") return { label: "At delivery", tone: "brand", attention: false };
-  if (l.status === "tracking") return { label: "To pickup", tone: "good", attention: false };
-  return { label: "In transit", tone: "good", attention: false };
+/**
+ * The one dashboard rule (core loadLook), the same as the website's: a missed appointment or a late
+ * ETA is Late even with the location off; no position yet (not stale) waits for the first location.
+ */
+export function loadLook(l: Pick<LoadSummary, "status" | "stale" | "sharingStopped" | "eta"> & Partial<Pick<LoadSummary, "startsLater" | "lastPosition">> & ApptFields, now = Date.now()): LoadLook {
+  return coreLoadLook({
+    status: l.status,
+    startsLater: l.startsLater,
+    stale: l.stale,
+    sharingStopped: l.sharingStopped,
+    // Older callers may leave the position out: then it doesn't count as missing.
+    hasPosition: l.lastPosition !== null,
+    late: isLoadLate(l, now),
+    missed: loadAppointment(l, now)?.state === "missed"
+  });
+}
+
+/** The location side said on its own ("Location off", "No signal", "Sharing stopped", "Waiting for first location"), or null. */
+export function signalNote(l: Pick<LoadSummary, "status" | "stale" | "sharingStopped" | "trackingMode"> & Partial<Pick<LoadSummary, "startsLater" | "lastPosition">>): string | null {
+  const n = loadSignalNote({ status: l.status, startsLater: l.startsLater, stale: l.stale, sharingStopped: l.sharingStopped, hasPosition: l.lastPosition !== null, trackingMode: l.trackingMode });
+  return n ? LOAD_SIGNAL_WORDS[n] : null;
+}
+
+export function loadState(l: Pick<LoadSummary, "status" | "stale" | "sharingStopped" | "eta" | "trackingMode" | "driverName" | "vehicle"> & Partial<Pick<LoadSummary, "startsLater" | "lastPosition">> & ApptFields, now = Date.now()): LoadState {
+  if (l.status === "delivered") return { label: "Delivered", tone: "neutral", attention: false, note: null };
+  if (l.status === "cancelled") return { label: "Cancelled", tone: "neutral", attention: false, note: null };
+  if (l.status === "declined") return { label: "Declined", tone: "bad", attention: true, note: null };
+  const look = loadLook(l, now);
+  const note = signalNote(l);
+  // Late wins the pill, like the website (2026-12-11); a location problem is then the second line.
+  if (look === "late") {
+    // The appointment passed and the stop isn't reached: Late, never a green "In transit" (2026-12-10).
+    if (loadAppointment(l, now)?.state === "missed" || !l.eta?.late) return { label: "Late", tone: "bad", attention: true, note };
+    // How late, like the load page: "About 25 min late".
+    return { label: l.eta.lateByMinutes != null ? `About ${durationText(Math.round(l.eta.lateByMinutes))} late` : "Late", tone: "bad", attention: true, note };
+  }
+  if (l.sharingStopped) return { label: "Sharing stopped", tone: "bad", attention: true, note: null };
+  if (l.stale) return { label: l.trackingMode === "vehicle" ? "No signal" : "Location off", tone: "bad", attention: true, note: null };
+  if (l.status === "invited") return { label: l.trackingMode === "phone" ? "Waiting for driver" : "Not started", tone: "warn", attention: false, note: null };
+  if (look === "waiting" && note) return { label: note, tone: "warn", attention: false, note: null };
+  if (l.status === "at_pickup") return { label: "At pickup", tone: "brand", attention: false, note: null };
+  if (l.status === "at_delivery") return { label: "At delivery", tone: "brand", attention: false, note: null };
+  if (l.status === "tracking") return { label: "To pickup", tone: "good", attention: false, note: null };
+  return { label: "In transit", tone: "good", attention: false, note: null };
 }
 
 /** Short place name: the stop's name, or the start of its address. */
@@ -236,7 +267,7 @@ export function countLoads(loads: LoadSummary[]): Record<LoadFilter, number> & {
     waiting: open.filter((l) => l.status === "invited").length,
     done: loads.length - open.length,
     onTime: open.filter((l, i) => l.status !== "invited" && !states[i]!.attention).length,
-    late: open.filter((l) => isLoadLate(l)).length,
+    late: open.filter((l) => loadLook(l) === "late").length,
     off: open.filter((l) => l.stale || l.sharingStopped).length
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLoadLate, loadLook, loadMotion, loadStatusLabel, needsAttention, shortPlace } from "./load-meta";
+import { isLoadLate, loadLook, loadMotion, loadStatusLabel, needsAttention, shortPlace, waitingForFirstLocation } from "./load-meta";
 import { isOnRoad } from "./load-list-core";
 
 const now = Date.parse("2026-11-02T12:00:00Z");
@@ -41,7 +41,17 @@ describe("loadLook (dashboard and loads map grouping)", () => {
   it("silent, paused or never seen is location off", () => {
     expect(loadLook({ ...base, stale: true })).toBe("off");
     expect(loadLook({ ...base, sharingStopped: true })).toBe("off");
-    expect(loadLook({ ...base, lastPosition: null })).toBe("off");
+    expect(loadLook({ ...base, lastPosition: null, stale: true })).toBe("off");
+  });
+  it("no position yet and not stale: waiting for the first location, not off (2026-12-11)", () => {
+    expect(loadLook({ ...base, status: "tracking", lastPosition: null })).toBe("waiting");
+    expect(waitingForFirstLocation({ ...base, status: "tracking", lastPosition: null })).toBe(true);
+    expect(waitingForFirstLocation({ ...base, status: "tracking", lastPosition: null, stale: true })).toBe(false);
+    // A missed appointment still wins.
+    expect(loadLook({ ...base, status: "tracking", lastPosition: null, appointment: { state: "missed" } as never })).toBe("late");
+  });
+  it("late wins over paused sharing too, like the apps", () => {
+    expect(loadLook({ ...base, sharingStopped: true, eta: { late: true } })).toBe("late");
   });
   it("otherwise on time", () => {
     expect(loadLook(base)).toBe("on_time");

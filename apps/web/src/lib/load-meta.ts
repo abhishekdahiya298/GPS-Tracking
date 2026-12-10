@@ -1,4 +1,4 @@
-import type { LoadStatus } from "@rio-gps/core/loads";
+import { awaitingFirstLocation, loadLook as coreLoadLook, type LoadLook, type LoadStatus } from "@rio-gps/core/loads";
 import { isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import type { StatusTone } from "@/components/app/status-badge";
 
@@ -111,15 +111,26 @@ export function needsAttention(l: MotionInput): boolean {
   return isLoadLate(l) || l.stale || l.sharingStopped;
 }
 
-export type LoadLook = "on_time" | "late" | "off" | "waiting";
+export type { LoadLook };
 
-/** Dashboard grouping (A45): one rule for the tiles, the ring, the map chips and the cards. */
+/**
+ * Dashboard grouping (A45): one rule for the tiles, the ring, the map chips and the cards, and the
+ * same one the apps use (core loadLook): a missed appointment or a late ETA reads Late even with the
+ * location off; no position yet (not stale) is waiting for the first location, not off.
+ */
 export function loadLook(l: MotionInput & { status: string }): LoadLook {
-  // A missed appointment reads Late even before the driver accepts (2026-12-10).
-  if (l.appointment?.state === "missed") return "late";
-  if (l.status === "invited" || l.startsLater) return "waiting";
-  if (isLoadLate(l)) return "late";
-  if (l.stale || l.sharingStopped || !l.lastPosition) return "off";
-  return "on_time";
+  return coreLoadLook({
+    status: l.status,
+    startsLater: l.startsLater,
+    stale: l.stale,
+    sharingStopped: l.sharingStopped,
+    hasPosition: Boolean(l.lastPosition),
+    late: isLoadLate(l),
+    missed: l.appointment?.state === "missed"
+  });
 }
 
+/** No position yet, tracking and not stale: "Waiting for first location" (core awaitingFirstLocation). */
+export function waitingForFirstLocation(l: Pick<MotionInput, "status" | "startsLater" | "stale" | "sharingStopped" | "lastPosition">): boolean {
+  return awaitingFirstLocation({ ...l, hasPosition: Boolean(l.lastPosition) });
+}

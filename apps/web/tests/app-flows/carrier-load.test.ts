@@ -15,7 +15,7 @@ import { draftsFrom, stopsPayload } from "../../../mobile/src/loads/stops";
 import { apptWhen, etaText, isLoadLate, loadAppointment, loadState, missedText, type LoadDetail, type LoadSummary, type DriverItem } from "../../../mobile/src/loads/model";
 import { apptClock, arrivalLine, currentLoad, driverAppointment, driverStop, loadPill, todayLoads, type DriverLoad } from "../../../mobile/src/driver/model";
 import { alertTitle, type AlertsResponse } from "../../../mobile/src/alerts/model";
-import { appClient, BASE, captured, driverCodeSignIn, expectApiError, fileForm, fix, hasZoneAbbr, northOf, ownerSignIn, pdf, PNG, waitForCaptured, webSession, type AppClient } from "./helpers";
+import { appClient, BASE, captured, driverCodeSignIn, expectApiError, fileForm, freeDriver, fix, hasZoneAbbr, northOf, ownerSignIn, pdf, PNG, waitForCaptured, webSession, type AppClient } from "./helpers";
 
 const OWNER = "demo-plan-rio-fleet-admin@example.com";
 const DRIVER_PHONE = "+19055550115"; // Harjit Singh, Demo · RIO Fleet
@@ -70,6 +70,8 @@ async function crossCheck(step: string) {
 
 beforeAll(async () => {
   owner = await ownerSignIn(OWNER);
+  // The seed's load under way for this driver would make the flow's load "Starts later" (W-7).
+  await freeDriver(owner, DRIVER_PHONE);
   driver = await driverCodeSignIn(DRIVER_PHONE);
 });
 
@@ -254,8 +256,8 @@ describe("driver: Today, the load, every stop", () => {
     expect(after.intermediateStops?.map((s) => s.name)).toEqual([P2.name, D1.name]);
     // A reached stop can't move or go.
     const moved = stopsPayload(drafts).map((s, i) => (i === 0 ? { ...s, latitude: s.latitude + 0.05 } : s));
-    expect((await expectApiError(owner.api.send(`loads/${loadId}`, { method: "PATCH", body: { intermediateStops: moved } }))).status).toBe(400);
-    expect((await expectApiError(owner.api.send(`loads/${loadId}`, { method: "PATCH", body: { intermediateStops: stopsPayload(drafts).slice(1) } }))).status).toBe(400);
+    expect((await expectApiError(owner.api.send(`loads/${loadId}`, { method: "PATCH", body: { intermediateStops: moved } }))).status).toBe(409);
+    expect((await expectApiError(owner.api.send(`loads/${loadId}`, { method: "PATCH", body: { intermediateStops: stopsPayload(drafts).slice(1) } }))).status).toBe(409);
     // The first pickup can't change after pickup.
     expect((await expectApiError(owner.api.send(`loads/${loadId}`, { method: "PATCH", body: { pickup: { ...P1, latitude: 43.7, appointmentAt: null, timeZone: null } } }))).status).toBe(400);
   });
@@ -269,7 +271,8 @@ describe("driver: Today, the load, every stop", () => {
       await owner.api.send(`loads/${loadId}`, { method: "PATCH", body: { intermediateStops: stopsPayload(draftsFrom(o.intermediateStops!, o.status, o.stopIndex)) } });
       throw err;
     });
-    expect(e.status).toBe(400);
+    expect(e.status).toBe(409);
+    expect(e.message).toMatch(/already reached can't change/i);
   });
 
   it("stale (queued, older) points are kept out of the status; paused sharing ignores points", async () => {

@@ -13,7 +13,7 @@ import { stopTime, stopZone } from "@rio-gps/core/stop-time";
 import { startOfLocalDay, toWallTime } from "@rio-gps/core/timezones";
 import type { ChipTone, Meaning } from "../components/chipMeaning";
 import { durationText } from "../trips/model";
-import { deliveredAt, deliveredVerdict, isEnded, isLoadLate, missedText, stopTown, time, type LoadStop, type LoadSummary } from "./model";
+import { deliveredAt, deliveredVerdict, isEnded, loadLook, missedText, stopTown, time, type LoadStop, type LoadSummary } from "./model";
 
 /* ---------- Filter chips (B1) ---------- */
 
@@ -41,7 +41,8 @@ export function brokerChipsOf(l: LoadSummary, now = Date.now()): BrokerFilter[] 
   }
   if (l.status === "tracking" || l.status === "in_transit" || l.status === "at_delivery") out.push("road");
   if (l.status === "at_pickup") out.push("pickup");
-  if (isLoadLate(l, now) && !locationOff(l)) out.push("late");
+  // Late wins, like the website (core loadLook): a late load with its location off is under both.
+  if (loadLook(l, now) === "late") out.push("late");
   if (locationOff(l)) out.push("off");
   if (l.status === "invited") out.push("later");
   return out;
@@ -144,7 +145,11 @@ export function progressText(l: LoadSummary, now = Date.now(), long = false): { 
     const until = inText(at, now);
     return { text: `Pickup ${long ? stopTime(l.pickup, at, "12h", false, now) : dayTime(at, l.pickup, nowD)}`, after: until ? { label: long ? `Starts ${until}` : until, tone: "quiet" } : null };
   }
-  if (locationOff(l)) return { text: `${stop} · no ETA, ${l.trackingMode === "vehicle" && !l.sharingStopped ? "no signal" : "location is off"}`, after: null };
+  if (locationOff(l)) {
+    // Late still shows (the pill says Late): "Missed 10:30 AM EST appt · 1 h ago" after the location words.
+    const missedOff = missedText(l, now);
+    return { text: `${stop} · no ETA, ${l.trackingMode === "vehicle" && !l.sharingStopped ? "no signal" : "location is off"}`, after: missedOff ? { label: missedOff, tone: "bad" } : null };
+  }
   if (l.status === "at_pickup") return { text: `${stop} · at pickup`, after: null };
   if (l.status === "at_delivery") return { text: `${stop} · at delivery`, after: null };
   // "Missed 10:30 AM EST appt · 1 h 12 min ago": the appointment passed and the stop isn't reached.
@@ -159,8 +164,8 @@ export function progressText(l: LoadSummary, now = Date.now(), long = false): { 
 /** The bar's colour: late red, location off grey, delivered green, else brand blue. */
 export function progressTone(l: LoadSummary): ChipTone {
   if (l.status === "delivered") return "good";
+  if (loadLook(l) === "late") return "bad";
   if (locationOff(l)) return "neutral";
-  if (isLoadLate(l)) return "bad";
   return "brand";
 }
 

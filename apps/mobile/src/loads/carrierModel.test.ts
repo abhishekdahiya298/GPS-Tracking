@@ -161,6 +161,10 @@ describe("carrierLoadPill", () => {
     expect(carrierLoadPill(load({ stale: true, trackingMode: "phone" })).label).toBe("Location off");
     expect(carrierLoadPill(load({ status: "delivered" })).meaning).toBe("delivered");
   });
+  it("late with the location off reads Late; no position yet reads Waiting for first location (2026-12-11)", () => {
+    expect(carrierLoadPill(load({ stale: true, trackingMode: "phone", eta: { target: "delivery", at: "2026-12-10T21:05:00Z", distanceM: 1, lateByMinutes: 25, late: true } }))).toEqual({ label: "Late", meaning: "late" });
+    expect(carrierLoadPill(load({ status: "tracking", trackingMode: "phone", lastPosition: null, eta: null }))).toEqual({ label: "Waiting for first location", meaning: "waiting" });
+  });
 });
 
 describe("bugs 17 and 18 (2026-12-10)", () => {

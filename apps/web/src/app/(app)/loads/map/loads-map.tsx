@@ -24,7 +24,8 @@ import { Button, IconButton } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import { mainCluster } from "@/lib/map-fit";
-import { loadStatusLabel, loadLook, loadMotion, MOTION_META, needsAttention, shortPlace, type LoadLook, type LoadMotion } from "@/lib/load-meta";
+import { loadStatusLabel, loadLook, loadMotion, MOTION_META, needsAttention, shortPlace, waitingForFirstLocation, type LoadLook, type LoadMotion } from "@/lib/load-meta";
+import { LOAD_SIGNAL_WORDS } from "@rio-gps/core/loads";
 import type { LoadDetailDto, LoadSummaryDto } from "@/lib/loads";
 import { progress, ProgressLine, ShareLinkDialog, StopsTimeline } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
@@ -598,7 +599,7 @@ function FollowChip({ r }: { r: Row }) {
   if (r.look === "waiting")
     return (
       <span className="inline-flex h-5 items-center gap-1 rounded-full bg-muted px-1.5 text-2xs font-semibold text-muted-foreground">
-        <Clock className="size-3" aria-hidden="true" /> Not started
+        <Clock className="size-3" aria-hidden="true" /> {waitingForFirstLocation(l) ? LOAD_SIGNAL_WORDS.first_location : "Not started"}
       </span>
     );
   return l.trackingMode === "vehicle" ? (
@@ -621,7 +622,7 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
   const color = LOOK_COLOR[r.look];
   const pw = l.paperwork;
   const late = r.look === "late";
-  const statusText = late && l.appointment?.state === "missed" ? (appointmentWords(l, l.appointment, { format: t.timeFormat }) ?? "Late") : late && l.eta?.lateByMinutes ? `Late ${l.eta.lateByMinutes >= 60 ? `${Math.floor(l.eta.lateByMinutes / 60)} h ${l.eta.lateByMinutes % 60} min` : `${l.eta.lateByMinutes} min`}` : r.look === "waiting" ? (l.startsLater ? "Starts later" : "Not started") : loadStatusLabel(l);
+  const statusText = late && l.appointment?.state === "missed" ? (appointmentWords(l, l.appointment, { format: t.timeFormat }) ?? "Late") : late && l.eta?.lateByMinutes ? `Late ${l.eta.lateByMinutes >= 60 ? `${Math.floor(l.eta.lateByMinutes / 60)} h ${l.eta.lateByMinutes % 60} min` : `${l.eta.lateByMinutes} min`}` : r.look === "waiting" ? (l.startsLater ? "Starts later" : waitingForFirstLocation(l) ? LOAD_SIGNAL_WORDS.first_location : "Not started") : loadStatusLabel(l);
   const silentMin = l.lastPosition ? Math.round((now - Date.parse(l.lastPosition.at)) / 60_000) : null;
   return (
     <div
