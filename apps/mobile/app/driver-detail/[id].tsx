@@ -7,13 +7,13 @@ import { Button } from "@/components/ui";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
 import { loadsApi } from "@/loads/api";
 import { useRole } from "@/loads/RoleProvider";
+import { attentionPill } from "@/docs/model";
+import { DocumentsEntry } from "@/docs/parts";
 import { agoText, driverState, licenceChip, licenceDays } from "@/loads/model";
 import { LoadCard, ToneChip, toneColors } from "@/loads/parts";
 import { usePolled } from "@/loads/useLoads";
 import { useAddress } from "@/map/useAddress";
 import { colors, radius, space, themed, type } from "@/theme";
-
-const KIND_LABEL: Record<string, string> = { licence: "Driver's licence", license: "Driver's licence", medical: "Medical card", contract: "Contract / hire papers", id: "ID / work permit", insurance: "Insurance", other: "Other" };
 
 /** A driver (O4 with F6): what they are doing, their load, call, ask for location, licence and documents. */
 export default function DriverDetail() {
@@ -115,18 +115,13 @@ export default function DriverDetail() {
               </Text>
             </View>
           </View>
-          {(docs.data ?? []).map((doc) => (
-            <View key={doc.id} style={[styles.row, styles.docRow]}>
-              <Ionicons name="document-text-outline" size={20} color={colors.mutedForeground} />
-              <View style={styles.flex}>
-                <Text style={styles.body} numberOfLines={1}>{doc.title || KIND_LABEL[doc.kind] || doc.kind}</Text>
-                <Text style={type.caption}>{doc.expiresOn ? `Expires ${doc.expiresOn}` : `Added ${new Date(doc.createdAt).toLocaleDateString()}`}</Text>
-              </View>
-            </View>
-          ))}
-          {docs.data && docs.data.length === 0 ? <Text style={type.caption}>No documents yet. Add them on the website: driver › Driver documents.</Text> : null}
-          {docs.error && !docs.data ? <Text style={type.caption}>{docs.error}</Text> : null}
         </Card>
+        <DocumentsEntry
+          count={docs.data ? docs.data.length : null}
+          pill={docs.data ? attentionPill(docs.data) : null}
+          sub={docs.error && !docs.data ? docs.error : docs.data && docs.data.length === 0 ? "None yet. Add them on the website." : null}
+          onPress={() => router.push({ pathname: "/driver-docs/[id]", params: { id: d.id, name: d.name } })}
+        />
       </ScrollView>
     </View>
   );
@@ -141,6 +136,5 @@ const styles = themed(() => ({
   flex: { flex: 1, minWidth: 0 },
   body: { fontSize: 14, lineHeight: 20, color: colors.foreground },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
-  docIcon: { width: 44, height: 44, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
-  docRow: { borderTopWidth: 1, borderTopColor: colors.muted, paddingTop: space.sm }
+  docIcon: { width: 44, height: 44, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" }
 }));

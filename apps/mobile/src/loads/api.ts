@@ -49,11 +49,17 @@ export interface PaperworkDoc {
   by: "driver" | "team";
   byName: string | null;
   contentType: string;
+  stop?: string;
+  /** Company documents only: what it is ("Rate confirmation") and whether it goes into the packet. */
+  label?: string;
+  includeInPacket?: boolean;
 }
 export interface LoadPaperwork {
   items: { key: string; stop: "pickup" | "delivery"; label: string; kind: "doc" | "photo"; mode: "off" | "optional" | "required"; docs: PaperworkDoc[]; due: boolean; missing: boolean }[];
   other: PaperworkDoc[];
   fuelReceipts?: PaperworkDoc[];
+  /** Company documents (rate confirmation…): the team only, never the driver. */
+  office?: PaperworkDoc[];
   requiredCount: number;
   requiredDone: number;
   missing: number;

@@ -2,6 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## App: carriers see driver, vehicle and load documents · 2026-12-10 (PR open, needs a store build for the app part)
+- Owner: "carrier can see their vehicle documents, driver documents and load documents in the app, like on the web". Designed first on the mobile canvas (page 2 · Fleet owner): new M9B Vehicle documents; Documents row on M9 Vehicle and M10 Trailer; F4 Load details with a "Load documents" block (pickup, delivery, company documents with an "In packet" info chip) and a Documents entry near the top. O4B (driver documents) reused.
+- App: Driver details → Documents · N (pill when something expires) → driver documents screen; Vehicle/trailer details → Documents · N → vehicle documents (hidden on plans without vehicle paperwork); Load details: Documents entry and the Load documents block, View on every file (fuel receipts too). View only; adding stays on the website. Viewers can view. Pure rules in `apps/mobile/src/docs/model.ts` (expiry pills reuse `expiryLabel`).
+- Opening a file: the in-app browser can't send the bearer token, so the app asks the file's own route for a 90-second ticket (`POST /api/drivers|vehicles|loads/:id/documents/:docId`, same permission as reading) and opens the GET with `?ticket=`. The ticket names one file and dies with the session or the membership (`apps/web/src/lib/document-tickets.ts`). Vehicle document lists now include `createdAt`.
+- Tests: `owner-document-tickets.itest.ts`, ticket case in `paperwork.itest.ts`, app unit tests `src/docs/model.test.ts`.
+
 ## App version 3.0.1 · 2026-12-10 (PR open)
 - TestFlight upload of 3.0.0 (29) was refused: Apple already approved a 3.0.0, so its version train is closed (errors 90062, 90186). App version is now 3.0.1; the build number still auto-increments on EAS.
 - Apple warning 90725: from April 2027 builds must use the iOS 27 SDK (Xcode 27). Current builds use iOS 26.5; move the EAS image / Expo SDK before then.
