@@ -47,7 +47,7 @@ export function FleetSheet({
     <Modal visible={visible} animationType="slide" presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"} onRequestClose={close}>
       <SafeAreaView style={styles.wrap} edges={Platform.OS === "ios" ? ["bottom"] : ["top", "bottom"]}>
         <View style={styles.head}>
-          <Text style={styles.title}>{devices.length === 1 ? "1 vehicle" : `${devices.length} vehicles`}</Text>
+          <Text style={styles.title}>{counts.all === 1 ? "1 vehicle" : `${counts.all} vehicles`}</Text>
           {/* Map / List: the list is open, so Map closes it and shows the same vehicles on the map. */}
           <View style={styles.toggle} accessibilityRole="tablist">
             <Pressable onPress={close} style={styles.toggleItem} accessibilityRole="tab" accessibilityState={{ selected: false }} accessibilityLabel="Map view">

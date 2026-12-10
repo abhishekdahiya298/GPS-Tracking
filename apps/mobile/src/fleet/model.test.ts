@@ -71,6 +71,12 @@ describe("list selection", () => {
     expect(selectDevices(fleet, "all", "  SPARE ").map((d) => d.deviceId)).toEqual(["c"]);
     expect(selectDevices(fleet, "moving", "truck 10")).toEqual([]);
   });
+  it("counts trackers only (core countFleet); a phone shows under All but no status chip", () => {
+    const phone = device({ deviceId: "p", vehicle: null, name: "Priya's phone", speed: 90, kind: "phone" });
+    expect(countByFilter([...fleet, phone])).toEqual({ all: 5, moving: 1, idle: 1, stopped: 2, offline: 1 });
+    expect(selectDevices([...fleet, phone], "all", "").map((d) => d.deviceId)).toContain("p");
+    expect(selectDevices([...fleet, phone], "moving", "").map((d) => d.deviceId)).toEqual(["b"]);
+  });
   it("does not change the list it was given", () => {
     const before = fleet.map((d) => d.deviceId);
     selectDevices(fleet, "all", "");

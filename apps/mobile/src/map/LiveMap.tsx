@@ -569,7 +569,7 @@ export default function LiveMap() {
             ) : (
               <View style={styles.sheetHead}>
                 <View style={styles.fleetHead}>
-                  <Text style={styles.fleetTitle}>{devices.length === 1 ? "1 vehicle" : `${devices.length} vehicles`}</Text>
+                  <Text style={styles.fleetTitle}>{counts.all === 1 ? "1 vehicle" : `${counts.all} vehicles`}</Text>
                   <Text style={styles.fleetSub}>{counts.moving} moving</Text>
                 </View>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>

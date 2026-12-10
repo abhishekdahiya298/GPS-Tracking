@@ -1,5 +1,5 @@
 /** Pure logic for the Home screen: greeting, fleet summary bar, and who is on the move. */
-import { STATE_META, countByFilter, fleetState, type FleetDevice, type FleetState } from "../fleet/model";
+import { STATE_META, countByFilter, fleetState, isTracker, type FleetDevice, type FleetState } from "../fleet/model";
 
 export function greeting(hour: number): string {
   if (hour >= 5 && hour < 12) return "Good morning";
@@ -26,8 +26,9 @@ export interface SummaryPart {
 
 /** The four status groups with their counts, in a fixed order, for the tiles and the coloured bar. */
 export function fleetSummary(devices: FleetDevice[]): { total: number; parts: SummaryPart[] } {
+  // Vehicles with trackers only (core countFleet), so "6 of 8 on the road" matches the website.
   const counts = countByFilter(devices);
-  const total = devices.length;
+  const total = counts.all;
   const keys: SummaryKey[] = ["moving", "idle", "stopped", "offline"];
   return {
     total,
@@ -38,7 +39,7 @@ export function fleetSummary(devices: FleetDevice[]): { total: number; parts: Su
 /** The moving vehicles, fastest first. */
 export function onTheMove(devices: FleetDevice[], limit: number): FleetDevice[] {
   return devices
-    .filter((d) => fleetState(d) === "moving")
+    .filter((d) => isTracker(d) && fleetState(d) === "moving")
     .sort((a, b) => (b.location?.speedKph ?? 0) - (a.location?.speedKph ?? 0))
     .slice(0, limit);
 }
@@ -55,8 +56,8 @@ export interface AttentionItem {
 }
 export function needsAttention(devices: FleetDevice[], name: (d: FleetDevice) => string): AttentionItem[] {
   const out: AttentionItem[] = [];
-  const offline = devices.filter((d) => fleetState(d) === "offline");
-  const never = devices.filter((d) => fleetState(d) === "never_seen");
+  const offline = devices.filter((d) => isTracker(d) && fleetState(d) === "offline");
+  const never = devices.filter((d) => isTracker(d) && fleetState(d) === "never_seen");
   const list = (ds: FleetDevice[]) => {
     const names = ds.slice(0, 2).map(name).join(", ");
     return ds.length > 2 ? `${names} and ${ds.length - 2} more` : names;
