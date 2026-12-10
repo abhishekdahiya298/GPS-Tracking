@@ -91,7 +91,8 @@ describe("driver: requests, decline, accept", () => {
   it("decline one: the broker sees Declined", async () => {
     await driver.api.post(`driver-app/loads/${declined}`, { action: "decline" });
     expect((await broker.api.get<LoadDetail>(`loads/${declined}`)).status).toBe("declined");
-    expect((await expectApiError(driver.api.post(`driver-app/loads/${declined}`, { action: "accept" }))).status).toBe(400);
+    // Accepting after a decline is a conflict (E-08).
+    expect((await expectApiError(driver.api.post(`driver-app/loads/${declined}`, { action: "accept" }))).status).toBe(409);
   });
 
   it("accept the other: tracking, an outside load", async () => {
