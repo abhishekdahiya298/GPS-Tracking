@@ -2,6 +2,10 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Edge-case testing · 2026-12-11 (PR open on fix/matrix-bugs; tests only, no product change)
+Exploratory edge cases (time-travelled load lifecycles across zones and DST, alerts, exports, concurrency, odd input, tenancy) against a production build. Bug list with steps and suspected files: `apps/web/tests/edge-cases/bugs-edge.md` (S1 1, S2 4, S3 10, S4 1). Server suite `apps/web/tests/edge-cases` (`vitest.edge-cases.config.ts`, how to run in `helpers.ts`); unit tests `apps/web/src/lib/edge-cases.test.ts`. Known bugs are `it.fails` with ids E-01..E-16; remove the mark when the fix lands.
+- **Open:** E-12 cross-company app sign-out (tenancy), E-04 late judged at departure, E-08 accept/decline race bills declined loads, E-09 declined re-dispatch ends a load under way, E-10 lost update between dispatchers; S3/S4 items in the file.
+
 ## Test matrix bugs fixed · 2026-12-10 (PR open on release/2026-12-10-b; web deploy, then a store build for the app parts)
 Every bug from the test matrix (`apps/web/e2e/matrix/bugs-matrix.md`, status table there) is fixed and its `test.fail` / `it.fails` mark removed. W-1, W-2, W-8, M-1, M-3 and most of W-6 were already fixed by #188-#190.
 - **W-7 phone loads take turns** (core `phoneLoadTurn`, web `lib/phone-load-turns.ts`): opening the driver app starts only the driver's current load (nothing under way: the one already started, else the soonest pickup); the phone feeds positions only to it. Other loads the driver has say **Starts later** on the website (lists, load page, map, dashboard "on the road" count), the owner/broker apps and the driver app, with no position, ETA, late-to-pickup, "no signal" or late alerts from the phone's other load. Loads already started by the old rule show the same way (no data change). `startsLater` on load DTOs. Integration test `phone-load-turn.itest.ts`.
