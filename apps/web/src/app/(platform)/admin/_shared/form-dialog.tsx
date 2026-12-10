@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 export type FieldSpec =
   | { name: string; label: ReactNode; kind: "text" | "email" | "tel" | "textarea" | "money"; required?: boolean; placeholder?: string; description?: ReactNode; defaultValue?: string | null; maxLength?: number; minLength?: number; numeric?: boolean; half?: boolean }
   | { name: string; label: ReactNode; kind: "select"; options: { value: string; label: string }[]; defaultValue?: string; description?: ReactNode; half?: boolean }
-  | { name: string; label: ReactNode; kind: "checkbox"; description?: ReactNode; defaultValue?: boolean }
+  | { name: string; label: ReactNode; kind: "checkbox"; description?: ReactNode; defaultValue?: boolean; half?: boolean }
   | { name: string; label: ReactNode; kind: "customer"; required?: boolean; excludeId?: string | null; description?: ReactNode }
   | { name: string; label: ReactNode; kind: "timezone"; defaultValue?: string; half?: boolean };
 
@@ -40,6 +40,7 @@ export function FormDialog({
   fields,
   confirmLabel,
   danger,
+  wide = false,
   onSubmit,
   onOpenChange
 }: {
@@ -49,6 +50,8 @@ export function FormDialog({
   fields: FieldSpec[];
   confirmLabel: string;
   danger?: boolean;
+  /** Long forms (a plan's prices): wider dialog, three "half" fields to a row, so it fits 1366×768. */
+  wide?: boolean;
   onSubmit: (v: FormValues) => Promise<void>;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -82,15 +85,15 @@ export function FormDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent size="md" title={title} description={description} {...(danger ? { role: "alertdialog" } : {})}>
+      <DialogContent size={wide ? "xl" : "md"} title={title} description={description} {...(danger ? { role: "alertdialog" } : {})}>
         <form onSubmit={submit} className="grid gap-4">
           {intro}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className={cn("grid sm:grid-cols-2", wide ? "gap-3 lg:grid-cols-3" : "gap-4")}>
             {fields.map((f, i) => {
               const id = `fd-${f.name}`;
               const full = !("half" in f && f.half);
               const wrap = (node: ReactNode) => (
-                <div key={f.name} className={cn(full && "sm:col-span-2")}>
+                <div key={f.name} className={cn(full && "sm:col-span-2", full && wide && "lg:col-span-3")}>
                   {node}
                 </div>
               );

@@ -2,20 +2,24 @@ import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, Linking, RefreshControl, ScrollView, Text, View } from "react-native";
-import { Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
+import { Card, EmptyState, Loading, SectionLabel, VehiclePicture } from "@/components/kit";
 import { Button } from "@/components/ui";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
 import { loadsApi } from "@/loads/api";
 import { useRole } from "@/loads/RoleProvider";
-import { agoText, driverState, licenceChip, licenceDays } from "@/loads/model";
-import { LoadCard, ToneChip, toneColors } from "@/loads/parts";
+import { attentionPill } from "@/docs/model";
+import { DocumentsEntry } from "@/docs/parts";
+import { driverState, licenceChip, licenceDays } from "@/loads/model";
+import { toneColors } from "@/loads/parts";
+import { InfoChip, StatusPill } from "@/components/chips";
+import { driverMeaning } from "@/components/chipMeaning";
+import { CarrierLoadCard, locate, WhereNow } from "@/loads/CarrierCards";
+import { licencePill, whereLine } from "@/loads/carrierModel";
 import { usePolled } from "@/loads/useLoads";
 import { useAddress } from "@/map/useAddress";
 import { colors, radius, space, themed, type } from "@/theme";
 
-const KIND_LABEL: Record<string, string> = { licence: "Driver's licence", license: "Driver's licence", medical: "Medical card", contract: "Contract / hire papers", id: "ID / work permit", insurance: "Insurance", other: "Other" };
-
-/** A driver (O4 with F6): what they are doing, their load, call, ask for location, licence and documents. */
+/** A driver (O4 with F6): status pill, truck chip, where now, Call and Locate, their load, licence and documents. */
 export default function DriverDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -39,8 +43,11 @@ export default function DriverDetail() {
   }
 
   const st = driverState(d, Date.now(), (k) => units.fmtSpeed(k));
+  const [stLabel, stDetail] = st.label.split(" · ");
+  const where = whereLine(d, addr?.label ?? null, now);
   const lic = licenceChip(d.licenseExpiresOn);
   const days = licenceDays(d.licenseExpiresOn);
+  const licPill = licencePill(d.licenseExpiresOn);
   const licTone = toneColors(lic.tone);
 
   async function ask() {
@@ -68,18 +75,19 @@ export default function DriverDetail() {
             <View style={styles.avatar}>
               <Ionicons name="person" size={24} color={colors.primary} />
             </View>
-            <View style={styles.flex}>
+            <View style={[styles.flex, styles.head]}>
               <Text style={type.title} numberOfLines={1}>{d.name}</Text>
-              <Text style={type.small} numberOfLines={1}>{d.vehicle ? `${d.vehicle.name}${d.vehicle.licensePlate ? ` · ${d.vehicle.licensePlate}` : ""}` : "No truck"}</Text>
+              <View style={[styles.row, styles.wrapRow]}>
+                <StatusPill label={stLabel ?? st.label} detail={stDetail} meaning={driverMeaning(st.key)} />
+                {d.vehicle ? (
+                  <InfoChip label={`${d.vehicle.name}${d.vehicle.licensePlate ? ` ${d.vehicle.licensePlate}` : ""}`} picture={<VehiclePicture type={d.vehicle.type} state={st.key === "no_signal" ? "offline" : (d.vehicle.live?.moving ?? d.vehicle.moving) ? "moving" : "stopped"} width={26} height={20} />} />
+                ) : (
+                  <InfoChip label="No truck" meaning="no_device" />
+                )}
+              </View>
             </View>
-            <ToneChip label={st.label} tone={st.tone} />
           </View>
-          {d.where ? (
-            <View style={styles.row}>
-              <Ionicons name="location-outline" size={16} color={colors.mutedForeground} />
-              <Text style={[styles.body, styles.flex]} numberOfLines={2}>{`${addr?.label ?? `${d.where.latitude.toFixed(4)}, ${d.where.longitude.toFixed(4)}`} · ${agoText(d.where.at, now)}`}</Text>
-            </View>
-          ) : null}
+          {where ? <WhereNow text={where.text} ago={where.ago} source={where.source} /> : null}
           {d.app.batteryPct != null ? (
             <View style={styles.row}>
               <Ionicons name="battery-half-outline" size={16} color={colors.mutedForeground} />
@@ -88,13 +96,19 @@ export default function DriverDetail() {
           ) : null}
           <View style={styles.pair}>
             {d.phone ? <Button variant="outline" title="Call" icon="call-outline" onPress={() => void Linking.openURL(`tel:${d.phone}`)} compact /> : null}
+            {d.where ? <Button variant="outline" title="Locate" icon="locate-outline" onPress={() => locate(router, d)} compact /> : null}
             {d.app.state === "location_off" && d.app.canNotify && can("vehicles.update") ? <Button title="Ask to turn on" icon="location-outline" loading={asking} onPress={() => void ask()} compact /> : null}
           </View>
         </Card>
 
         <SectionLabel text="Load" />
         {d.load ? (
-          <LoadCard load={d.load} broker={false} now={now} onPress={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} />
+          <CarrierLoadCard load={d.load} now={now} system={units.system} onOpen={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} />
+        ) : d.request ? (
+          <Card style={styles.card}>
+            <Text style={type.small}>{`Request sent · ${d.request.reference}. Waiting for ${d.name.split(" ")[0]} to accept it in the app.`}</Text>
+            <Button variant="outline" title={`Open ${d.request.reference}`} icon="cube-outline" onPress={() => router.push({ pathname: "/load/[id]", params: { id: d.request!.id } })} />
+          </Card>
         ) : (
           <Card style={styles.card}>
             <Text style={type.small}>No load right now.</Text>
@@ -110,23 +124,19 @@ export default function DriverDetail() {
             </View>
             <View style={styles.flex}>
               <Text style={type.rowTitle}>{d.licenseNumber ? `Licence ${d.licenseNumber}` : "Driver's licence"}</Text>
-              <Text style={[type.small, { color: licTone.fg, fontWeight: "600" }]}>
-                {d.licenseExpiresOn ? `Expires ${new Date(`${d.licenseExpiresOn}T12:00:00`).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}${days != null && days >= 0 && days <= 30 ? ` · in ${days} days` : ""}` : "No expiry date yet"}
+              <Text style={type.small}>
+                {d.licenseExpiresOn ? `Expires ${new Date(`${d.licenseExpiresOn}T12:00:00`).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}` : "No expiry date yet"}
               </Text>
+              {licPill ? <StatusPill label={licPill.label} tone={licPill.tone} meaning={licPill.meaning} style={styles.licPill} /> : days != null ? <StatusPill label="Valid" meaning="valid_until" style={styles.licPill} /> : null}
             </View>
           </View>
-          {(docs.data ?? []).map((doc) => (
-            <View key={doc.id} style={[styles.row, styles.docRow]}>
-              <Ionicons name="document-text-outline" size={20} color={colors.mutedForeground} />
-              <View style={styles.flex}>
-                <Text style={styles.body} numberOfLines={1}>{doc.title || KIND_LABEL[doc.kind] || doc.kind}</Text>
-                <Text style={type.caption}>{doc.expiresOn ? `Expires ${doc.expiresOn}` : `Added ${new Date(doc.createdAt).toLocaleDateString()}`}</Text>
-              </View>
-            </View>
-          ))}
-          {docs.data && docs.data.length === 0 ? <Text style={type.caption}>No documents yet. Add them on the website: driver › Driver documents.</Text> : null}
-          {docs.error && !docs.data ? <Text style={type.caption}>{docs.error}</Text> : null}
         </Card>
+        <DocumentsEntry
+          count={docs.data ? docs.data.length : null}
+          pill={docs.data ? attentionPill(docs.data) : null}
+          sub={docs.error && !docs.data ? docs.error : docs.data && docs.data.length === 0 ? "None yet. Add them on the website." : null}
+          onPress={() => router.push({ pathname: "/driver-docs/[id]", params: { id: d.id, name: d.name } })}
+        />
       </ScrollView>
     </View>
   );
@@ -140,7 +150,9 @@ const styles = themed(() => ({
   pair: { flexDirection: "row", gap: space.sm, flexWrap: "wrap" },
   flex: { flex: 1, minWidth: 0 },
   body: { fontSize: 14, lineHeight: 20, color: colors.foreground },
+  head: { gap: space.xs },
+  wrapRow: { flexWrap: "wrap", rowGap: space.xs },
+  licPill: { marginTop: space.xs },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
-  docIcon: { width: 44, height: 44, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
-  docRow: { borderTopWidth: 1, borderTopColor: colors.muted, paddingTop: space.sm }
+  docIcon: { width: 44, height: 44, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" }
 }));

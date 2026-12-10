@@ -1,5 +1,6 @@
 import { isFixStale, maxFixAgeFor } from "@rio-gps/core/freshness";
-import { isVehiclePowerCut, vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { countFleet, isVehiclePowerCut, vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 
 /**
  * Fleet data as the server sends it (GET /api/v1/locations/current) and the pure logic the
@@ -32,7 +33,12 @@ export interface FleetDevice {
   location: LocationPoint | null;
   /** The truck's voltage at the tracker (older servers leave it out). */
   powerV?: number | null;
+  /** "tracker" or "phone" (a driver's phone in the driver app). Older servers leave it out: a tracker. */
+  kind?: string | null;
 }
+
+/** A GPS tracker, not a driver's phone: only these count as vehicles (the website's rule, core countFleet). */
+export const isTracker = (d: Pick<FleetDevice, "kind">): boolean => d.kind !== "phone";
 
 export interface CurrentLocationsResponse {
   generatedAt: string;
@@ -97,10 +103,15 @@ export function displayName(d: FleetDevice): string {
   return d.vehicle?.name || d.name || d.model || "Unnamed tracker";
 }
 
-export function countByFilter(devices: FleetDevice[]): Record<FleetFilter, number> {
-  const counts: Record<FleetFilter, number> = { all: devices.length, moving: 0, idle: 0, stopped: 0, offline: 0 };
-  for (const d of devices) counts[filterOf(fleetState(d))]++;
-  return counts;
+/**
+ * Chip and tile counts: vehicles with a GPS tracker only, counted with core countFleet like the
+ * website's dashboard and live map chips. A driver's phone is a driver, not a vehicle: it can show
+ * on the map (under All) but is never counted (2026-12-10: "10 vehicles" in the app, 8 on the web).
+ */
+export function countByFilter(devices: FleetDevice[], now: number = Date.now()): Record<FleetFilter, number> {
+  const c = countFleet(devices.map((d) => ({ kind: d.kind ?? null, state: fleetState(d, now) })));
+  // The app has four status chips: Power cut is counted with Stopped (as filterOf does).
+  return { all: c.all, moving: c.moving, idle: c.idle, stopped: c.stopped + c.power_cut, offline: c.offline };
 }
 
 const ORDER: Record<FleetState, number> = { moving: 0, idle: 1, stopped: 2, power_cut: 3, parked: 4, offline: 5, never_seen: 6 };
@@ -109,7 +120,8 @@ const ORDER: Record<FleetState, number> = { moving: 0, idle: 1, stopped: 2, powe
 export function selectDevices(devices: FleetDevice[], filter: FleetFilter, search: string): FleetDevice[] {
   const q = search.trim().toLowerCase();
   return devices
-    .filter((d) => filter === "all" || filterOf(fleetState(d)) === filter)
+    // A status chip shows the vehicles it counts (trackers); phones only show under All.
+    .filter((d) => filter === "all" || (isTracker(d) && filterOf(fleetState(d)) === filter))
     .filter((d) => !q || [d.vehicle?.name, d.vehicle?.licensePlate, d.name, d.model].some((v) => v?.toLowerCase().includes(q)))
     .sort((a, b) => ORDER[fleetState(a)] - ORDER[fleetState(b)] || displayName(a).localeCompare(displayName(b), undefined, { numeric: true }));
 }
@@ -150,11 +162,14 @@ export function statusLine(d: FleetDevice, fmtSpeed: (kph: number | null) => str
   return `${state === "idle" ? "Engine on" : "Parked"} · ${fresh}`;
 }
 
-/** "43.5132, -79.8821": where a vehicle is when no street address is known. Never a guessed address. */
+/**
+ * What to show for a vehicle's position when no street address or town is known: "Location received"
+ * (never raw coordinates, never a guessed address), or null when there is no position at all.
+ */
 export function coordsText(d: FleetDevice): string | null {
   const l = d.location;
   if (!l || !Number.isFinite(l.latitude) || !Number.isFinite(l.longitude)) return null;
-  return `${l.latitude.toFixed(4)}, ${l.longitude.toFixed(4)}`;
+  return NO_PLACE_TEXT;
 }
 
 /** How long the vehicle has been in its state, or how fresh the last report is: "Updated 30 sec ago", "Last seen 6 h ago". */

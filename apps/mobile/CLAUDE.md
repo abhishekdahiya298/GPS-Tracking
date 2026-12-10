@@ -9,6 +9,7 @@ Root rules in `/CLAUDE.md` apply. Full background: `docs/handover/08-mobile-app.
 - Server: `https://app.riogps.com` through `/api/v1/*` with a bearer token (SecureStore). Driver features: `/api/driver-app/*`. Override with `EXPO_PUBLIC_API_URL`.
 - Two modes: owner app `app/(tabs)` (Overview, Map, Vehicles, Alerts, Account) and driver mode `app/(driver)` (Today, Loads, Drive, Me) plus `app/driver/*`.
 - Maps: `src/map/NativeLiveMap.tsx` (react-native-maps; Apple Maps on iOS) and `src/map/LiveMap.tsx` (MapLibre; Android default). The engine and default icons come from the server (Console → Maps & addresses).
+- Chips (canvas MD "Chips"): `src/components/chips.tsx` (FilterChip/FilterChipRow, StatusPill, InfoChip, CountSegmented, StatusEdge); meanings → tone + icon in `src/components/chipMeaning.ts`. Load progress bar: `src/loads/LoadProgress.tsx` (maths in `@rio-gps/core/load-progress`).
 - Theme: `src/theme.ts`; styles via `themed()` so light/dark switches without restart. Calm design: white/navy/blue, colour only for status (same tokens as web).
 - Live data: `src/fleet/sse.ts` + `stream.ts` (SSE with polling fallback), 24 h cache.
 - Background location (driver): `src/driver/tracking.ts` (expo-location + task-manager), offline queue, Android foreground service. Paperwork capture: `src/driver/capture.ts`.

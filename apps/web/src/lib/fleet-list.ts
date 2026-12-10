@@ -18,7 +18,7 @@ const base = {
   pageSize: z.coerce
     .number()
     .int()
-    .refine((n) => (PAGE_SIZES as readonly number[]).includes(n), "pageSize must be 10, 25, 50 or 100")
+    .refine((n) => (PAGE_SIZES as readonly number[]).includes(n), "Show 10, 25, 50 or 100 rows per page.")
     .default(25),
   search: z.string().trim().max(100).default(""),
   direction: z.enum(["asc", "desc"]).default("asc")

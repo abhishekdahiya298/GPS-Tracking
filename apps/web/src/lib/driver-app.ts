@@ -1,10 +1,11 @@
 import { phoneHealthAlerts, type NormalizedPosition, type PhoneHealth, type TenantContext } from "@rio-gps/core";
-import { loadDistance, type LoadDistance } from "@rio-gps/core/loads";
+import { estimateLoadEta, etaPositionFresh, isLoadPositionStale, isLoadTracking, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
+import { PHONE_STALE_MS, phoneAppState } from "@rio-gps/core/driver-status";
 import { getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { carrierIds } from "./fuel-receipts";
+import { brokerIds, carrierIds } from "./fuel-receipts";
 import { writeAudit } from "./audit";
 import { getServerEnv } from "./env";
 import { ForbiddenError, NotFoundError, TooManyRequestsError, UnauthenticatedError as UnauthorizedError, ValidationError } from "./errors";
@@ -21,6 +22,7 @@ import { createSelfDriver, feedingLoadIds, ownOrgIds, startOwnLoads } from "./dr
 import { assertDriverAccountInput, checkDriverPassword, driverHasPassword, findDriverAccount, setDriverPassword } from "./driver-password";
 import { recordAppLoadPositions } from "./load-public";
 import { raiseLoadAlerts } from "./load-tracking";
+import { chooseSessionRow, pickAssignedVehicle, sessionHomeRow, type SessionCandidate } from "./driver-vehicle-model";
 
 /**
  * The driver app. A driver signs in with a personal invite link (works today) or with their phone
@@ -37,6 +39,9 @@ const newToken = () => randomBytes(24).toString("base64url");
 const origin = () => new URL(getServerEnv().AUTH_URL).origin;
 
 export const phoneExternalId = (driverId: string) => `phone:${driverId}`;
+
+/** What an independent driver (own account, no company) sees as their company name. */
+export const SELF_COMPANY_NAME = "RIO GPS";
 
 // ---------- invites (carrier side) ----------
 
@@ -90,7 +95,7 @@ async function startSession(driverId: string, info: DeviceInfo): Promise<DriverS
   const token = newToken();
   const out = await db.transaction(async (tx) => {
     const [d] = await tx
-      .select({ id: schema.drivers.id, name: schema.drivers.name, phone: schema.drivers.phone, organizationId: schema.drivers.organizationId, status: schema.drivers.status, orgName: schema.organizations.name, orgStatus: schema.organizations.status })
+      .select({ id: schema.drivers.id, name: schema.drivers.name, phone: schema.drivers.phone, organizationId: schema.drivers.organizationId, status: schema.drivers.status, appLink: schema.drivers.appLink, orgName: schema.organizations.name, orgStatus: schema.organizations.status })
       .from(schema.drivers)
       .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
       .where(eq(schema.drivers.id, driverId))
@@ -103,7 +108,8 @@ async function startSession(driverId: string, info: DeviceInfo): Promise<DriverS
       .insert(schema.driverAppStatus)
       .values({ driverId: d.id, organizationId: d.organizationId, signedIn: true, platform: info.platform ?? null, appVersion: info.appVersion ?? null })
       .onConflictDoUpdate({ target: schema.driverAppStatus.driverId, set: { signedIn: true, platform: info.platform ?? null, appVersion: info.appVersion ?? null, updatedAt: new Date() } });
-    return { token, driver: { id: d.id, name: d.name, phone: d.phone }, company: { id: d.organizationId, name: d.orgName } };
+    // An independent driver's hidden home company ("RIO GPS drivers") shows as RIO GPS, like /me.
+    return { token, driver: { id: d.id, name: d.name, phone: d.phone }, company: { id: d.organizationId, name: d.appLink === "self" ? SELF_COMPANY_NAME : d.orgName } };
   });
   await writeAudit({ action: "driver.app_signed_in", actorUserId: null, organizationId: out.company.id, targetType: "driver", targetId: out.driver.id, metadata: { platform: info.platform ?? null }, ipAddress: null, userAgent: null });
   return out;
@@ -148,9 +154,15 @@ export type PhoneStartDto = {
   testCode?: string;
 };
 
-/** Demo numbers +1 xxx 555-01xx, or a number on the platform's test list. */
+/** Demo numbers get codes back only outside production, or when RIO_DEMO_DRIVER_CODES=1. */
+export function demoDriverCodesOn(env: { NODE_ENV: string; RIO_DEMO_DRIVER_CODES?: "0" | "1" } = getServerEnv()): boolean {
+  if (env.RIO_DEMO_DRIVER_CODES) return env.RIO_DEMO_DRIVER_CODES === "1";
+  return env.NODE_ENV !== "production";
+}
+
+/** Demo numbers +1 xxx 555-01xx (see demoDriverCodesOn), or a number on the platform's test list. */
 export async function isTestDriverNumber(phone: string): Promise<boolean> {
-  if (/^\+1\d{3}55501\d{2}$/.test(phone)) return true;
+  if (/^\+1\d{3}55501\d{2}$/.test(phone) && demoDriverCodesOn()) return true;
   const list = (await getPlatformSettings()).driverTestNumbers
     .split(/[\n,;]+/)
     .map((x) => normalizePhone(x.trim()))
@@ -199,7 +211,8 @@ export async function verifyDriverPhoneSignIn(phoneRaw: string, code: string, in
   if (account?.password) await setDriverPassword(phone, account.password, account.email);
   const [d] = await activeDriversByPhone(phone);
   if (d) {
-    if (account?.email && !d.email) await getDb().update(schema.drivers).set({ email: account.email.trim().toLowerCase(), updatedAt: new Date() }).where(eq(schema.drivers.id, d.id));
+    // A company that only asked (pending) gets nothing until the driver accepts it.
+    if (account?.email && d.appLink !== "pending") await getDb().update(schema.drivers).set({ email: account.email.trim().toLowerCase(), updatedAt: new Date() }).where(and(eq(schema.drivers.id, d.id), isNull(schema.drivers.email)));
     return { ...(await startSession(d.id, info)), created: false };
   }
   const id = await createSelfDriver(phone, name!.trim());
@@ -227,14 +240,37 @@ export async function setSignedInDriverPassword(auth: DriverAuth, password: stri
   return { hasPassword: true, email: (await driverHasPassword(d.phone)).email };
 }
 
-function activeDriversByPhone(phone: string) {
-  return getDb()
-    .select({ id: schema.drivers.id, email: schema.drivers.email, name: schema.drivers.name })
-    .from(schema.drivers)
-    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
-    .where(and(eq(schema.drivers.phone, phone), eq(schema.drivers.status, "active"), eq(schema.organizations.status, "active"), inArray(schema.drivers.appLink, ["active", "pending", "self"])))
-    .orderBy(sql`case ${schema.drivers.appLink} when 'active' then 0 when 'pending' then 1 else 2 end`, desc(schema.drivers.updatedAt))
-    .limit(1);
+type SessionRow = SessionCandidate & { organizationId: string; name: string; email: string | null };
+
+/**
+ * Every row a sign-in for this number could belong to (accepted, pending, own account) with what
+ * decides the choice: the truck and the newest open load at that company.
+ */
+async function sessionCandidates(phone: string): Promise<SessionRow[]> {
+  const rows = await getDb().execute<{ id: string; organization_id: string; name: string; email: string | null; app_link: string; app_link_at: Date | string | null; vehicle_id: string | null; assigned_at: Date | string | null; created_at: Date | string; open_load_at: Date | string | null }>(sql`
+    select d.id, d.organization_id, d.name, d.email, d.app_link, d.app_link_at, d.vehicle_id, d.assigned_at, d.created_at,
+           case when d.app_link = 'active' then (
+             select max(coalesce(l.accepted_at, l.created_at)) from loads l
+             where l.organization_id = d.organization_id
+               and l.status in ('tracking', 'at_pickup', 'in_transit', 'at_delivery')
+               and ((d.vehicle_id is not null and l.vehicle_id = d.vehicle_id) or l.driver_phone = d.phone)
+           ) end as open_load_at
+    from drivers d join organizations o on o.id = d.organization_id and o.status = 'active'
+    where d.phone = ${phone} and d.status = 'active' and d.app_link in ('active', 'pending', 'self')`);
+  const date = (v: Date | string | null) => (v ? new Date(v) : null);
+  return rows.map((r) => ({ id: r.id, organizationId: r.organization_id, name: r.name, email: r.email, appLink: r.app_link, appLinkAt: date(r.app_link_at), vehicleId: r.vehicle_id, assignedAt: date(r.assigned_at), createdAt: new Date(r.created_at), openLoadAt: date(r.open_load_at) }));
+}
+
+/**
+ * The driver row a new sign-in for this number belongs to (chooseSessionRow), or none. `email` is
+ * the address a sign-in code can go to: the chosen row's, else one an accepted company has.
+ */
+async function activeDriversByPhone(phone: string): Promise<{ id: string; email: string | null; name: string; appLink: string }[]> {
+  const rows = await sessionCandidates(phone);
+  const pick = chooseSessionRow(rows);
+  if (!pick) return [];
+  const email = pick.email ?? rows.find((r) => r.appLink === "active" && r.email)?.email ?? rows.find((r) => r.email)?.email ?? null;
+  return [{ id: pick.id, email, name: pick.name, appLink: pick.appLink }];
 }
 
 export interface DriverAuth {
@@ -257,6 +293,31 @@ export async function authenticateDriver(request: Request): Promise<DriverAuth> 
   if (!s || s.revokedAt || s.status !== "active") throw new UnauthorizedError("Your sign-in has ended. Sign in again.");
   if (Date.now() - s.lastSeenAt.getTime() > 5 * 60_000) await db.update(schema.driverAppSessions).set({ lastSeenAt: new Date() }).where(eq(schema.driverAppSessions.id, s.id));
   return { sessionId: s.id, driverId: s.driverId, organizationId: s.organizationId };
+}
+
+/**
+ * A sign-in made on the driver's own free account (link "self") moves to a company once the driver
+ * has accepted one, like a fresh sign-in would pick it. Without this the app kept reading the
+ * own-account row: "RIO GPS" in the header and "No vehicle assigned" after the owner gave a truck.
+ * Returns the sign-in as it is now.
+ */
+export async function settleDriverSession(auth: DriverAuth): Promise<DriverAuth> {
+  const db = getDb();
+  const [cur] = await db.select({ id: schema.drivers.id, appLink: schema.drivers.appLink, phone: schema.drivers.phone }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
+  if (!cur?.phone || cur.appLink !== "self") return auth;
+  const rows = await sessionCandidates(cur.phone);
+  const home = sessionHomeRow(cur, rows);
+  if (!home) return auth;
+  await db.transaction(async (tx) => {
+    await ensurePhoneDevice(tx, home.id, home.organizationId, home.name);
+    await tx.update(schema.driverAppSessions).set({ driverId: home.id, organizationId: home.organizationId }).where(eq(schema.driverAppSessions.id, auth.sessionId));
+    await tx
+      .insert(schema.driverAppStatus)
+      .values({ driverId: home.id, organizationId: home.organizationId, signedIn: true })
+      .onConflictDoUpdate({ target: schema.driverAppStatus.driverId, set: { signedIn: true, updatedAt: new Date() } });
+  });
+  await writeAudit({ action: "driver.app_session_moved", actorUserId: null, organizationId: home.organizationId, targetType: "driver", targetId: home.id, metadata: { from: "own_account" }, ipAddress: null, userAgent: null });
+  return { sessionId: auth.sessionId, driverId: home.id, organizationId: home.organizationId };
 }
 
 export async function signOutDriver(auth: DriverAuth): Promise<void> {
@@ -297,7 +358,12 @@ export const PushTokenSchema = z.object({ token: z.string().trim().min(10).max(3
 
 /** The driver app saves (or clears) this phone's push address for its session. */
 export async function setDriverPushToken(auth: DriverAuth, token: string | null): Promise<void> {
-  await getDb().update(schema.driverAppSessions).set({ pushToken: token }).where(eq(schema.driverAppSessions.id, auth.sessionId));
+  await getDb().transaction(async (tx) => {
+    // One phone, one sign-in: the address leaves any other session that still holds it (the phone
+    // changed hands, or the app was reinstalled without signing out), so pushes reach this driver only.
+    if (token) await tx.update(schema.driverAppSessions).set({ pushToken: null }).where(and(eq(schema.driverAppSessions.pushToken, token), sql`${schema.driverAppSessions.id} <> ${auth.sessionId}`));
+    await tx.update(schema.driverAppSessions).set({ pushToken: token }).where(eq(schema.driverAppSessions.id, auth.sessionId));
+  });
 }
 
 /** How long the company waits before asking the same driver again. */
@@ -532,7 +598,8 @@ export interface DriverMeDto {
   /** Companies that see the driver's location now. */
   companiesSharing: number;
   company: { id: string; name: string; phone: string | null };
-  vehicle: { id: string; name: string; type: string; licensePlate: string | null; plateRegion: string | null; unitNumber: string | null; description: string | null } | null;
+  /** The truck the driver's company assigned; `company` says which company (a driver can work for several). */
+  vehicle: { id: string; name: string; type: string; licensePlate: string | null; plateRegion: string | null; unitNumber: string | null; description: string | null; company: { id: string; name: string } } | null;
   sharing: { always: true; note: string };
   /** The company asked to turn location on in the last hour. */
   locationRequest: { at: string; from: string | null } | null;
@@ -551,15 +618,48 @@ async function recentLocationRequest(driverId: string): Promise<{ at: string; fr
   return { at: r.at.toISOString(), from: r.from ?? null };
 }
 
-export async function driverMe(auth: DriverAuth): Promise<DriverMeDto> {
+/**
+ * The truck on Today (D3B). The owner assigns it on the company's driver row (drivers.vehicle_id,
+ * PATCH /api/drivers/:id); the sign-in's company comes first, then other companies the driver
+ * accepted. Each vehicle is read inside its own company.
+ */
+async function assignedVehicle(driverId: string, phone: string | null): Promise<DriverMeDto["vehicle"]> {
   const db = getDb();
-  const [r] = await db
-    .select({ id: schema.drivers.id, name: schema.drivers.name, phone: schema.drivers.phone, email: schema.drivers.email, lic: schema.drivers.licenseNumber, licExp: schema.drivers.licenseExpiresOn, link: schema.drivers.appLink, orgId: schema.organizations.id, orgName: schema.organizations.name, orgPhone: schema.organizations.contactPhone, vId: schema.vehicles.id, vName: schema.vehicles.name, vPlate: schema.vehicles.licensePlate, vRegion: schema.vehicles.plateRegion, vType: schema.vehicles.type, vUnit: schema.vehicles.unitNumber, vMake: schema.vehicles.make, vModel: schema.vehicles.model, vYear: schema.vehicles.modelYear })
+  const rows = await db
+    .select({ id: schema.drivers.id, organizationId: schema.drivers.organizationId, appLink: schema.drivers.appLink, appLinkAt: schema.drivers.appLinkAt, vehicleId: schema.drivers.vehicleId, assignedAt: schema.drivers.assignedAt })
     .from(schema.drivers)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
-    .leftJoin(schema.vehicles, and(eq(schema.vehicles.id, schema.drivers.vehicleId), eq(schema.vehicles.organizationId, schema.drivers.organizationId)))
+    .where(and(phone ? eq(schema.drivers.phone, phone) : eq(schema.drivers.id, driverId), eq(schema.drivers.status, "active"), eq(schema.organizations.status, "active"), isNotNull(schema.drivers.vehicleId)));
+  const pick = pickAssignedVehicle(driverId, rows);
+  if (!pick?.vehicleId) return null;
+  const [v] = await db
+    .select({ id: schema.vehicles.id, name: schema.vehicles.name, type: schema.vehicles.type, plate: schema.vehicles.licensePlate, region: schema.vehicles.plateRegion, unit: schema.vehicles.unitNumber, make: schema.vehicles.make, model: schema.vehicles.model, year: schema.vehicles.modelYear, orgId: schema.organizations.id, orgName: schema.organizations.name })
+    .from(schema.vehicles)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.vehicles.organizationId))
+    .where(and(eq(schema.vehicles.id, pick.vehicleId), eq(schema.vehicles.organizationId, pick.organizationId)));
+  if (!v || v.name === null || v.type === null) return null;
+  return {
+    id: v.id,
+    name: v.name,
+    type: v.type,
+    licensePlate: v.plate,
+    plateRegion: v.region,
+    unitNumber: v.unit,
+    description: [v.year, v.make, v.model].filter(Boolean).join(" ") || null,
+    company: { id: v.orgId, name: v.orgName }
+  };
+}
+
+export async function driverMe(signIn: DriverAuth): Promise<DriverMeDto> {
+  const auth = await settleDriverSession(signIn);
+  const db = getDb();
+  const [r] = await db
+    .select({ id: schema.drivers.id, name: schema.drivers.name, phone: schema.drivers.phone, email: schema.drivers.email, lic: schema.drivers.licenseNumber, licExp: schema.drivers.licenseExpiresOn, link: schema.drivers.appLink, orgId: schema.organizations.id, orgName: schema.organizations.name, orgPhone: schema.organizations.contactPhone })
+    .from(schema.drivers)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
     .where(and(eq(schema.drivers.id, auth.driverId), eq(schema.drivers.organizationId, auth.organizationId)));
   if (!r) throw new UnauthorizedError("Your sign-in has ended. Sign in again.");
+  const vehicle = await assignedVehicle(auth.driverId, r.phone);
   let pendingRequests = 0;
   let companiesSharing = r.link === "active" ? 1 : 0;
   if (r.phone) {
@@ -578,16 +678,8 @@ export async function driverMe(auth: DriverAuth): Promise<DriverMeDto> {
     link: r.link as DriverMeDto["link"],
     pendingRequests,
     companiesSharing,
-    company: self ? { id: r.orgId, name: "RIO GPS", phone: null } : { id: r.orgId, name: r.orgName, phone: r.orgPhone },
-    vehicle: r.vId && r.vName !== null && r.vType !== null ? {
-      id: r.vId,
-      name: r.vName,
-      type: r.vType,
-      licensePlate: r.vPlate,
-      plateRegion: r.vRegion,
-      unitNumber: r.vUnit,
-      description: [r.vYear, r.vMake, r.vModel].filter(Boolean).join(" ") || null
-    } : null,
+    company: self ? { id: r.orgId, name: SELF_COMPANY_NAME, phone: null } : { id: r.orgId, name: r.orgName, phone: r.orgPhone },
+    vehicle,
     sharing: { always: true, note: self && companiesSharing === 0 ? "No company sees your location. A company you accept a load from sees that load only." : companiesSharing > 1 ? `${companiesSharing} companies see your location while you're signed in.` : companiesSharing === 1 ? `${r.link === "active" ? r.orgName : "One company"} sees your location while you're signed in.` : "No company sees your location yet." },
     locationRequest: await recentLocationRequest(auth.driverId),
     account: await driverHasPassword(r.phone)
@@ -616,16 +708,12 @@ export interface DriverAppStatusDto {
   canNotify: boolean;
 }
 
-/** A phone that hasn't reported for this long is "stale" (asleep, no signal, app killed). */
-/** Default "Not heard from" time; Platform settings can change it. */
-const STALE_MS = 30 * 60_000;
+/** A phone that hasn't reported for this long is "stale" (asleep, no signal, app killed). Default; Platform settings can change it. */
+const STALE_MS = PHONE_STALE_MS;
 
+/** The app state from the phone's last report: one rule in core (phoneAppState), shared with load cards. */
 export function appState(row: { signedIn: boolean | null; permission: string | null; locationEnabled: boolean | null; lastReportAt: Date | null } | null, now = Date.now(), staleMs = STALE_MS): DriverAppState {
-  if (!row) return "no_app";
-  if (!row.signedIn) return "signed_out";
-  if (row.permission === "off" || row.locationEnabled === false) return "location_off";
-  if (!row.lastReportAt || now - row.lastReportAt.getTime() > staleMs) return "stale";
-  return "sharing";
+  return phoneAppState(row, now, staleMs);
 }
 
 export async function listDriverAppStatus(organizationId: string, driverIds?: string[]): Promise<DriverAppStatusDto[]> {
@@ -757,12 +845,16 @@ export interface DriverLoadDto {
   pickup: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null; timeZone: string | null };
   delivery: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null; timeZone: string | null };
   deliveredAt: string | null;
-  /** The company the load came from ("From" on the card). */
-  from: { id: string; name: string; phone: string | null };
+  /** The company the load came from ("From" on the card); broker: a loads-only company (the card says "(broker)"). */
+  from: { id: string; name: string; phone: string | null; broker: boolean };
   /** own: from a company the driver works for; outside: accepted from someone else (sees this load only). */
   kind: "own" | "outside";
   /** Sent to the driver's phone (the phone tracks it) rather than followed by a truck's tracker. */
   byPhone: boolean;
+  /** The truck that carries it (Today prefers the load on the driver's own truck); null for phone-only loads. */
+  vehicleId: string | null;
+  /** That truck, named by the load's own company (not the sign-in company's truck). */
+  vehicle: { id: string; name: string } | null;
   /** The driver stopped sharing for this load. */
   paused: boolean;
   /** The number the driver gives at the shipper. */
@@ -772,6 +864,16 @@ export interface DriverLoadDto {
   distance: LoadDistance;
   /** The sending company's units: miles (imperial) or km (metric). */
   units: "imperial" | "metric";
+  /** Road distance pickup → delivery when a routing service gave one (two-stop loads), for the progress bar. */
+  routeDistanceM: number | null;
+  /** Where the load was last seen (its truck's tracker or the driver's phone) and how fast. */
+  lastPosition: { latitude: number; longitude: number; speedKph: number | null; at: string } | null;
+  /** Arrival estimate at the stop it's heading to, from a fresh position; null otherwise. */
+  eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  /** Tracking, but no position for a while. */
+  stale: boolean;
+  /** Required paperwork sent / asked for (GET /driver-app/loads only; other callers leave it out). */
+  docs?: { done: number; total: number };
 }
 
 /**
@@ -780,7 +882,8 @@ export interface DriverLoadDto {
  * loads plus those delivered in the last 24 hours, soonest pickup first. Requests waiting for an
  * answer are listed by driverLoadRequests.
  */
-export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
+export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } = {}): Promise<DriverLoadDto[]> {
+  const doneDays = Math.min(31, Math.max(1, Math.trunc(opts.doneDays ?? 1)));
   const db = getDb();
   const [d] = await db.select({ id: schema.drivers.id, phone: schema.drivers.phone }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
   if (!d) throw new UnauthorizedError("Your sign-in has ended. Sign in again.");
@@ -791,22 +894,34 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
   const trucks = linked.filter((t) => t.vehicleId).map((t) => sql`(l.organization_id = ${t.organizationId} and l.vehicle_id = ${t.vehicleId})`);
   const carriers = await carrierIds(own);
   const ownIn = own.length ? sql`l.organization_id in (${sql.join(own.map((o) => sql`${o}`), sql`, `)})` : sql`false`;
-  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; pickup_time_zone: string | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivery_time_zone: string | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric" }>(sql`
+  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; pickup_time_zone: string | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivery_time_zone: string | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric"; last_lat: number | null; last_lon: number | null; last_speed_kph: number | null; last_position_at: Date | null; accepted_at: Date | null; created_at: Date; vehicle_id: string | null; vehicle_name: string | null }>(sql`
     select l.id, l.reference, l.status, l.notes, l.pickup_name, l.pickup_address, l.pickup_lat, l.pickup_lon, l.pickup_appointment_at, l.pickup_time_zone, l.delivery_time_zone,
            l.delivery_name, l.delivery_address, l.delivery_lat, l.delivery_lon, l.delivery_appointment_at, l.ended_at as delivered_at,
            o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.tracking_mode, l.sharing_stopped_at, ${ownIn} as is_own,
-           l.intermediate_stops, l.stop_index, l.pickup_number, l.delivery_number, l.route_distance_m, o.unit_system
+           l.intermediate_stops, l.stop_index, l.pickup_number, l.delivery_number, l.route_distance_m, o.unit_system,
+           l.last_lat, l.last_lon, l.last_speed_kph, l.last_position_at, l.accepted_at, l.created_at, l.vehicle_id, v.name as vehicle_name
     from loads l join organizations o on o.id = l.organization_id and o.status = 'active'
+    left join vehicles v on v.id = l.vehicle_id and v.organization_id = l.organization_id
     where (
         ${trucks.length ? sql.join(trucks, sql` or `) : sql`false`}
         or (${phone ? sql`l.driver_phone = ${phone}` : sql`false`} and (${ownIn} or (l.tracking_mode = 'phone' and l.accepted_at is not null)))
       )
       and l.status not in ('cancelled', 'declined')
-      and (l.status <> 'delivered' or l.ended_at > now() - interval '24 hours')
+      and (l.status <> 'delivered' or l.ended_at > now() - make_interval(days => ${doneDays}))
     order by (l.status = 'delivered'), coalesce(l.pickup_appointment_at, l.created_at)
     limit 50`);
   const iso = (v: Date | string | null) => (v ? new Date(v).toISOString() : null);
-  return rows.map((r) => ({
+  const now = new Date();
+  const brokers = await brokerIds(rows.map((r) => r.org_id));
+  return rows.map((r) => {
+    const status = r.status as LoadStatus;
+    const at = r.last_position_at ? new Date(r.last_position_at) : null;
+    const last = at && r.last_lat !== null && r.last_lon !== null ? { latitude: Number(r.last_lat), longitude: Number(r.last_lon), speedKph: r.last_speed_kph === null ? null : Number(r.last_speed_kph), at: at.toISOString() } : null;
+    const stop = (k: "pickup" | "delivery") => ({ latitude: Number(r[`${k}_lat`]), longitude: Number(r[`${k}_lon`]), radiusM: 0, appointmentAt: r[`${k}_appointment_at`] ? new Date(r[`${k}_appointment_at`]!) : null });
+    // Same estimate as the company's load list (toLoadSummary): only from a fresh position, never while paused.
+    const eta = last && at && !r.sharing_stopped_at && etaPositionFresh(at, now) ? estimateLoadEta(status, last, at, stop("pickup"), stop("delivery"), r.intermediate_stops[r.stop_index - 1]) : null;
+    const since = at ?? (r.accepted_at ? new Date(r.accepted_at) : new Date(r.created_at));
+    return {
     id: r.id,
     reference: r.reference,
     status: r.status,
@@ -817,13 +932,20 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
     pickup: { name: r.pickup_name, address: r.pickup_address, lat: Number(r.pickup_lat), lon: Number(r.pickup_lon), appointmentAt: iso(r.pickup_appointment_at), timeZone: r.pickup_time_zone },
     delivery: { name: r.delivery_name, address: r.delivery_address, lat: Number(r.delivery_lat), lon: Number(r.delivery_lon), appointmentAt: iso(r.delivery_appointment_at), timeZone: r.delivery_time_zone },
     deliveredAt: iso(r.delivered_at),
-    from: { id: r.org_id, name: r.org_name, phone: r.org_phone },
+    from: { id: r.org_id, name: r.org_name, phone: r.org_phone, broker: brokers.has(r.org_id) },
     kind: r.is_own ? "own" : "outside",
     byPhone: r.tracking_mode === "phone",
+    vehicleId: r.vehicle_id ?? null,
+    vehicle: r.vehicle_id ? { id: r.vehicle_id, name: r.vehicle_name ?? "Truck" } : null,
     paused: Boolean(r.sharing_stopped_at),
     pickupNumber: r.pickup_number,
     deliveryNumber: r.delivery_number ?? null,
     distance: loadDistance(r.route_distance_m === null ? null : Number(r.route_distance_m), { latitude: Number(r.pickup_lat), longitude: Number(r.pickup_lon) }, { latitude: Number(r.delivery_lat), longitude: Number(r.delivery_lon) }, r.intermediate_stops),
-    units: r.unit_system === "metric" ? "metric" : "imperial"
-  }));
+    units: r.unit_system === "metric" ? "metric" : "imperial",
+    routeDistanceM: r.intermediate_stops.length || r.route_distance_m === null ? null : Number(r.route_distance_m),
+    lastPosition: r.sharing_stopped_at ? null : last,
+    eta: eta ? { target: eta.target, at: eta.eta.toISOString(), distanceM: eta.distanceM, lateByMinutes: eta.lateByMinutes, late: eta.late } : null,
+    stale: isLoadTracking(status) && !r.sharing_stopped_at && isLoadPositionStale(since, now)
+  } satisfies DriverLoadDto;
+  });
 }

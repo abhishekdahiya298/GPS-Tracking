@@ -10,6 +10,7 @@ import { AlertsProvider } from "@/alerts/AlertsProvider";
 import { SessionProvider, useSession } from "@/auth/SessionProvider";
 import { DriverDataProvider } from "@/driver/DriverData";
 import { DriverSessionProvider, useDriverSession } from "@/driver/DriverSession";
+import { refreshesToday } from "@/driver/model";
 // Defines the background location task; it must exist before the phone wakes the app for it.
 import "@/driver/tracking";
 import { FleetProvider } from "@/fleet/FleetProvider";
@@ -68,6 +69,10 @@ function Screens() {
     const data = (tapped.notification.request.content.data ?? {}) as Record<string, unknown>;
     if (driverIn) {
       if (data.type === "driver_request" || data.type === "load_request") router.navigate("/today");
+      else if (data.type === "vehicle_assigned") {
+        void driver.refresh();
+        router.navigate("/today");
+      }
       else if (data.type === "driver_removed") router.navigate({ pathname: "/driver/removed", params: { company: String(data.company ?? "") } });
       else if (data.type === "load" && data.loadId) router.navigate({ pathname: "/driver/load", params: { id: String(data.loadId) } });
       else if (data.type === "paperwork" && data.loadId) router.navigate({ pathname: "/driver/paperwork", params: { id: String(data.loadId) } });
@@ -93,7 +98,7 @@ function Screens() {
     if (!driverIn) return;
     const sub = Notifications.addNotificationReceivedListener((n) => {
       const data = (n.request.content.data ?? {}) as Record<string, unknown>;
-      if (data.type === "driver_signed_out") void driver.refresh();
+      if (data.type === "driver_signed_out" || refreshesToday(data.type)) void driver.refresh();
       else if (data.type === "driver_removed") {
         void driver.refresh();
         router.navigate({ pathname: "/driver/removed", params: { company: String(data.company ?? "") } });
@@ -123,6 +128,8 @@ function Screens() {
         <Stack.Screen name="load/new" options={{ ...pushed, title: "New load", presentation: "modal" }} />
         <Stack.Screen name="load/edit" options={{ ...pushed, title: "Edit load", presentation: "modal" }} />
         <Stack.Screen name="driver-detail/[id]" options={{ ...pushed, title: "Driver" }} />
+        <Stack.Screen name="driver-docs/[id]" options={{ ...pushed, title: "Driver documents" }} />
+        <Stack.Screen name="vehicle-docs/[id]" options={{ ...pushed, title: "Documents" }} />
       </Stack.Protected>
       <Stack.Protected guard={driverIn && setupDone}>
         <Stack.Screen name="(driver)" />

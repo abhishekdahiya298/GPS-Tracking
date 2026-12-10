@@ -121,13 +121,14 @@ export async function createUpgradeRequest(
         await sendEmail(
           leadEmail(a.email, {
             name: who.name || who.email,
-            company: `${org?.name ?? ""} (upgrade request, ${planName ?? "no plan"})`,
+            company: org?.name ?? "",
+            plan: planName ?? "No plan",
             email: who.email,
             phone: input.phone ?? org?.phone ?? null,
-            fleetSize: input.trucks ? String(input.trucks) : "-",
-            country: "CA",
+            fleetSize: input.trucks ? String(input.trucks) : "",
+            country: "",
             message: [`Wants: ${needsText}`, `Reach by: ${input.contactWay}`, input.message].filter(Boolean).join("\n")
-          })
+          }, "upgrade")
         );
       } catch (err) {
         logger.error("lead.notify_failed", { leadId: row!.id }, err);

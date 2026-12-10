@@ -104,7 +104,8 @@ export function DashHeader({ greeting, sub, actions }: { greeting: string; sub: 
         <h1 className="m-0 text-2xl font-bold tracking-tight text-navy dark:text-foreground">{greeting}</h1>
         <p className="m-0 mt-0.5 text-sm text-muted-foreground">{sub}</p>
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* Phones: the actions wrap under the greeting instead of pushing the page sideways. */}
+      {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
     </header>
   );
 }

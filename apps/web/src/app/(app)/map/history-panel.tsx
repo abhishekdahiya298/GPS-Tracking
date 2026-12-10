@@ -251,7 +251,7 @@ export function HistoryPanel({
     } finally {
       setBusy(false);
     }
-  }, [deviceId, from, to, tz, draw, drawCursor]);
+  }, [deviceId, driverId, from, to, tz, draw, drawCursor]);
 
   const clear = useCallback(() => {
     setPlaying(false);
@@ -260,15 +260,16 @@ export function HistoryPanel({
     drawCursor(undefined);
   }, [draw, drawCursor]);
 
-  // Clear the drawn track when the panel closes or the vehicle changes.
-  useEffect(() => clear, [deviceId, clear]);
+  // Clear the drawn track when the panel closes or the vehicle / driver changes.
+  useEffect(() => clear, [deviceId, driverId, clear]);
 
   // Opening (and every quick range): load right away, no extra click.
   const [loadKey, setLoadKey] = useState(0);
   useEffect(() => {
     if (map) void load();
+    // Reload when the vehicle or driver changes, so it never shows the previous one's history.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, loadKey]);
+  }, [map, loadKey, deviceId, driverId]);
 
   // Playback clock: advances recorded time at `speed`× real time; skips the parked hours
   // between points so the whole window plays in one go.
@@ -667,10 +668,13 @@ function TripHistoryPage(P: PageProps) {
   };
 
   return (
-    <div className="grid gap-3">
+    // minmax(0,1fr): the column is the screen's width, never the widest child's (phones).
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       {/* Toolbar: vehicle, range, the window in words. */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-background p-2.5 shadow-card">
         {P.vehiclePicker}
+        {/* Five ranges don't fit a phone: they scroll sideways inside the toolbar. */}
+        <div className="max-w-full overflow-x-auto">
         <Segmented
           label="Time range"
           size="md"
@@ -688,6 +692,7 @@ function TripHistoryPage(P: PageProps) {
             { value: "custom", label: "Custom", icon: CalendarDays }
           ]}
         />
+        </div>
         {P.steppable && (
           <span className="flex items-center gap-1">
             <Button variant="secondary" size="icon-sm" aria-label="Previous day" onClick={() => P.showDay(addDays(P.range === "today" ? P.todayKey : P.shownDay, -1))}>

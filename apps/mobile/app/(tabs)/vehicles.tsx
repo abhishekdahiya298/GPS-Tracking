@@ -5,7 +5,7 @@ import { Banner, Chip, EmptyState, ListSkeleton, ScreenHeader, SearchBox, Segmen
 import { FadeInUp, LoadingBar } from "@/components/motion";
 import { Button } from "@/components/ui";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
-import { FILTERS, STATE_META, countByFilter, selectDevices, type FleetDevice, type FleetFilter } from "@/fleet/model";
+import { FILTERS, STATE_META, countByFilter, isTracker, selectDevices, type FleetDevice, type FleetFilter } from "@/fleet/model";
 import { ROW_HEIGHT, VehicleRow } from "@/fleet/VehicleRow";
 import { Locked } from "@/loads/Locked";
 import { useRole } from "@/loads/RoleProvider";
@@ -39,8 +39,10 @@ export default function VehiclesScreen() {
 
   // Trucks / trailers / other assets, from each vehicle's type on the website.
   const [kind, setKind] = useState<Kind>("all");
-  const ofKind = useMemo(() => (kind === "all" ? devices : devices.filter((d) => kindOf(d.vehicle?.type) === kind)), [devices, kind]);
+  // Vehicles = GPS trackers (the website's rule): a driver's phone is on the Drivers list, not here.
+  const ofKind = useMemo(() => devices.filter((d) => isTracker(d) && (kind === "all" || kindOf(d.vehicle?.type) === kind)), [devices, kind]);
   const counts = useMemo(() => countByFilter(ofKind), [ofKind]);
+  const trackers = useMemo(() => devices.filter(isTracker).length, [devices]);
   const rows = useMemo(() => selectDevices(ofKind, filter, search), [ofKind, filter, search]);
 
   async function onPull() {
@@ -58,8 +60,8 @@ export default function VehiclesScreen() {
   );
 
   const header = (
-    <ScreenHeader org={orgName} title="Vehicles" badge={loading ? undefined : String(devices.length)}>
-      <ViewTiles view={view} onChange={setView} camerasLocked={camerasLocked} live={devices.length} />
+    <ScreenHeader org={orgName} title="Vehicles" badge={loading ? undefined : String(trackers)}>
+      <ViewTiles view={view} onChange={setView} camerasLocked={camerasLocked} live={trackers} />
       {view === "cameras" ? null : (
         <>
           <SearchBox value={search} onChangeText={setSearch} placeholder="Search name or plate" label="Search vehicles" />

@@ -5,6 +5,7 @@ import { driverLoads, type DriverAuth } from "./driver-app";
 import { NotFoundError } from "./errors";
 import { FUEL_RECEIPT } from "./fuel-receipts";
 import { getReadyRedisPublisher } from "./redis";
+import { DRIVER_DONE_DAYS } from "./driver-load-list";
 
 export async function receiptSession(ticket: string | undefined, id: string, docId: string, scope = "fuel-view"): Promise<DriverAuth> {
   if (!ticket) throw new NotFoundError("Receipt unavailable");
@@ -22,7 +23,7 @@ export async function receiptSession(ticket: string | undefined, id: string, doc
 
 export async function receiptForDriver(auth: DriverAuth, id: string, docId: string) {
   if (![id, docId].every(v => z.string().uuid().safeParse(v).success)) throw new NotFoundError("Receipt unavailable");
-  const load = (await driverLoads(auth)).find(l => l.id === id && l.canAddFuelReceipt);
+  const load = (await driverLoads(auth, { doneDays: DRIVER_DONE_DAYS })).find(l => l.id === id && l.canAddFuelReceipt);
   if (!load) throw new NotFoundError("Receipt unavailable");
   const d = schema.loadDocuments;
   const [file] = await getDb().select({ fileKey: d.fileKey, contentType: d.contentType }).from(d)

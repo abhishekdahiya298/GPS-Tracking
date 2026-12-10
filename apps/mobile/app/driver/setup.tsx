@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { displayPhone } from "@rio-gps/core/phone";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
 import { Linking, Platform, ScrollView, Share, Text, View } from "react-native";
@@ -8,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/ui";
 import { NEW_KEY, useDriverSession } from "@/driver/DriverSession";
 import { registerDriverPush } from "@/driver/push";
+import { PW_RESET_KEY, SetPassword } from "@/driver/SetPassword";
 import { askLocation, phonePermission } from "@/driver/tracking";
 import { colors, elevation, space, themed } from "@/theme";
 
@@ -70,6 +72,13 @@ export default function DriverSetup() {
       .then((v) => setHello(v === "1"))
       .catch(() => setHello(false));
   }, []);
+  // Forgot password (text-code path): "Choose a new password" comes first, right after the code.
+  const [reset, setReset] = useState<boolean | null>(null);
+  useEffect(() => {
+    void SecureStore.getItemAsync(PW_RESET_KEY)
+      .then((v) => setReset(v === "1"))
+      .catch(() => setReset(false));
+  }, []);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   // iPhone asks "Change to Always Allow" a moment after the first answer, so the first answer can
@@ -90,7 +99,17 @@ export default function DriverSetup() {
   const c = COPY[step];
   const me = state.status === "signedIn" ? state.me : null;
   const company = me?.link === "self" ? "Only companies you accept" : (me?.company.name ?? "Your company");
-  if (hello === null) return <View style={styles.screen} />;
+  if (hello === null || reset === null) return <View style={styles.screen} />;
+  if (reset)
+    return (
+      <SetPassword
+        reset
+        onDone={() => {
+          void SecureStore.deleteItemAsync(PW_RESET_KEY).catch(() => undefined);
+          setReset(false);
+        }}
+      />
+    );
   if (hello && me) {
     const first = me.driver.name.split(/\s+/)[0] ?? me.driver.name;
     return (
@@ -101,7 +120,7 @@ export default function DriverSetup() {
             <View style={styles.numberIcon}>
               <Ionicons name="call" size={20} color="#ffffff" />
             </View>
-            <Text style={styles.numberText}>{me.driver.phone}</Text>
+            <Text style={styles.numberText}>{displayPhone(me.driver.phone)}</Text>
           </View>
         </PopIn>
         <Text style={styles.lead}>Give this number to your carrier or broker. Their request shows on Today, and you choose Accept or Decline.</Text>

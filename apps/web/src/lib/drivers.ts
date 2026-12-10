@@ -1,7 +1,7 @@
 import { assertCanAdd } from "./entitlements";
 import type { TenantContext } from "@rio-gps/core";
 import { normalizePhone, PHONE_HINT } from "./phone";
-import { notifyDriverRequest, releaseDriverFromCompany } from "./driver-links";
+import { notifyDriverRequest, notifyVehicleAssigned, releaseDriverFromCompany } from "./driver-links";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -10,12 +10,13 @@ import { appState, type DriverAppState } from "./driver-app";
 import { NotFoundError } from "./errors";
 import { getPlatformSettings } from "./platform-settings";
 import { likePattern, PAGE_SIZES } from "./fleet-list";
-import { toLoadSummary, withPaperwork, type LoadSummaryDto } from "./loads";
+import { summarizeLoads, type LoadSummaryDto } from "./loads";
 import { driverDocuments } from "./paperwork";
 import { offlineThresholdSeconds } from "./env";
 import { DEFAULT_MAX_FIX_AGE_SECONDS, DRIVING_KPH, NO_SIGNAL_SECONDS, isSilent } from "@rio-gps/core/freshness";
 import { DRIVER_FRESH_MS, DRIVER_MOVING_KPH } from "@rio-gps/core/driver-status";
 import { vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { optionalDateOnly } from "./date-input";
 
 /**
  * Drivers and the vehicle each one drives now. One driver per vehicle at a time:
@@ -58,13 +59,7 @@ export const DriverInputSchema = z.object({
     .nullable()
     .optional(),
   licenseNumber: optionalText(60),
-  licenseExpiresOn: z
-    .string()
-    .trim()
-    .transform((s) => (s === "" ? null : s))
-    .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-05-31").nullable())
-    .nullable()
-    .optional(),
+  licenseExpiresOn: optionalDateOnly().nullable().optional(),
   vehicleId: z
     .string()
     .transform((s) => (s === "" ? null : s))
@@ -121,8 +116,14 @@ export interface DriverRow {
   } | null;
   /** Driver-first: has the driver accepted this company? */
   link: { state: "pending" | "active" | "declined" | "left"; at: string | null };
-  /** The open load this driver is on (by phone or truck), if any, with route, ETA and how far along it is. */
+  /**
+   * The load this driver is on (by phone or truck), with route, ETA and how far along it is. Only a
+   * load the driver accepted (or that follows the truck): a load still waiting for the driver's yes
+   * is `request`, so the Drivers list never says "driving PO-4470" while Loads says "Waiting for driver".
+   */
   load: LoadSummaryDto | null;
+  /** The newest load sent to this driver's phone and not accepted yet ("Request sent"). */
+  request: { id: string; reference: string; sentAt: string | null } | null;
   /**
    * Where the driver is: the truck's tracker when it reports (most accurate), otherwise the
    * phone. `phoneOff` marks a driver whose phone location is off while the truck still reports.
@@ -130,6 +131,13 @@ export interface DriverRow {
   where: { latitude: number; longitude: number; at: string; source: "tracker" | "phone"; phoneOff: boolean } | null;
   /** The RIO GPS app on the driver's phone (always on while signed in). */
   app: { state: DriverAppState; permission: string | null; platform: string | null; batteryPct: number | null; charging: boolean | null; lastReportAt: string | null; phoneDeviceId: string | null; speedKph: number | null; inviteSentAt: string | null; locationAskedAt: string | null; canNotify: boolean };
+}
+
+/** The pending load request column (json from Postgres) as the API sends it. */
+function requestOf(v: unknown): DriverRow["request"] {
+  const j = (typeof v === "string" ? (JSON.parse(v) as unknown) : v) as { id?: unknown; reference?: unknown; sentAt?: unknown } | null;
+  if (!j || !j.id) return null;
+  return { id: String(j.id), reference: String(j.reference ?? ""), sentAt: j.sentAt ? new Date(String(j.sentAt)).toISOString() : null };
 }
 
 /** Licence expiring within 30 days (or already expired). */
@@ -221,9 +229,14 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
              s.location_asked_at as s_asked,
              exists (select 1 from driver_app_sessions x where x.driver_id = d.id and x.revoked_at is null and x.push_token is not null) as s_notify,
              (select l.id from loads l
-                where l.organization_id = d.organization_id and l.status not in ('delivered', 'cancelled', 'declined')
+                where l.organization_id = d.organization_id and l.status not in ('invited', 'delivered', 'cancelled', 'declined')
                   and ((d.phone is not null and l.driver_phone = d.phone) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id))
                 order by l.created_at desc limit 1) as l_load,
+             (select json_build_object('id', l.id, 'reference', l.reference, 'sentAt', coalesce(l.invite_sent_at, l.created_at)) from loads l
+                where l.organization_id = d.organization_id and l.status = 'invited'
+                  and l.tracking_mode = 'phone' and l.accepted_at is null
+                  and d.phone is not null and l.driver_phone = d.phone
+                order by l.created_at desc limit 1) as l_request,
              count(*) over() as total
       ${base} and ${filters[q.state]}
       order by d.status asc, ${order}, d.id
@@ -252,7 +265,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
         .leftJoin(schema.vehicles, and(eq(schema.vehicles.id, schema.loads.vehicleId), eq(schema.vehicles.organizationId, schema.loads.organizationId)))
         .where(and(eq(schema.loads.organizationId, organizationId), inArray(schema.loads.id, loadIds)))
     : [];
-  const loadDtos = await withPaperwork(organizationId, loadRows.map((x) => ({ row: x.l, dto: toLoadSummary(x.l, new Date(now), x.vehicleName) })));
+  const loadDtos = await summarizeLoads(organizationId, loadRows.map((x) => ({ row: x.l, vehicleName: x.vehicleName })), new Date(now));
   const loadsById = new Map(loadDtos.map((x) => [x.id, x]));
   return {
     items: rows.map((r): DriverRow => {
@@ -282,6 +295,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
         assignedAt: r.assigned_at ? new Date(r.assigned_at as string).toISOString() : null,
         link: { state: (r.app_link as DriverRow["link"]["state"]) ?? "active", at: r.app_link_at ? new Date(r.app_link_at as string).toISOString() : null },
         load: r.l_load ? (loadsById.get(String(r.l_load)) ?? null) : null,
+        request: requestOf(r.l_request),
         where,
         vehicle: r.vehicle_id
           ? {
@@ -452,7 +466,7 @@ export async function createDriver(ctx: TenantContext, input: DriverInput, meta:
 }
 
 export async function updateDriver(ctx: TenantContext, id: string, patch: Partial<DriverInput>, meta: Meta) {
-  const d = await getDb().transaction(async (tx) => {
+  const { gotVehicle, ...d } = await getDb().transaction(async (tx) => {
     const [cur] = await tx
       .select()
       .from(schema.drivers)
@@ -482,10 +496,12 @@ export async function updateDriver(ctx: TenantContext, id: string, patch: Partia
       .where(eq(schema.drivers.id, id))
       .returning();
     if (deactivating || vehicleChanged) await recordAssignment(tx, ctx.organizationId, id, row!.vehicleId, new Date());
-    return row!;
+    return { ...row!, gotVehicle: vehicleChanged && !deactivating && Boolean(row!.vehicleId) };
   });
   await writeAudit({ action: "driver.updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "driver", targetId: id, metadata: { fields: Object.keys(patch) }, ...meta });
   if (patch.phone && d.appLink === "pending") await notifyDriverRequest(ctx.organizationId, d.phone);
+  // A new truck: the driver's app shows it on Today and the phone says so.
+  if (gotVehicle && d.vehicleId) await notifyVehicleAssigned(ctx.organizationId, id, d.vehicleId);
   // An inactive driver can't use the driver app: sharing stops on every phone.
   // The driver keeps their own account: their phone moves to another company or their own account.
   if (patch.status === "inactive") await releaseDriverFromCompany(ctx.organizationId, id);
@@ -548,6 +564,6 @@ export async function driverRecord(organizationId: string, driverId: string, now
         .orderBy(sql`${schema.loads.createdAt} desc`)
         .limit(opts.loads ?? 12)
     : [];
-  const [loads, documents] = await Promise.all([withPaperwork(organizationId, loadRows.map((x) => ({ row: x.l, dto: toLoadSummary(x.l, now, x.vehicleName) }))), driverDocuments(organizationId, driverId, opts.documents ?? 12)]);
+  const [loads, documents] = await Promise.all([summarizeLoads(organizationId, loadRows.map((x) => ({ row: x.l, vehicleName: x.vehicleName })), now), driverDocuments(organizationId, driverId, opts.documents ?? 12)]);
   return { history, loads, documents, week: { distanceM: Number(st?.distance_m ?? 0), drivingS: Number(st?.driving_s ?? 0), trips: Number(st?.trips ?? 0), speeding: Number(speeding[0]?.n ?? 0) } };
 }

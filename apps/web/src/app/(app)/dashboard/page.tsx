@@ -1,5 +1,5 @@
-import { contextHasPermission, units, type TenantContext, type Units } from "@rio-gps/core";
-import { AlertTriangle, PieChart, Zap, CheckCircle2, CalendarClock, ArrowRight, Bell, BarChart3, Download, Hexagon, Map as MapIcon, Navigation, Package, Plus, Route, Siren, Truck, Users, WifiOff, Wrench, ZapOff } from "lucide-react";
+import { contextHasPermission, countFleet, units, type TenantContext, type Units } from "@rio-gps/core";
+import { AlertTriangle, PieChart, Zap, CheckCircle2, CalendarClock, ArrowRight, Bell, BarChart3, Hexagon, Map as MapIcon, Navigation, Package, Plus, Route, Siren, Truck, Users, WifiOff, Wrench, ZapOff } from "lucide-react";
 import Link from "next/link";
 import { CHART_RANGES, type ChartRange } from "@/lib/daily-stats";
 import { cache, Suspense } from "react";
@@ -141,6 +141,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const trackers = devices.filter((d) => d.kind !== "phone");
   const states = trackers.map((d) => ({ d, s: fleetState(d, fixOpts) }));
   const count = (s: FleetState) => states.filter((x) => x.s === s).length;
+  // Tiles, donut and the live map chips all count with core countFleet, so they always agree.
+  const tally = countFleet(states.map((x) => ({ kind: x.d.kind, state: x.s })));
   const firstName = (user.name || "").split(" ")[0];
 
   // New companies, and plans without GPS trackers (Free Basic): the same layout with a checklist.
@@ -181,8 +183,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         actions={
           <>
             {can("history.read") && open("reports") && (
-              <HeaderLink href="/reports" icon={Download}>
-                Export
+              <HeaderLink href="/reports" icon={BarChart3}>
+                Reports
               </HeaderLink>
             )}
             {menu === "full" && hasLoads && open("loads_map") && (
@@ -198,11 +200,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       />
 
       <section aria-label="Fleet summary" className="stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Tile label="Total vehicles" value={trackers.length} icon={Truck} look="total" badge="All live" hint={unack > 0 ? `${unack} unread alert${unack === 1 ? "" : "s"}` : "All tracked"} href="/vehicles" className="col-span-2 md:col-span-1" />
+        <Tile label="Total vehicles" value={tally.all} icon={Truck} look="total" badge="All live" hint={unack > 0 ? `${unack} unread alert${unack === 1 ? "" : "s"}` : "All tracked"} href="/vehicles" className="col-span-2 md:col-span-1" />
         <Tile label="Moving" value={count("moving")} total={trackers.length} icon={Navigation} look="moving" href="/vehicles?state=moving" />
         <Tile label="Idling" value={count("idle")} total={trackers.length} icon={STATUS_THEME.idle.icon} look="idle" hint="engine on" href="/vehicles?state=idle" />
-        <Tile label="Stopped" value={count("stopped") + count("parked")} total={trackers.length} icon={STATUS_THEME.stopped.icon} look="stopped" href="/vehicles?state=stopped" />
-        <Tile label="No signal" value={offline.length} total={trackers.length} icon={STATUS_THEME.offline.icon} look="offline" href="/vehicles?state=offline" />
+        <Tile label="Stopped" value={tally.stopped} total={trackers.length} icon={STATUS_THEME.stopped.icon} look="stopped" href="/vehicles?state=stopped" />
+        <Tile label="No signal" value={tally.offline} total={trackers.length} icon={STATUS_THEME.offline.icon} look="offline" href="/vehicles?state=offline" />
       </section>
 
       {/* A01: the live map is the big tile; status and alerts beside it; actions, distance and attention below. */}
@@ -228,7 +230,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               label: k === "offline" ? "No signal" : FLEET_STATE_META[k].label,
               color: STATUS_THEME[k].color,
               href: `/vehicles?state=${k}`,
-              value: k === "offline" ? offline.length : k === "stopped" ? count("stopped") + count("parked") : count(k)
+              value: tally[k]
             }))}
           />
         </Card>

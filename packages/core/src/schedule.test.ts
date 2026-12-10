@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duePeriod, latestCompletedPeriod, zonedTimeToUtc } from "./schedule.js";
+import { dayLabel, duePeriod, latestCompletedPeriod, rangeLabel, zonedTimeToUtc } from "./schedule.js";
 
 describe("zonedTimeToUtc", () => {
   it("handles fixed and DST zones", () => {
@@ -18,6 +18,7 @@ describe("duePeriod daily", () => {
   it("due after the send hour, covering yesterday local", () => {
     const p = duePeriod(spec, new Date("2026-09-25T02:00:00Z"))!; // 07:30 IST
     expect(p.key).toBe("daily:2026-09-24");
+    expect(p.label).toBe("Thu, Sep 24, 2026");
     expect(p.from.toISOString()).toBe("2026-09-23T18:30:00.000Z");
     expect(p.to.toISOString()).toBe("2026-09-24T18:30:00.000Z");
   });
@@ -36,7 +37,7 @@ describe("duePeriod weekly", () => {
   it("covers the previous Mon–Sun week once Monday 08:00 has passed", () => {
     const p = duePeriod(spec, new Date("2026-09-21T09:00:00Z"))!; // Monday
     expect(p.key).toBe("weekly:2026-09-14");
-    expect(p.label).toBe("2026-09-14 – 2026-09-20");
+    expect(p.label).toBe("Sep 14 – 20, 2026");
     expect(p.from.toISOString()).toBe("2026-09-14T00:00:00.000Z");
     expect(p.to.toISOString()).toBe("2026-09-21T00:00:00.000Z");
     expect(duePeriod(spec, new Date("2026-09-26T09:00:00Z"))!.key).toBe("weekly:2026-09-14"); // Saturday, same week
@@ -51,5 +52,13 @@ describe("duePeriod weekly", () => {
   it("latestCompletedPeriod ignores the send time", () => {
     expect(latestCompletedPeriod(spec, new Date("2026-09-21T01:00:00Z")).key).toBe("weekly:2026-09-14");
     expect(latestCompletedPeriod({ ...spec, frequency: "daily" }, new Date("2026-09-21T01:00:00Z")).key).toBe("daily:2026-09-20");
+  });
+});
+
+describe("period labels (report emails use the app's date words, not ISO)", () => {
+  it("writes ranges across months and years", () => {
+    expect(rangeLabel([2026, 11, 30], [2026, 12, 6])).toBe("Nov 30 – Dec 6, 2026");
+    expect(rangeLabel([2026, 12, 28], [2027, 1, 3])).toBe("Dec 28, 2026 – Jan 3, 2027");
+    expect(dayLabel([2026, 12, 6])).toBe("Sun, Dec 6, 2026");
   });
 });

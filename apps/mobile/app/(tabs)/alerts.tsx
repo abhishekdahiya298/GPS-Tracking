@@ -10,6 +10,7 @@ import { Button } from "@/components/ui";
 import { haptic } from "@/haptics";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
 import { timeAgo } from "@/fleet/model";
+import { useRole } from "@/loads/RoleProvider";
 import { LinearGradient } from "expo-linear-gradient";
 import { colors, elevation, font, ink, isDark, radius, size, softTint, space, themed, type } from "@/theme";
 
@@ -20,6 +21,8 @@ export default function AlertsScreen() {
   const now = useNow();
   const [pulling, setPulling] = useState(false);
   const [busyId, setBusyId] = useState<number | "all" | null>(null);
+  // Viewers read alerts; marking them read is for roles that may (alerts.write).
+  const canMark = useRole().can("alerts.write");
 
   async function onPull() {
     setPulling(true);
@@ -71,7 +74,7 @@ export default function AlertsScreen() {
           <Text style={styles.time}>{timeAgo(item.occurredAt, now).replace(" ago", "")}</Text>
           {isUnread ? <View style={styles.unreadDot} /> : null}
         </View>
-        {isUnread ? (
+        {isUnread && canMark ? (
           <Pressable onPress={() => void mark([item.id])} disabled={busyId !== null} hitSlop={6} style={styles.read} accessibilityRole="button" accessibilityLabel="Mark as read">
             {busyId === item.id ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name="checkmark-circle-outline" size={24} color={colors.primary} />}
           </Pressable>
@@ -96,7 +99,7 @@ export default function AlertsScreen() {
         badge={unread > 0 ? `${unread} new` : undefined}
         badgeTone="danger"
         right={
-          unread > 0 ? (
+          unread > 0 && canMark ? (
             <Pressable onPress={confirmAll} disabled={busyId !== null} hitSlop={8} style={styles.markAll} accessibilityRole="button" accessibilityLabel="Mark all read">
               {busyId === "all" ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.link}>Mark all read</Text>}
             </Pressable>

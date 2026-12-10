@@ -6,7 +6,7 @@ import { and, asc, count, eq, max, ne } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import { getAuth } from "./auth";
-import { accessGrantedEmail, inviteEmail, isEmailEnabled, passwordResetEmail, sendEmail } from "./email";
+import { accessGrantedEmail, adminPasswordResetEmail, inviteEmail, isEmailEnabled, sendEmail } from "./email";
 import { getServerEnv } from "./env";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 
@@ -289,8 +289,10 @@ export async function resetMemberPassword(ctx: TenantContext, userId: string, me
   if (isEmailEnabled()) {
     try {
       const [u] = await db.select({ email: schema.users.email, name: schema.users.name }).from(schema.users).where(eq(schema.users.id, userId));
+      const [org] = await db.select({ name: schema.organizations.name }).from(schema.organizations).where(eq(schema.organizations.id, ctx.organizationId));
       const url = await createPasswordLink(userId, ADMIN_RESET_LINK_SECONDS);
-      await sendEmail(passwordResetEmail(u!.email, u!.name, url, ADMIN_RESET_LINK_SECONDS / 60));
+      // Admin-initiated: says who reset it and that the link lasts 24 hours (not "1440 minutes").
+      await sendEmail(adminPasswordResetEmail(u!.email, u!.name, org?.name ?? "your company", url, ADMIN_RESET_LINK_SECONDS / 60));
       // The old password was already replaced by an unknown random one above.
       return { temporaryPassword: null, emailed: true };
     } catch {

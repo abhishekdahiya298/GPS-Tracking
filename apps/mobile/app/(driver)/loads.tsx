@@ -1,24 +1,31 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { Segmented } from "@/components/kit";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { CountSegmented } from "@/components/chips";
+import { DoneLoadRow, OpenLoadCard } from "@/driver/cards";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { DriverHeader, driverStyles as ds, LoadCard } from "@/driver/parts";
-import { colors, space, themed } from "@/theme";
+import { currentLoad, doneByDay, uniqueLoads } from "@/driver/model";
+import { DriverHeader, driverStyles as ds } from "@/driver/parts";
+import { colors, radius, space, themed } from "@/theme";
 
-/** Loads (D9): open loads with the next stop and Navigate; tap one for its details (D5B). Delivered ones from the last day. */
+/**
+ * Loads (D9): Open (blue) and Done (green) with counts. Open loads are compact cards with
+ * progress, the next stop and chips; loads from outside companies say who sees the driver and can
+ * be stopped. Done lists the last 7 days by day. Tap a load for its details (D5B).
+ */
 export default function Loads() {
   const { state } = useDriverSession();
   const data = useDriverData();
   const [tab, setTab] = useState<"open" | "done">("open");
-  const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
   if (state.status !== "signedIn") return null;
-  const all = data.loads ?? [];
-  const list = all.filter((l) => (tab === "done" ? l.status === "delivered" : l.status !== "delivered"));
-  const openCount = all.filter((l) => l.status !== "delivered").length;
+  const all = uniqueLoads(data.loads ?? []);
+  const open = all.filter((l) => l.status !== "delivered");
+  const me = state.me;
+  const now = currentLoad(open, { vehicleId: me.vehicle?.id, companyId: me.vehicle?.company?.id ?? me.company.id });
+  const groups = doneByDay(all);
+  const doneCount = groups.reduce((n, g) => n + g.loads.length, 0);
 
   return (
     <View style={ds.screen}>
@@ -39,66 +46,79 @@ export default function Loads() {
         <Text style={ds.h1} accessibilityRole="header">
           Loads
         </Text>
-        <Segmented
-          label="Show"
+        <CountSegmented
+          label="Show loads"
           value={tab}
           onChange={setTab}
           options={[
-            { value: "open", label: `Open ${openCount}` },
-            { value: "done", label: "Done" }
+            // No numbers until the list has come: "Open 0" while loading reads as "no loads".
+            { value: "open", label: "Open", count: data.loads ? open.length : undefined, tone: "brand", meaning: "open" },
+            { value: "done", label: "Done", count: data.loads ? doneCount : undefined, tone: "good", meaning: "done" }
           ]}
         />
-        {data.loadsError && !data.loads ? <Text style={styles.note}>Can&apos;t load your loads right now. Pull down to try again.</Text> : null}
-        {list.map((l) => (
-          <View key={l.id} style={styles.item}>
-            <LoadCard load={l} dispatchPhone={l.from?.phone ?? state.me.company.phone} onPress={() => router.push({ pathname: "/driver/load", params: { id: l.id } })} />
-            {l.kind === "outside" && l.byPhone && l.status !== "delivered" ? (
-              <View style={[styles.share, l.paused && styles.sharePaused]}>
-                <Ionicons name={l.paused ? "pause-circle" : "radio-button-on"} size={18} color={l.paused ? "#a3470a" : colors.success} />
-                <Text style={styles.shareText}>{l.paused ? `Paused: ${l.from?.name ?? "The company"} can't see you for this load.` : `${l.from?.name ?? "The company"} sees you for this load only.`}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.shareBtn}
-                  onPress={() =>
-                    l.paused
-                      ? void data.answerLoad(l.id, "resume").catch((e: Error) => Alert.alert("Couldn't resume", e.message))
-                      : Alert.alert(`Stop sharing for ${l.reference}?`, `${l.from?.name ?? "The company"} is told you stopped. You can resume any time.`, [
-                          { text: "Cancel", style: "cancel" },
-                          { text: "Stop sharing", style: "destructive", onPress: () => void data.answerLoad(l.id, "stop").catch((e: Error) => Alert.alert("Couldn't stop", e.message)) }
-                        ])
-                  }
-                >
-                  <Text style={styles.shareBtnText}>{l.paused ? "Resume" : "Stop"}</Text>
-                </Pressable>
-              </View>
-            ) : null}
+        {data.loadsError && !data.loads ? (
+          <View style={styles.errorBox} accessibilityLiveRegion="polite">
+            <Text style={styles.note}>Can&apos;t load your loads right now. Check your connection.</Text>
+            <Pressable onPress={() => void data.refresh()} style={({ pressed }) => [styles.retry, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel="Try loading your loads again">
+              <Ionicons name="refresh" size={18} color={colors.primary} />
+              <Text style={styles.retryText}>Retry</Text>
+            </Pressable>
           </View>
-        ))}
-        {data.loads && list.length === 0 ? (
-          <View style={styles.empty}>
-            <Ionicons name="cube-outline" size={28} color={colors.mutedForeground} />
-            <Text style={styles.emptyText}>{tab === "open" ? "No open loads. You're still on the map; new loads show here with a notification." : "Nothing delivered in the last day."}</Text>
+        ) : !data.loads ? (
+          <View style={styles.empty} accessibilityLabel="Loading your loads">
+            <ActivityIndicator color={colors.primary} />
           </View>
         ) : null}
-        <View style={styles.tip}>
-          <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} />
-          <Text style={styles.tipText}>Arrived and left are marked for you at each stop from your location.</Text>
-        </View>
+
+        {tab === "open" ? (
+          <>
+            {open.map((l) => (
+              <OpenLoadCard key={l.id} load={l} current={l.id === now?.id} myVehicle={state.me.vehicle ?? null} onShare={(x, action) => data.answerLoad(x.id, action)} />
+            ))}
+            {data.loads && open.length === 0 ? (
+              <View style={styles.empty}>
+                <Ionicons name="cube-outline" size={28} color={colors.mutedForeground} />
+                <Text style={styles.emptyText}>No open loads. You&apos;re still on the map; new loads show here with a notification.</Text>
+              </View>
+            ) : null}
+            <View style={styles.tip}>
+              <Ionicons name="checkmark-circle-outline" size={18} color={colors.mutedForeground} />
+              <Text style={styles.tipText}>Arrived and left are marked for you at each stop from your location.</Text>
+            </View>
+          </>
+        ) : (
+          <>
+            {groups.map((g) => (
+              <View key={g.title} style={styles.group}>
+                <Text style={ds.h2} accessibilityRole="header">{g.title}</Text>
+                {g.loads.map((l) => (
+                  <DoneLoadRow key={l.id} load={l} />
+                ))}
+              </View>
+            ))}
+            {data.loads && doneCount === 0 ? (
+              <View style={styles.empty}>
+                <Ionicons name="checkmark-done-outline" size={28} color={colors.mutedForeground} />
+                <Text style={styles.emptyText}>Nothing delivered in the last 7 days.</Text>
+              </View>
+            ) : null}
+            <Text style={styles.foot}>Loads you finished in the last 7 days. Older ones are in My reports.</Text>
+          </>
+        )}
       </ScrollView>
     </View>
   );
 }
 
 const styles = themed(() => ({
-  note: { fontSize: 13, color: colors.danger },
-  item: { gap: 6 },
-  share: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.successSoft },
-  sharePaused: { backgroundColor: "#fff4e5" },
-  shareText: { flex: 1, fontSize: 12.5, color: colors.foreground },
-  shareBtn: { paddingHorizontal: 12, height: 32, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" },
-  shareBtnText: { fontSize: 13, fontWeight: "700", color: colors.foreground },
+  note: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.danger },
+  errorBox: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  retry: { minHeight: 44, minWidth: 44, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
+  retryText: { fontSize: 14, fontWeight: "700", color: colors.primary },
+  group: { gap: space.sm },
   empty: { alignItems: "center", gap: space.sm, padding: space.xl },
   emptyText: { fontSize: 14, lineHeight: 20, textAlign: "center", color: colors.mutedForeground },
-  tip: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: 12, borderRadius: 14, backgroundColor: colors.successSoft },
-  tipText: { flex: 1, fontSize: 13, color: colors.foreground }
+  tip: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.xl, backgroundColor: colors.muted },
+  tipText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.mutedForeground },
+  foot: { fontSize: 13, lineHeight: 18, textAlign: "center", color: colors.mutedForeground }
 }));

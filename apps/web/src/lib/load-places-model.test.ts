@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { metersBetween, placeSpot, stopSpot } from "./load-places-model";
+import { isCoordinateText, metersBetween, placeForBook, placeSpot, placeTitle, stopSpot } from "./load-places-model";
 
 const DC = { latitude: 43.7, longitude: -79.7, radiusM: 500 };
 const east = (m: number) => ({ latitude: DC.latitude, longitude: DC.longitude + m / (111_320 * Math.cos((DC.latitude * Math.PI) / 180)) });
@@ -34,5 +34,29 @@ describe("placeSpot", () => {
     const p = placeSpot([east(100), east(110), east(105), east(900)])!;
     expect(metersBetween(p, east(107))).toBeLessThan(10);
     expect(placeSpot([])).toBeNull();
+  });
+});
+
+describe("stops typed as coordinates (address book)", () => {
+  const spot = { latitude: 42.9849, longitude: -81.2453 };
+  it("recognises coordinate text only", () => {
+    expect(isCoordinateText("42.9849, -81.2453")).toBe(true);
+    expect(isCoordinateText("42.98490 -81.24530")).toBe(true);
+    expect(isCoordinateText("100 Front St W, Toronto")).toBe(false);
+    expect(isCoordinateText("95, 401")).toBe(false);
+  });
+
+  it("never saves a numeric name: the found address, else a Pin at label", () => {
+    expect(placeForBook({ name: "42.9849, -81.2453", address: "42.98490, -81.24530", ...spot }, null)).toEqual({ name: null, address: "Pin at 42.98490, -81.24530" });
+    expect(placeForBook({ name: "42.98490", address: "42.98490, -81.24530", ...spot }, "1 Dundas St, London, ON")).toEqual({ name: null, address: "1 Dundas St, London, ON" });
+    expect(placeForBook({ name: "Acme DC", address: "42.98490, -81.24530", ...spot }, null)).toEqual({ name: "Acme DC", address: "Pin at 42.98490, -81.24530" });
+    expect(placeForBook({ name: "", address: "100 Front St W, Toronto, ON", ...spot }, null)).toEqual({ name: null, address: "100 Front St W, Toronto, ON" });
+  });
+
+  it("titles a pin with its whole label, never '42.98490'", () => {
+    expect(placeTitle({ name: null, address: "42.98490, -81.24530" })).toBe("Pin at 42.98490, -81.24530");
+    expect(placeTitle({ name: null, address: "Pin at 42.98490, -81.24530" })).toBe("Pin at 42.98490, -81.24530");
+    expect(placeTitle({ name: null, address: "100 Front St W, Toronto, ON" })).toBe("100 Front St W");
+    expect(placeTitle({ name: "Acme DC", address: "x" })).toBe("Acme DC");
   });
 });

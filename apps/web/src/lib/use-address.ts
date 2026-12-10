@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client/api";
 import type { NearTown } from "@/lib/towns";
-import { townText } from "@/lib/town-text";
+import { NO_PLACE_TEXT, townText } from "@/lib/town-text";
 import { useUnits } from "@/components/app/units-context";
 
 export interface StreetAddress {
@@ -101,7 +101,7 @@ export function useAddressState(
     }
     let live = true;
     let attempt = 0;
-    // Out of retries with nothing: stop showing "finding" (the screen falls back to coordinates).
+    // Out of retries with nothing: stop showing "finding" (the screen says "Location received").
     const giveUp = () =>
       setValue((v) =>
         v.address ? v : { address: null, state: "none", approximate: false, town: v.town },
@@ -152,20 +152,18 @@ export function useAddress(
   return useAddressState(lat, lon, moving).address;
 }
 
-/** Coordinates as a last resort only (addresses turned off, or no address exists for the spot). */
-export const coordsText = (lat: number, lon: number) =>
-  `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
 
 export const FINDING_ADDRESS = "Finding address…";
 
 /**
  * Text for a place: the address (whole, first line, or town); without one the town from our own
- * list ("Near London, ON"); "Finding address…" while it loads; coordinates only as a last resort.
+ * list ("Near London, ON", in the company's unit); "Finding address…" while it loads; else
+ * "Location received". Never raw coordinates: customers read places, not numbers.
  */
 export function placeText(
   a: Answer,
-  lat: number,
-  lon: number,
+  _lat: number,
+  _lon: number,
   form: "full" | "line1" | "town" = "full",
 ): string {
   if (a.address)
@@ -174,7 +172,7 @@ export function placeText(
       : form === "town"
         ? (a.address.line2 ?? a.address.line1)
         : [a.address.line1, a.address.line2].filter(Boolean).join(", ");
-  if (a.town) return townText(a.town, a.unit);
+  if (a.town) return townText(a.town, a.unit ?? "km");
   if (a.state === "loading") return FINDING_ADDRESS;
-  return coordsText(lat, lon);
+  return NO_PLACE_TEXT;
 }

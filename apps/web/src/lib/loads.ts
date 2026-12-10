@@ -8,18 +8,21 @@ import {
   LOAD_RADIUS_MAX_M,
   LOAD_RADIUS_MIN_M,
   LOAD_STATUSES,
+  deliveryPunctuality,
   estimateLoadEta,
   etaPositionFresh,
   isLoadEnded,
-  isLoadPositionStale,
   isLoadTracking,
   loadDistance,
+  loadSignal,
   reachedExtraStops,
   type LoadDistance,
   type LoadEventType,
   type LoadStatus
 } from "@rio-gps/core/loads";
+import { phoneAppState, type PhoneAppState } from "@rio-gps/core/driver-status";
 import { getDb, schema } from "@rio-gps/db";
+import { getPlatformSettings } from "./platform-settings";
 import { logger } from "./logger";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -195,6 +198,10 @@ export interface LoadSummaryDto {
   /** Tracking, but no position for 30 minutes. */
   stale: boolean;
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  /** When it was delivered, cancelled or declined (lists show this as the delivered time, like the detail). */
+  endedAt: string | null;
+  /** Delivered loads: on time or late against the delivery appointment (LATE_GRACE_MINUTES); null without one. */
+  delivered: { late: boolean; lateByMinutes: number } | null;
   /** The town at the last position, from our own list (no outside lookup): "8 km W of Woodstock, ON". */
   near: NearTown | null;
   hasShipperLink: boolean;
@@ -217,7 +224,6 @@ export interface LoadDetailDto extends LoadSummaryDto {
   notes: string | null;
   inviteSentAt: string | null;
   acceptedAt: string | null;
-  endedAt: string | null;
   createdByName: string | null;
   events: LoadEventDto[];
   /** [lon, lat, epoch ms], oldest first. */
@@ -237,14 +243,31 @@ const stopDto = (r: LoadRow, k: "pickup" | "delivery"): LoadStopDto => ({
   timeZone: r[`${k}TimeZone`] ?? null
 });
 
-export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string | null = null): LoadSummaryDto {
-  const last =
-    r.lastLat !== null && r.lastLon !== null && r.lastPositionAt
-      ? { latitude: r.lastLat, longitude: r.lastLon, accuracyM: r.lastAccuracyM, speedKph: r.lastSpeedKph, at: r.lastPositionAt.toISOString() }
-      : null;
+/** The driver's phone for a phone-tracked load, as the Drivers list sees it (loadPhoneSignals). */
+export interface LoadPhoneSignal {
+  appState: PhoneAppState;
+  position: { latitude: number; longitude: number; accuracyM: number | null; speedKph: number | null; at: Date } | null;
+}
+
+export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string | null = null, phone: LoadPhoneSignal | null = null): LoadSummaryDto {
+  // One rule with the driver card (core loadSignal): the phone's own state and newest position count.
+  const signal = loadSignal(
+    {
+      status: r.status,
+      trackingMode: r.trackingMode,
+      sharingStopped: r.sharingStoppedAt !== null,
+      lastPosition: r.lastLat !== null && r.lastLon !== null && r.lastPositionAt ? { latitude: r.lastLat, longitude: r.lastLon, accuracyM: r.lastAccuracyM, speedKph: r.lastSpeedKph, at: r.lastPositionAt } : null,
+      // Counted from acceptance until the first position arrives.
+      startedAt: r.acceptedAt ?? r.createdAt,
+      phone
+    },
+    now
+  );
+  const pos = signal.position;
+  const last = pos ? { latitude: pos.latitude, longitude: pos.longitude, accuracyM: pos.accuracyM, speedKph: pos.speedKph, at: pos.at.toISOString() } : null;
   const pickup = { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt };
   const delivery = { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt };
-  const eta = last && r.lastPositionAt && !r.sharingStoppedAt && etaPositionFresh(r.lastPositionAt, now) ? estimateLoadEta(r.status, last, r.lastPositionAt, pickup, delivery, r.intermediateStops[r.stopIndex - 1]) : null;
+  const eta = last && pos && !r.sharingStoppedAt && etaPositionFresh(pos.at, now) ? estimateLoadEta(r.status, last, pos.at, pickup, delivery, r.intermediateStops[r.stopIndex - 1]) : null;
   return {
     id: r.id,
     reference: r.reference,
@@ -266,9 +289,10 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     delivery: stopDto(r, "delivery"),
     lastPosition: last,
     sharingStopped: r.sharingStoppedAt !== null && isLoadTracking(r.status),
-    // Counted from acceptance until the first position arrives.
-    stale: isLoadTracking(r.status) && r.sharingStoppedAt === null && isLoadPositionStale(r.lastPositionAt ?? r.acceptedAt ?? r.createdAt, now),
+    stale: signal.stale,
     eta: eta ? { target: eta.target, at: eta.eta.toISOString(), distanceM: eta.distanceM, lateByMinutes: eta.lateByMinutes, late: eta.late } : null,
+    endedAt: r.endedAt?.toISOString() ?? null,
+    delivered: deliveryPunctuality(r.status, r.endedAt, r.deliveryAppointmentAt),
     near: last ? nearestTown(last.latitude, last.longitude) : null,
     hasShipperLink: r.shipperTokenHash !== null,
     createdAt: r.createdAt.toISOString(),
@@ -296,7 +320,58 @@ export async function listLoads(organizationId: string, opts: { filter?: (typeof
     )
     .orderBy(desc(l.createdAt))
     .limit(opts.limit ?? 300);
-  return withPaperwork(organizationId, rows.map((r) => ({ row: r.l, dto: toLoadSummary(r.l, now, r.vehicleName) })));
+  return summarizeLoads(organizationId, rows.map((r) => ({ row: r.l, vehicleName: r.vehicleName })), now);
+}
+
+/**
+ * The driver's phone for each phone-tracked load being tracked, keyed by load id: the same app
+ * state and newest phone position the Drivers list uses, so a load card never says "Location off"
+ * while the driver card says "Driving" (core loadSignal). Only the company's own drivers.
+ */
+export async function loadPhoneSignals(organizationId: string, rows: LoadRow[], now = new Date()): Promise<Map<string, LoadPhoneSignal>> {
+  const out = new Map<string, LoadPhoneSignal>();
+  const wanted = rows.filter((r) => r.trackingMode === "phone" && r.driverPhone && isLoadTracking(r.status) && !r.sharingStoppedAt);
+  const phones = [...new Set(wanted.map((r) => r.driverPhone as string))];
+  if (!phones.length) return out;
+  const d = schema.drivers;
+  const s = schema.driverAppStatus;
+  const c = schema.currentLocations;
+  const [found, settings] = await Promise.all([
+    getDb()
+      .select({ phone: d.phone, signedIn: s.signedIn, permission: s.permission, locationEnabled: s.locationEnabled, lastReportAt: s.lastReportAt, lat: c.latitude, lon: c.longitude, speedKph: c.speedKph, at: c.recordedAt })
+      .from(d)
+      .leftJoin(s, eq(s.driverId, d.id))
+      .leftJoin(c, and(eq(c.deviceId, d.phoneDeviceId), eq(c.organizationId, d.organizationId)))
+      .where(and(eq(d.organizationId, organizationId), inArray(d.phone, phones)))
+      .orderBy(desc(s.lastReportAt)),
+    getPlatformSettings()
+  ]);
+  const byPhone = new Map<string, LoadPhoneSignal>();
+  for (const f of found) {
+    if (!f.phone || byPhone.has(f.phone)) continue;
+    byPhone.set(f.phone, {
+      appState: phoneAppState(f.signedIn === null ? null : { signedIn: f.signedIn, permission: f.permission, locationEnabled: f.locationEnabled, lastReportAt: f.lastReportAt }, now.getTime(), settings.driverStaleMinutes * 60_000),
+      position: f.at && f.lat !== null && f.lon !== null ? { latitude: f.lat, longitude: f.lon, accuracyM: null, speedKph: f.speedKph, at: f.at } : null
+    });
+  }
+  for (const r of wanted) {
+    const p = byPhone.get(r.driverPhone as string);
+    if (p) out.set(r.id, p);
+  }
+  return out;
+}
+
+/** Load rows → summaries: the driver's phone (loadPhoneSignals) and paperwork counts added. */
+export async function summarizeLoads(organizationId: string, items: { row: LoadRow; vehicleName: string | null }[], now = new Date()): Promise<LoadSummaryDto[]> {
+  const phones = await loadPhoneSignals(
+    organizationId,
+    items.map((x) => x.row),
+    now
+  ).catch((err) => {
+    logger.error("loads.phone_signals_failed", { organizationId }, err);
+    return new Map<string, LoadPhoneSignal>();
+  });
+  return withPaperwork(organizationId, items.map((x) => ({ row: x.row, dto: toLoadSummary(x.row, now, x.vehicleName, phones.get(x.row.id) ?? null) })));
 }
 
 /** Adds paperwork counts to load summaries (one query for all of them). Never fails the list. */
@@ -351,7 +426,7 @@ export async function getLoad(organizationId: string, id: string, now = new Date
     r.vehicleId ? db.select({ name: schema.vehicles.name }).from(schema.vehicles).where(and(eq(schema.vehicles.id, r.vehicleId), eq(schema.vehicles.organizationId, organizationId))) : Promise.resolve([])
   ]);
   return {
-    ...toLoadSummary(r, now, vehicle[0]?.name ?? null),
+    ...toLoadSummary(r, now, vehicle[0]?.name ?? null, (await loadPhoneSignals(organizationId, [r], now).catch(() => new Map<string, LoadPhoneSignal>())).get(r.id) ?? null),
     notes: r.notes,
     inviteSentAt: r.inviteSentAt?.toISOString() ?? null,
     acceptedAt: r.acceptedAt?.toISOString() ?? null,
@@ -784,7 +859,7 @@ export async function openLoadsForDrivers(organizationId: string, drivers: { id:
     const hit = rows.find((r) => (d.phone && r.l.driverPhone === d.phone) || (d.vehicleId && r.l.trackingMode === "vehicle" && r.l.vehicleId === d.vehicleId));
     if (hit) hits.push({ driverId: d.id, row: hit.l, vehicleName: hit.vehicleName });
   }
-  const dtos = await withPaperwork(organizationId, hits.map((h) => ({ row: h.row, dto: toLoadSummary(h.row, now, h.vehicleName) })));
+  const dtos = await summarizeLoads(organizationId, hits.map((h) => ({ row: h.row, vehicleName: h.vehicleName })), now);
   hits.forEach((h, i) => out.set(h.driverId, dtos[i]!));
   return out;
 }

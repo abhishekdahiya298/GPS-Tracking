@@ -1,4 +1,5 @@
 "use client";
+import { useSingleFlight } from "@/lib/client/single-flight";
 import { Label } from "@/components/ui/label";
 import { DialogOverlay } from "@/components/ui/dialog";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
@@ -82,6 +83,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const [notes, setNotes] = useState("");
   const [text, setText] = useState(false);
   const [busy, setBusy] = useState(false);
+  const flight = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [carrier, setCarrier] = useState("");
@@ -114,7 +116,14 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const toPickup = pickup && driver.position ? haversineMeters([driver.position.longitude, driver.position.latitude], [pickup.longitude, pickup.latitude]) : null;
   const noPhone = !edit && !broker && follow === "phone" && !driver.phone;
 
-  async function submit(e: FormEvent) {
+  // One request per click: a double click (or Enter twice) while saving must not send the load twice.
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (flight.running) return;
+    void flight.run(() => submitNow(e));
+  }
+
+  async function submitNow(e: FormEvent) {
     e.preventDefault();
     if (extra.invalidTime || missingHour(zoned(pickup, pickupTz), pickupAt, t.timeZone) || missingHour(zoned(delivery, deliveryTz), deliveryAt, t.timeZone))
       return setError("A clock change skips that local time. Choose another appointment time.");

@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import { brokerChipsOf, brokerList, countBroker, docsChip, driverCarrier, endLabels, followedLine, initials, inWindow, progressText, progressTone, routeLine, whereLine, windowStart, loadMapPoint } from "./brokerModel";
+import type { LoadSummary } from "./model";
+
+const TZ = "America/Toronto";
+const NOW = Date.parse("2026-12-10T19:00:00Z"); // Thu 2:00 PM in Toronto
+const stop = (address: string, name: string | null = null, appointmentAt: string | null = null) => ({ name, address, latitude: 43.6, longitude: -79.6, radiusM: 300, appointmentAt, timeZone: TZ });
+const load = (over: Partial<LoadSummary> = {}): LoadSummary => ({
+  id: "l1",
+  reference: "NL-4412",
+  status: "in_transit",
+  carrierName: "Dhillon Transport",
+  customerName: "Costco Depot",
+  cancelReason: null,
+  routeDistanceM: null,
+  driverName: "Gurpreet Kaur",
+  driverPhone: "+14165550142",
+  trackingMode: "phone",
+  vehicle: null,
+  pickup: stop("100 Ethel Ave, Brampton, ON L6T 1E2, Canada"),
+  delivery: { ...stop("4438 King St E, Kitchener, ON N2P 2G4, Canada"), latitude: 43.4, longitude: -80.4 },
+  lastPosition: { latitude: 43.5, longitude: -80.1, accuracyM: 10, speedKph: 90, at: "2026-12-10T18:59:00Z" },
+  sharingStopped: false,
+  stale: false,
+  eta: { target: "delivery", at: "2026-12-10T21:55:00Z", distanceM: 31_000, lateByMinutes: null, late: false },
+  hasShipperLink: false,
+  createdAt: "2026-12-10T13:00:00Z",
+  updatedAt: "2026-12-10T18:59:00Z",
+  ...over
+});
+const mid = { kind: "delivery" as const, name: "Stop", address: "1 Main St, Guelph, ON N1H 1A1", latitude: 43.5, longitude: -80.25, radiusM: 300, appointmentAt: null };
+
+describe("filter chips", () => {
+  it("puts each load under the chips the canvas shows", () => {
+    expect(brokerChipsOf(load())).toEqual(["all", "road"]);
+    expect(brokerChipsOf(load({ status: "at_pickup" }))).toEqual(["all", "pickup"]);
+    expect(brokerChipsOf(load({ eta: { target: "delivery", at: "2026-12-10T21:55:00Z", distanceM: 1, lateByMinutes: 25, late: true } }))).toEqual(["all", "road", "late"]);
+    expect(brokerChipsOf(load({ stale: true }))).toEqual(["all", "road", "off"]);
+    expect(brokerChipsOf(load({ status: "invited", lastPosition: null, eta: null }))).toEqual(["all", "later"]);
+    expect(brokerChipsOf(load({ status: "delivered" }))).toEqual(["all", "done"]);
+    expect(brokerChipsOf(load({ status: "cancelled" }))).toEqual(["all"]);
+  });
+  it("counts them", () => {
+    const c = countBroker([load(), load({ status: "delivered" }), load({ stale: true })]);
+    expect(c).toMatchObject({ all: 3, road: 2, off: 1, done: 1, late: 0 });
+  });
+});
+
+describe("time window", () => {
+  it("starts on Monday or today, in the company's zone", () => {
+    expect(windowStart("week", TZ, new Date(NOW))?.toISOString()).toBe("2026-12-07T05:00:00.000Z");
+    expect(windowStart("today", TZ, new Date(NOW))?.toISOString()).toBe("2026-12-10T05:00:00.000Z");
+    expect(windowStart("any", TZ, new Date(NOW))).toBeNull();
+  });
+  it("always keeps active loads; finished ones by when they were delivered (as the carrier list)", () => {
+    const since = new Date("2026-12-07T05:00:00Z");
+    expect(inWindow(load({ createdAt: "2026-11-01T00:00:00Z" }), since)).toBe(true);
+    expect(inWindow(load({ status: "delivered", endedAt: "2026-12-06T20:00:00Z", updatedAt: "2026-12-08T00:00:00Z" }), since)).toBe(false);
+    expect(inWindow(load({ status: "delivered", endedAt: "2026-12-08T14:00:00Z" }), since)).toBe(true);
+    // Older servers without endedAt: the last change.
+    expect(inWindow(load({ status: "delivered", updatedAt: "2026-12-01T00:00:00Z" }), since)).toBe(false);
+  });
+  it("filters, searches, counts in scope and sorts on the road first", () => {
+    const a = load({ id: "a", status: "invited", eta: null, lastPosition: null });
+    const b = load({ id: "b" });
+    const c = load({ id: "c", status: "delivered", createdAt: "2026-10-01T00:00:00Z", endedAt: "2026-10-02T00:00:00Z" });
+    const r = brokerList([a, b, c], { filter: "all", q: "", since: new Date("2026-12-07T05:00:00Z") });
+    expect(r.rows.map((l) => l.id)).toEqual(["b", "a"]);
+    expect(r.counts.done).toBe(0);
+    expect(brokerList([a, b, c], { filter: "all", q: "kitchener", since: null }).rows).toHaveLength(3);
+    expect(brokerList([a, b, c], { filter: "all", q: "nope", since: null }).rows).toHaveLength(0);
+  });
+});
+
+describe("card lines", () => {
+  it("route with extra stops", () => {
+    expect(routeLine(load())).toEqual({ route: "Brampton → Kitchener", extra: null });
+    expect(routeLine(load({ intermediateStops: [mid, mid] })).extra).toBe("+2 stops");
+    expect(routeLine(load({ intermediateStops: [mid] })).extra).toBe("+1 stop");
+  });
+  it("says stop, ETA and on time or late once", () => {
+    expect(progressText(load(), NOW)).toEqual({ text: "Stop 2 of 2 · ETA 4:55 PM", after: { label: "On time", tone: "good" } });
+    expect(progressText(load({ eta: { target: "delivery", at: "2026-12-10T21:55:00Z", distanceM: 1, lateByMinutes: 25, late: true } }), NOW).after).toEqual({ label: "About 25 min late", tone: "bad" });
+    expect(progressText(load({ intermediateStops: [mid], stopIndex: 1 }), NOW).text).toMatch(/^Stop 2 of 3 · ETA/);
+    expect(progressText(load({ stale: true }), NOW)).toEqual({ text: "Stop 2 of 2 · no ETA, location is off", after: null });
+    expect(progressText(load({ stale: true, trackingMode: "vehicle" }), NOW).text).toContain("no signal");
+    expect(progressText(load({ status: "at_pickup", eta: null }), NOW).text).toBe("Stop 1 of 2 · at pickup");
+  });
+  it("not started: pickup time and how long until it", () => {
+    const r = progressText(load({ status: "invited", eta: null, pickup: stop("x, Milton, ON", null, "2026-12-10T23:00:00Z") }), NOW);
+    expect(r).toEqual({ text: "Pickup today 6:00 PM", after: { label: "in 4 h", tone: "quiet" } });
+  });
+  it("long form for the load summary: date and zone", () => {
+    expect(progressText(load(), NOW, true).text).toBe("Stop 2 of 2 · ETA Dec 10, 4:55 PM EST");
+    const r = progressText(load({ status: "invited", eta: null, pickup: stop("x, Milton, ON", null, "2026-12-10T23:00:00Z") }), NOW, true);
+    expect(r).toEqual({ text: "Pickup Dec 10, 6:00 PM EST", after: { label: "Starts in 4 h", tone: "quiet" } });
+  });
+  it("delivered: the delivered time and on time or late against the appointment", () => {
+    expect(progressText(load({ status: "delivered", updatedAt: "2026-12-10T16:40:00Z" }), NOW).text).toBe("Delivered today 11:40 AM");
+    const appt = stop("x, Kitchener, ON", null, "2026-12-10T15:00:00Z");
+    expect(progressText(load({ status: "delivered", endedAt: "2026-12-10T16:00:00Z", updatedAt: "2026-12-10T18:00:00Z", delivery: appt, delivered: { late: true, lateByMinutes: 60 } }), NOW)).toEqual({ text: "Delivered today 11:00 AM", after: { label: "About 1 h late", tone: "bad" } });
+    expect(progressText(load({ status: "delivered", endedAt: "2026-12-10T15:10:00Z", delivery: appt, delivered: { late: false, lateByMinutes: 10 } }), NOW).after).toEqual({ label: "On time", tone: "good" });
+    // Older servers: worked out here with the same grace.
+    expect(progressText(load({ status: "delivered", endedAt: "2026-12-10T15:40:00Z", delivery: appt }), NOW).after?.tone).toBe("bad");
+  });
+  it("bar colour", () => {
+    expect(progressTone(load())).toBe("brand");
+    expect(progressTone(load({ stale: true }))).toBe("neutral");
+    expect(progressTone(load({ status: "delivered" }))).toBe("good");
+  });
+  it("where: full address with age, last seen, invite, delivered", () => {
+    expect(whereLine(load(), "Hwy 401 W, Cambridge, ON N1R 5S6", NOW)).toEqual({ source: "phone", text: "Hwy 401 W, Cambridge, ON N1R 5S6", ago: "1 min ago" });
+    expect(whereLine(load({ stale: true }), "Hwy 115 N, Clarington, ON", NOW)).toMatchObject({ source: "phone_off", text: "Last seen: Hwy 115 N, Clarington, ON" });
+    expect(whereLine(load({ status: "invited", lastPosition: null, driverPhone: "+14165550187" }), null, NOW).text).toBe("Sent to (416) 555-0187. Waiting for the driver to accept in the app.");
+    expect(whereLine(load({ status: "delivered" }), null, NOW).text).toBe("Delivered: 4438 King St E, Kitchener, ON N2P 2G4, Canada");
+    expect(whereLine(load(), null, NOW).text).toBe("Location received");
+  });
+  it("who, docs and initials", () => {
+    expect(driverCarrier(load())).toBe("Gurpreet Kaur · Dhillon Transport");
+    expect(driverCarrier(load({ driverName: null, carrierName: null }))).toBe("No driver yet");
+    expect(docsChip(load({ paperwork: { requiredDone: 1, requiredCount: 2, missing: 0, docs: 1 } }))).toEqual({ label: "Docs 1/2", missing: false });
+    expect(docsChip(load({ paperwork: { requiredDone: 1, requiredCount: 2, missing: 1, docs: 1 } }))).toEqual({ label: "1 doc missing", missing: true });
+    expect(docsChip(load())).toBeNull();
+    expect(initials("Gurpreet Kaur")).toBe("GK");
+    expect(initials(null)).toBe("?");
+  });
+  it("summary labels and who follows the load", () => {
+    const d = { ...load(), events: [{ type: "departed_pickup", at: "2026-12-10T14:48:00Z" }] };
+    expect(endLabels(d, new Date(NOW))).toEqual({ from: "A · Brampton · left 9:48 AM", to: "B · Kitchener" });
+    expect(followedLine({ ...load(), acceptedAt: "2026-12-10T13:41:00Z" }, new Date(NOW))).toBe("Followed by the driver's phone · (416) 555-0142 · accepted 8:41 AM");
+    expect(followedLine({ ...load({ trackingMode: "vehicle", vehicle: { id: "v", name: "Truck 12" } }), acceptedAt: null })).toBe("Followed by Truck 12's tracker");
+  });
+});
+
+describe("map dot (bug 22)", () => {
+  it("sits at the last position, never at the delivery", () => {
+    const l = load({ lastPosition: { latitude: 41.9584, longitude: -86.2955, accuracyM: 5, speedKph: 80, at: "2026-12-10T18:59:00Z" } });
+    expect(loadMapPoint(l)).toEqual([-86.2955, 41.9584]);
+    expect(loadMapPoint(l)).not.toEqual([l.delivery.longitude, l.delivery.latitude]);
+  });
+  it("waits at the pickup before the start, and has no dot on the road without a position", () => {
+    expect(loadMapPoint(load({ status: "invited", lastPosition: null }))).toEqual([load().pickup.longitude, load().pickup.latitude]);
+    expect(loadMapPoint(load({ status: "in_transit", lastPosition: null }))).toBeNull();
+  });
+});

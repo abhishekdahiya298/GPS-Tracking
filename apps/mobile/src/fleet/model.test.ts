@@ -71,6 +71,12 @@ describe("list selection", () => {
     expect(selectDevices(fleet, "all", "  SPARE ").map((d) => d.deviceId)).toEqual(["c"]);
     expect(selectDevices(fleet, "moving", "truck 10")).toEqual([]);
   });
+  it("counts trackers only (core countFleet); a phone shows under All but no status chip", () => {
+    const phone = device({ deviceId: "p", vehicle: null, name: "Priya's phone", speed: 90, kind: "phone" });
+    expect(countByFilter([...fleet, phone])).toEqual({ all: 5, moving: 1, idle: 1, stopped: 2, offline: 1 });
+    expect(selectDevices([...fleet, phone], "all", "").map((d) => d.deviceId)).toContain("p");
+    expect(selectDevices([...fleet, phone], "moving", "").map((d) => d.deviceId)).toEqual(["b"]);
+  });
   it("does not change the list it was given", () => {
     const before = fleet.map((d) => d.deviceId);
     selectDevices(fleet, "all", "");
@@ -126,7 +132,7 @@ describe("vehicle card facts", () => {
 
   it("writes coordinates and freshness", () => {
     const d: FleetDevice = { ...base, vehicle: null, location: loc({}) };
-    expect(coordsText(d)).toBe("43.5132, -79.8821");
+    expect(coordsText(d)).toBe("Location received");
     expect(freshnessLine(d, Date.parse("2026-11-14T10:05:00Z"))).toBe("Updated 5 min ago");
     expect(freshnessLine({ ...d, connectivity: "offline", lastSeenAt: "2026-11-14T04:00:00Z" }, Date.parse("2026-11-14T10:00:00Z"))).toBe("Last seen 6 h ago");
   });

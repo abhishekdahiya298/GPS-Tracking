@@ -1,12 +1,15 @@
+import { countryOfAreaCode } from "@rio-gps/core/phone";
 import { addDays, canonicalTimeZone, dateFormatter } from "@rio-gps/core/timezones";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, gte, inArray, isNotNull, isNull, lte, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
-import type { DriverAuth } from "./driver-app";
+import { settleDriverSession, type DriverAuth } from "./driver-app";
+import { vehicleAssignedMessage } from "./driver-vehicle-model";
 import { logger } from "./logger";
 import { sendPushMessages } from "./push";
 import { NotFoundError, UnauthenticatedError as UnauthorizedError, ValidationError } from "./errors";
+import { optionalDateOnly } from "./date-input";
 
 /**
  * Driver-first links. Anyone can be a driver with their phone number; each company that works
@@ -28,8 +31,15 @@ const linkedCols = {
   createdAt: schema.drivers.createdAt,
   phoneDeviceId: schema.drivers.phoneDeviceId,
   vehicleName: schema.vehicles.name,
-  vehiclePlate: schema.vehicles.licensePlate
+  vehiclePlate: schema.vehicles.licensePlate,
+  name: schema.drivers.name,
+  email: schema.drivers.email,
+  licenseNumber: schema.drivers.licenseNumber,
+  licenseExpiresOn: schema.drivers.licenseExpiresOn
 };
+
+/** "+14165550199" → "416". */
+const phoneArea = (phone: string | null) => (phone && /^\+1\d{10}$/.test(phone) ? phone.slice(2, 5) : "");
 
 async function myPhone(auth: DriverAuth): Promise<string | null> {
   const [d] = await getDb().select({ phone: schema.drivers.phone }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
@@ -98,9 +108,14 @@ export async function respondToRequest(auth: DriverAuth, rowId: string, accept: 
   const row = await ownRow(auth, rowId);
   if (row.appLink !== "pending") throw new ValidationError(row.appLink === "active" ? "You already work with this company." : "This request is no longer open.");
   const link: AppLink = accept ? "active" : "declined";
-  await getDb().update(schema.drivers).set({ appLink: link, appLinkAt: new Date(), updatedAt: new Date() }).where(eq(schema.drivers.id, row.id));
+  // Accepting shares the driver's own profile (email, licence) with the company, which saw none of it while it only asked.
+  const profile = accept ? driverProfileSource(await linkedRows(auth), auth.driverId, row.id) : null;
+  const shared = profile ? Object.fromEntries((["email", "licenseNumber", "licenseExpiresOn"] as const).filter((k) => profile[k] != null).map((k) => [k, profile[k]])) : {};
+  await getDb().update(schema.drivers).set({ ...shared, appLink: link, appLinkAt: new Date(), updatedAt: new Date() }).where(eq(schema.drivers.id, row.id));
   await writeAudit({ action: accept ? "driver.request_accepted" : "driver.request_declined", actorUserId: null, organizationId: row.organizationId, targetType: "driver", targetId: row.id, metadata: {}, ipAddress: null, userAgent: null });
-  return { companies: await driverCompanies(auth), requests: await driverRequests(auth) };
+  // Signed in on their own account: the sign-in now belongs to the company they accepted.
+  const now = accept ? await settleDriverSession(auth) : auth;
+  return { companies: await driverCompanies(now), requests: await driverRequests(now) };
 }
 
 /**
@@ -144,24 +159,55 @@ export const ProfileSchema = z
       .max(60)
       .transform((s) => (s === "" ? null : s))
       .optional(),
-    licenseExpiresOn: z
-      .string()
-      .trim()
-      .transform((s) => (s === "" ? null : s))
-      .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-05-31").nullable())
-      .optional()
+    licenseExpiresOn: optionalDateOnly().optional()
   })
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 
-/** The driver edits their own profile; every company they work with (or that asked) sees the change. */
-export async function updateDriverProfile(auth: DriverAuth, patch: z.infer<typeof ProfileSchema>): Promise<void> {
-  const rows = (await linkedRows(auth)).filter((r) => r.appLink === "active" || r.appLink === "pending" || r.id === auth.driverId);
-  const ids = rows.map((r) => r.id);
-  if (!ids.length) ids.push(auth.driverId);
+type LinkedRow = Awaited<ReturnType<typeof linkedRows>>[number];
+
+/**
+ * Where the driver's own profile is read from when a company is accepted: their own account row,
+ * else the sign-in's row when it is accepted, else the company accepted most recently. Never a
+ * pending row (the company typed that) and never the row being accepted.
+ */
+function driverProfileSource(rows: LinkedRow[], sessionRowId: string, exceptId: string): LinkedRow | null {
+  const others = rows.filter((r) => r.id !== exceptId);
+  const self = others.find((r) => r.appLink === "self");
+  if (self) return self;
+  const session = others.find((r) => r.id === sessionRowId && r.appLink === "active");
+  if (session) return session;
+  const accepted = others.filter((r) => r.appLink === "active").sort((a, b) => (b.appLinkAt?.getTime() ?? 0) - (a.appLinkAt?.getTime() ?? 0));
+  return accepted[0] ?? null;
+}
+
+/**
+ * The driver edits their own profile. Their own account and every company they accepted see the
+ * change; a company that only asked (pending) sees nothing until the driver accepts. A sign-in that
+ * sits on a pending company's row moves to the driver's own account, where the profile is kept.
+ */
+export async function updateDriverProfile(auth: DriverAuth, patch: z.infer<typeof ProfileSchema>): Promise<DriverAuth> {
+  const rows = await linkedRows(auth);
+  let now = auth;
+  let ids = rows.filter((r) => r.appLink === "active" || r.appLink === "self" || (r.id === auth.driverId && r.appLink !== "pending")).map((r) => r.id);
+  if (!rows.some((r) => r.appLink === "self" || (r.id === auth.driverId && r.appLink !== "pending"))) {
+    // Signed in on a pending company only: keep the profile on the driver's own account instead.
+    const phone = await myPhone(auth);
+    const current = rows.find((r) => r.id === auth.driverId);
+    if (phone) {
+      const { createSelfDriver, driversOrgId } = await import("./driver-loads");
+      const selfId = await createSelfDriver(phone, patch.name ?? current?.name ?? "Driver");
+      const orgId = await driversOrgId();
+      await getDb().update(schema.driverAppSessions).set({ driverId: selfId, organizationId: orgId }).where(eq(schema.driverAppSessions.id, auth.sessionId));
+      now = { sessionId: auth.sessionId, driverId: selfId, organizationId: orgId };
+      ids = [...new Set([...ids, selfId])];
+    }
+  }
+  if (!ids.length) return now;
   const set: Record<string, unknown> = { updatedAt: new Date() };
   for (const k of ["name", "email", "licenseNumber", "licenseExpiresOn"] as const) if (patch[k] !== undefined) set[k] = patch[k];
   await getDb().update(schema.drivers).set(set).where(inArray(schema.drivers.id, ids));
-  await writeAudit({ action: "driver.profile_updated", actorUserId: null, organizationId: auth.organizationId, targetType: "driver", targetId: auth.driverId, metadata: { fields: Object.keys(patch), companies: ids.length }, ipAddress: null, userAgent: null });
+  await writeAudit({ action: "driver.profile_updated", actorUserId: null, organizationId: now.organizationId, targetType: "driver", targetId: now.driverId, metadata: { fields: Object.keys(patch), companies: ids.length }, ipAddress: null, userAgent: null });
+  return now;
 }
 
 // ---------- the driver's record (driving stats) ----------
@@ -174,6 +220,8 @@ export interface DriverStatsDto {
   from: string;
   to: string;
   timeZone: string;
+  /** The sign-in company's units ("My reports" opens in these). */
+  units: "imperial" | "metric";
   totals: { distanceKm: number; drivingMin: number; idleMin: number; trips: number; maxSpeedKph: number | null; daysDriven: number };
   /** One entry per day in the range, oldest first. */
   days: { day: string; distanceKm: number; drivingMin: number }[];
@@ -190,7 +238,7 @@ export interface DriverStatsDto {
 export async function driverStats(auth: DriverAuth, range: StatsRange, now = new Date()): Promise<DriverStatsDto> {
   const db = getDb();
   const rows = await linkedRows(auth);
-  const [org] = await db.select({ tz: schema.organizations.timeZone }).from(schema.organizations).where(eq(schema.organizations.id, auth.organizationId));
+  const [org] = await db.select({ tz: schema.organizations.timeZone, units: schema.organizations.unitSystem }).from(schema.organizations).where(eq(schema.organizations.id, auth.organizationId));
   const timeZone = canonicalTimeZone(org?.tz ?? "UTC") ?? "UTC";
   const today = dateFormatter(timeZone).dayKey(now);
   const span = range === "today" ? 1 : range === "week" ? 7 : 30;
@@ -230,6 +278,7 @@ export async function driverStats(auth: DriverAuth, range: StatsRange, now = new
     from: first,
     to: today,
     timeZone,
+    units: rows.find((r) => r.id === auth.driverId)?.appLink === "self" ? (countryOfAreaCode(phoneArea(await myPhone(auth))) === "CA" ? "metric" : "imperial") : org?.units === "metric" ? "metric" : "imperial",
     totals: {
       distanceKm: Math.round(pd.reduce((a, s) => a + Number(s.distanceM), 0) / 100) / 10,
       drivingMin: Math.round(pd.reduce((a, s) => a + Number(s.drivingS), 0) / 60),
@@ -284,6 +333,38 @@ export async function notifyDriverRequest(organizationId: string, phone: string 
 }
 
 /**
+ * The owner gave this driver a truck (PATCH /api/drivers/:id {vehicleId}): the driver's phone gets
+ * "Dhillon Transport assigned you Truck 101" and the app refreshes Today. Only for a driver who
+ * accepted the company (it can't reach a number that hasn't). Best effort.
+ */
+export async function notifyVehicleAssigned(organizationId: string, driverId: string, vehicleId: string): Promise<number> {
+  try {
+    const db = getDb();
+    const [d] = await db
+      .select({ phone: schema.drivers.phone, appLink: schema.drivers.appLink, status: schema.drivers.status, orgName: schema.organizations.name })
+      .from(schema.drivers)
+      .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
+      .where(and(eq(schema.drivers.id, driverId), eq(schema.drivers.organizationId, organizationId)));
+    if (!d || d.appLink !== "active" || d.status !== "active") return 0;
+    const [v] = await db.select({ name: schema.vehicles.name }).from(schema.vehicles).where(and(eq(schema.vehicles.id, vehicleId), eq(schema.vehicles.organizationId, organizationId)));
+    if (!v) return 0;
+    const rows = await db
+      .select({ token: schema.driverAppSessions.pushToken })
+      .from(schema.driverAppSessions)
+      .innerJoin(schema.drivers, eq(schema.drivers.id, schema.driverAppSessions.driverId))
+      .where(and(d.phone ? eq(schema.drivers.phone, d.phone) : eq(schema.drivers.id, driverId), isNull(schema.driverAppSessions.revokedAt), isNotNull(schema.driverAppSessions.pushToken)));
+    const tokens = [...new Set(rows.map((r) => r.token!).filter(Boolean))];
+    if (!tokens.length) return 0;
+    const msg = vehicleAssignedMessage(d.orgName, v.name);
+    const { sent } = await sendPushMessages(tokens.map((to) => ({ to, ...msg, data: { type: "vehicle_assigned", vehicleId }, sound: "default" as const, channelId: "alerts" })));
+    return sent;
+  } catch (err) {
+    logger.error("driver_links.vehicle_notify_failed", { organizationId }, err);
+    return 0;
+  }
+}
+
+/**
  * A company made its driver inactive or removed them. The driver keeps their own account and
  * record: each phone signed in through that company moves to another company the driver works
  * for, or to their own account, and gets a notice. The company stops getting the location.
@@ -323,8 +404,9 @@ export const DeleteDriverAccountSchema = z.object({ confirm: z.literal("DELETE",
  *   following the phone stops sharing. Companies keep their own record of the driver (name,
  *   licence, trips already recorded): that is the company's data, not the account.
  * - The driver's own home record (independent driver, no company) is deleted with its phone data.
- * - All app sign-ins end, the phone's sign-in codes are removed. Signing in again with the same
- *   number later starts a new, empty account.
+ * - All app sign-ins end; the phone's sign-in codes and its password account (password, email,
+ *   reset link) are removed, so the old password and email no longer sign in. Signing up again
+ *   with the same number or email later starts a new, empty account.
  */
 export async function deleteDriverAccount(auth: DriverAuth, meta: { ipAddress: string | null; userAgent: string | null }): Promise<{ deleted: true; companiesLeft: number }> {
   const db = getDb();
@@ -335,6 +417,9 @@ export async function deleteDriverAccount(auth: DriverAuth, meta: { ipAddress: s
     .from(schema.drivers)
     .where(phone ? eq(schema.drivers.phone, phone) : eq(schema.drivers.id, auth.driverId));
   const ids = rows.map((r) => r.id);
+  // Files the driver added on their own record go with it (the rows cascade with the self row).
+  const { driverAddedFileKeys, deleteDriverDocumentFile } = await import("./driver-documents");
+  const ownFiles = await driverAddedFileKeys(rows.filter((r) => r.appLink === "self").map((r) => r.id));
   let companiesLeft = 0;
   await db.transaction(async (tx) => {
     if (ids.length) await tx.update(schema.driverAppSessions).set({ revokedAt: now, pushToken: null }).where(and(inArray(schema.driverAppSessions.driverId, ids), isNull(schema.driverAppSessions.revokedAt)));
@@ -354,8 +439,11 @@ export async function deleteDriverAccount(auth: DriverAuth, meta: { ipAddress: s
     if (phone) {
       await tx.update(schema.loads).set({ sharingStoppedAt: now, updatedAt: now }).where(and(eq(schema.loads.driverPhone, phone), eq(schema.loads.trackingMode, "phone"), isNull(schema.loads.sharingStoppedAt), notInArray(schema.loads.status, ["delivered", "cancelled", "declined"])));
       await tx.delete(schema.phoneCodes).where(eq(schema.phoneCodes.phone, phone));
+      // The sign-in itself: password, email and reset link. The same number or email can sign up again later.
+      await tx.delete(schema.driverAccounts).where(eq(schema.driverAccounts.phone, phone));
     }
   });
+  for (const key of ownFiles) await deleteDriverDocumentFile(key).catch(() => undefined);
   for (const r of rows.filter((x) => x.appLink !== "self"))
     await writeAudit({ action: "driver.account_deleted", actorUserId: null, organizationId: r.organizationId, targetType: "driver", targetId: r.id, metadata: {}, ...meta });
   return { deleted: true, companiesLeft };

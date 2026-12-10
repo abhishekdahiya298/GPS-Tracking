@@ -78,6 +78,27 @@ export function driverStatus(d: DriverStatusInput, now = Date.now()): DriverStat
   return s("stopped", pos.at);
 }
 
+export type PhoneAppState = DriverStatusInput["appState"];
+
+/** Default "Not heard from" time for a phone; Platform settings can change it. */
+export const PHONE_STALE_MS = 30 * 60_000;
+
+/**
+ * The driver app's state from what the phone last reported (no row: the app was never opened).
+ * One rule for the Drivers list, the live map and the load cards.
+ */
+export function phoneAppState(
+  row: { signedIn: boolean | null; permission: string | null; locationEnabled: boolean | null; lastReportAt: Date | null } | null,
+  now = Date.now(),
+  staleMs = PHONE_STALE_MS
+): PhoneAppState {
+  if (!row) return "no_app";
+  if (!row.signedIn) return "signed_out";
+  if (row.permission === "off" || row.locationEnabled === false) return "location_off";
+  if (!row.lastReportAt || now - row.lastReportAt.getTime() > staleMs) return "stale";
+  return "sharing";
+}
+
 /** "12 min", "2 h", "2 h 15 min", "3 d" since an instant (for "Stopped · 2 h"). */
 export function sinceText(iso: string | null, now = Date.now()): string | null {
   if (!iso) return null;
@@ -88,6 +109,28 @@ export function sinceText(iso: string | null, now = Date.now()): string | null {
   const h = Math.floor(min / 60);
   if (h < 24) return min % 60 && h < 6 ? `${h} h ${min % 60} min` : `${h} h`;
   return `${Math.floor(h / 24)} d`;
+}
+
+/** "just now", "47 min ago", "4 h ago", "3 d ago" (the app's agoText). */
+export function agoText(iso: string | null, now = Date.now()): string | null {
+  if (!iso) return null;
+  const min = Math.floor((now - Date.parse(iso)) / 60_000);
+  if (!Number.isFinite(min)) return null;
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  const h = Math.floor(min / 60);
+  return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} d ago`;
+}
+
+/**
+ * The tail after "No signal" / "Location off" on a driver card, the same words as the load card
+ * ("Location off · last seen 47 min ago"): when the driver's last position (else last check-in)
+ * came in. Null for other statuses or when nothing is known.
+ */
+export function driverLastSeen(st: Pick<DriverStatus, "key" | "since">, lastPositionAt: string | null, now = Date.now()): string | null {
+  if (st.key !== "no_signal" && st.key !== "location_off") return null;
+  const ago = agoText(lastPositionAt ?? st.since, now);
+  return ago ? `last seen ${ago}` : null;
 }
 
 /** At or under this battery (and not charging) a silent phone most likely ran flat. */

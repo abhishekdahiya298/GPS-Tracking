@@ -8,7 +8,8 @@ import { stopTime, etaStop } from "@rio-gps/core/stop-time";
  * pages, so a load looks and behaves the same everywhere. Esc or × closes and the list stays put.
  */
 import { haversineMeters } from "@rio-gps/core/geo";
-import { loadDistance, orderedStops, ROAD_FACTOR } from "@rio-gps/core/loads";
+import { loadProgress } from "@rio-gps/core/load-progress";
+import { driverWork, orderedStops, ROAD_FACTOR } from "@rio-gps/core/loads";
 import { AlertTriangle, Copy, Cpu, FileText, Lock, Mail, MapPin, MessageSquareText, Search, Share2, Smartphone, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -27,30 +28,10 @@ import { townText } from "@/lib/town-text";
 import { useAddress } from "@/lib/use-address";
 import { PaperworkPanel } from "./[id]/paperwork-panel";
 
-/** Pickup → delivery progress: road distance when known (else straight line), what is left from the ETA. */
+/** Pickup → delivery progress: road distance when known (else straight line), what is left from the ETA. Shared with the app (@rio-gps/core/load-progress). */
 export function progress(load: LoadSummaryDto) {
-  if (load.intermediateStops.length) {
-    const total = load.distance.meters;
-    const stops = orderedStops(load.pickup, load.intermediateStops, load.delivery);
-    const current = stops[load.stopIndex]!;
-    const rest = load.stopIndex === stops.length - 1 ? 0 : loadDistance(null, current, load.delivery, load.intermediateStops.slice(load.stopIndex)).meters;
-    const left = load.status === "delivered" ? 0 : Math.min(total, rest + (load.eta?.distanceM ?? 0));
-    const done = total - left;
-    return { total, left, done, pct: total ? 100 * done / total : 0, road: false };
-  }
-  const straight = haversineMeters([load.pickup.longitude, load.pickup.latitude], [load.delivery.longitude, load.delivery.latitude]);
-  // Road distance when we have it; the ETA's distance left is scaled the same way.
-  const total = load.routeDistanceM ?? straight * ROAD_FACTOR;
-  const ratio = straight > 0 ? total / straight : 1;
-  const toDelivery = load.eta?.target === "delivery";
-  // The ETA's distance already has the road allowance; take it off, then scale like the total.
-  // No ETA (old position): measure from the last position, like the "to delivery" line.
-  const pos = load.lastPosition;
-  const fromPos = !toDelivery && pos && (load.status === "in_transit" || load.status === "at_delivery") ? haversineMeters([pos.longitude, pos.latitude], [load.delivery.longitude, load.delivery.latitude]) * ratio : null;
-  const left = load.status === "delivered" ? 0 : toDelivery ? Math.min(total, (load.eta!.distanceM / ROAD_FACTOR) * ratio) : fromPos !== null ? Math.min(total, fromPos) : total;
-  const done = Math.max(0, total - left);
-  const pct = total > 0 ? Math.min(100, Math.max(toDelivery || fromPos !== null ? 3 : 0, (done / total) * 100)) : 0;
-  return { total, left, done, pct, road: load.routeDistanceM !== null };
+  const p = loadProgress(load);
+  return { total: p.totalM, left: p.leftM, done: p.doneM, pct: p.pct, road: p.road };
 }
 
 
@@ -263,7 +244,9 @@ export function ChangeDriverDialog({ load, onClose, onDone }: { load: LoadSummar
       .map((d) => {
         const pos = d.position;
         const away = pos ? haversineMeters([pos.longitude, pos.latitude], [load.pickup.longitude, load.pickup.latitude]) : null;
-        return { d, away, isCurrent: current(d), free: !d.load };
+        // The Drivers list's rule (core driverWork): a load not accepted yet is a request, not "on PO".
+        const work = driverWork(d.load ?? null);
+        return { d, away, isCurrent: current(d), free: work.state === "free", work: work.text };
       })
       .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || Number(b.free) - Number(a.free) || (a.away ?? 9e9) - (b.away ?? 9e9));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -302,7 +285,7 @@ export function ChangeDriverDialog({ load, onClose, onDone }: { load: LoadSummar
         <div role="radiogroup" aria-label="Drivers" className="grid max-h-[300px] gap-2 overflow-y-auto pr-1">
           {drivers === null && <p className="m-0 py-6 text-center text-sm text-muted-foreground">Loading drivers…</p>}
           {drivers !== null && rows.length === 0 && <p className="m-0 py-6 text-center text-sm text-muted-foreground">No drivers match.</p>}
-          {rows.map(({ d, away, isCurrent, free }) => {
+          {rows.map(({ d, away, isCurrent, free, work }) => {
             const low = d.app.batteryPct != null && d.app.batteryPct < 20;
             return (
               <button
@@ -323,7 +306,7 @@ export function ChangeDriverDialog({ load, onClose, onDone }: { load: LoadSummar
                     {isCurrent ? <span className="font-normal text-muted-foreground"> · now</span> : null}
                   </span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {[d.vehicle?.name ?? "Phone only", away !== null ? `${u.fmtDist(away / 1000, 0)} from pickup` : null, d.load ? `on ${d.load.reference}` : "free now"].filter(Boolean).join(" · ")}
+                    {[d.vehicle?.name ?? "Phone only", away !== null ? `${u.fmtDist(away / 1000, 0)} from pickup` : null, work].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 {isCurrent ? (

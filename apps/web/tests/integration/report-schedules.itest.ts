@@ -118,7 +118,7 @@ describe("report schedules: delivery", () => {
     expect(a + b).toBe(1);
     expect(outbox.map((m) => m.to).sort()).toEqual(["admin@a.test", "viewer@a.test"]);
     const m = outbox[0]!;
-    expect(m.subject).toContain("2026-09-24");
+    expect(m.subject).toContain("Thu, Sep 24, 2026"); // the app's date words, not ISO (bug 16)
     expect(m.text).toContain("=Truck 7: 1 trip, 4.5 km, 0h 09m driving, top 30 km/h");
     expect(m.html).not.toContain("<script");
     const csv = m.attachments![0]!;

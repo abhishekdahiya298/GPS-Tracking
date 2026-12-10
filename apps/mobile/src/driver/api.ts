@@ -59,6 +59,8 @@ export interface DriverMe {
     type?: string;
     unitNumber?: string | null;
     plateRegion?: string | null;
+    /** The company that assigned it (a driver can work for several). Newer servers only. */
+    company?: { id: string; name: string };
   } | null;
   sharing: { always: true; note: string };
   locationRequest: { at: string; from: string | null } | null;
@@ -72,6 +74,10 @@ export interface DriverDocument {
   title: string;
   expiresOn: string | null;
   createdAt: string;
+  /** I added it in the app (I can replace or remove it); else my company did (older servers leave it out). */
+  addedByDriver?: boolean;
+  /** On my own record, shared with every company I accepted (older servers leave it out). */
+  shared?: boolean;
 }
 /** Sign-up v2: the account details sent with the one-time code. */
 export type NewAccount = { email?: string | null; password?: string | null };
@@ -114,6 +120,8 @@ export interface DriverStats {
   range: StatsRange;
   from: string;
   to: string;
+  /** The company's units; "My reports" opens in these (older servers leave it out). */
+  units?: "imperial" | "metric";
   totals: { distanceKm: number; drivingMin: number; idleMin: number; trips: number; maxSpeedKph: number | null; daysDriven: number };
   days: { day: string; distanceKm: number; drivingMin: number }[];
   byCompany: { company: { id: string; name: string }; distanceKm: number; drivingMin: number; trips: number }[];
@@ -177,7 +185,7 @@ export const driver = {
     form.append("file", uploadFile(f.uri));
     return driverApi.upload<LoadPaperwork>(`driver-app/loads/${loadId}/paperwork`, form);
   },
-  /** My documents (licence, medical card…), kept with my company. */
+  /** My documents (licence, medical card…): mine, shared with every company I accepted, and my companies' ones. */
   documents: () => driverApi.get<{ documents: DriverDocument[] }>("driver-app/documents").then((r) => r.documents),
   addDocument: (d: { kind: DriverDocKind; expiresOn: string | null; uri: string; name: string; type: string }) => {
     const form = new FormData();
@@ -185,6 +193,14 @@ export const driver = {
     if (d.expiresOn) form.append("expiresOn", d.expiresOn);
     form.append("file", uploadFile(d.uri));
     return driverApi.upload<{ document: DriverDocument }>("driver-app/documents", form).then((r) => r.document);
+  },
+  /** Replace a document I added: a new scan or file (optional) and its details. */
+  replaceDocument: (id: string, d: { kind: DriverDocKind; expiresOn: string | null; uri?: string | null }) => {
+    const form = new FormData();
+    form.append("kind", d.kind);
+    form.append("expiresOn", d.expiresOn ?? "");
+    if (d.uri) form.append("file", uploadFile(d.uri));
+    return driverApi.send<{ document: DriverDocument }>(`driver-app/documents/${id}`, { method: "PATCH", form }).then((r) => r.data.document);
   },
   removeDocument: (id: string) => driverApi.delete<{ ok: true }>(`driver-app/documents/${id}`),
   /** Deletes the driver account; every company stops seeing this phone. Then sign out locally. */

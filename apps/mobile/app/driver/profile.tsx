@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { displayPhone } from "@rio-gps/core/phone";
 import { useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,6 +9,7 @@ import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
 import { driverStyles as ds } from "@/driver/parts";
 import { colors, space, themed } from "@/theme";
+import { isDateOnly } from "@rio-gps/core/dates";
 
 /** R8: the driver edits their own profile. Every company they work with sees the change. */
 export default function EditProfile() {
@@ -26,7 +28,7 @@ export default function EditProfile() {
   async function save() {
     setError(null);
     if (!form.name.trim()) return setError("Enter your name.");
-    if (form.licenseExpiresOn && !/^\d{4}-\d{2}-\d{2}$/.test(form.licenseExpiresOn.trim())) return setError("Write the licence expiry like 2027-05-31.");
+    if (form.licenseExpiresOn.trim() && !isDateOnly(form.licenseExpiresOn.trim())) return setError("Write the licence expiry like 2027-05-31.");
     setBusy(true);
     try {
       await driver.updateProfile({ name: form.name.trim(), email: form.email.trim(), licenseNumber: form.licenseNumber.trim(), licenseExpiresOn: form.licenseExpiresOn.trim() });
@@ -49,7 +51,7 @@ export default function EditProfile() {
         <Field label="Licence expires (YYYY-MM-DD)" icon="calendar-outline" value={form.licenseExpiresOn} onChangeText={(v) => set("licenseExpiresOn", v)} keyboardType="numbers-and-punctuation" placeholder="2027-05-31" />
         <View style={styles.readonly}>
           <Text style={styles.roLabel}>Mobile number</Text>
-          <Text style={styles.roValue}>{me.driver.phone ?? "Not set"}</Text>
+          <Text style={styles.roValue}>{me.driver.phone ? displayPhone(me.driver.phone) : "Not set"}</Text>
           <Text style={styles.roHint}>Your number is how companies find you. To change it, ask your company.</Text>
         </View>
       </View>

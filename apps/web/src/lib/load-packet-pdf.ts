@@ -9,6 +9,8 @@ import { PACKET_LOGO_PNG } from "./load-packet-logo";
 export type PacketTone = "success" | "info" | "neutral" | "danger";
 export type PacketPaperStatus = "received" | "missing" | "waiting" | "not_sent";
 export interface PacketData {
+  /** What this PDF is: "Load packet", "Pickup paperwork", "Delivery paperwork" or "Paperwork". */
+  title?: string;
   org: string;
   reference: string;
   status: { label: string; tone: PacketTone; detail?: string | null };
@@ -104,7 +106,7 @@ function roundRect(page: PDFPage, x: number, y: number, w: number, h: number, r:
 
 export async function renderLoadPacket(d: PacketData): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  pdf.setTitle(`Load ${d.reference}`);
+  pdf.setTitle(`Load ${d.reference}${d.title && d.title !== "Load packet" ? ` - ${d.title}` : ""}`);
   pdf.setAuthor(d.org);
   pdf.setProducer("RIO GPS");
   pdf.setCreator("RIO GPS");
@@ -138,7 +140,7 @@ export async function renderLoadPacket(d: PacketData): Promise<Uint8Array> {
     page.drawRectangle({ x: 0, y: H - bandH, width: W, height: bandH, color: C.navy });
     page.drawRectangle({ x: 0, y: H - bandH - 3, width: W, height: 3, color: C.red });
     if (first) {
-      text(page, "LOAD PACKET", M, H - 34, { f: bold, size: 8, color: hex("#a9b8dc") });
+      text(page, (d.title ?? "Load packet").toUpperCase(), M, H - 34, { f: bold, size: 8, color: hex("#a9b8dc") });
       const name = wrapText(d.org, bold, 18, W - M * 2 - 200, 1)[0] ?? "";
       text(page, name, M, H - 58, { f: bold, size: 18, color: C.white });
       text(page, "LOAD", W - M, H - 34, { f: bold, size: 8, color: hex("#a9b8dc"), right: true });

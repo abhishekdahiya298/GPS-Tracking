@@ -1,5 +1,6 @@
 import { getDb } from "@rio-gps/db";
 import { sql } from "drizzle-orm";
+import { customerScope } from "./customer-scope";
 import { z } from "zod";
 import type { OrganizationStatus } from "./organization-status";
 import { trackerStateSql, type DeviceState } from "./fleet-list";
@@ -37,7 +38,8 @@ export async function getPlatformOverview(onlineThresholdSeconds: number, now = 
   const db = getDb();
   const at = now.toISOString();
   // "Hide demo accounts": leave demo / test customers out of every number below.
-  const nd = hideDemo ? sql`not o.is_demo` : sql`true`;
+  // The hidden "RIO GPS drivers" company is never counted as a customer (same rule as the customer list).
+  const nd = customerScope(hideDemo);
   const [[cust], [trk], [usr], [misc], attentionRows, recent, [inv]] = await Promise.all([
     db.execute<{ active: number; suspended: number; archived: number; new30: number }>(sql`
       select count(*) filter (where status = 'active')::int as active,

@@ -4,6 +4,7 @@ import { getDb, schema } from "@rio-gps/db";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
+import { DRIVERS_ORG_SLUG } from "./customer-scope";
 import type { DriverAuth } from "./driver-app";
 import { driverLoads, issueDriverInvite } from "./driver-app";
 import { getServerEnv } from "./env";
@@ -24,7 +25,7 @@ import { sendPushMessages } from "./push";
  *   "self") so they can sign in to the app; that row never shares location with anyone.
  */
 
-export const DRIVERS_ORG_SLUG = "rio-gps-drivers";
+export { DRIVERS_ORG_SLUG };
 const origin = () => new URL(getServerEnv().AUTH_URL).origin;
 
 let driversOrgCache: string | null = null;

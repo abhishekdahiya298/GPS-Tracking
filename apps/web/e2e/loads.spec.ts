@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { test, expect, type Browser, type BrowserContext, type Page, type TestInfo, type Locator } from "@playwright/test";
+import { BASE_URL, e2eDir } from "./base-url";
 
 /**
  * LOADS area: list, filters, New load popup (multi-stop), load page, edit, share links,
@@ -60,7 +61,8 @@ function watch(page: Page, info: TestInfo) {
 
 /* ---------- sessions ---------- */
 // Sessions are cached on disk so a failed test (new worker) does not sign in again.
-const authFile = (email: string) => `/tmp/agent-loads/auth-${email.replace(/[^a-z0-9]/gi, "_")}.json`;
+const LOADS_OUT = e2eDir("loads");
+const authFile = (email: string) => `${LOADS_OUT}/auth-${email.replace(/[^a-z0-9]/gi, "_")}.json`;
 async function signIn(browser: Browser, email: string): Promise<{ ctx: BrowserContext; page: Page }> {
   const fresh = existsSync(authFile(email)) && Date.now() - statSync(authFile(email)).mtimeMs < 50 * 60_000;
   const saved = fresh ? authFile(email) : undefined;
@@ -155,7 +157,7 @@ async function apiLoad(page: Page, suffix: string) {
   const reference = ref(suffix);
   const stop = (name: string, lat: number, lon: number) => ({ name, address: `${name}, Ontario`, latitude: lat, longitude: lon, radiusM: 300 });
   const res = await page.request.post("/api/loads", {
-    headers: { Origin: "http://localhost:3000" },
+    headers: { Origin: BASE_URL },
     data: {
       reference, driverName: "Priya Nair", driverPhone: "+14165550101", trackingMode: "phone", sendInvite: false,
       pickup: stop("ZZ Pickup One", 43.6453, -79.3806),
@@ -244,7 +246,8 @@ test.describe("list", () => {
     }
     // Select a row -> bulk toolbar, then Clear
     await page.getByRole("button", { name: "Select", exact: true }).click();
-    await page.getByRole("checkbox", { name: "Select PO-4461" }).check();
+    // Any row will do: test runs add loads, so a fixed load may be on a later page.
+    await page.getByRole("checkbox", { name: /^Select (?!all)/ }).first().check();
     await expect(page.getByRole("toolbar", { name: "Selected loads" })).toBeVisible();
     await expect(page.getByRole("toolbar").getByRole("button", { name: /Assign driver/ })).toBeVisible();
     await expect(page.getByRole("toolbar").getByRole("button", { name: /Share link/ })).toBeVisible();
@@ -732,7 +735,7 @@ test.describe("roles", () => {
     expect(items).not.toMatch(/Edit load|Cancel load|Change driver/);
     await page.keyboard.press("Escape");
     // Server: create is refused
-    const res = await page.request.post("/api/loads", { headers: { Origin: "http://localhost:3000" }, data: { reference: ref("VIEWER"), driverName: "X", driverPhone: "+14165550100", trackingMode: "phone", pickup: { address: "a", latitude: 43.6, longitude: -79.3 }, delivery: { address: "b", latitude: 43.7, longitude: -79.4 } } });
+    const res = await page.request.post("/api/loads", { headers: { Origin: BASE_URL }, data: { reference: ref("VIEWER"), driverName: "X", driverPhone: "+14165550100", trackingMode: "phone", pickup: { address: "a", latitude: 43.6, longitude: -79.3 }, delivery: { address: "b", latitude: 43.7, longitude: -79.4 } } });
     console.log("[info] viewer POST /api/loads ->", res.status());
     expect([401, 403]).toContain(res.status());
     // Page redirects
@@ -749,9 +752,9 @@ test.describe("roles", () => {
     await page.goto(`/loads/${id}/edit`);
     await expect(page).toHaveURL(new RegExp(`/loads/${id}$`));
     // PATCH/DELETE refused
-    const p = await page.request.patch(`/api/loads/${id}`, { headers: { Origin: "http://localhost:3000" }, data: { reference: "HACK" } });
+    const p = await page.request.patch(`/api/loads/${id}`, { headers: { Origin: BASE_URL }, data: { reference: "HACK" } });
     expect([401, 403]).toContain(p.status());
-    const d = await page.request.delete(`/api/loads/${id}`, { headers: { Origin: "http://localhost:3000" } });
+    const d = await page.request.delete(`/api/loads/${id}`, { headers: { Origin: BASE_URL } });
     expect([401, 403]).toContain(d.status());
     await s.done();
   });

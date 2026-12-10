@@ -1,13 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
+import { displayPhone } from "@rio-gps/core/phone";
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Alert, AppState, Linking, ScrollView, Text, View } from "react-native";
+import { StatusPill } from "@/components/chips";
 import { driver, type DriverDocument } from "@/driver/api";
 import { expiryLabel } from "@/driver/model";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { DriverHeader, driverStyles as ds, Group, Pill, Row } from "@/driver/parts";
+import { DriverHeader, driverStyles as ds, Group, Row } from "@/driver/parts";
 import { notificationsAllowed, registerDriverPush } from "@/driver/push";
 import { NAV_APP_INFO } from "@/nav/navApps";
 import { useNavApp } from "@/nav/navChoice";
@@ -54,9 +56,10 @@ export default function DriverAccount() {
           <View style={styles.flex}>
             <Text style={styles.name}>{me.driver.name}</Text>
             <Text style={styles.sub}>{data.companies.length > 1 ? `Driver · ${data.companies.length} companies` : me.link === "self" && !data.companies.length ? "Independent driver" : `Driver · ${data.companies[0]?.company.name ?? me.company.name}`}</Text>
-            {me.driver.phone ? <Text style={styles.sub}>{me.driver.phone}</Text> : null}
+            {me.driver.phone ? <Text style={styles.sub}>{displayPhone(me.driver.phone)}</Text> : null}
           </View>
-          <Pill text={sharing ? "Sharing" : "Off"} color={sharing ? "#136c35" : "#ad1f1f"} soft={sharing ? "#c8e8d2" : "#f6cdcd"} />
+          {/* Only when it's off (owner decision 2026-12-10): no "Sharing" badge while location is on. */}
+          {sharing ? null : <StatusPill meaning="location_off" label="Location off" />}
         </View>
 
         <View style={styles.privacy}>
@@ -104,23 +107,26 @@ export default function DriverAccount() {
                 title={d.title}
                 detail={e.label}
                 onPress={() =>
-                  Alert.alert(d.title, e.label, [
-                    { text: "Close", style: "cancel" },
-                    {
-                      text: "Remove",
-                      style: "destructive",
-                      onPress: () =>
-                        void driver
-                          .removeDocument(d.id)
-                          .then(() => setDocs((x) => (x ?? []).filter((y) => y.id !== d.id)))
-                          .catch((err: unknown) => Alert.alert("Not removed", err instanceof Error ? err.message : "Try again."))
-                    }
-                  ])
+                  d.addedByDriver === false
+                    ? Alert.alert(d.title, `${e.label}\nAdded by your company. Ask them to change it.`, [{ text: "Close", style: "cancel" }])
+                    : Alert.alert(d.title, e.label, [
+                        { text: "Close", style: "cancel" },
+                        { text: "Replace", onPress: () => router.push({ pathname: "/driver/document", params: { id: d.id, kind: d.kind, expiresOn: d.expiresOn ?? "" } }) },
+                        {
+                          text: "Remove",
+                          style: "destructive",
+                          onPress: () =>
+                            void driver
+                              .removeDocument(d.id)
+                              .then(() => setDocs((x) => (x ?? []).filter((y) => y.id !== d.id)))
+                              .catch((err: unknown) => Alert.alert("Not removed", err instanceof Error ? err.message : "Try again."))
+                        }
+                      ])
                 }
               />
             );
           })}
-          <Row icon="add-circle-outline" color="#c2410c" soft="#fff3e6" title="Add a document" detail={docs && docs.length ? "Licence, medical card, ID…" : "Your company sees them. Reminders 30 days before expiry."} onPress={() => router.push("/driver/document")} />
+          <Row icon="add-circle-outline" color="#c2410c" soft="#fff3e6" title="Add a document" detail={docs && docs.length ? "Licence, medical card, ID…" : "Every company you work with sees them. Reminders 30 days before expiry."} onPress={() => router.push("/driver/document")} />
         </Group>
 
         <Text style={ds.section}>MY RECORD</Text>
@@ -158,7 +164,7 @@ export default function DriverAccount() {
 
         <Text style={ds.section}>HELP</Text>
         <Group>
-          {me.company.phone ? <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={me.company.phone} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} /> : null}
+          {me.company.phone ? <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={displayPhone(me.company.phone)} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} /> : null}
           <Row
             icon="log-out-outline"
             color="#4b5563"

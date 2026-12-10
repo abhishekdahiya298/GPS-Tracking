@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, type DriverLoad } from "./model";
+import { driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -105,5 +105,265 @@ describe("failReason", () => {
     expect(failReason("Too large.")).toBe(": Too large.");
     expect(failReason("")).toBe(".");
     expect(failReason("The upload didn't go through.")).toBe(".");
+  });
+});
+
+describe("assigned vehicle (D3B)", () => {
+  it("says what the truck is, and which company gave it when it isn't this sign-in's company", () => {
+    expect(vehicleLine(null, null, "a")).toBe("Your company can assign a vehicle to you.");
+    expect(vehicleLine({ description: "2022 Freightliner Cascadia", company: { id: "a", name: "Dhillon Transport" } }, "Truck", "a")).toBe("2022 Freightliner Cascadia");
+    expect(vehicleLine({ description: null, company: { id: "b", name: "Bravo Haul" } }, "Truck", "a")).toBe("Truck · Bravo Haul");
+    expect(vehicleLine({ description: null }, null, "a")).toBe("Vehicle details pending");
+  });
+  it("a truck assignment refreshes Today at once", () => {
+    expect(refreshesToday("vehicle_assigned")).toBe(true);
+    expect(refreshesToday("location_request")).toBe(false);
+    expect(refreshesToday(undefined)).toBe(false);
+  });
+});
+
+describe("Today and Loads cards (D4, D9)", () => {
+  const NOW = Date.parse("2026-12-10T17:00:00Z"); // 12:00 PM in Toronto
+  const base: DriverLoad = {
+    id: "l1",
+    reference: "L-2062",
+    status: "in_transit",
+    notes: null,
+    stopIndex: 1,
+    intermediateStops: [
+      { kind: "delivery", name: "Metro DC Kingston", address: "1046 Gardiners Rd, Kingston, ON K7P 1R7", latitude: 44.26, longitude: -76.57, radiusM: 500, appointmentAt: "2026-12-10T18:30:00Z", timeZone: "America/Toronto" },
+      { kind: "pickup", name: "Brockville yard", address: "Brockville, ON", latitude: 44.59, longitude: -75.68, radiusM: 500, appointmentAt: null }
+    ],
+    pickup: { name: "Maple Leaf Foods", address: "100 Ethel Ave, Toronto, ON M6N 4Z7", lat: 43.65, lon: -79.38, appointmentAt: "2026-12-10T13:00:00Z" },
+    delivery: { name: "Metro DC Montréal", address: "Montréal, QC, Canada", lat: 45.5, lon: -73.57, appointmentAt: null },
+    deliveredAt: null,
+    from: { id: "o1", name: "Dhillon Transport", phone: null },
+    kind: "own",
+    units: "metric",
+    distance: { meters: 541_000, estimated: true },
+    lastPosition: { latitude: 44.0, longitude: -77.6, speedKph: 74.4, at: "2026-12-10T16:58:00Z" },
+    eta: { target: "delivery", at: "2026-12-10T18:05:00Z", distanceM: 90_000, lateByMinutes: -25, late: false }
+  };
+
+  it("names the towns of the route", () => {
+    expect(cityOf("1046 Gardiners Rd, Kingston, ON K7P 1R7")).toBe("Kingston");
+    expect(cityOf("Montréal, QC, Canada")).toBe("Montréal");
+    expect(cityOf("Toronto")).toBe("Toronto");
+    expect(routeTitle(base)).toBe("Toronto → Montréal");
+    expect(fromLine(base)).toBe("Maple Leaf Foods · from Dhillon Transport");
+  });
+
+  it("shows moving with the speed in the company's units, only from a fresh position", () => {
+    expect(loadPill(base, true, NOW)).toEqual({ meaning: "moving", label: "Moving", detail: "74 km/h" });
+    expect(loadPill({ ...base, units: "imperial" }, true, NOW).detail).toBe("46 mph");
+    expect(loadPill(base, true, NOW + 30 * 60_000)).toMatchObject({ label: "In transit" });
+    expect(loadPill({ ...base, lastPosition: { ...base.lastPosition!, speedKph: 2 } }, true, NOW).label).toBe("In transit");
+  });
+
+  it("puts problems before movement and says Starts later for loads that haven't begun", () => {
+    expect(loadPill({ ...base, eta: { ...base.eta!, late: true, lateByMinutes: 40 } }, true, NOW).label).toBe("Late");
+    expect(loadPill({ ...base, stale: true }, true, NOW)).toMatchObject({ meaning: "no_signal", label: "No signal" });
+    expect(loadPill({ ...base, stale: true, byPhone: true }, true, NOW)).toMatchObject({ meaning: "location_off" });
+    expect(loadPill({ ...base, paused: true }, true, NOW).label).toBe("Sharing paused");
+    expect(loadPill({ ...base, status: "tracking" }, false, NOW).label).toBe("Starts later");
+    expect(loadPill({ ...base, status: "tracking", lastPosition: null }, true, NOW).label).toBe("To pickup");
+    expect(loadPill({ ...base, status: "at_delivery" }, true, NOW).label).toBe("At delivery");
+    expect(loadPill({ ...base, status: "delivered" }, true, NOW).label).toBe("Delivered");
+  });
+
+  it("writes the progress line with what's left", () => {
+    const t = progressText(base)!;
+    expect(t).toMatch(/^Stop 2 of 4 · \d+ of \d+ km done · \d+ km left$/);
+    expect(stopOfText(base)).toBe("Stop 2 of 4");
+    expect(stopOfText({ ...base, intermediateStops: [] })).toBeNull();
+    expect(progressText({ ...base, status: "delivered", deliveredAt: "2026-12-10T19:00:00Z" })).toBe("4 stops · 541 km done");
+  });
+
+  it("says the ETA in the stop's zone and whether it's on time", () => {
+    const stop = { ...base.intermediateStops![0]!, lat: 44.26, lon: -76.57 };
+    expect(etaWords(base, stop, NOW)).toEqual({ eta: "ETA 1:05 PM EST", verdict: "On time", late: false });
+    expect(etaWords({ ...base, eta: { ...base.eta!, lateByMinutes: 27, late: true } }, stop, NOW)).toMatchObject({ verdict: "About 25 min late", late: true });
+    expect(etaWords({ ...base, eta: null }, stop, NOW)).toBeNull();
+    expect(stopClock(stop, "2026-12-11T12:00:00Z", NOW)).toBe("Dec 11, 7:00 AM EST");
+  });
+
+  it("says when a load was delivered and against its appointment", () => {
+    const d = { ...base, status: "delivered", deliveredAt: "2026-12-09T19:14:00Z", delivery: { ...base.delivery, appointmentAt: "2026-12-09T19:00:00Z" } };
+    expect(deliveredWords(d)).toEqual({ when: "Delivered 2:14 PM EST", verdict: "On time", late: false });
+    expect(deliveredWords({ ...d, deliveredAt: "2026-12-09T19:40:00Z" })).toMatchObject({ verdict: "About 40 min late", late: true });
+    expect(deliveredWords({ ...d, delivery: { ...d.delivery, appointmentAt: null } }).verdict).toBeNull();
+  });
+
+  it("writes the Up next line", () => {
+    const next = { ...base, status: "tracking", intermediateStops: [], distance: { meters: 395_000, estimated: false }, pickup: { name: "Sobeys DC Vaughan", address: "Vaughan, ON", lat: 43.8, lon: -79.5, appointmentAt: "2026-12-11T12:00:00Z" } };
+    expect(upNextLine(next, NOW)).toBe("395 km · Pickup Dec 11, 7:00 AM EST · Sobeys DC Vaughan");
+  });
+
+  it("groups Done loads by day, newest first", () => {
+    // Noon in Toronto on Dec 10; deliveries in Toronto (base stops are in Ontario).
+    const now = new Date("2026-12-10T17:00:00Z");
+    const loads = [
+      { ...base, id: "a", status: "delivered", deliveredAt: "2026-12-07T16:00:00Z" },
+      { ...base, id: "b", status: "delivered", deliveredAt: "2026-12-09T19:00:00Z" },
+      { ...base, id: "c", status: "delivered", deliveredAt: "2026-12-09T23:00:00Z" },
+      { ...base, id: "d" }
+    ];
+    const g = doneByDay(loads, now);
+    expect(g.map((x) => x.title)).toEqual(["Yesterday · Wed, Dec 9", "Mon, Dec 7"]);
+    expect(g[0]!.loads.map((l) => l.id)).toEqual(["c", "b"]);
+  });
+
+  it("puts a delivery under its stop's day, like its time (not the phone's day)", () => {
+    // 11:30 PM Dec 9 in Vancouver = 3:30 AM Dec 10 in Halifax: a Halifax delivery is "Today".
+    const halifax = { name: "Halifax DC", address: "Halifax, NS", lat: 44.65, lon: -63.57, appointmentAt: null };
+    const now = new Date("2026-12-10T12:00:00Z");
+    const g = doneByDay([{ ...base, id: "h", status: "delivered", delivery: halifax, deliveredAt: "2026-12-10T07:30:00Z" }], now);
+    expect(g[0]!.title).toBe("Today · Thu, Dec 10");
+    expect(deliveredWords({ ...base, id: "h", status: "delivered", delivery: halifax, deliveredAt: "2026-12-10T07:30:00Z" }).when).toMatch(/3:30 AM AST/);
+  });
+
+  it("measures what is left through the pickup before pickup", () => {
+    const l = { ...base, status: "tracking", intermediateStops: [], stopIndex: 0, units: "metric" as const, pickup: { name: null, address: "x", lat: 44, lon: -79, appointmentAt: null }, delivery: { name: null, address: "y", lat: 45, lon: -79, appointmentAt: null } };
+    const here = { latitude: 43, longitude: -79 };
+    // Pickup behind the driver: 43 → 42 → 45 is 4° of latitude (≈ 445 km × 1.3); after pickup 43 → 45.
+    const behind = { ...l, pickup: { ...l.pickup, lat: 42 } };
+    expect(milesLeft(behind, here)).toBe("about 578 km");
+    expect(milesLeft({ ...behind, status: "in_transit" }, here)).toBe("about 289 km");
+  });
+});
+
+describe("Today: your load now and up next", () => {
+  type Over = Partial<DriverLoad>;
+  const mk = (id: string, status: string, o: Over = {}): DriverLoad =>
+    ({ id, reference: id, status, notes: null, pickup: { name: null, address: "A", lat: 43, lon: -79, appointmentAt: null }, delivery: { name: null, address: "B", lat: 44, lon: -78, appointmentAt: null }, deliveredAt: null, ...o }) as DriverLoad;
+  const at = (h: number) => new Date(Date.UTC(2026, 11, 10, h)).toISOString();
+  const pick = (h: number) => ({ pickup: { name: null, address: "A", lat: 43, lon: -79, appointmentAt: at(h) } });
+  const own = { id: "rio", name: "Demo · RIO Complete" };
+  const other = { id: "payg", name: "Demo · Loads Pay as you go" };
+
+  it("prefers the load under way on the driver's truck over another company's", () => {
+    const loads = [mk("LD-4465", "at_delivery", { from: other, ...pick(1) }), mk("PO-4465", "at_delivery", { from: own, ...pick(2) }), mk("PO-4460", "in_transit", { from: own, vehicleId: "t101", ...pick(5) })];
+    expect(todayLoads(loads, { vehicleId: "t101", companyId: "rio" }).now?.id).toBe("PO-4460");
+  });
+
+  it("without a truck match prefers the company, then in transit, at pickup, at delivery, then soonest pickup", () => {
+    const loads = [mk("a", "at_delivery", { from: own, ...pick(1) }), mk("b", "at_pickup", { from: own, ...pick(3) }), mk("c", "in_transit", { from: other, ...pick(0) }), mk("d", "in_transit", { from: own, ...pick(4) }), mk("e", "in_transit", { from: own, ...pick(2) })];
+    expect(todayLoads(loads, { companyId: "rio" }).now?.id).toBe("e");
+    expect(todayLoads(loads).now?.id).toBe("c");
+  });
+
+  it("never lists a load at a stop under Up next; only loads that haven't started, soonest first", () => {
+    const loads = [mk("now", "in_transit", { from: own }), mk("x", "at_delivery", { from: other }), mk("late", "tracking", pick(9)), mk("soon", "invited", pick(6)), mk("done", "delivered")];
+    const t = todayLoads(loads, { companyId: "rio" });
+    expect(t.now?.id).toBe("now");
+    expect(t.upNext.map((l) => l.id)).toEqual(["soon", "late"]);
+  });
+
+  it("with nothing under way, the next load to start is now and the rest are up next", () => {
+    const loads = [mk("b", "tracking", { from: other, ...pick(5) }), mk("a", "invited", { from: own, ...pick(8) }), mk("c", "tracking", { from: own, ...pick(6) })];
+    const t = todayLoads(loads, { companyId: "rio" });
+    expect(t.now?.id).toBe("c");
+    expect(t.upNext.map((l) => l.id)).toEqual(["b", "a"]);
+    expect(todayLoads([]).now).toBeNull();
+  });
+
+  it("drops a load listed twice under the same id, keeps different loads on the same route", () => {
+    const a = mk("1", "in_transit", { from: own });
+    expect(uniqueLoads([a, a, mk("2", "in_transit", { from: other })]).map((l) => l.id)).toEqual(["1", "2"]);
+  });
+
+  it("shortens company names for cards", () => {
+    expect(shortCompany("Dhillon Transport Inc.")).toBe("Dhillon Transport");
+    expect(shortCompany("Demo · Loads Pay as you go")).toBe("Demo · Loads Pay as you…");
+    expect(shortCompany("Bravo Haul Ltd")).toBe("Bravo Haul");
+  });
+});
+
+describe("late against the appointment without an ETA", () => {
+  const NOW = Date.parse("2026-12-10T10:00:00Z");
+  const l = (status: string, appt: string | null, eta: DriverLoad["eta"] = null) =>
+    ({ id: "x", reference: "PO-4460", status, notes: null, pickup: { name: "P", address: "Toronto, ON", lat: 43.65, lon: -79.38, appointmentAt: null }, delivery: { name: "Metro", address: "Kingston, ON", lat: 44.26, lon: -76.57, appointmentAt: appt }, deliveredAt: null, units: "metric", eta }) as DriverLoad;
+  const stop = (x: DriverLoad) => ({ ...x.delivery, kind: "delivery" as const });
+
+  it("says late once the appointment has passed and the driver isn't there", () => {
+    const x = l("in_transit", "2026-12-10T09:00:00Z");
+    expect(minutesPastAppointment(x, stop(x), NOW)).toBe(60);
+    expect(loadPill(x, true, NOW).label).toBe("Late");
+    expect(arrivalLine(x, stop(x), NOW)).toEqual({ text: "Appointment 4:00 AM EST", verdict: "About 1 h late", late: true });
+  });
+
+  it("not late when arrived, within the grace minutes, or with no appointment", () => {
+    expect(minutesPastAppointment(l("at_delivery", "2026-12-10T09:00:00Z"), { kind: "delivery", appointmentAt: "2026-12-10T09:00:00Z" }, NOW)).toBeNull();
+    expect(minutesPastAppointment(l("in_transit", "2026-12-10T09:50:00Z"), { kind: "delivery", appointmentAt: "2026-12-10T09:50:00Z" }, NOW)).toBeNull();
+    expect(minutesPastAppointment(l("in_transit", null), { kind: "delivery", appointmentAt: null }, NOW)).toBeNull();
+  });
+
+  it("puts appointment, ETA and the verdict on one line", () => {
+    const x = l("in_transit", "2026-12-10T12:00:00Z", { target: "delivery", at: "2026-12-10T11:40:00Z", distanceM: 50_000, lateByMinutes: -20, late: false });
+    expect(arrivalLine(x, stop(x), NOW)).toEqual({ text: "Appointment 7:00 AM EST · ETA 6:40 AM EST", verdict: "On time", late: false });
+    expect(arrivalLine(l("in_transit", null), stop(l("in_transit", null)), NOW)).toBeNull();
+  });
+});
+
+describe("sign-up and map helpers", () => {
+  it("shows no strength bar for an empty password field", () => {
+    expect(passwordMeter("")).toBeNull();
+    expect(passwordMeter(null)).toBeNull();
+    expect(passwordMeter("Truck-202-go!x")?.label).toBe("Strong");
+  });
+
+  it("uses the phone's fix for you, else the newest phone position on an open load", () => {
+    const load = (id: string, at: string, byPhone = true, status = "in_transit") => ({ id, status, byPhone, lastPosition: { latitude: 1, longitude: Number(id), speedKph: null, at } }) as unknown as DriverLoad;
+    expect(myPosition({ latitude: 5, longitude: 6 }, [])).toEqual({ latitude: 5, longitude: 6 });
+    expect(myPosition(null, [load("2", "2026-12-10T01:00:00Z"), load("3", "2026-12-10T02:00:00Z"), load("4", "2026-12-10T03:00:00Z", false)])).toEqual({ latitude: 1, longitude: 3 });
+    expect(myPosition(null, [load("2", "2026-12-10T01:00:00Z", true, "delivered")])).toBeNull();
+  });
+
+  it("Map: a truck-tracked load shows the truck first, and You only from a fresh phone fix", () => {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    const truckLoad = { byPhone: false, vehicleId: "v1", vehicle: { id: "v1", name: "Truck 101" }, paused: false, lastPosition: { latitude: 43, longitude: -79, speedKph: 90, at: "2026-12-10T11:59:00Z" } } as DriverLoad;
+    const stop = { lat: 42.9, lon: -78.9 };
+    const fresh = { latitude: 44, longitude: -80, at: now - 60_000 };
+    const r = driveMarkers(truckLoad, fresh, [], stop, now);
+    expect(r.main).toEqual({ latitude: 43, longitude: -79, label: "Truck 101", kind: "truck" });
+    expect(r.you).toEqual({ latitude: 44, longitude: -80, label: "You", kind: "you" });
+    expect(r.fit).toEqual([{ latitude: 43, longitude: -79 }, { latitude: 44, longitude: -80 }, { latitude: 42.9, longitude: -78.9 }]);
+    // An old phone fix (or one with no time) is not drawn over the truck's newer position.
+    expect(driveMarkers(truckLoad, { ...fresh, at: now - 3 * 3_600_000 }, [], stop, now).you).toBeNull();
+    expect(driveMarkers(truckLoad, { ...fresh, at: null }, [], stop, now).you).toBeNull();
+    expect(driveMarkers(truckLoad, null, [], null, now).fit).toEqual([{ latitude: 43, longitude: -79 }]);
+    // The truck's name from the driver's own truck when the load has none.
+    expect(driveMarkers({ ...truckLoad, vehicle: null }, null, [], null, now, { id: "v1", name: "Truck 7" }).main?.label).toBe("Truck 7");
+  });
+
+  it("Map: phone loads (and a truck load with no position yet) use the phone for You", () => {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    const phoneLoad = { byPhone: true, vehicleId: null, vehicle: null, paused: false, lastPosition: { latitude: 1, longitude: 2, speedKph: 0, at: "2026-12-10T11:00:00Z" } } as DriverLoad;
+    const r = driveMarkers(phoneLoad, { latitude: 5, longitude: 6, at: now - 3 * 3_600_000 }, [], { lat: 7, lon: 8 }, now);
+    expect(r.main).toEqual({ latitude: 5, longitude: 6, label: "You", kind: "you" });
+    expect(r.you).toBeNull();
+    expect(r.fit).toHaveLength(2);
+    const waiting = { byPhone: false, vehicleId: "v1", vehicle: { id: "v1", name: "Truck 101" }, paused: false, lastPosition: null } as DriverLoad;
+    expect(driveMarkers(waiting, { latitude: 5, longitude: 6, at: now }, [], null, now).main?.kind).toBe("you");
+    expect(driveMarkers(null, null, [], null, now)).toEqual({ main: null, you: null, fit: [] });
+  });
+
+  it("fits every point in a region", () => {
+    expect(regionFor([])).toBeNull();
+    const r = regionFor([{ latitude: 43, longitude: -80 }, { latitude: 45, longitude: -76 }])!;
+    expect(r.latitude).toBe(44);
+    expect(r.longitude).toBe(-78);
+    expect(r.latitudeDelta).toBeGreaterThan(2);
+    expect(regionFor([{ latitude: 43, longitude: -80 }])!.latitudeDelta).toBe(0.05);
+  });
+});
+
+describe("load card truck", () => {
+  it("names the load's own truck, never the sign-in company's on another company's load", () => {
+    const mine = { id: "t1", name: "Truck 101" };
+    expect(loadTruckName({ vehicle: { id: "t9", name: "Unit 9" }, vehicleId: "t9" }, mine)).toBe("Unit 9");
+    expect(loadTruckName({ vehicleId: "t9" }, mine)).toBeNull();
+    expect(loadTruckName({ vehicleId: "t1" }, mine)).toBe("Truck 101");
+    expect(loadTruckName({ vehicleId: null }, mine)).toBeNull();
   });
 });
