@@ -15,6 +15,7 @@ import { agoText, etaText, isEnded, loadState, stopName, stopTimes, time } from 
 import { useFleet } from "@/fleet/FleetProvider";
 import { StopLine, ToneChip, toneColors } from "@/loads/parts";
 import { PacketSheet } from "@/loads/PacketSheet";
+import { BrokerDriver, BrokerSummary } from "@/loads/BrokerSummary";
 import { InfoChip, StatusPill } from "@/components/chips";
 import { loadMeaning } from "@/components/chipMeaning";
 import { carrierLoadPill } from "@/loads/carrierModel";
@@ -173,65 +174,65 @@ export default function LoadScreen() {
           )}
         </View>
 
-        <Card style={styles.card}>
-          <View style={[styles.row, styles.wrapRow]}>
-            <StatusPill label={pill.label} meaning={pill.meaning} />
-            {eta ? <Text style={styles.strong}>{eta}</Text> : null}
-            {/* The website's rule: late after the 15-minute grace (eta.late), in hours and minutes. */}
-            {late != null && !ended ? <Text style={[type.small, { color: l.eta?.late ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{l.eta?.late ? `· about ${hoursMinutes(late)} late` : "· on time"}</Text> : null}
-          </View>
-          <View style={[styles.row, styles.wrapRow]}>
-            <Text style={styles.route} numberOfLines={2}>{routeText(l)}</Text>
-            {l.intermediateStops?.length ? <InfoChip label={`+${l.intermediateStops.length} stop${l.intermediateStops.length === 1 ? "" : "s"}`} meaning="extra_stops" /> : null}
-          </View>
-          {l.status !== "cancelled" && l.status !== "declined" ? <LoadProgress load={l} system={units?.system ?? "imperial"} variant="detail" /> : null}
-          {miles || l.pickupNumber ? (
-            <View style={styles.facts}>
-              {miles ? (
-                <View style={styles.fact}>
-                  <Text style={styles.factK}>DISTANCE</Text>
-                  <Text style={styles.factV}>{miles}</Text>
-                </View>
-              ) : null}
-              {l.pickupNumber ? (
-                <View style={styles.fact}>
-                  <Text style={styles.factK}>PICKUP #</Text>
-                  <Text style={styles.factV} selectable>
-                    {l.pickupNumber}
-                  </Text>
-                </View>
-              ) : null}
+        {broker ? (
+          <BrokerSummary load={l} address={addr?.label ?? null} now={now} />
+        ) : (
+          <Card style={styles.card}>
+            <View style={[styles.row, styles.wrapRow]}>
+              <StatusPill label={pill.label} meaning={pill.meaning} />
+              {eta ? <Text style={styles.strong}>{eta}</Text> : null}
+              {/* The website's rule: late after the 15-minute grace (eta.late), in hours and minutes. */}
+              {late != null && !ended ? <Text style={[type.small, { color: l.eta?.late ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{l.eta?.late ? `· about ${hoursMinutes(late)} late` : "· on time"}</Text> : null}
             </View>
-          ) : null}
-          {l.customerName ? (
-            <View style={styles.row}>
-              <Ionicons name="business-outline" size={16} color={colors.mutedForeground} />
-              <Text style={type.small} numberOfLines={1}>{l.customerName}</Text>
+            <View style={[styles.row, styles.wrapRow]}>
+              <Text style={styles.route} numberOfLines={2}>{routeText(l)}</Text>
+              {l.intermediateStops?.length ? <InfoChip label={`+${l.intermediateStops.length} stop${l.intermediateStops.length === 1 ? "" : "s"}`} meaning="extra_stops" /> : null}
             </View>
-          ) : null}
-          {where ? (
-            <WhereNow text={`${l.stale ? "Last seen: " : ""}${where}`} ago={agoText(l.lastPosition!.at, now)} source={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
-          ) : (
-            <Text style={type.small}>{l.status === "invited" ? (l.trackingMode === "phone" ? "Waiting for the driver to accept in the RIO GPS app." : "Starts when the truck reports.") : "No position yet."}</Text>
-          )}
-        </Card>
+            {l.status !== "cancelled" && l.status !== "declined" ? <LoadProgress load={l} system={units?.system ?? "imperial"} variant="detail" /> : null}
+            {miles || l.pickupNumber ? (
+              <View style={styles.facts}>
+                {miles ? (
+                  <View style={styles.fact}>
+                    <Text style={styles.factK}>DISTANCE</Text>
+                    <Text style={styles.factV}>{miles}</Text>
+                  </View>
+                ) : null}
+                {l.pickupNumber ? (
+                  <View style={styles.fact}>
+                    <Text style={styles.factK}>PICKUP #</Text>
+                    <Text style={styles.factV} selectable>
+                      {l.pickupNumber}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+            {l.customerName ? (
+              <View style={styles.row}>
+                <Ionicons name="business-outline" size={16} color={colors.mutedForeground} />
+                <Text style={type.small} numberOfLines={1}>{l.customerName}</Text>
+              </View>
+            ) : null}
+            {where ? (
+              <WhereNow text={`${l.stale ? "Last seen: " : ""}${where}`} ago={agoText(l.lastPosition!.at, now)} source={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
+            ) : (
+              <Text style={type.small}>{l.status === "invited" ? (l.trackingMode === "phone" ? "Waiting for the driver to accept in the RIO GPS app." : "Starts when the truck reports.") : "No position yet."}</Text>
+            )}
+          </Card>
+        )}
 
         {paper.data ? <DocumentsEntry count={fileCount} pill={docsPill} onPress={() => scroll.current?.scrollTo({ y: Math.max(0, docsY.current - space.md), animated: true })} /> : null}
 
-        <Card style={styles.card}>
-          <Person icon="person" title={l.driverName ?? "No driver yet"} phone={l.driverPhone} onCall={call}>
-            {l.vehicle ? <InfoChip label={l.vehicle.name} meaning="vehicle" /> : null}
-            <InfoChip label={l.trackingMode === "vehicle" ? "Truck tracker" : "Driver's phone"} meaning={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
-          </Person>
-          {broker && l.carrierName ? (
-            <>
-              <View style={styles.line} />
-              <Person icon="business" title={l.carrierName} phone={null} onCall={call}>
-                <Text style={type.small}>Carrier</Text>
-              </Person>
-            </>
-          ) : null}
-        </Card>
+        {broker ? (
+          <BrokerDriver load={l} now={now} />
+        ) : (
+          <Card style={styles.card}>
+            <Person icon="person" title={l.driverName ?? "No driver yet"} phone={l.driverPhone} onCall={call}>
+              {l.vehicle ? <InfoChip label={l.vehicle.name} meaning="vehicle" /> : null}
+              <InfoChip label={l.trackingMode === "vehicle" ? "Truck tracker" : "Driver's phone"} meaning={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
+            </Person>
+          </Card>
+        )}
 
         <SectionLabel text="Stops" />
         <Card style={styles.card}>
