@@ -555,16 +555,22 @@ test.describe("Reports & trips", () => {
     const cal = page.locator("main").getByText("Tap a start day, then an end day.");
     await expect(cal).toBeVisible();
     const day = (n: string) => page.locator("main button", { hasText: new RegExp(`^${n}$`) }).first();
-    expect.soft(await day("10").isDisabled(), "future day disabled").toBe(true);
-    await day("7").click();
-    await day("7").click();
+    // Days relative to today, so the test works on any date (tomorrow may be next month: then skip that check).
+    const today = new Date();
+    const tomorrow = new Date(today.getTime() + 86_400_000);
+    if (tomorrow.getMonth() === today.getMonth()) expect.soft(await day(String(tomorrow.getDate())).isDisabled(), "future day disabled").toBe(true);
+    const pick = today.getDate() > 3 ? today.getDate() - 3 : today.getDate();
+    const label = new Date(today.getFullYear(), today.getMonth(), pick).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const next = new Date(today.getFullYear(), today.getMonth(), pick + 1).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    await day(String(pick)).click();
+    await day(String(pick)).click();
     await expect(page.locator("main")).toContainText(/1 day/);
     await page.getByRole("button", { name: "Show trips" }).click();
     await page.waitForLoadState("networkidle").catch(() => {});
-    await expect(page.locator("main")).toContainText(/Dec 7/);
+    await expect(page.locator("main")).toContainText(label);
     const summary = (await page.locator("main").innerText()).replace(/\s+/g, " ");
     test.info().annotations.push({ type: "day-picked", description: summary.slice(0, 400) });
-    expect.soft(summary, "range label is the chosen day only").not.toMatch(/Dec 8/);
+    expect.soft(summary, "range label is the chosen day only").not.toContain(next);
     // previous month arrow works
     await page.getByRole("radio", { name: "Custom" }).click();
     await page.locator("main button").filter({ has: page.locator("svg") }).first();

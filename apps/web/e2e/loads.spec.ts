@@ -244,7 +244,8 @@ test.describe("list", () => {
     }
     // Select a row -> bulk toolbar, then Clear
     await page.getByRole("button", { name: "Select", exact: true }).click();
-    await page.getByRole("checkbox", { name: "Select PO-4461" }).check();
+    // Any row will do: test runs add loads, so a fixed load may be on a later page.
+    await page.getByRole("checkbox", { name: /^Select (?!all)/ }).first().check();
     await expect(page.getByRole("toolbar", { name: "Selected loads" })).toBeVisible();
     await expect(page.getByRole("toolbar").getByRole("button", { name: /Assign driver/ })).toBeVisible();
     await expect(page.getByRole("toolbar").getByRole("button", { name: /Share link/ })).toBeVisible();
