@@ -20,6 +20,7 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `vehicle-status.ts` | One live status per tracked vehicle (`vehicleLiveState`: moving, idle, stopped, power_cut, parked, offline) for lists, dashboard, map and app |
 | `driver-status.ts` | One status per driver on the map (driving, stopped, no signal, location off, signed out, waiting) and "2 h" durations |
 | `gps.ts`, `geo.ts`, `units.ts` | Position normalisation helpers, distances, unit conversion |
+| `place-text.ts` | How a position reads: `townText(town, unit)` in the company's unit ("6 mi NE of …"), `placeText` (street, else town, else "Location received"; never coordinates) |
 | `load-progress.ts` | Load progress bar maths shared by web and app: done/left distance, percent, stop dot positions, "Stop 2 of 4 · 228 of 541 km done" in company units |
 | `loads.ts` | Load status machine and ETA (`estimateLoadEta`; since PR #87 also `etaPositionFresh`: no ETA if the ping is > 12 h old or > 6,000 km away) |
 | `alerts.ts` | Alert rule evaluation helpers |

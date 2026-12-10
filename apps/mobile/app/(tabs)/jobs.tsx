@@ -80,8 +80,9 @@ function DriverAndLoad() {
   const loads = usePolled(() => loadsApi.list("all"));
   const current = side === "drivers" ? drivers : loads;
   const loadsInWindow = useMemo(() => (loads.data ?? []).filter((l) => inWhen(l, when, now, timeZone)), [loads.data, when, now, timeZone]);
-  const dChips = useMemo(() => driverChips(driverList, now), [driverList, now]);
-  const lChips = useMemo(() => loadChips(loadsInWindow), [loadsInWindow]);
+  // No counts until each list has loaded: "All" with no number, never "All 0" (bug 18).
+  const dChips = useMemo(() => driverChips(drivers.data ? driverList : null, now), [drivers.data, driverList, now]);
+  const lChips = useMemo(() => loadChips(loads.data ? loadsInWindow : null), [loads.data, loadsInWindow]);
   const driverRows = useMemo(() => filterDrivers(driverList, driverFilter, driverSearch, now), [driverList, driverFilter, driverSearch, now]);
   const loadRows = useMemo(() => filterCarrierLoads(loadsInWindow, loadFilter, loadSearch), [loadsInWindow, loadFilter, loadSearch]);
   const fmtSpeed = useCallback((k: number) => units.fmtSpeed(k), [units]);
@@ -104,7 +105,7 @@ function DriverAndLoad() {
         onChange={setSide}
         options={[
           { value: "drivers", label: "Drivers", count: drivers.data?.total, meaning: "drivers", tone: "brand" },
-          { value: "loads", label: "Loads", count: loads.data ? lChips[0]!.count : undefined, meaning: "open", tone: "brand" }
+          { value: "loads", label: "Loads", count: lChips[0]!.count, meaning: "open", tone: "brand" }
         ]}
       />
       {side === "drivers" ? (

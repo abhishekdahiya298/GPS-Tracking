@@ -1,10 +1,11 @@
+import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { stopTime, stopZone } from "@rio-gps/core/stop-time";
 import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { formatLoadDistance } from "@rio-gps/core/loads";
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, Linking, Platform, RefreshControl, ScrollView, Share, Text, View } from "react-native";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { ActionSheetIOS, Alert, InteractionManager, Linking, Platform, RefreshControl, ScrollView, Share, Text, View } from "react-native";
 import { Banner, Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
 import { PressableScale } from "@/components/motion";
 import { Placeholder } from "@/components/Placeholder";
@@ -15,6 +16,7 @@ import { agoText, etaText, isEnded, loadState, stopName, stopTimes, time } from 
 import { useFleet } from "@/fleet/FleetProvider";
 import { StopLine, ToneChip, toneColors } from "@/loads/parts";
 import { PacketSheet } from "@/loads/PacketSheet";
+import { ChangeDriverSheet } from "@/loads/ChangeDriverSheet";
 import { BrokerDriver, BrokerSummary } from "@/loads/BrokerSummary";
 import { InfoChip, StatusPill } from "@/components/chips";
 import { loadMeaning } from "@/components/chipMeaning";
@@ -24,6 +26,7 @@ import { LoadProgress } from "@/loads/LoadProgress";
 import { useRole } from "@/loads/RoleProvider";
 import { hoursMinutes } from "@/driver/model";
 import { usePolled } from "@/loads/useLoads";
+import { cachedLoad } from "@/loads/summaryCache";
 import { loadAttentionPill, loadDocumentGroups, loadFileCount } from "@/docs/model";
 import { DocRow, DocumentsEntry, docStyles, useOpenDocument } from "@/docs/parts";
 import { useAddress } from "@/map/useAddress";
@@ -43,7 +46,15 @@ export default function LoadScreen() {
   const broker = role === "broker";
   const now = useNow();
   const load = usePolled(() => loadsApi.get(id), [id]);
-  const paper = usePolled(() => loadsApi.paperwork(id), [id]);
+  // What the list card showed, at once, while the full load comes (bug 20).
+  const [cached] = useState(() => cachedLoad(id));
+  // Paperwork is further down: ask for it once the page has opened, not in the same breath.
+  const [wantPaper, setWantPaper] = useState(false);
+  useEffect(() => {
+    const t = InteractionManager.runAfterInteractions(() => setWantPaper(true));
+    return () => t.cancel();
+  }, []);
+  const paper = usePolled(() => (wantPaper ? loadsApi.paperwork(id) : Promise.resolve(null)), [id, wantPaper]);
   const [pulling, setPulling] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const scroll = useRef<ScrollView>(null);
@@ -51,7 +62,11 @@ export default function LoadScreen() {
   const { opening, open } = useOpenDocument("loads", id);
   // Email packet (F4P, F4Q): a sheet to choose what to send and to whom.
   const [packetOpen, setPacketOpen] = useState(false);
-  const l = load.data;
+  // Change driver (carriers): another driver or truck for a load that hasn't ended.
+  const [changeOpen, setChangeOpen] = useState(false);
+  const l = load.data ?? cached?.load ?? null;
+  // Showing the list's summary: the timeline, notes and actions wait for the full load.
+  const preview = !load.data && !!cached?.preview;
   const addr = useAddress(l?.lastPosition?.latitude, l?.lastPosition?.longitude);
 
   if (!l) {
@@ -128,7 +143,7 @@ export default function LoadScreen() {
   }
 
   const call = (phone: string) => void Linking.openURL(`tel:${phone}`);
-  const where = addr?.label ?? (l.lastPosition ? `${l.lastPosition.latitude.toFixed(4)}, ${l.lastPosition.longitude.toFixed(4)}` : null);
+  const where = addr?.label ?? (l.lastPosition ? NO_PLACE_TEXT : null);
   const docsFor = (stop: "pickup" | "delivery") => paper.data?.items.filter((i) => i.stop === stop && i.mode !== "off") ?? [];
   const stopChip = (stop: "pickup" | "delivery") => {
     const items = docsFor(stop).filter((i) => i.mode === "required");
@@ -147,7 +162,7 @@ export default function LoadScreen() {
       <Stack.Screen
         options={{
           title: `Load ${l.reference}`,
-          headerRight: ended || !write
+          headerRight: ended || !write || preview
             ? undefined
             : () => (
                 <View style={styles.headActions}>
@@ -163,7 +178,7 @@ export default function LoadScreen() {
         }}
       />
       <ScrollView ref={scroll} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}>
-        {load.error ? <Banner text={`Showing the last update. ${load.error}`} /> : null}
+        {load.error ? <Banner text={load.data ? `Showing the last update. ${load.error}` : `Showing what the list had. ${load.error}`} /> : null}
         <View style={styles.map}>
           {LoadMap ? (
             <Suspense fallback={<Loading text="Loading map…" />}>
@@ -231,6 +246,7 @@ export default function LoadScreen() {
               {l.vehicle ? <InfoChip label={l.vehicle.name} meaning="vehicle" /> : null}
               <InfoChip label={l.trackingMode === "vehicle" ? "Truck tracker" : "Driver's phone"} meaning={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
             </Person>
+            {write && !ended && !preview ? <Button variant="outline" compact title={l.driverName ? "Change driver or truck" : "Choose a driver"} icon="swap-horizontal" onPress={() => setChangeOpen(true)} /> : null}
           </Card>
         )}
 
@@ -244,6 +260,8 @@ export default function LoadScreen() {
           ))}
           <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={stopTimes(l.events.filter(e => e.stopIndex == null || e.stopIndex === (l.intermediateStops?.length ?? 0) + 1), "delivery", stopZone(l.delivery)) ?? (l.delivery.appointmentAt ? `Appt ${stopTime(l.delivery, l.delivery.appointmentAt)}` : null)} chip={stopChip("delivery")} last />
         </Card>
+
+        {preview ? <Loading text="Loading the rest of the load…" /> : null}
 
         {l.notes ? (
           <>
@@ -296,9 +314,20 @@ export default function LoadScreen() {
           <Text style={docStyles.note}>{`View only in the app. To add a file or change what goes into the packet, use the website: Loads › ${l.reference} › Paperwork.`}</Text>
         </View>
 
-        {!ended && write ? <Button title={l.hasShipperLink ? "Share live link again" : "Share live link with customer"} icon="link-outline" loading={busy === "share"} onPress={() => void share()} /> : null}
+        {!ended && write && !preview ? <Button title={l.hasShipperLink ? "Share live link again" : "Share live link with customer"} icon="link-outline" loading={busy === "share"} onPress={() => void share()} /> : null}
         {!ended && write ? <Text style={styles.hint}>Your customer sees the truck, the stops and the ETA, without signing in. Driver name and phone stay hidden.</Text> : null}
       </ScrollView>
+      {write && !broker && !ended && !preview ? (
+        <ChangeDriverSheet
+          visible={changeOpen}
+          load={l}
+          onClose={() => setChangeOpen(false)}
+          onDone={(name) => {
+            void load.refresh();
+            Alert.alert("Driver changed", `${l.reference} is now with ${name}.`);
+          }}
+        />
+      ) : null}
       {write && paper.data ? <PacketSheet visible={packetOpen} onClose={() => setPacketOpen(false)} loadId={l.id} reference={l.reference} paperwork={paper.data} onSent={() => void paper.refresh()} /> : null}
     </View>
   );

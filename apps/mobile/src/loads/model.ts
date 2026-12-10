@@ -231,7 +231,10 @@ export interface DriverItem {
   status: "active" | "inactive";
   vehicle: { id: string; name: string; type: string; licensePlate: string | null; deviceId: string | null; moving: boolean; speedKph: number | null; lastSeenAt: string | null; live?: { moving: boolean; at: string } | null } | null;
   link: { state: "pending" | "active" | "declined" | "left"; at: string | null };
+  /** The load the driver is on: accepted, or following the truck (servers before 2026-12-10 also sent a waiting one). */
   load: LoadSummary | null;
+  /** A load sent to the driver and not accepted yet (servers from 2026-12-10). */
+  request?: { id: string; reference: string; sentAt: string | null } | null;
   where: { latitude: number; longitude: number; at: string; source: "tracker" | "phone"; phoneOff: boolean } | null;
   app: { state: "sharing" | "stale" | "location_off" | "signed_out" | "no_app"; speedKph?: number | null; batteryPct: number | null; charging: boolean | null; lastReportAt: string | null; locationAskedAt: string | null; canNotify: boolean };
 }

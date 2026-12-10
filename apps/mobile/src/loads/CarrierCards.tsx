@@ -4,6 +4,7 @@
  * late; where now (full address, wraps, never cut). Radius 12, padding 8 12, row gap 4.
  * The whole card opens the driver or load; Call, Locate and the licence pill are their own targets.
  */
+import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { memo, useState } from "react";
@@ -13,7 +14,7 @@ import { VehiclePicture } from "../components/kit";
 import type { FleetState } from "../fleet/model";
 import { useAddress } from "../map/useAddress";
 import { colors, elevation, radius, space, themed } from "../theme";
-import { licencePill, loadLine, carrierLoadPill, whereLine, WHEN_OPTIONS, type When } from "./carrierModel";
+import { currentLoad, licencePill, loadLine, carrierLoadPill, pendingRequest, whereLine, WHEN_OPTIONS, type When } from "./carrierModel";
 import { driverMeaning, MEANINGS } from "../components/chipMeaning";
 import { LoadProgress } from "./LoadProgress";
 import { agoText, driverState, isEnded, stopTown, type DriverItem, type LoadSummary, type Tone } from "./model";
@@ -88,16 +89,20 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
   const lic = licencePill(d.licenseExpiresOn);
   const wash = toneWash(st.tone);
   const meaning = driverMeaning(st.key);
-  const load = d.load && !isEnded(d.load.status) ? d.load : null;
+  // Only an accepted load is the driver's load; one still waiting for their yes reads "Request sent".
+  const load = currentLoad(d);
+  const request = load ? null : pendingRequest(d);
   const line = load ? loadLine(load) : null;
   return (
     <View style={[styles.card, { backgroundColor: wash.bg, borderColor: wash.border }]}>
       <View style={[styles.edge, { backgroundColor: ink4(st.tone) }]} />
       <Pressable onPress={() => onOpen(d.id)} style={({ pressed }) => [styles.cardBody, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}, ${st.label}`}>
-        <View style={styles.row}>
-          <Text style={styles.name} numberOfLines={1}>{d.name}</Text>
-          <StatusPill label={label ?? st.label} detail={detail} meaning={meaning} />
-          <View style={styles.flex} />
+        <View style={styles.topRow}>
+          {/* The name comes first and gets the width (up to two lines); the pill wraps below it when both don't fit. */}
+          <View style={styles.nameWrap}>
+            <Text style={styles.driverName} numberOfLines={2}>{d.name}</Text>
+            <StatusPill label={label ?? st.label} detail={detail} meaning={meaning} />
+          </View>
           {d.phone ? <CardAction icon="call-outline" label={`Call ${d.name}`} onPress={() => void Linking.openURL(`tel:${d.phone}`)} /> : null}
           {d.where ? <CardAction icon="locate-outline" label={`Locate ${d.name} on the map`} onPress={() => locate(router, d)} /> : null}
         </View>
@@ -108,10 +113,18 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
             <InfoChip label="No truck" meaning="no_device" />
           )}
           {load ? (
-            <Text style={styles.loadText} numberOfLines={1}>
+            <Text style={styles.loadText} numberOfLines={2}>
               <Text style={styles.bold}>{load.reference}</Text>
               <Text style={styles.semi}>{` · ${routeText(load)}`}</Text>
             </Text>
+          ) : request ? (
+            <Pressable onPress={() => onOpenLoad(request.id)} style={styles.flex} accessibilityRole="button" accessibilityLabel={`Request sent for load ${request.reference}. Open the load`}>
+              <Text style={[styles.loadText, styles.muted]} numberOfLines={2}>
+                {"Request sent · "}
+                <Text style={styles.bold}>{request.reference}</Text>
+                {request.sentAt ? ` · ${agoText(request.sentAt, now)}` : ""}
+              </Text>
+            </Pressable>
           ) : d.link.state === "pending" ? (
             <Text style={[styles.loadText, styles.muted]} numberOfLines={1}>{d.link.at ? `Request sent ${agoText(d.link.at, now)}` : "Request sent"}</Text>
           ) : (
@@ -167,7 +180,7 @@ export const CarrierLoadCard = memo(function CarrierLoadCard({ load, now, system
       ? { text: `Delivered: ${load.delivery.name ? `${load.delivery.name}, ` : ""}${load.delivery.address}`, ago: null, source: "stop" as const }
       : load.status === "invited" || !pos
         ? { text: `Pickup: ${load.pickup.name ? `${load.pickup.name}, ` : ""}${load.pickup.address}`, ago: null, source: "stop" as const }
-        : { text: `${load.stale ? "Last seen: " : ""}${addr?.label ?? `${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)}`}`, ago: agoText(pos.at, now), source: load.trackingMode === "vehicle" ? ("tracker" as const) : ("phone" as const) };
+        : { text: `${load.stale ? "Last seen: " : ""}${addr?.label ?? NO_PLACE_TEXT}`, ago: agoText(pos.at, now), source: load.trackingMode === "vehicle" ? ("tracker" as const) : ("phone" as const) };
   const pw = load.paperwork;
   const podMissing = load.status === "delivered" && !!pw && pw.missing > 0;
   return (
@@ -175,9 +188,11 @@ export const CarrierLoadCard = memo(function CarrierLoadCard({ load, now, system
       <View style={[styles.edge, { backgroundColor: ink4(oldTone) }]} />
       <View style={styles.cardBody}>
         <View style={styles.row}>
-          <Text style={[styles.name, styles.flex]} numberOfLines={1}>{`${load.reference} · ${routeText(load)}`}</Text>
+          <Text style={[styles.name, styles.flex]} numberOfLines={1}>{load.reference}</Text>
           <StatusPill label={pill.label} meaning={pill.meaning} />
         </View>
+        {/* The route on its own line (two at most), so the load number is never pushed out. */}
+        <Text style={styles.route} numberOfLines={2}>{routeText(load)}</Text>
         {ended ? (
           <Text style={styles.lineText} numberOfLines={1}>
             {line.text}
@@ -268,6 +283,10 @@ const styles = themed(() => ({
   cardBody: { paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: space.md, gap: space.xs },
   edge: { position: "absolute", left: 0, top: 0, bottom: 0, width: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 24 },
+  topRow: { flexDirection: "row", alignItems: "flex-start", gap: space.xs, minHeight: 24 },
+  nameWrap: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, rowGap: 2 },
+  driverName: { maxWidth: "100%", fontSize: 15, lineHeight: 22, fontWeight: "600", color: colors.foreground },
+  route: { fontSize: 13, lineHeight: 18, fontWeight: "600", color: colors.foreground },
   wrapRow: { flexWrap: "wrap", rowGap: space.xs },
   name: { flexShrink: 1, fontSize: 15, lineHeight: 22, fontWeight: "600", color: colors.foreground },
   action: { width: 44, height: 44, marginVertical: -10, alignItems: "center", justifyContent: "center" },

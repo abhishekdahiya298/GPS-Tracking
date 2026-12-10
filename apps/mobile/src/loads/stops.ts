@@ -145,3 +145,19 @@ export function reachedText(kind: StopKind, routeIndex: number, events: readonly
   if (arrived) return `Arrived ${time(arrived.at, tz, now)}`;
   return done;
 }
+
+/**
+ * The PATCH body for the first pickup or the final delivery when it changed, else null. An unchanged
+ * place keeps its arrival radius (set on the website), so changing only the time from the phone never
+ * resets the geofence to the default.
+ */
+export function mainStopPatch(
+  m: MainStop,
+  orig: { latitude: number; longitude: number; address: string; appointmentAt: string | null; radiusM?: number }
+): (StopPlace & { timeZone: string | null; appointmentAt: string | null; radiusM?: number }) | null {
+  if (!m.place) return null;
+  const samePlace = m.place.latitude === orig.latitude && m.place.longitude === orig.longitude && m.place.address === orig.address;
+  const at = m.at?.toISOString() ?? null;
+  if (samePlace && at === orig.appointmentAt) return null;
+  return { ...m.place, timeZone: m.place.timeZone ?? null, appointmentAt: at, ...(samePlace && orig.radiusM ? { radiusM: orig.radiusM } : {}) };
+}

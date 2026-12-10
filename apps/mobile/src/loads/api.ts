@@ -2,6 +2,7 @@
 import { api, ApiError } from "../api";
 import type { PacketPart } from "@rio-gps/core/packet";
 import type { DriverItem, LoadDetail, LoadSummary } from "./model";
+import { rememberLoad, rememberLoads } from "./summaryCache";
 
 export interface PlanInfo {
   planName: string;
@@ -21,6 +22,8 @@ export interface StopInput {
   latitude: number;
   longitude: number;
   appointmentAt: string | null;
+  /** Arrival radius in metres; omitted = the default (the edit screen keeps an unchanged stop's own). */
+  radiusM?: number;
   /** null = from the address; omitted = keep the one chosen on the web. */
   timeZone?: string | null;
 }
@@ -113,10 +116,18 @@ interface SavedPlace {
 
 export const loadsApi = {
   plan: () => api.get<{ plan: PlanInfo | null; permissions?: string[] }>("plan").then((r) => (r.plan ? { ...r.plan, permissions: r.permissions } : null)),
-  list: (filter: "active" | "ended" | "all" = "all") => api.get<{ loads: LoadSummary[] }>("loads", { filter }).then((r) => r.loads),
-  get: (id: string) => api.get<LoadDetail>(`loads/${id}`),
+  list: (filter: "active" | "ended" | "all" = "all") =>
+    api.get<{ loads: LoadSummary[] }>("loads", { filter }).then((r) => {
+      rememberLoads(r.loads);
+      return r.loads;
+    }),
+  get: (id: string) =>
+    api.get<LoadDetail>(`loads/${id}`).then((l) => {
+      rememberLoad(l);
+      return l;
+    }),
   /** Edit load (U8): only the fields sent change. The server tells the driver's app. */
-  update: (id: string, patch: { reference?: string; pickupNumber?: string | null; deliveryNumber?: string | null; customerName?: string | null; notes?: string | null; intermediateStops?: NewLoadInput["intermediateStops"]; pickup?: StopInput; delivery?: StopInput }) =>
+  update: (id: string, patch: { reference?: string; pickupNumber?: string | null; deliveryNumber?: string | null; customerName?: string | null; notes?: string | null; intermediateStops?: NewLoadInput["intermediateStops"]; pickup?: StopInput; delivery?: StopInput; driverName?: string | null; driverPhone?: string | null; trackingMode?: "vehicle" | "phone"; vehicleId?: string }) =>
     api.send<unknown>(`loads/${id}`, { method: "PATCH", body: patch }).then((r) => r.data),
   create: (input: NewLoadInput) => api.post<{ id: string; driverLink: string | null; hasApp?: boolean; share?: { phone: string | null; message: string } | null }>("loads", input),
   shipperLink: (id: string) => api.post<{ shipperLink: string }>(`loads/${id}/shipper-link`),

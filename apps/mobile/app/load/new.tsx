@@ -8,6 +8,7 @@ import { PhoneField } from "@/components/PhoneField";
 import { Button, ErrorNote, Field } from "@/components/ui";
 import { loadsApi, type DriverLookup } from "@/loads/api";
 import { driverState, type DriverItem } from "@/loads/model";
+import { currentLoad, pendingRequest } from "@/loads/carrierModel";
 import { ToneChip } from "@/loads/parts";
 import { EMPTY_STOP, StopsEditor, useStops, type MainStop } from "@/loads/ExtraStops";
 import { useRole } from "@/loads/RoleProvider";
@@ -24,6 +25,17 @@ function nextReference(refs: string[], prefix: string): string {
     if (!best || n > best.n) best = { pre: m[1]!, n, width: m[2]!.length };
   }
   return best ? `${best.pre}${String(best.n + 1).padStart(best.width, "0")}` : `${prefix}1001`;
+}
+
+/** Busy: on a load, or a load was sent and is waiting for the driver's yes. */
+const busy = (d: DriverItem) => Boolean(currentLoad(d) || pendingRequest(d));
+/** "On PO-4470", "Request sent · PO-4470", or the truck. */
+function driverNote(d: DriverItem): string {
+  const l = currentLoad(d);
+  if (l) return `On ${l.reference}`;
+  const r = pendingRequest(d);
+  if (r) return `Request sent · ${r.reference}`;
+  return d.vehicle?.name ?? "No truck";
 }
 
 /**
@@ -65,7 +77,7 @@ export default function NewLoadScreen() {
         .then((ds) => {
           setDrivers(ds);
           // A free driver first: on the map with no load, then any with no load, then the first.
-          setDriverId((cur) => cur ?? ds.find((d) => !d.load && d.app.state === "sharing")?.id ?? ds.find((d) => !d.load)?.id ?? ds[0]?.id ?? null);
+          setDriverId((cur) => cur ?? ds.find((d) => !busy(d) && d.app.state === "sharing")?.id ?? ds.find((d) => !busy(d))?.id ?? ds[0]?.id ?? null);
         })
         .catch(() => setDrivers([]));
   }, [broker]);
@@ -172,7 +184,7 @@ export default function NewLoadScreen() {
               <Text style={type.small}>{drivers === null ? "Loading your drivers…" : "No drivers yet. Add one on the website."}</Text>
             )}
             {picking && drivers
-              ? [...drivers].sort((a, b) => Number(!!a.load) - Number(!!b.load)).map((d) => (
+              ? [...drivers].sort((a, b) => Number(busy(a)) - Number(busy(b))).map((d) => (
                   <Pressable
                     key={d.id}
                     onPress={() => {
@@ -184,7 +196,7 @@ export default function NewLoadScreen() {
                     accessibilityState={{ selected: d.id === driverId }}
                   >
                     <Text style={[type.rowTitle, styles.flex]} numberOfLines={1}>{d.name}</Text>
-                    <Text style={type.caption} numberOfLines={1}>{d.load ? `On ${d.load.reference}` : (d.vehicle?.name ?? "No truck")}</Text>
+                    <Text style={type.caption} numberOfLines={1}>{driverNote(d)}</Text>
                   </Pressable>
                 ))
               : null}

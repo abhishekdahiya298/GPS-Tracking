@@ -1,4 +1,5 @@
 /** Pieces shared by the owner and broker load screens: chips, load cards, stop lines, tiles. */
+import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { Ionicons } from "@expo/vector-icons";
 import { memo } from "react";
 import { Text, View } from "react-native";
@@ -60,7 +61,7 @@ export const LoadCard = memo(function LoadCard({ load, broker, onPress, now }: {
   const { timeZone } = useFleet();
   const eta = etaText(load, timeZone);
   const addr = useAddress(load.lastPosition?.latitude, load.lastPosition?.longitude);
-  const where = load.lastPosition ? `${addr?.label ?? "Last update"} · ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : "No position yet";
+  const where = load.lastPosition ? `${addr?.label ?? NO_PLACE_TEXT} · ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : "No position yet";
   return (
     <PressableScale onPress={() => onPress(load.id)} style={[styles.card, { backgroundColor: w.bg, borderColor: w.border }]} accessibilityRole="button" accessibilityLabel={`Load ${load.reference}, ${st.label}`}>
       <View style={[styles.edge, { backgroundColor: c.fg }]} />

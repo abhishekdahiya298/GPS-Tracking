@@ -313,6 +313,14 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                 <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(d.load.delivery.name, d.load.delivery.address)}</span>
               </span>
             </div>
+          ) : d.request ? (
+            // Sent but not accepted yet: not the driver's load until they say yes in the app.
+            <Link href={`/loads/${d.request.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground no-underline hover:underline">
+              <Package className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                Request sent · <b className="text-primary">{d.request.reference}</b>
+              </span>
+            </Link>
           ) : d.status === "active" && can.loads ? (
             <span onClick={(e) => e.stopPropagation()}>
               <DropdownMenu>

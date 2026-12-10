@@ -65,7 +65,7 @@ export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now,
         <StatusPill label={label} meaning={meaning} />
       </View>
       <View style={styles.row}>
-        <Text style={styles.route} numberOfLines={1}>{route}</Text>
+        <Text style={styles.route} numberOfLines={2}>{route}</Text>
         {extra ? <Text style={styles.extra}>{extra}</Text> : null}
       </View>
       <LoadProgress load={load} system={units.system} text={prog.text} after={after} color={toneColors(progressTone(load)).fg} />

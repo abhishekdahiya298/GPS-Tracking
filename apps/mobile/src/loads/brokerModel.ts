@@ -6,6 +6,7 @@
  * Pure (no React Native): unit-tested in brokerModel.test.ts. The window rule is the website's
  * (load-list-core windowStart): active loads always show; finished ones only from the window on.
  */
+import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { loadProgress } from "@rio-gps/core/load-progress";
 import { displayPhone } from "@rio-gps/core/phone";
 import { stopTime, stopZone } from "@rio-gps/core/stop-time";
@@ -176,7 +177,7 @@ export function whereLine(l: LoadSummary, address: string | null, now = Date.now
     return { source: "sent", text: `Sent to ${displayPhone(l.driverPhone)}. Waiting for the driver to accept in the app.`, ago: null };
   }
   if (!l.lastPosition) return { source: "none", text: "No position yet.", ago: null };
-  const place = address ?? `${l.lastPosition.latitude.toFixed(4)}, ${l.lastPosition.longitude.toFixed(4)}`;
+  const place = address ?? NO_PLACE_TEXT;
   if (locationOff(l)) return { source: tracker ? "tracker_off" : "phone_off", text: `Last seen: ${place}`, ago };
   return { source: tracker ? "tracker" : "phone", text: place, ago };
 }
@@ -228,4 +229,18 @@ export function followedLine(l: LoadSummary & { acceptedAt: string | null }, now
   if (l.trackingMode === "vehicle") return `Followed by ${l.vehicle?.name ?? "the truck"}'s tracker`;
   const parts = ["Followed by the driver's phone", l.driverPhone ? displayPhone(l.driverPhone) : null, l.acceptedAt ? `accepted ${time(l.acceptedAt, stopZone(l.pickup), now)}` : l.status === "invited" ? "not accepted yet" : null];
   return parts.filter(Boolean).join(" · ");
+}
+
+/* ---------- Map dot (B2) ---------- */
+
+/**
+ * Where a load's dot goes on the loads map: the last position (truck tracker or phone) whenever there
+ * is one, so the dot sits where the card says it is (bug 22, 2026-12-10). With no position yet, a load
+ * that hasn't started sits at its pickup; otherwise it has no dot. Never the delivery stop.
+ */
+export function loadMapPoint(l: Pick<LoadSummary, "lastPosition" | "status" | "pickup">): [number, number] | null {
+  const p = l.lastPosition;
+  if (p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)) return [p.longitude, p.latitude];
+  if (l.status === "invited") return [l.pickup.longitude, l.pickup.latitude];
+  return null;
 }

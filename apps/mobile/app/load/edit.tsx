@@ -8,7 +8,7 @@ import { Button, ErrorNote, Field } from "@/components/ui";
 import { loadsApi } from "@/loads/api";
 import { isEnded, type LoadStop } from "@/loads/model";
 import { EMPTY_STOP, StopsEditor, useStops, type MainStop } from "@/loads/ExtraStops";
-import { isUnderWay } from "@/loads/stops";
+import { isUnderWay, mainStopPatch } from "@/loads/stops";
 import { colors, space, themed, type } from "@/theme";
 
 const mainOf = (s: LoadStop, number: string | null | undefined): MainStop => ({
@@ -16,8 +16,6 @@ const mainOf = (s: LoadStop, number: string | null | undefined): MainStop => ({
   at: s.appointmentAt ? new Date(s.appointmentAt) : null,
   number: number ?? ""
 });
-const same = (a: MainStop, b: LoadStop) => !!a.place && a.place.latitude === b.latitude && a.place.longitude === b.longitude && a.place.address === b.address;
-const iso = (d: Date | null) => d?.toISOString() ?? null;
 
 /**
  * Edit load (U8, U8B): load number, customer, every stop, times, numbers and the note, for carrier
@@ -72,8 +70,11 @@ export default function EditLoadScreen() {
     if (deliveryNumber !== (orig.deliveryNumber ?? null)) patch.deliveryNumber = deliveryNumber;
     if ((customer.trim() || null) !== orig.customerName) patch.customerName = customer.trim() || null;
     if ((notes.trim() || null) !== orig.notes) patch.notes = notes.trim() || null;
-    if (!pickedUp && (!same(pickup, orig.pickup) || iso(pickup.at) !== orig.pickup.appointmentAt)) patch.pickup = { ...pickup.place, timeZone: pickup.place.timeZone ?? null, appointmentAt: iso(pickup.at) };
-    if (!same(delivery, orig.delivery) || iso(delivery.at) !== orig.delivery.appointmentAt) patch.delivery = { ...delivery.place, timeZone: delivery.place.timeZone ?? null, appointmentAt: iso(delivery.at) };
+    // Only a changed stop is sent; an unchanged place keeps its arrival radius.
+    const pickupPatch = pickedUp ? null : mainStopPatch(pickup, orig.pickup);
+    const deliveryPatch = mainStopPatch(delivery, orig.delivery);
+    if (pickupPatch) patch.pickup = pickupPatch;
+    if (deliveryPatch) patch.delivery = deliveryPatch;
     // Extra stops in route order; the reached ones go back unchanged, in front (the server checks).
     if (stops.dirty) patch.intermediateStops = stops.payload();
     if (!Object.keys(patch).length) return router.back();
