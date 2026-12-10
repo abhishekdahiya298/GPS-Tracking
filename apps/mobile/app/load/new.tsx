@@ -9,11 +9,9 @@ import { Button, ErrorNote, Field } from "@/components/ui";
 import { loadsApi, type DriverLookup } from "@/loads/api";
 import { driverState, type DriverItem } from "@/loads/model";
 import { ToneChip } from "@/loads/parts";
-import { AddStopButton, useExtraStops } from "@/loads/ExtraStops";
-import { PlaceField, type PickedPlace } from "@/loads/PlaceField";
+import { EMPTY_STOP, StopsEditor, useStops, type MainStop } from "@/loads/ExtraStops";
 import { useRole } from "@/loads/RoleProvider";
 import { useFleet } from "@/fleet/FleetProvider";
-import { TimeField } from "@/loads/TimeField";
 import { colors, radius, space, themed, type } from "@/theme";
 
 /** Next free load number from the ones in use: "L-2062" after "L-2061". */
@@ -48,14 +46,10 @@ export default function NewLoadScreen() {
   const [lookup, setLookup] = useState<DriverLookup | null>(null);
   const [reference, setReference] = useState("");
   const [customer, setCustomer] = useState("");
-  const [pickupNumber, setPickupNumber] = useState("");
-  const [deliveryNumber, setDeliveryNumber] = useState("");
   const [carrier, setCarrier] = useState("");
-  const extra = useExtraStops();
-  const [pickup, setPickup] = useState<PickedPlace | null>(null);
-  const [delivery, setDelivery] = useState<PickedPlace | null>(null);
-  const [pickupAt, setPickupAt] = useState<Date | null>(null);
-  const [apptAt, setApptAt] = useState<Date | null>(null);
+  const stops = useStops();
+  const [pickup, setPickup] = useState<MainStop>(EMPTY_STOP);
+  const [delivery, setDelivery] = useState<MainStop>(EMPTY_STOP);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -95,8 +89,8 @@ export default function NewLoadScreen() {
   async function create() {
     setError(null);
     if (!reference.trim()) return setError("Enter a load number.");
-    if (extra.incomplete) return setError("Choose an address for every stop.");
-    if (!pickup || !delivery) return setError("Choose the pickup and the delivery.");
+    if (!stops.complete) return setError("Choose an address for every stop.");
+    if (!pickup.place || !delivery.place) return setError("Choose the pickup and the delivery.");
     if (broker && !e164) return setError("Enter the driver's mobile number.");
     if (!broker && !driver) return setError("Choose a driver.");
     if (!broker && mode === "phone" && !driver?.phone) return setError(`${driver?.name ?? "This driver"} has no mobile number. Add it on the website, or follow the truck's tracker.`);
@@ -105,15 +99,15 @@ export default function NewLoadScreen() {
       const r = await loadsApi.create({
         reference: reference.trim(),
         customerName: customer.trim() || null,
-        pickupNumber: pickupNumber.trim() || null,
-        deliveryNumber: deliveryNumber.trim() || null,
+        pickupNumber: pickup.number.trim() || null,
+        deliveryNumber: delivery.number.trim() || null,
         carrierName: broker ? carrier.trim() || null : null,
         driverName: broker ? (lookup?.name ?? null) : driver!.name,
         driverPhone: broker ? e164 : driver!.phone,
         notes: notes.trim() || null,
-        intermediateStops: extra.payload(),
-        pickup: { ...pickup, appointmentAt: pickupAt?.toISOString() ?? null },
-        delivery: { ...delivery, appointmentAt: apptAt?.toISOString() ?? null },
+        intermediateStops: stops.payload(),
+        pickup: { ...pickup.place, appointmentAt: pickup.at?.toISOString() ?? null },
+        delivery: { ...delivery.place, appointmentAt: delivery.at?.toISOString() ?? null },
         trackingMode: broker ? "phone" : mode,
         vehicleId: !broker && mode === "vehicle" ? driver!.vehicle!.id : null,
         // Never texted from our number: the dispatcher sends the link from their own phone.
@@ -199,44 +193,7 @@ export default function NewLoadScreen() {
 
         <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" />
         <Field label="Customer (optional)" value={customer} onChangeText={setCustomer} placeholder="Who the load is for" icon="business-outline" />
-        <PlaceField label={extra.pickupCount > 1 ? "Pickup 1" : "Pickup"} value={pickup} onChange={setPickup} />
-        <TimeField label="Pickup time" place={pickup} value={pickupAt} onChange={setPickupAt} />
-        <Field label={extra.pickupCount > 1 ? "Pickup 1 number (optional)" : "Pickup number (optional)"} value={pickupNumber} onChangeText={setPickupNumber} placeholder="PO, pickup #" autoCapitalize="characters" />
-        {extra.pickupsEditor}
-        {extra.deliveriesEditor}
-        <PlaceField label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} (final)` : "Final delivery"} value={delivery} onChange={setDelivery} near={pickup} />
-        <TimeField label="Delivery appointment" place={delivery} value={apptAt} onChange={setApptAt} />
-        <Field label={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount} number (optional)` : "Delivery number (optional)"} value={deliveryNumber} onChangeText={setDeliveryNumber} placeholder="Delivery #, appt #" autoCapitalize="characters" />
-        {extra.deliveriesEditor !== null ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
-            {!extra.full && (
-              <AddStopButton
-                kind="delivery"
-                onPress={() => {
-                  extra.addDelivery({ place: delivery, at: apptAt, number: deliveryNumber });
-                  setDelivery(null);
-                  setApptAt(null);
-                  setDeliveryNumber("");
-                }}
-              />
-            )}
-            {extra.deliveryCount > 1 && (
-              <Text
-                accessibilityRole="button"
-                style={[type.small, { color: colors.mutedForeground, fontWeight: "700", padding: space.sm }]}
-                onPress={() => {
-                  const prev = extra.popDelivery();
-                  if (!prev) return;
-                  setDelivery(prev.place);
-                  setApptAt(prev.at);
-                  setDeliveryNumber(prev.number ?? "");
-                }}
-              >
-                Remove last delivery
-              </Text>
-            )}
-          </View>
-        ) : null}
+        <StopsEditor stops={stops} pickup={pickup} onPickup={setPickup} final={delivery} onFinal={setDelivery} />
 
         {!broker && driver ? (
           <>

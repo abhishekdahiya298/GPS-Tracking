@@ -14,6 +14,11 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - Truck documents: expiry in plain words with the same colours as the driver's own documents (Expired / Expires in N days / Valid until …), not a raw date.
 - Navigate with: one title (section reads "The Navigate button opens"); theme blue. Trip history: same title while opening.
 
+## App: edit a load under way, add pickups and deliveries · 2026-12-10 (PR open, needs a store build)
+- Same as the website (PR #163) in the app's Edit load (`app/load/edit.tsx`), for carrier and broker loads: stops already reached are shown grey and locked ("Picked up 9:42 AM", "Delivered"); stops still ahead can be added, removed and moved earlier / later; "Add pickup" and "Add delivery" are always there; "Add delivery" moves the current final delivery into the list. Sends `intermediateStops` in route order with the reached stops unchanged in front.
+- Form consistency: New load and Edit load use one stop card (`src/loads/ExtraStops.tsx` `StopsEditor`): Address, Appointment, the stop's number; 44-high add buttons; place and time labels now match every other field (13 / 18 Semibold). Rules in `src/loads/stops.ts` (unit-tested, uses `reachedExtraStops` from `@rio-gps/core/loads`).
+- Canvas: U8 redesigned, U8B (add a stop on the way) added, F5 uses the same stop card. Still to align on the canvas: B4 (broker new load) stop rows.
+
 ## Edit a load under way: add pickups and deliveries · 2026-12-10 (PR open)
 - Owner report: after pickup, Edit load had no "Add pickup" / "Add delivery" and the server refused stop changes ("Change the stop order before the first pickup").
 - Now: the first pickup and the stops already reached are shown as they happened and can't change; stops still ahead can be added, removed and reordered (popup and full edit page). Rule in `packages/core` `reachedExtraStops(status, stopIndex, count)`; the API checks the reached stops are unchanged.
