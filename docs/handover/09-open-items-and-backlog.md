@@ -2,9 +2,25 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Edge-case bugs fixed · 2026-12-11 (PR open on fix/matrix-bugs; web deploy with migration 0058, then a store build for the app part)
+All 16 bugs from `apps/web/tests/edge-cases/bugs-edge.md` are fixed and their `it.fails` marks removed (status table there). Integration tests `apps/web/tests/integration/edge-case-fixes.itest.ts`.
+- **E-12** `POST /api/drivers/:id/app-signout` checks the driver belongs to the company (404 otherwise, nothing written); every `driver_app_status` update is scoped by organization.
+- **E-04** On time / late is judged at the arrival at the final delivery (`loads.delivery_arrived_at`, the position's own time; core `deliveryPunctuality(status, endedAt, appt, arrivedAt)`); `ended_at` of an automatic delivery is the time of the position that ended it. Migration **0058** adds `delivery_arrived_at` (backfilled from the timeline for delivered loads) and `version`. The app reads the server's `delivered`, so it needs no change.
+- **E-07** Positions recorded more than 2 min before the load was created don't move it (`applyLoadPositions`).
+- **E-08** Accept / Decline are one conditional `UPDATE … RETURNING` each (open status, nobody accepted, still this phone); the loser gets 409; only the winner writes the event and the billable load (one transaction).
+- **E-09** Declining a load that is already under way (picked up, then handed to this driver) gives it back to the company without a driver ("Needs a driver", still in transit, version bumped); a new request declined before pickup still ends the load.
+- **E-10** Load edits carry `version` (on load DTOs): Edit load popup, load form page and the owner app's Edit load send it; a different current version → 409 "Someone else changed this load — reload to see their changes". No version (older app builds) → accepted as before. Positions don't change the version.
+- **E-11** `assertCanAdd` takes a per-company advisory lock (`pg_advisory_xact_lock`) inside the insert's transaction (vehicles and loads now insert in it; drivers and members already did). Replaces `FOR UPDATE` on the organization row, which also blocked inserts whose foreign key share-locks that row.
+- **E-13** Trips and activity reports read no further back than the plan's history days (`limitedFrom` on the trips report).
+- **E-02** A NUL character anywhere in a JSON body is a 400 with a plain sentence (`readJson`, `lib/text-input.ts`); search boxes drop it. Safety net: `errorResponse` answers Postgres "bad input" errors (22021, 22P02, 22003, 22008) with 400 instead of 500. **E-01** packet with a non-UUID id → 404. **E-03** alert ids past `Number.MAX_SAFE_INTEGER` → 400.
+- **E-05 / E-06** The packet PDF prints full dates with the year (core `stopDocTime`, never "Today") and "Completed" in the delivery's zone.
+- **E-14** Every CSV starts with a UTF-8 BOM (core `CSV_BOM`: loads, vehicles, drivers, driver loads, trips, activity, live map, platform billing). **E-15** Loads CSV: a zone column after each time (Pickup zone, Delivery zone, ETA zone) instead of one "Time zone".
+- **E-16** The packet PDF embeds Noto Sans (Latin incl. Polish/Vietnamese, Greek, Cyrillic; regular + bold), Noto Sans Gurmukhi and Devanagari, subset per PDF (`lib/load-packet-fonts.ts`, OFL in `lib/packet-fonts-OFL.txt`; `@pdf-lib/fontkit` + `regenerator-runtime`). A packet with a Punjabi and a Polish name is ~65 KB. Letters no font has (Chinese, emoji) print as "?".
+- **Open:** e2e `loads.spec.ts` "free basic limit" fails when the seeded Free Basic company starts below 5 of 5 loads (the "assigned to" toast is gone after the 12 s wait for the limit dialog); passes when run again at 5 of 5. Test timing, not product.
+
 ## Edge-case testing · 2026-12-11 (PR open on fix/matrix-bugs; tests only, no product change)
 Exploratory edge cases (time-travelled load lifecycles across zones and DST, alerts, exports, concurrency, odd input, tenancy) against a production build. Bug list with steps and suspected files: `apps/web/tests/edge-cases/bugs-edge.md` (S1 1, S2 4, S3 10, S4 1). Server suite `apps/web/tests/edge-cases` (`vitest.edge-cases.config.ts`, how to run in `helpers.ts`); unit tests `apps/web/src/lib/edge-cases.test.ts`. Known bugs are `it.fails` with ids E-01..E-16; remove the mark when the fix lands.
-- **Open:** E-12 cross-company app sign-out (tenancy), E-04 late judged at departure, E-08 accept/decline race bills declined loads, E-09 declined re-dispatch ends a load under way, E-10 lost update between dispatchers; S3/S4 items in the file.
+- **Fixed** 2026-12-11 (entry above).
 
 ## Test matrix bugs fixed · 2026-12-10 (PR open on release/2026-12-10-b; web deploy, then a store build for the app parts)
 Every bug from the test matrix (`apps/web/e2e/matrix/bugs-matrix.md`, status table there) is fixed and its `test.fail` / `it.fails` mark removed. W-1, W-2, W-8, M-1, M-3 and most of W-6 were already fixed by #188-#190.
