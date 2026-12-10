@@ -194,6 +194,13 @@ describe("deliveryPunctuality", () => {
     expect(deliveryPunctuality("delivered", "2026-12-01T14:00:00Z", appt)).toEqual({ late: false, lateByMinutes: -60 });
     expect(deliveryPunctuality("delivered", "2026-12-01T15:16:00Z", appt)).toEqual({ late: true, lateByMinutes: 16 });
   });
+  it("judges the arrival at the delivery when known, not when it left (bugs-edge E-04)", () => {
+    // Arrived 30 min early, unloaded four hours: on time.
+    expect(deliveryPunctuality("delivered", "2026-12-01T19:00:00Z", appt, "2026-12-01T14:30:00Z")).toEqual({ late: false, lateByMinutes: -30 });
+    expect(deliveryPunctuality("delivered", "2026-12-01T15:20:00Z", appt, "2026-12-01T15:20:00Z")).toEqual({ late: true, lateByMinutes: 20 });
+    // No arrival recorded (marked delivered by hand): when it ended.
+    expect(deliveryPunctuality("delivered", "2026-12-01T15:16:00Z", appt, null)).toEqual({ late: true, lateByMinutes: 16 });
+  });
   it("nothing to say without delivery or appointment", () => {
     expect(deliveryPunctuality("in_transit", "2026-12-01T15:16:00Z", appt)).toBeNull();
     expect(deliveryPunctuality("delivered", null, appt)).toBeNull();

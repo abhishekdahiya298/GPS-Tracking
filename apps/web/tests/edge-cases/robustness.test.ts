@@ -33,12 +33,12 @@ describe("invalid ids", () => {
     }
   });
 
-  it.fails("GET /api/loads/:id/packet with a non-UUID id is a 404 (bugs-edge.md#E-01)", async () => {
+  it("GET /api/loads/:id/packet with a non-UUID id is a 404 (bugs-edge.md#E-01)", async () => {
     const r = await api(admin, "GET", "/api/loads/not-a-uuid/packet");
     expect(r.status).toBe(404);
   });
 
-  it.fails("acknowledging an alert id past bigint is a 400, not 500 (bugs-edge.md#E-03)", async () => {
+  it("acknowledging an alert id past bigint is a 400, not 500 (bugs-edge.md#E-03)", async () => {
     plain(await api(admin, "POST", "/api/alerts/acknowledge", { ids: [1e20] }));
   });
 
@@ -54,7 +54,7 @@ describe("invalid ids", () => {
 describe("odd text", () => {
   const NUL = "Acme\u0000Freight";
 
-  it.fails("a NUL character in a name is refused with a 400 on every create / edit / search (bugs-edge.md#E-02)", async () => {
+  it("a NUL character in a name is refused with a 400 on every create / edit / search (bugs-edge.md#E-02)", async () => {
     const statuses: Record<string, number> = {};
     statuses.load = (await api(admin, "POST", "/api/loads", { reference: `NUL-${uniq()}`, customerName: NUL, pickup: stop(), delivery: stop(BUFFALO), trackingMode: "vehicle", vehicleId: SEED.vehicles.t703.id, sendInvite: false })).status;
     statuses.driver = (await api(admin, "POST", "/api/drivers", { name: NUL })).status;

@@ -1,4 +1,9 @@
-import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
+// fontkit's Indic shaper (Punjabi, Hindi) was compiled with Babel's regenerator: it needs the global runtime.
+import "regenerator-runtime/runtime";
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
+import { gunzipSync } from "node:zlib";
+import { NOTO_SANS_BOLD_TTF_GZ, NOTO_SANS_DEVANAGARI_TTF_GZ, NOTO_SANS_GURMUKHI_TTF_GZ, NOTO_SANS_REGULAR_TTF_GZ, PACKET_FONT_COVERAGE } from "./load-packet-fonts";
 import { PACKET_LOGO_PNG } from "./load-packet-logo";
 
 /**
@@ -54,20 +59,101 @@ const PAPER: Record<PacketPaperStatus, { label: string; tone: PacketTone }> = {
   not_sent: { label: "Not sent", tone: "neutral" }
 };
 
-/** Helvetica only knows Western European characters: keep the text readable in the PDF. */
+/*
+ * Fonts (bugs-edge E-16): the packet embeds Noto Sans (Latin incl. Polish, Czech, Vietnamese; Greek;
+ * Cyrillic) and Noto Sans Gurmukhi / Devanagari for Punjabi and Hindi names, subset to the letters used
+ * so a packet stays small. Text is drawn in runs, each with the face that has its letters. Anything no
+ * face has (Chinese, emoji) shows as "?" (letters with accents fall back to the plain letter), never vanishes.
+ */
+type Script = keyof typeof PACKET_FONT_COVERAGE;
+const covers = (script: Script, cp: number) => PACKET_FONT_COVERAGE[script].some(([a, b]) => cp >= a && cp <= b);
+/** Joiners and the dotted circle go with the letters around them. */
+const JOINERS = new Set([0x200c, 0x200d, 0x25cc]);
+function scriptOf(cp: number): Script | null {
+  if (covers("gurmukhi", cp) && !JOINERS.has(cp) && cp !== 0x0964 && cp !== 0x0965) return "gurmukhi";
+  if (covers("devanagari", cp) && !JOINERS.has(cp)) return "devanagari";
+  if (covers("latin", cp)) return "latin";
+  return null;
+}
+const drawable = (cp: number) => scriptOf(cp) !== null || JOINERS.has(cp);
+/** Invisible: control characters, zero-width space / no-break, bidi controls, variation selectors (emoji). */
+const invisible = (cp: number) =>
+  cp < 0x20 || (cp >= 0x7f && cp <= 0x9f) || cp === 0x200b || cp === 0x200e || cp === 0x200f || cp === 0x2060 || cp === 0xfeff || (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) || (cp >= 0xfe00 && cp <= 0xfe0f);
+
+/** Text the packet's fonts can draw: typography simplified, invisible controls removed, unknown letters "?". */
 export function pdfText(s: string): string {
-  return s
+  const t = s
     .replace(/[→⟶]/g, "->")
     .replace(/[·•]/g, "-")
     .replace(/[“”]/g, '"')
     .replace(/[‘’]/g, "'")
     .replace(/[–—]/g, "-")
-    .replace(/\s+/g, " ")
-    .replace(/[^\x20-\x7e\xa0-\xff]/g, "");
+    .replace(/\s+/g, " ");
+  let out = "";
+  for (const ch of t) {
+    const cp = ch.codePointAt(0)!;
+    if (invisible(cp)) continue;
+    if (drawable(cp)) out += ch;
+    else if (cp >= 0x1f3fb && cp <= 0x1f3ff) continue; // emoji skin tone: part of the emoji before it
+    else {
+      // "ǅ" → "Dž", "ﬁ" → "fi"; else the letter without its marks; else "?".
+      const plain = ch.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+      out += plain && [...plain].every((c) => drawable(c.codePointAt(0)!)) ? plain : "?";
+    }
+  }
+  return out;
+}
+
+/** Splits drawable text into runs that one face draws (joiners and spaces stay with the run they are in). */
+export function scriptRuns(s: string): { script: Script; text: string }[] {
+  const runs: { script: Script; text: string }[] = [];
+  for (const ch of s) {
+    const cp = ch.codePointAt(0)!;
+    const own = scriptOf(cp);
+    const last = runs[runs.length - 1];
+    const keep = JOINERS.has(cp) || cp === 0x20 || cp === 0x0964 || cp === 0x0965 || own === null;
+    if (last && (keep || own === last.script)) last.text += ch;
+    else runs.push({ script: own ?? "latin", text: ch });
+  }
+  return runs;
+}
+
+/** A face as the layout uses it: measure and draw, picking the font per run. */
+export interface PacketFace {
+  widthOfTextAtSize(text: string, size: number): number;
+  draw(page: PDFPage, text: string, o: { x: number; y: number; size: number; color: RGB }): void;
+}
+
+function face(fonts: Record<Script, PDFFont>): PacketFace {
+  return {
+    widthOfTextAtSize: (t, size) => scriptRuns(t).reduce((w, r) => w + fonts[r.script].widthOfTextAtSize(r.text, size), 0),
+    draw(page, t, o) {
+      let x = o.x;
+      for (const r of scriptRuns(t)) {
+        page.drawText(r.text, { x, y: o.y, size: o.size, font: fonts[r.script], color: o.color });
+        x += fonts[r.script].widthOfTextAtSize(r.text, o.size);
+      }
+    }
+  };
+}
+
+const fontBytes = new Map<string, Uint8Array>();
+const ttf = (gz: string) => {
+  let b = fontBytes.get(gz);
+  if (!b) fontBytes.set(gz, (b = new Uint8Array(gunzipSync(Buffer.from(gz, "base64")))));
+  return b;
+};
+
+/** Embeds the packet's fonts (subset: only the letters drawn end up in the file). */
+export async function packetFaces(pdf: PDFDocument): Promise<{ font: PacketFace; bold: PacketFace }> {
+  pdf.registerFontkit(fontkit);
+  const embed = (gz: string) => pdf.embedFont(ttf(gz), { subset: true });
+  const [regular, boldLatin, gurmukhi, devanagari] = await Promise.all([embed(NOTO_SANS_REGULAR_TTF_GZ), embed(NOTO_SANS_BOLD_TTF_GZ), embed(NOTO_SANS_GURMUKHI_TTF_GZ), embed(NOTO_SANS_DEVANAGARI_TTF_GZ)]);
+  return { font: face({ latin: regular, gurmukhi, devanagari }), bold: face({ latin: boldLatin, gurmukhi, devanagari }) };
 }
 
 /** Break text into lines that fit `width` (long single words are cut). */
-export function wrapText(text: string, font: PDFFont, size: number, width: number, maxLines = 99): string[] {
+export function wrapText(text: string, font: Pick<PacketFace, "widthOfTextAtSize">, size: number, width: number, maxLines = 99): string[] {
   const lines: string[] = [];
   let cur = "";
   const fits = (s: string) => font.widthOfTextAtSize(s, size) <= width;
@@ -110,17 +196,16 @@ export async function renderLoadPacket(d: PacketData): Promise<Uint8Array> {
   pdf.setAuthor(d.org);
   pdf.setProducer("RIO GPS");
   pdf.setCreator("RIO GPS");
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const { font, bold } = await packetFaces(pdf);
   const logo: PDFImage = await pdf.embedPng(Buffer.from(PACKET_LOGO_PNG, "base64"));
   /** Pages we lay out ourselves (they get the footer); copied PDF pages keep their own layout. */
   const own: PDFPage[] = [];
 
-  const text = (page: PDFPage, s: string, x: number, y: number, o: { f?: PDFFont; size?: number; color?: RGB; right?: boolean } = {}) => {
+  const text = (page: PDFPage, s: string, x: number, y: number, o: { f?: PacketFace; size?: number; color?: RGB; right?: boolean } = {}) => {
     const t = pdfText(s);
     const f = o.f ?? font;
     const size = o.size ?? 10;
-    page.drawText(t, { x: o.right ? x - f.widthOfTextAtSize(t, size) : x, y, size, font: f, color: o.color ?? C.ink });
+    f.draw(page, t, { x: o.right ? x - f.widthOfTextAtSize(t, size) : x, y, size, color: o.color ?? C.ink });
   };
   const pill = (page: PDFPage, label: string, x: number, y: number, tone: PacketTone, right = false) => {
     const size = 8.5;
@@ -287,7 +372,7 @@ export async function renderLoadPacket(d: PacketData): Promise<Uint8Array> {
         const pages = await pdf.copyPages(src, src.getPageIndices().slice(0, 20));
         pages.forEach((p, i) => {
           pdf.addPage(p);
-          if (i === 0) p.drawText(pdfText(`${cap} - Load ${d.reference} - RIO GPS`), { x: 24, y: 12, size: 7.5, font, color: C.muted });
+          if (i === 0) text(p, `${cap} - Load ${d.reference} - RIO GPS`, 24, 12, { size: 7.5, color: C.muted });
         });
         continue;
       }

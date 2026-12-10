@@ -14,26 +14,27 @@ config `vitest.edge-cases.config.ts`, not part of `pnpm test`), unit tests `apps
 (in `pnpm test`). Known bugs are `it.fails(..., "bugs-edge.md#E-xx")`: they flip red when a fix lands
 (then remove the mark).
 
-| ID | Sev | One line |
-|---|---|---|
-| E-12 | S1 | Another company can flip your driver to "Signed out" (`POST /api/drivers/:id/app-signout` with a foreign id → 200, writes `driver_app_status`). |
-| E-04 | S2 | "Delivered late" is measured when the truck **leaves** the delivery, not when it arrived; and the end time is server receive time. |
-| E-08 | S2 | Accept + Decline at the same time: load ends **declined** but `accepted_at` set and a **billable load** recorded. |
-| E-09 | S2 | Re-dispatching a picked-up load to a driver who declines ends the load ("declined") and it can't be given to anyone else. |
-| E-10 | S2 | Two dispatchers editing one load: the second save silently overwrites the first (no version check; the popup sends every field). |
-| E-11 | S3 | Plan limits race: quick double submits pass Free Basic's 2 vehicles (5-6 made) and 5 loads/month (8-10 made); then "You've added 6 of 5". |
-| E-13 | S3 | Trips report ignores the plan's history limit (RIO Fleet 365 days: a 400-day-old trip is returned; the map history refuses it). |
-| E-02 | S3 | A NUL character (`\u0000`) in any text field → 500 on create load/driver/vehicle/place, edit load, profile, search, load search. |
-| E-01 | S3 | `GET /api/loads/<non-uuid>/packet` → 500 (database error) instead of 404. |
-| E-03 | S3 | `POST /api/alerts/acknowledge {ids:[1e20]}` → 500 (bigint overflow) instead of 400. |
-| E-05 | S3 | The packet PDF (emailed, kept on file) prints relative days: "Today - 10:25 AM EST". |
-| E-07 | S3 | Positions recorded before the load existed move it ("Arrived at pickup" two days before "Created"). |
-| E-14 | S3 | CSV exports have no UTF-8 BOM: Excel shows "QuÃ©bec", Punjabi names as garbage. |
-| E-15 | S3 | Loads CSV has one "Time zone" column (the pickup's): a delivery after a DST change is labelled with the wrong abbreviation. |
-| E-16 | S3 | Packet PDF drops every character outside Latin-1: "Łukasz Wiśniewski" → "ukasz Winiewski", Punjabi/Chinese names and emoji vanish. |
-| E-06 | S4 | Packet PDF "Completed" time is in the company zone (PST) while the load page shows the delivery's zone (EST). |
+| ID | Sev | One line | Status |
+|---|---|---|---|
+| E-12 | S1 | Another company can flip your driver to "Signed out" (`POST /api/drivers/:id/app-signout` with a foreign id → 200, writes `driver_app_status`). | Fixed 2026-12-11: 404 for another company's driver; status updates scoped by organization |
+| E-04 | S2 | "Delivered late" is measured when the truck **leaves** the delivery, not when it arrived; and the end time is server receive time. | Fixed: judged at `delivery_arrived_at` (position time); `ended_at` = the ending position's time |
+| E-08 | S2 | Accept + Decline at the same time: load ends **declined** but `accepted_at` set and a **billable load** recorded. | Fixed: conditional UPDATE … RETURNING; loser 409; billing by the winner only |
+| E-09 | S2 | Re-dispatching a picked-up load to a driver who declines ends the load ("declined") and it can't be given to anyone else. | Fixed: hand-back to "Needs a driver", still in transit |
+| E-10 | S2 | Two dispatchers editing one load: the second save silently overwrites the first (no version check; the popup sends every field). | Fixed: `version` on load DTOs, sent by the forms; stale → 409 |
+| E-11 | S3 | Plan limits race: quick double submits pass Free Basic's 2 vehicles (5-6 made) and 5 loads/month (8-10 made); then "You've added 6 of 5". | Fixed: advisory lock in the insert's transaction |
+| E-13 | S3 | Trips report ignores the plan's history limit (RIO Fleet 365 days: a 400-day-old trip is returned; the map history refuses it). | Fixed: trips and activity reports clamp to the plan's history |
+| E-02 | S3 | A NUL character (`\u0000`) in any text field → 500 on create load/driver/vehicle/place, edit load, profile, search, load search. | Fixed: `readJson` refuses NUL (400); search drops it; DB bad-input errors → 400 |
+| E-01 | S3 | `GET /api/loads/<non-uuid>/packet` → 500 (database error) instead of 404. | Fixed: 404 |
+| E-03 | S3 | `POST /api/alerts/acknowledge {ids:[1e20]}` → 500 (bigint overflow) instead of 400. | Fixed: 400 |
+| E-05 | S3 | The packet PDF (emailed, kept on file) prints relative days: "Today - 10:25 AM EST". | Fixed: core `stopDocTime` (full date with year) |
+| E-07 | S3 | Positions recorded before the load existed move it ("Arrived at pickup" two days before "Created"). | Fixed: positions > 2 min older than the load are ignored |
+| E-14 | S3 | CSV exports have no UTF-8 BOM: Excel shows "QuÃ©bec", Punjabi names as garbage. | Fixed: core `CSV_BOM` on every CSV |
+| E-15 | S3 | Loads CSV has one "Time zone" column (the pickup's): a delivery after a DST change is labelled with the wrong abbreviation. | Fixed: Pickup zone / Delivery zone / ETA zone columns |
+| E-16 | S3 | Packet PDF drops every character outside Latin-1: "Łukasz Wiśniewski" → "ukasz Winiewski", Punjabi/Chinese names and emoji vanish. | Fixed: Noto Sans + Gurmukhi + Devanagari embedded (subset); unknown letters "?" |
+| E-06 | S4 | Packet PDF "Completed" time is in the company zone (PST) while the load page shows the delivery's zone (EST). | Fixed: delivery's zone |
 
-Totals: **S1 1 · S2 4 · S3 10 · S4 1** (16).
+Totals: **S1 1 · S2 4 · S3 10 · S4 1** (16). All fixed on `fix/edge-cases` (2026-12-11); the `it.fails` marks are removed.
+Test changes with the fixes: the delivered-late lifecycle back-dates the load's creation (its positions are from before "now"), E-07 has its own scenario, and the stale-edit test sends the `version` the popup was opened with.
 
 ---
 

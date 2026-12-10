@@ -10,9 +10,15 @@ import { csvCell } from "./trips.js";
 /** One CSV cell: quoted when needed, never starting a spreadsheet formula (the trips CSV rule). */
 export { csvCell };
 
-/** A whole CSV file: header row, then rows, CRLF line ends (what spreadsheets expect). */
+/**
+ * UTF-8 byte order mark: every CSV starts with it, or Excel on Windows opens the file as ANSI and
+ * shows "QuÃ©bec" and Punjabi names as garbage (bugs-edge E-14). Spreadsheets hide it.
+ */
+export const CSV_BOM = "\ufeff";
+
+/** A whole CSV file: byte order mark, header row, then rows, CRLF line ends (what spreadsheets expect). */
 export function csvFile(head: readonly string[], rows: readonly (readonly (string | number | null | undefined)[])[]): string {
-  return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  return CSV_BOM + [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 
 /** "2026-12-07 04:23" in the company's zone; empty when there is no time. */

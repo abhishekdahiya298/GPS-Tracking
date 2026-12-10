@@ -32,10 +32,11 @@ describe("Loads CSV", () => {
       paperwork: { requiredDone: 1, requiredCount: 3 }
     } as unknown as LoadSummaryDto;
     const [head, row] = loadsCsv([load], "America/Toronto").trim().split("\r\n");
-    expect(head).toBe("Load,Customer,Status,Driver,Follows,Pickup,Pickup time,Delivery,Delivery time,ETA,Time zone,Paperwork");
-    expect(row).toContain("2026-12-10 10:00");
-    expect(row).toContain("2026-12-10 20:30");
-    expect(row).toContain(",EST,");
+    expect(head).toBe("Load,Customer,Status,Driver,Follows,Pickup,Pickup time,Pickup zone,Delivery,Delivery time,Delivery zone,ETA,ETA zone,Paperwork");
+    expect(row).toContain("2026-12-10 10:00,EST,");
+    expect(row).toContain("2026-12-10 20:30,EST,");
+    // No delivery appointment: its time and zone are empty.
+    expect(row).toContain('"Montreal, QC",,,');
     expect(row).toContain("Driver's phone");
     expect(row).toContain("1 of 3");
     expect(row).not.toMatch(/T\d\d:\d\d|in_transit/);

@@ -8,7 +8,7 @@ import { readJson } from "@/lib/request-meta";
 import { parseOrThrow } from "@/lib/vehicles";
 
 export const dynamic = "force-dynamic";
-const Body = z.union([z.object({ ids: z.array(z.number().int().positive()).min(1).max(500) }), z.object({ all: z.literal(true) })]);
+const Body = z.union([z.object({ ids: z.array(z.number().int().positive().max(Number.MAX_SAFE_INTEGER, "That alert doesn't exist.")).min(1).max(500) }), z.object({ all: z.literal(true) })]);
 
 /** POST { ids: [..] } or { all: true } — only this org's events are touched. */
 export async function POST(request: Request) {

@@ -35,7 +35,7 @@ describe("another company's ids", () => {
     }
   });
 
-  it.fails("Sign out of the app for another company's driver is a 404 and changes nothing (bugs-edge.md#E-12)", async () => {
+  it("Sign out of the app for another company's driver is a 404 and changes nothing (bugs-edge.md#E-12)", async () => {
     const ben = await driverSignIn(SEED.drivers.ben.phone);
     expect((await api(ben, "GET", "/api/driver-app/me")).status).toBe(200);
     await sql`update driver_app_status set signed_in = true where driver_id = ${SEED.drivers.ben.id}`;
@@ -115,7 +115,7 @@ describe("platform admin", () => {
 });
 
 describe("plan history limit on reports", () => {
-  it.fails("the trips report can't read further back than the plan's history (RIO Fleet: 365 days) (bugs-edge.md#E-13)", async () => {
+  it("the trips report can't read further back than the plan's history (RIO Fleet: 365 days) (bugs-edge.md#E-13)", async () => {
     const email = "demo-plan-rio-fleet-admin@example.com";
     const token = await signIn(email);
     const org = await orgOf(email);

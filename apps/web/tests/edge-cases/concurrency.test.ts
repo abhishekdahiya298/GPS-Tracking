@@ -34,7 +34,7 @@ async function brokerLoadFor(phone: string, extra: Record<string, unknown> = {})
 }
 
 describe("two dispatchers edit the same load", () => {
-  it.fails("the second save from a stale form doesn't silently undo the first one's new delivery time (bugs-edge.md#E-10)", async () => {
+  it("the second save from a stale form doesn't silently undo the first one's new delivery time (bugs-edge.md#E-10)", async () => {
     const made = await api(admin, "POST", "/api/loads", { reference: `EDGE-LU-${uniq()}`, pickup: stop({ appointmentAt: new Date(Date.now() + 20 * H).toISOString() }), delivery: stop({ ...BUFFALO, appointmentAt: new Date(Date.now() + 30 * H).toISOString() }), trackingMode: "vehicle", vehicleId: SEED.vehicles.t703.id, sendInvite: false });
     expect(made.status).toBe(201);
     const id = made.body.id as string;
@@ -44,16 +44,29 @@ describe("two dispatchers edit the same load", () => {
     // Dispatcher A moves the delivery appointment 3 h later.
     const a = await api(admin, "PATCH", `/api/loads/${id}`, { delivery: { ...strip(before.delivery), appointmentAt: moved } });
     expect(a.status, JSON.stringify(a.body)).toBe(200);
-    // Dispatcher B, whose Edit load popup was opened before, saves a note (the popup sends every field).
-    const b = await api(dispatch, "PATCH", `/api/loads/${id}`, { notes: `Gate code 1234 ${uniq()}`, delivery: strip(before.delivery) });
+    // Dispatcher B, whose Edit load popup was opened before, saves a note (the popup sends every field,
+    // and the version it was opened on).
+    const b = await api(dispatch, "PATCH", `/api/loads/${id}`, { notes: `Gate code 1234 ${uniq()}`, delivery: strip(before.delivery), version: before.version });
     const { body: after } = await api(admin, "GET", `/api/loads/${id}`);
     await api(admin, "POST", `/api/loads/${id}/status`, { action: "cancel" });
-    expect(b.status === 409 || after.delivery.appointmentAt === moved).toBe(true);
+    expect(b.status, JSON.stringify(b.body)).toBe(409);
+    expect(b.body.error.message).toBe("Someone else changed this load — reload to see their changes");
+    expect(after.delivery.appointmentAt).toBe(moved);
+  });
+
+  it("a save with the current version (or none, older apps) goes through and bumps the version", async () => {
+    const made = await api(admin, "POST", "/api/loads", { reference: `EDGE-LV-${uniq()}`, pickup: stop(), delivery: stop(BUFFALO), trackingMode: "vehicle", vehicleId: SEED.vehicles.t703.id, sendInvite: false });
+    const id = made.body.id as string;
+    const v0 = (await api(admin, "GET", `/api/loads/${id}`)).body.version as number;
+    expect((await api(dispatch, "PATCH", `/api/loads/${id}`, { notes: "one", version: v0 })).status).toBe(200);
+    expect((await api(dispatch, "PATCH", `/api/loads/${id}`, { notes: "two" })).status).toBe(200);
+    expect((await api(admin, "GET", `/api/loads/${id}`)).body.version).toBe(v0 + 2);
+    await api(admin, "POST", `/api/loads/${id}/status`, { action: "cancel" });
   });
 });
 
 describe("driver taps Accept and Decline at once", () => {
-  it.fails("the load ends up either accepted or declined, never both (and a declined load isn't billed) (bugs-edge.md#E-08)", async () => {
+  it("the load ends up either accepted or declined, never both (and a declined load isn't billed) (bugs-edge.md#E-08)", async () => {
     const phone = SEED.drivers.ben.phone;
     const ben = await driverSignIn(phone);
     const bad: string[] = [];
@@ -94,7 +107,7 @@ describe("driver taps Accept and Decline at once", () => {
 });
 
 describe("re-dispatch to another driver mid-route", () => {
-  it.fails("a picked-up load given to a driver who declines stays open for the next driver (bugs-edge.md#E-09)", async () => {
+  it("a picked-up load given to a driver who declines stays open for the next driver (bugs-edge.md#E-09)", async () => {
     const ben = SEED.drivers.ben.phone;
     const aisha = SEED.drivers.aisha.phone;
     await freePhone(ben);
@@ -112,7 +125,10 @@ describe("re-dispatch to another driver mid-route", () => {
     // Ben's truck broke down: the broker gives the load to Aisha, who says no.
     expect((await api(broker, "PATCH", `/api/loads/${id}`, { driverPhone: aisha, driverName: "Aisha Khan" })).status).toBe(200);
     const aishaT = await driverSignIn(aisha);
-    await api(aishaT, "POST", `/api/driver-app/loads/${id}`, { action: "decline" });
+    expect((await api(aishaT, "POST", `/api/driver-app/loads/${id}`, { action: "decline" })).status).toBe(200);
+    // Back with the broker, "Needs a driver", still on the road.
+    const [handed] = await sql<{ status: string; driver_phone: string | null }[]>`select status, driver_phone from loads where id = ${id}`;
+    expect(handed).toEqual({ status: "in_transit", driver_phone: null });
     // The freight is still on the road: the broker must be able to give it to Carlos.
     const again = await api(broker, "PATCH", `/api/loads/${id}`, { driverPhone: SEED.drivers.carlos.phone, driverName: "Carlos Mendez" });
     expect(again.status).toBe(200);
@@ -130,13 +146,13 @@ describe("double submits past plan limits", () => {
     await sql`delete from vehicles where organization_id = ${org}`;
   });
 
-  it.fails("eight quick Add vehicle submits can't pass the plan's 2 vehicles (bugs-edge.md#E-11)", async () => {
+  it("eight quick Add vehicle submits can't pass the plan's 2 vehicles (bugs-edge.md#E-11)", async () => {
     await Promise.all([...Array(8)].map((_, i) => api(token, "POST", "/api/vehicles", { name: `Race ${i} ${uniq()}` })));
     const [{ n }] = await sql<[{ n: number }]>`select count(*)::int as n from vehicles where organization_id = ${org}`;
     expect(n).toBeLessThanOrEqual(2);
   });
 
-  it.fails("twenty quick New load submits can't pass the plan's 5 loads a month (bugs-edge.md#E-11)", async () => {
+  it("twenty quick New load submits can't pass the plan's 5 loads a month (bugs-edge.md#E-11)", async () => {
     await Promise.all(
       [...Array(20)].map((_, i) => api(token, "POST", "/api/loads", { reference: `RACE-${i}-${uniq()}`, pickup: stop(), delivery: stop(BUFFALO), trackingMode: "phone", driverPhone: "+14165550999", sendInvite: false }))
     );

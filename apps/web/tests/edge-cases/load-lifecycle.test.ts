@@ -48,7 +48,10 @@ async function earlyArrivalLongUnload() {
   expect(created.status).toBe(201);
   const id = created.body.id as string;
   const mark = captured().length;
-  // Created now; the positions below are buffered ones from the trip (the truck's tracker had no signal).
+  // Time travel: the load was made before the trip (positions from before a load existed don't move it, E-07).
+  await sql`update loads set created_at = ${new Date(now - 51 * H)} where id = ${id}`;
+  await sql`update load_events set at = ${new Date(now - 51 * H)} where load_id = ${id} and type = 'created'`;
+  // The positions below are buffered ones from the trip (the truck's tracker had no signal).
   expect((await trackerPing(T702, LA.latitude, LA.longitude, now - 50 * H + 60_000)).status).toBe(200);
   await trackerPing(T702, 34.2, -118.0, now - 49 * H);
   await trackerPing(T702, NEWARK.latitude, NEWARK.longitude, deliveryAppt - 30 * 60_000); // 30 min early
@@ -72,20 +75,20 @@ describe("delivered on time or late", () => {
     for (const t of ["arrived_pickup", "departed_pickup", "arrived_delivery", "departed_delivery", "delivered"]) expect(types).toContain(t);
   });
 
-  it.fails("a truck that arrived 30 min before the appointment is On time, however long the unloading took (bugs-edge.md#E-04)", () => {
+  it("a truck that arrived 30 min before the appointment is On time, however long the unloading took (bugs-edge.md#E-04)", () => {
     expect(run.load.delivered).toEqual({ late: false, lateByMinutes: expect.any(Number) });
     expect(run.load.delivered.lateByMinutes).toBeLessThanOrEqual(0);
   });
 
-  it.fails("the load's end time is the position that ended it, not when the server got it (bugs-edge.md#E-04)", () => {
+  it("the load's end time is the position that ended it, not when the server got it (bugs-edge.md#E-04)", () => {
     const delivered = (run.load.events as { type: string; at: string }[]).find((e) => e.type === "delivered")!;
     expect(run.load.endedAt).toBe(delivered.at);
   });
 
-  it.fails("positions recorded before the load existed don't move it (bugs-edge.md#E-07)", () => {
-    const created = new Date((run.load.events as { type: string; at: string }[]).find((e) => e.type === "created")!.at).getTime();
-    const arrivedPickup = new Date((run.load.events as { type: string; at: string }[]).find((e) => e.type === "arrived_pickup")!.at).getTime();
-    expect(arrivedPickup).toBeGreaterThanOrEqual(created - 60 * 60_000);
+  it("the arrival at the delivery is on the load, at the position's time", () => {
+    const arrived = (run.load.events as { type: string; at: string }[]).find((e) => e.type === "arrived_delivery")!;
+    expect(run.load.deliveryArrivedAt).toBe(arrived.at);
+    expect(new Date(arrived.at).getTime()).toBeLessThan(run.deliveryAppt);
   });
 
   it("delivery sends the packet automatically, once, with the PDF attached", async () => {
@@ -107,14 +110,34 @@ describe("delivered on time or late", () => {
     expect(pdfToText(pdf.bytes)).toMatch(/E[SD]T/);
   });
 
-  it.fails("the packet PDF never says Today / Tomorrow: it is a document read later (bugs-edge.md#E-05)", async () => {
+  it("the packet PDF never says Today / Tomorrow: it is a document read later (bugs-edge.md#E-05)", async () => {
     const pdf = await apiBytes(admin, `/api/loads/${run.id}/packet`);
     expect(pdfToText(pdf.bytes)).not.toMatch(/\b(Today|Tomorrow|Yesterday)\b/);
   });
 
-  it.fails("the packet PDF's Completed time is in the delivery's zone, like the load page (bugs-edge.md#E-06)", async () => {
+  it("the packet PDF's Completed time is in the delivery's zone, like the load page (bugs-edge.md#E-06)", async () => {
     const pdf = await apiBytes(admin, `/api/loads/${run.id}/packet`);
     expect(pdfToText(pdf.bytes)).toMatch(/Completed .*E[SD]T/);
+  });
+});
+
+describe("positions older than the load", () => {
+  it("positions recorded before the load existed don't move it (bugs-edge.md#E-07)", async () => {
+    await freshTruck(T701, SEED.vehicles.t701.id);
+    const now = Date.now();
+    const r = await api(admin, "POST", "/api/loads", { reference: `EDGE-OLD-${uniq()}`, pickup: stop(LA), delivery: stop(NEWARK), trackingMode: "vehicle", vehicleId: SEED.vehicles.t701.id, sendInvite: false });
+    expect(r.status).toBe(201);
+    // The tracker uploads its buffer: two days ago it was at the pickup, then left.
+    await trackerPing(T701, LA.latitude, LA.longitude, now - 48 * H);
+    await trackerPing(T701, 34.6, -117.0, now - 47 * H);
+    const g = await api(admin, "GET", `/api/loads/${r.body.id}`);
+    expect(g.body.status).toBe("tracking");
+    expect((g.body.events as { type: string }[]).map((e) => e.type)).not.toContain("arrived_pickup");
+    // A position from after it was made does count.
+    await trackerPing(T701, LA.latitude, LA.longitude, Date.now() - 1_000);
+    const [row] = await sql<{ status: string }[]>`select status from loads where id = ${r.body.id}`;
+    expect(row!.status).toBe("at_pickup");
+    await api(admin, "POST", `/api/loads/${r.body.id}/status`, { action: "cancel", reason: "edge-case test" });
   });
 });
 

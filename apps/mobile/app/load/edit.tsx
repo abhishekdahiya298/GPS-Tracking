@@ -78,6 +78,9 @@ export default function EditLoadScreen() {
     // Extra stops in route order; the reached ones go back unchanged, in front (the server checks).
     if (stops.dirty) patch.intermediateStops = stops.payload();
     if (!Object.keys(patch).length) return router.back();
+    // The version this screen opened on (servers since 2026-12-11): someone else's save in between is a 409 (bugs-edge E-10).
+    const version = (orig as { version?: number }).version;
+    if (typeof version === "number") patch.version = version;
     setSaving(true);
     try {
       await loadsApi.update(orig.id, patch);

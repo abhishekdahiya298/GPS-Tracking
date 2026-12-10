@@ -1,8 +1,10 @@
 import { dateFormatter } from "@rio-gps/core/timezones";
+import { CSV_BOM } from "@rio-gps/core/csv";
 import { csvCell, detectTrips, summarizeByDay, units, type DaySummary, type TrackPoint, type Trip, type UnitSystem } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { ValidationError } from "./errors";
+import { historyStartLimit } from "./entitlements";
 
 /** Upper bound on points processed per report (≈ 31 days of dense driving). */
 export const MAX_REPORT_POINTS = 200_000;
@@ -25,6 +27,8 @@ export interface TripReport {
   from: string;
   to: string;
   timeZone: string;
+  /** Set when the plan's history limit cut the start of the range: trips are read from here. */
+  limitedFrom?: string;
   trips: TripDto[];
   days: (Omit<DaySummary, "distanceM" | "drivingS"> & { distanceKm: number; drivingMin: number })[];
   totals: { trips: number; distanceKm: number; drivingMin: number; maxSpeedKph: number };
@@ -68,13 +72,17 @@ export async function loadTrack(organizationId: string, deviceId: string, from: 
 
 /** The caller has already verified the device belongs to organizationId. */
 export async function buildTripReport(organizationId: string, deviceId: string, from: Date, to: Date, timeZone: string): Promise<TripReport> {
-  const trips = detectTrips(await loadTrack(organizationId, deviceId, from, to));
+  // The plan's history limit, as on the map's history (bugs-edge E-13): nothing older than it.
+  const earliest = await historyStartLimit(organizationId);
+  const readFrom = earliest && from < earliest ? earliest : from;
+  const trips = readFrom < to ? detectTrips(await loadTrack(organizationId, deviceId, readFrom, to)) : [];
   const days = summarizeByDay(trips, timeZone).map((d) => ({ day: d.day, trips: d.trips, maxSpeedKph: d.maxSpeedKph, distanceKm: km(d.distanceM), drivingMin: minutes(d.drivingS) }));
   return {
     deviceId,
     from: from.toISOString(),
     to: to.toISOString(),
     timeZone,
+    ...(readFrom > from ? { limitedFrom: readFrom.toISOString() } : {}),
     trips: trips.map(toDto),
     days,
     totals: {
@@ -100,5 +108,5 @@ export function tripReportCsv(r: TripReport, vehicleLabel: string, system: UnitS
   const lines = r.trips.map((t) =>
     [vehicleLabel, f.iso(t.startAt), f.iso(t.endAt), t.durationMin, t.drivingMin, t.idleMin, d1(t.distanceKm), s0(t.maxSpeedKph), s0(t.avgMovingKph), t.start.lat.toFixed(6), t.start.lon.toFixed(6), t.end.lat.toFixed(6), t.end.lon.toFixed(6), f.abbr(t.startAt)].map(csvCell).join(",")
   );
-  return [head.join(","), ...lines].join("\r\n") + "\r\n";
+  return CSV_BOM + [head.join(","), ...lines].join("\r\n") + "\r\n";
 }
