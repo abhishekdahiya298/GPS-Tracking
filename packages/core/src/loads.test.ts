@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceRoute, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, isLoadPositionStale, nextLoadStatus, reachedExtraStops, type LoadStop } from "./loads.js";
+import { advanceRoute, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadSignal, nextLoadStatus, reachedExtraStops, type LoadStop } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -92,6 +92,47 @@ describe("isLoadPositionStale", () => {
   });
 });
 
+describe("loadSignal (driver card and load card agree)", () => {
+  const now = new Date("2026-12-10T12:00:00Z");
+  const at = (min: number) => ({ at: new Date(now.getTime() - min * 60_000) });
+  const base = { status: "tracking" as const, trackingMode: "phone" as const, sharingStopped: false, startedAt: new Date(now.getTime() - 120 * 60_000) };
+
+  it("a phone sending fresh positions is not location off, and its position counts (PO-4464)", () => {
+    const r = loadSignal({ ...base, lastPosition: at(47), phone: { appState: "sharing", position: at(1) } }, now);
+    expect(r.stale).toBe(false);
+    expect(r.position?.at.getTime()).toBe(at(1).at.getTime());
+  });
+
+  it("a phone that checks in but is parked (old position) is not location off either", () => {
+    expect(loadSignal({ ...base, lastPosition: at(90), phone: { appState: "sharing", position: at(90) } }, now).stale).toBe(false);
+  });
+
+  it("location off, silent or signed out phones make the load stale, even with a recent position", () => {
+    for (const appState of ["location_off", "stale", "signed_out"] as const) {
+      expect(loadSignal({ ...base, lastPosition: at(5), phone: { appState, position: at(5) } }, now).stale).toBe(true);
+    }
+  });
+
+  it("without the phone (or no app), the load's own last position decides", () => {
+    expect(loadSignal({ ...base, lastPosition: at(47) }, now).stale).toBe(true);
+    expect(loadSignal({ ...base, lastPosition: at(5), phone: { appState: "no_app", position: null } }, now).stale).toBe(false);
+    expect(loadSignal({ ...base, lastPosition: null, startedAt: new Date(now.getTime() - 10 * 60_000) }, now).stale).toBe(false);
+  });
+
+  it("truck loads ignore the phone", () => {
+    const r = loadSignal({ ...base, trackingMode: "vehicle", lastPosition: at(47), phone: { appState: "sharing", position: at(1) } }, now);
+    expect(r.stale).toBe(true);
+    expect(r.position?.at.getTime()).toBe(at(47).at.getTime());
+  });
+
+  it("phone positions from before the load started, paused or finished loads don't count", () => {
+    expect(loadSignal({ ...base, lastPosition: null, phone: { appState: "sharing", position: at(300) } }, now).position).toBeNull();
+    const paused = loadSignal({ ...base, sharingStopped: true, lastPosition: at(47), phone: { appState: "location_off", position: at(1) } }, now);
+    expect(paused).toEqual({ stale: false, position: at(47) });
+    expect(loadSignal({ ...base, status: "delivered", lastPosition: at(47), phone: { appState: "sharing", position: at(1) } }, now).position).toEqual(at(47));
+  });
+});
+
 describe("load distance", () => {
   const toronto = { latitude: 43.6453, longitude: -79.3806 };
   const montreal = { latitude: 45.5048, longitude: -73.5566 };
@@ -157,5 +198,16 @@ describe("deliveryPunctuality", () => {
     expect(deliveryPunctuality("in_transit", "2026-12-01T15:16:00Z", appt)).toBeNull();
     expect(deliveryPunctuality("delivered", null, appt)).toBeNull();
     expect(deliveryPunctuality("delivered", "2026-12-01T15:16:00Z", null)).toBeNull();
+  });
+});
+
+describe("driverWork (Change driver line)", () => {
+  it("says on PO only for an accepted load, Request sent for one still waiting", () => {
+    expect(driverWork({ reference: "PO-4461", status: "in_transit" })).toEqual({ state: "on_load", text: "on PO-4461" });
+    expect(driverWork({ reference: "PO-4462", status: "invited" })).toEqual({ state: "request", text: "Request sent · PO-4462" });
+    expect(driverWork(null, { reference: "PO-4462" })).toEqual({ state: "request", text: "Request sent · PO-4462" });
+    expect(driverWork({ reference: "PO-4461", status: "tracking" }, { reference: "PO-4462" }).text).toBe("on PO-4461");
+    expect(driverWork({ reference: "PO-4400", status: "delivered" })).toEqual({ state: "free", text: "free now" });
+    expect(driverWork(null, null)).toEqual({ state: "free", text: "free now" });
   });
 });

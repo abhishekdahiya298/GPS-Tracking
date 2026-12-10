@@ -10,7 +10,7 @@ import { appState, type DriverAppState } from "./driver-app";
 import { NotFoundError } from "./errors";
 import { getPlatformSettings } from "./platform-settings";
 import { likePattern, PAGE_SIZES } from "./fleet-list";
-import { toLoadSummary, withPaperwork, type LoadSummaryDto } from "./loads";
+import { summarizeLoads, type LoadSummaryDto } from "./loads";
 import { driverDocuments } from "./paperwork";
 import { offlineThresholdSeconds } from "./env";
 import { DEFAULT_MAX_FIX_AGE_SECONDS, DRIVING_KPH, NO_SIGNAL_SECONDS, isSilent } from "@rio-gps/core/freshness";
@@ -265,7 +265,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
         .leftJoin(schema.vehicles, and(eq(schema.vehicles.id, schema.loads.vehicleId), eq(schema.vehicles.organizationId, schema.loads.organizationId)))
         .where(and(eq(schema.loads.organizationId, organizationId), inArray(schema.loads.id, loadIds)))
     : [];
-  const loadDtos = await withPaperwork(organizationId, loadRows.map((x) => ({ row: x.l, dto: toLoadSummary(x.l, new Date(now), x.vehicleName) })));
+  const loadDtos = await summarizeLoads(organizationId, loadRows.map((x) => ({ row: x.l, vehicleName: x.vehicleName })), new Date(now));
   const loadsById = new Map(loadDtos.map((x) => [x.id, x]));
   return {
     items: rows.map((r): DriverRow => {
@@ -564,6 +564,6 @@ export async function driverRecord(organizationId: string, driverId: string, now
         .orderBy(sql`${schema.loads.createdAt} desc`)
         .limit(opts.loads ?? 12)
     : [];
-  const [loads, documents] = await Promise.all([withPaperwork(organizationId, loadRows.map((x) => ({ row: x.l, dto: toLoadSummary(x.l, now, x.vehicleName) }))), driverDocuments(organizationId, driverId, opts.documents ?? 12)]);
+  const [loads, documents] = await Promise.all([summarizeLoads(organizationId, loadRows.map((x) => ({ row: x.l, vehicleName: x.vehicleName })), now), driverDocuments(organizationId, driverId, opts.documents ?? 12)]);
   return { history, loads, documents, week: { distanceM: Number(st?.distance_m ?? 0), drivingS: Number(st?.driving_s ?? 0), trips: Number(st?.trips ?? 0), speeding: Number(speeding[0]?.n ?? 0) } };
 }

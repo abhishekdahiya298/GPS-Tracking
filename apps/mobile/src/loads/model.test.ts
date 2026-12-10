@@ -122,8 +122,10 @@ describe("driverState", () => {
     expect(driverState({ ...base, app: { ...base.app, state: "stale" }, vehicle: truck(true) }, now).label).toBe("Driving · 100 km/h");
   });
   it("says No signal only when the phone stopped checking in, and Location off when it is off", () => {
-    expect(driverState({ ...base, app: { ...base.app, state: "stale", lastReportAt: ago(259) } }, now).label).toBe("No signal · 4 h 19 min");
-    expect(driverState({ ...base, app: { ...base.app, state: "location_off" } }, now).label).toBe("Location off");
+    expect(driverState({ ...base, app: { ...base.app, state: "stale", lastReportAt: ago(259) }, where: null }, now).label).toBe("No signal · last seen 4 h ago");
+    // Same words as the load card ("Location off · last seen 47 min ago"): the last position.
+    expect(driverState({ ...base, app: { ...base.app, state: "location_off" }, where: { ...base.where!, at: ago(47) } }, now).label).toBe("Location off · last seen 47 min ago");
+    expect(driverState({ ...base, app: { ...base.app, state: "location_off", lastReportAt: null }, where: null }, now).label).toBe("Location off");
     expect(driverState({ ...base, app: { ...base.app, state: "no_app" }, where: null }, now).label).toBe("Waiting for app");
     expect(driverState({ ...base, link: { state: "pending", at: null } }, now).label).toBe("Waiting for app");
   });

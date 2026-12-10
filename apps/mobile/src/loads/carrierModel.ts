@@ -3,6 +3,7 @@
  * the filter chips with counts, the search, the "When" window, and the short lines on each card.
  * No React Native here, so it is unit-tested (carrierModel.test.ts).
  */
+import { driverWork } from "@rio-gps/core/loads";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { etaStop, stopTime } from "@rio-gps/core/stop-time";
 import { loadMeaning, type ChipTone, type Meaning } from "../components/chipMeaning";
@@ -42,6 +43,15 @@ export function currentLoad(d: Pick<DriverItem, "load">): LoadSummary | null {
 export function pendingRequest(d: Pick<DriverItem, "load" | "request">): { id: string; reference: string; sentAt: string | null } | null {
   if (d.request) return d.request;
   return d.load && d.load.status === "invited" ? { id: d.load.id, reference: d.load.reference, sentAt: null } : null;
+}
+
+/**
+ * The Change driver row's second line: "Truck 101 · on PO-4461", "No truck · Request sent · PO-4462"
+ * (a load not accepted yet is a request, like the Drivers list), "Truck 102 · free now".
+ */
+export function changeDriverLine(d: Pick<DriverItem, "load" | "request" | "vehicle">): { free: boolean; text: string } {
+  const w = driverWork(currentLoad(d), pendingRequest(d));
+  return { free: w.state === "free", text: `${d.vehicle?.name ?? "No truck"} · ${w.text}` };
 }
 
 function driverMatches(d: DriverItem, key: DriverFilter, now: number): boolean {

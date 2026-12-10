@@ -1,6 +1,6 @@
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { deliveryPunctuality, type LoadDistance } from "@rio-gps/core/loads";
-import { driverStatus, sinceText } from "@rio-gps/core/driver-status";
+import { driverLastSeen, driverStatus, sinceText } from "@rio-gps/core/driver-status";
 import { zoneAbbr } from "@rio-gps/core/timezones";
 import { durationText } from "../trips/model";
 /**
@@ -277,6 +277,8 @@ export function licenceChip(expiresOn: string | null, now = new Date()): { label
   return { label: "Licence OK", tone: "good" };
 }
 
+const withTail = (label: string, tail: string | null) => (tail ? `${label} · ${tail}` : label);
+
 /** What the driver is doing, for the driver list. */
 /**
  * One status per driver, the website's rule (core driverStatus): the truck's tracker while it
@@ -299,7 +301,8 @@ export function driverState(d: Pick<DriverItem, "app" | "vehicle" | "load" | "li
   const since = sinceText(st.since, now);
   const label =
     st.key === "driving" ? (speed ? `Driving · ${fmtSpeed(speed)}` : "Driving")
-    : st.key === "stopped" || st.key === "no_signal" ? (since ? `${st.label} · ${since}` : st.label)
+    : st.key === "stopped" ? (since ? `${st.label} · ${since}` : st.label)
+    : st.key === "no_signal" || st.key === "location_off" ? withTail(st.label, driverLastSeen(st, d.where?.at ?? null, now))
     : st.label;
   const tone: Tone = st.key === "driving" ? "good" : st.key === "stopped" || st.key === "location_off" ? "bad" : st.key === "no_signal" ? "neutral" : "warn";
   return { label, tone, key: st.key };

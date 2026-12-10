@@ -1,7 +1,7 @@
 "use client";
 import { csvFile, DRIVER_APP_WORD, DRIVER_RECORD_WORD, statusWord } from "@rio-gps/core/csv";
 import { ink } from "@/lib/ink";
-import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverStatus, noSignalReason, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
+import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverLastSeen, driverStatus, noSignalReason, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Archive, CircleHelp, ArchiveRestore, ArrowRight, Car, ChevronDown, Hourglass, Layers, MapPinOff, PackageOpen, SmartphoneNfc, Unplug, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -38,7 +38,7 @@ import { Select } from "@/components/ui/input";
 import { placeText, useAddressState } from "@/lib/use-address";
 
 /** Where the driver is: full address, and whether it comes from the truck's tracker or the phone. */
-/** "Driving · 46 mph", "Stopped · 2 h", "No signal · 3 h", "Location off", "Waiting for app". */
+/** "Driving · 46 mph", "Stopped · 2 h", "No signal · last seen 3 h ago", "Location off · last seen 47 min ago", "Waiting for app". */
 function DriverStatusPill({ k, tail }: { k: DriverStatusKey; tail: string | null }) {
   const color = DRIVER_STATUS_COLOR[k];
   return (
@@ -284,7 +284,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           const where = <DriverWhere d={d} />;
           // The truck's tracker first while it reports, otherwise the driver's phone (core driver-status).
           const st = driverNow(d, now);
-          const tail = st.key === "driving" ? u.fmtSpeed((st.source === "tracker" ? d.vehicle?.speedKph : d.app.speedKph) ?? 0) :st.key === "stopped" || st.key === "no_signal" ? sinceText(st.since, now) : null;
+          const tail = st.key === "driving" ? u.fmtSpeed((st.source === "tracker" ? d.vehicle?.speedKph : d.app.speedKph) ?? 0) : st.key === "stopped" ? sinceText(st.since, now) : driverLastSeen(st, d.where?.at ?? null, now);
           return (
             <span className="grid min-w-0 gap-1">
               <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">

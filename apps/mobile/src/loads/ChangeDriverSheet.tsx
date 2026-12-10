@@ -11,7 +11,7 @@ import { ApiError } from "../api";
 import { Button, ErrorNote } from "../components/ui";
 import { colors, radius, space, themed, type } from "../theme";
 import { loadsApi } from "./api";
-import { changeDriverPlan, currentLoad, isLoadDriver, pendingRequest } from "./carrierModel";
+import { changeDriverLine, changeDriverPlan, isLoadDriver } from "./carrierModel";
 import type { DriverItem, LoadSummary } from "./model";
 
 export function ChangeDriverSheet({ visible, load, onClose, onDone }: { visible: boolean; load: LoadSummary; onClose: () => void; onDone: (name: string) => void }) {
@@ -41,7 +41,7 @@ export function ChangeDriverSheet({ visible, load, onClose, onDone }: { visible:
     () =>
       [...(drivers ?? [])]
         .filter((d) => d.status === "active" && d.link.state === "active")
-        .map((d) => ({ d, now: isLoadDriver(load, d), free: !currentLoad(d) && !pendingRequest(d) }))
+        .map((d) => ({ d, now: isLoadDriver(load, d), ...changeDriverLine(d) }))
         .sort((a, b) => Number(b.now) - Number(a.now) || Number(b.free) - Number(a.free) || a.d.name.localeCompare(b.d.name)),
     [drivers, load]
   );
@@ -79,14 +79,13 @@ export function ChangeDriverSheet({ visible, load, onClose, onDone }: { visible:
           {listError ? <ErrorNote text={listError} /> : null}
           {!drivers && !listError ? <Text style={type.small}>Loading drivers…</Text> : null}
           {drivers && rows.length === 0 ? <Text style={type.small}>No drivers yet. Add them on the website.</Text> : null}
-          {rows.map(({ d, now, free }) => {
+          {rows.map(({ d, now, text }) => {
             const on = chosen === d.id;
-            const busyWith = currentLoad(d)?.reference ?? pendingRequest(d)?.reference ?? null;
             return (
               <Pressable key={d.id} disabled={now} onPress={() => setChosen(d.id)} style={[styles.pick, on && styles.pickOn, now && styles.pickNow]} accessibilityRole="radio" accessibilityState={{ selected: on, disabled: now }}>
                 <View style={styles.flex}>
                   <Text style={type.rowTitle} numberOfLines={2}>{now ? `${d.name} · now` : d.name}</Text>
-                  <Text style={type.small} numberOfLines={1}>{[d.vehicle?.name ?? "No truck", free ? "free now" : busyWith ? `on ${busyWith}` : null].filter(Boolean).join(" · ")}</Text>
+                  <Text style={type.small} numberOfLines={1}>{text}</Text>
                 </View>
                 {now ? null : <Ionicons name={on ? "radio-button-on" : "radio-button-off"} size={22} color={on ? colors.primary : colors.borderStrong} />}
               </Pressable>

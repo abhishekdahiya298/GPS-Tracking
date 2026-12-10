@@ -9,7 +9,7 @@ import { stopTime, etaStop } from "@rio-gps/core/stop-time";
  */
 import { haversineMeters } from "@rio-gps/core/geo";
 import { loadProgress } from "@rio-gps/core/load-progress";
-import { orderedStops, ROAD_FACTOR } from "@rio-gps/core/loads";
+import { driverWork, orderedStops, ROAD_FACTOR } from "@rio-gps/core/loads";
 import { AlertTriangle, Copy, Cpu, FileText, Lock, Mail, MapPin, MessageSquareText, Search, Share2, Smartphone, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -244,7 +244,9 @@ export function ChangeDriverDialog({ load, onClose, onDone }: { load: LoadSummar
       .map((d) => {
         const pos = d.position;
         const away = pos ? haversineMeters([pos.longitude, pos.latitude], [load.pickup.longitude, load.pickup.latitude]) : null;
-        return { d, away, isCurrent: current(d), free: !d.load };
+        // The Drivers list's rule (core driverWork): a load not accepted yet is a request, not "on PO".
+        const work = driverWork(d.load ?? null);
+        return { d, away, isCurrent: current(d), free: work.state === "free", work: work.text };
       })
       .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || Number(b.free) - Number(a.free) || (a.away ?? 9e9) - (b.away ?? 9e9));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -283,7 +285,7 @@ export function ChangeDriverDialog({ load, onClose, onDone }: { load: LoadSummar
         <div role="radiogroup" aria-label="Drivers" className="grid max-h-[300px] gap-2 overflow-y-auto pr-1">
           {drivers === null && <p className="m-0 py-6 text-center text-sm text-muted-foreground">Loading drivers…</p>}
           {drivers !== null && rows.length === 0 && <p className="m-0 py-6 text-center text-sm text-muted-foreground">No drivers match.</p>}
-          {rows.map(({ d, away, isCurrent, free }) => {
+          {rows.map(({ d, away, isCurrent, free, work }) => {
             const low = d.app.batteryPct != null && d.app.batteryPct < 20;
             return (
               <button
@@ -304,7 +306,7 @@ export function ChangeDriverDialog({ load, onClose, onDone }: { load: LoadSummar
                     {isCurrent ? <span className="font-normal text-muted-foreground"> · now</span> : null}
                   </span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {[d.vehicle?.name ?? "Phone only", away !== null ? `${u.fmtDist(away / 1000, 0)} from pickup` : null, d.load ? `on ${d.load.reference}` : "free now"].filter(Boolean).join(" · ")}
+                    {[d.vehicle?.name ?? "Phone only", away !== null ? `${u.fmtDist(away / 1000, 0)} from pickup` : null, work].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 {isCurrent ? (

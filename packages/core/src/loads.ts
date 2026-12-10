@@ -189,6 +189,55 @@ export function isLoadPositionStale(lastPositionAt: Date | null, now: Date): boo
   return lastPositionAt === null || now.getTime() - lastPositionAt.getTime() > LOAD_STALE_MINUTES * 60_000;
 }
 
+/** A phone clock a little off still counts (same slack as the driver's position feed). */
+const PHONE_CLOCK_SLACK_MS = 2 * 60_000;
+
+export interface LoadSignalInput<P extends { at: Date }> {
+  status: LoadStatus;
+  trackingMode: "phone" | "vehicle";
+  /** The driver paused sharing for this load. */
+  sharingStopped: boolean;
+  /** The load's own last position (what the feed applied to it). */
+  lastPosition: P | null;
+  /** Since when positions are expected: accepted, else created. */
+  startedAt: Date;
+  /**
+   * The driver's phone as the Drivers list sees it (phone-tracked loads only): its app state
+   * (core phoneAppState) and newest position. Undefined/null when the driver is not one of the
+   * company's drivers (then only the load's own positions count).
+   */
+  phone?: { appState: "sharing" | "stale" | "location_off" | "signed_out" | "no_app"; position: P | null } | null;
+}
+
+export interface LoadSignal<P> {
+  /** Tracking, not paused, and nothing heard: "Location off" (phone) / "No signal" (truck). */
+  stale: boolean;
+  /** The newest position for the load (the phone's when it is newer than the load's own). */
+  position: P | null;
+}
+
+/**
+ * One rule for "is this load's location off", so the driver card and the load card agree
+ * (2026-12-10, Priya Nair: Drivers said "Driving · 60 mph", the load said "Location off").
+ *
+ * - Only a load being tracked and not paused can be stale.
+ * - Truck loads (and phone loads whose driver we can't see): no position for LOAD_STALE_MINUTES.
+ * - Phone loads with the driver's phone known: the phone's own state decides, the same one the
+ *   driver card uses (driverStatus). A phone that checks in with location on is not "location off"
+ *   (it may be parked, saving battery: the driver card says "Stopped"); a phone that has location
+ *   off, stopped checking in or signed out is, whatever the last position. The phone's newest
+ *   position since the load started also counts as the load's position.
+ */
+export function loadSignal<P extends { at: Date }>(i: LoadSignalInput<P>, now: Date): LoadSignal<P> {
+  if (!isLoadTracking(i.status) || i.sharingStopped) return { stale: false, position: i.lastPosition };
+  let position = i.lastPosition;
+  const phone = i.trackingMode === "phone" ? i.phone ?? null : null;
+  const p = phone?.position ?? null;
+  if (p && p.at.getTime() >= i.startedAt.getTime() - PHONE_CLOCK_SLACK_MS && p.at.getTime() <= now.getTime() + PHONE_CLOCK_SLACK_MS && (!position || p.at > position.at)) position = p;
+  if (phone && phone.appState !== "no_app") return { stale: phone.appState !== "sharing", position };
+  return { stale: isLoadPositionStale(position?.at ?? i.startedAt, now), position };
+}
+
 export interface LoadDistance {
   /** Pickup → delivery, metres. */
   meters: number;
@@ -255,4 +304,18 @@ export function advanceRoute(status: LoadStatus, index: number, pos: LoadPositio
     events.push(target.kind === "pickup" ? "arrived_pickup" : "arrived_delivery");
   }
   return { status, index, events };
+}
+
+/**
+ * What a driver is busy with, for pickers like Change driver (web and app), with the Drivers
+ * list's rule: a load the driver accepted (or that follows the truck) and has not ended is theirs
+ * ("on PO-4462"); a load still waiting for their yes is only a request ("Request sent · PO-4462").
+ * `request` is the Drivers list's pending request; an "invited" `load` (older servers, the map's
+ * open load) counts as one too.
+ */
+export function driverWork(load: { reference: string; status: LoadStatus } | null | undefined, request?: { reference: string } | null): { state: "free" | "on_load" | "request"; text: string } {
+  if (load && !isLoadEnded(load.status) && load.status !== "invited") return { state: "on_load", text: `on ${load.reference}` };
+  const pending = request ?? (load && load.status === "invited" ? load : null);
+  if (pending) return { state: "request", text: `Request sent · ${pending.reference}` };
+  return { state: "free", text: "free now" };
 }

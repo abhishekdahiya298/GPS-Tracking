@@ -18,11 +18,11 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `activity.ts` | Stops, idling, speeding, mileage per local day |
 | `freshness.ts` | Stale fix / parked / no-signal rules shared by map, dashboard and app |
 | `vehicle-status.ts` | One live status per tracked vehicle (`vehicleLiveState`: moving, idle, stopped, power_cut, parked, offline) for lists, dashboard, map and app; `countFleet` for the dashboard tiles and map chips |
-| `driver-status.ts` | One status per driver on the map (driving, stopped, no signal, location off, signed out, waiting) and "2 h" durations |
+| `driver-status.ts` | One status per driver on the map (driving, stopped, no signal, location off, signed out, waiting) and "2 h" durations; `phoneAppState` (the driver app's state from its last report); `driverLastSeen` ("Location off · last seen 47 min ago") |
 | `gps.ts`, `geo.ts`, `units.ts` | Position normalisation helpers, distances, unit conversion |
 | `place-text.ts` | How a position reads: `townText(town, unit)` in the company's unit ("6 mi NE of …"), `placeText` (street, else town, else "Location received"; never coordinates) |
 | `load-progress.ts` | Load progress bar maths shared by web and app: done/left distance, percent, stop dot positions, "Stop 2 of 4 · 228 of 541 km done" in company units |
-| `loads.ts` | Load status machine and ETA (`estimateLoadEta`; since PR #87 also `etaPositionFresh`: no ETA if the ping is > 12 h old or > 6,000 km away); `deliveryPunctuality` (delivered on time or late vs the delivery appointment) |
+| `loads.ts` | Load status machine and ETA (`estimateLoadEta`; since PR #87 also `etaPositionFresh`: no ETA if the ping is > 12 h old or > 6,000 km away); `deliveryPunctuality` (delivered on time or late vs the delivery appointment); `loadSignal` (is a load "location off": the driver's phone counts, so load and driver cards agree); `driverWork` ("on PO-1" vs "Request sent · PO-2") |
 | `dates.ts` | `isDateOnly` / `parseDateOnly`: real calendar dates typed as YYYY-MM-DD (licence and document expiry, renewals), shared by API and app |
 | `alerts.ts` | Alert rule evaluation helpers |
 | `phone.ts` | Canada/US +1 phone rules shared by server, web and app: `checkPhone`, `toE164`, `formatNational`, `displayPhone`, `countryOfAreaCode` (the web's `lib/phone.ts` `normalizePhone` wraps it) |

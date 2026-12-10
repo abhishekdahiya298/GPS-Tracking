@@ -1,5 +1,6 @@
 import { phoneHealthAlerts, type NormalizedPosition, type PhoneHealth, type TenantContext } from "@rio-gps/core";
 import { estimateLoadEta, etaPositionFresh, isLoadPositionStale, isLoadTracking, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
+import { PHONE_STALE_MS, phoneAppState } from "@rio-gps/core/driver-status";
 import { getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
@@ -707,16 +708,12 @@ export interface DriverAppStatusDto {
   canNotify: boolean;
 }
 
-/** A phone that hasn't reported for this long is "stale" (asleep, no signal, app killed). */
-/** Default "Not heard from" time; Platform settings can change it. */
-const STALE_MS = 30 * 60_000;
+/** A phone that hasn't reported for this long is "stale" (asleep, no signal, app killed). Default; Platform settings can change it. */
+const STALE_MS = PHONE_STALE_MS;
 
+/** The app state from the phone's last report: one rule in core (phoneAppState), shared with load cards. */
 export function appState(row: { signedIn: boolean | null; permission: string | null; locationEnabled: boolean | null; lastReportAt: Date | null } | null, now = Date.now(), staleMs = STALE_MS): DriverAppState {
-  if (!row) return "no_app";
-  if (!row.signedIn) return "signed_out";
-  if (row.permission === "off" || row.locationEnabled === false) return "location_off";
-  if (!row.lastReportAt || now - row.lastReportAt.getTime() > staleMs) return "stale";
-  return "sharing";
+  return phoneAppState(row, now, staleMs);
 }
 
 export async function listDriverAppStatus(organizationId: string, driverIds?: string[]): Promise<DriverAppStatusDto[]> {

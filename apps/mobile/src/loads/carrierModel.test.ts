@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carrierLoadPill, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, whenStart, whereLine } from "./carrierModel";
+import { carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, whenStart, whereLine } from "./carrierModel";
 import type { DriverItem, LoadSummary } from "./model";
 
 const NOW = Date.parse("2026-12-10T17:00:00Z"); // Thu Dec 10, 12:00 PM in Toronto
@@ -183,6 +183,13 @@ describe("bugs 17 and 18 (2026-12-10)", () => {
     expect(currentLoad(driver({ load: load() }))?.reference).toBe("L-2062");
     expect(currentLoad(driver({ load: load({ status: "delivered" }) }))).toBeNull();
     expect(pendingRequest(driver({ load: load() }))).toBeNull();
+  });
+  it("Change driver says Request sent for a load not accepted yet, never on PO", () => {
+    const waiting = load({ id: "po", reference: "PO-4462", status: "invited", vehicle: null, trackingMode: "phone" });
+    expect(changeDriverLine(driver({ load: waiting }))).toEqual({ free: false, text: "No truck · Request sent · PO-4462" });
+    expect(changeDriverLine(driver({ load: null, request: { id: "po", reference: "PO-4462", sentAt: null } })).text).toBe("No truck · Request sent · PO-4462");
+    expect(changeDriverLine(driver({ load: load() })).text).toBe("No truck · on L-2062");
+    expect(changeDriverLine(driver({ load: null }))).toEqual({ free: true, text: "No truck · free now" });
   });
   it("a driver with a request is not under No load", () => {
     const req = driver({ id: "r", request: { id: "po", reference: "PO-4470", sentAt: null } });
