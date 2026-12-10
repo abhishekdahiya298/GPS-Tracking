@@ -2,15 +2,15 @@ import { stopTime } from "@rio-gps/core/stop-time";
 import { Ionicons } from "@expo/vector-icons";
 import * as Battery from "expo-battery";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { VehiclePicture } from "@/components/kit";
 import type { DriverMe, DriverRequest, LoadAnswer, LoadRequest } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { ago, currentLoad, greeting } from "@/driver/model";
+import { ago, currentLoad, greeting, vehicleLine } from "@/driver/model";
 import { DriverHeader, driverStyles as ds, Group, LoadCard, LoadFacts, Row } from "@/driver/parts";
 import { typeLabel } from "@/fleet/model";
 import { colors, elevation, isDark, space, themed } from "@/theme";
@@ -19,8 +19,17 @@ import { PW_LATER_KEY, PW_LATER_MS, PW_RESET_KEY } from "../driver/password";
 /** Today (D3B, D3, D4, D12): the driver is on the map with or without a load. */
 export default function Today() {
   const router = useRouter();
-  const { state } = useDriverSession();
+  const { state, refresh: refreshMe } = useDriverSession();
   const data = useDriverData();
+  // Back on Today: ask again for the company and truck (an owner may have just assigned one).
+  // refreshMe changes with every new state, so read it through a ref: once per focus, no loop.
+  const refreshRef = useRef(refreshMe);
+  refreshRef.current = refreshMe;
+  useFocusEffect(
+    useCallback(() => {
+      void refreshRef.current();
+    }, [])
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [battery, setBattery] = useState<number | null>(null);
   useEffect(() => {
@@ -128,6 +137,7 @@ export default function Today() {
 
         <AssignedVehicle
           vehicle={me.vehicle}
+          companyId={me.company.id}
           openDocuments={() => router.push("/driver/truck-documents")}
           sharing={off || notAlways ? null : {
             audience: sharingWith,
@@ -283,8 +293,9 @@ type VehicleSharing = {
   openSettings: () => void;
 };
 
-function AssignedVehicle({ vehicle, openDocuments, sharing }: {
+function AssignedVehicle({ vehicle, companyId, openDocuments, sharing }: {
   vehicle: DriverMe["vehicle"];
+  companyId: string;
   openDocuments: () => void;
   sharing: VehicleSharing | null;
 }) {
@@ -315,7 +326,7 @@ function AssignedVehicle({ vehicle, openDocuments, sharing }: {
           <Text style={styles.vehicleSection} accessibilityRole="header">Assigned vehicle</Text>
           <Text style={styles.vehicleName}>{vehicle?.name ?? "No vehicle assigned"}</Text>
           <Text style={styles.vehicleDescription}>
-            {vehicle ? vehicle.description || typeLabel(vehicle.type) || "Vehicle details pending" : "Your company can assign a vehicle to you."}
+            {vehicleLine(vehicle, vehicle ? typeLabel(vehicle.type) : null, companyId)}
           </Text>
         </View>
         {vehicle ? <VehiclePicture type={vehicle.type} showTypeArt width={106} height={70} /> : null}

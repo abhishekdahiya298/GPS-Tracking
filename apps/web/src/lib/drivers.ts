@@ -1,7 +1,7 @@
 import { assertCanAdd } from "./entitlements";
 import type { TenantContext } from "@rio-gps/core";
 import { normalizePhone, PHONE_HINT } from "./phone";
-import { notifyDriverRequest, releaseDriverFromCompany } from "./driver-links";
+import { notifyDriverRequest, notifyVehicleAssigned, releaseDriverFromCompany } from "./driver-links";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -452,7 +452,7 @@ export async function createDriver(ctx: TenantContext, input: DriverInput, meta:
 }
 
 export async function updateDriver(ctx: TenantContext, id: string, patch: Partial<DriverInput>, meta: Meta) {
-  const d = await getDb().transaction(async (tx) => {
+  const { gotVehicle, ...d } = await getDb().transaction(async (tx) => {
     const [cur] = await tx
       .select()
       .from(schema.drivers)
@@ -482,10 +482,12 @@ export async function updateDriver(ctx: TenantContext, id: string, patch: Partia
       .where(eq(schema.drivers.id, id))
       .returning();
     if (deactivating || vehicleChanged) await recordAssignment(tx, ctx.organizationId, id, row!.vehicleId, new Date());
-    return row!;
+    return { ...row!, gotVehicle: vehicleChanged && !deactivating && Boolean(row!.vehicleId) };
   });
   await writeAudit({ action: "driver.updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "driver", targetId: id, metadata: { fields: Object.keys(patch) }, ...meta });
   if (patch.phone && d.appLink === "pending") await notifyDriverRequest(ctx.organizationId, d.phone);
+  // A new truck: the driver's app shows it on Today and the phone says so.
+  if (gotVehicle && d.vehicleId) await notifyVehicleAssigned(ctx.organizationId, id, d.vehicleId);
   // An inactive driver can't use the driver app: sharing stops on every phone.
   // The driver keeps their own account: their phone moves to another company or their own account.
   if (patch.status === "inactive") await releaseDriverFromCompany(ctx.organizationId, id);

@@ -59,6 +59,8 @@ export interface DriverMe {
     type?: string;
     unitNumber?: string | null;
     plateRegion?: string | null;
+    /** The company that assigned it (a driver can work for several). Newer servers only. */
+    company?: { id: string; name: string };
   } | null;
   sharing: { always: true; note: string };
   locationRequest: { at: string; from: string | null } | null;

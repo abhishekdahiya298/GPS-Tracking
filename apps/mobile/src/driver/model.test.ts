@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, type DriverLoad } from "./model";
+import { canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -105,5 +105,19 @@ describe("failReason", () => {
     expect(failReason("Too large.")).toBe(": Too large.");
     expect(failReason("")).toBe(".");
     expect(failReason("The upload didn't go through.")).toBe(".");
+  });
+});
+
+describe("assigned vehicle (D3B)", () => {
+  it("says what the truck is, and which company gave it when it isn't this sign-in's company", () => {
+    expect(vehicleLine(null, null, "a")).toBe("Your company can assign a vehicle to you.");
+    expect(vehicleLine({ description: "2022 Freightliner Cascadia", company: { id: "a", name: "Dhillon Transport" } }, "Truck", "a")).toBe("2022 Freightliner Cascadia");
+    expect(vehicleLine({ description: null, company: { id: "b", name: "Bravo Haul" } }, "Truck", "a")).toBe("Truck · Bravo Haul");
+    expect(vehicleLine({ description: null }, null, "a")).toBe("Vehicle details pending");
+  });
+  it("a truck assignment refreshes Today at once", () => {
+    expect(refreshesToday("vehicle_assigned")).toBe(true);
+    expect(refreshesToday("location_request")).toBe(false);
+    expect(refreshesToday(undefined)).toBe(false);
   });
 });
