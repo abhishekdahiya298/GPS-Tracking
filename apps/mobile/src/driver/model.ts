@@ -623,3 +623,15 @@ export function loadTruckName(l: Pick<DriverLoad, "vehicle" | "vehicleId">, mine
   if (l.vehicle) return l.vehicle.name;
   return mine && l.vehicleId && l.vehicleId === mine.id ? mine.name : null;
 }
+
+/**
+ * What startTracking does with the background location task. On Android, Expo keeps the task
+ * registered after the app process is killed (swiped away, force-stopped, battery saver), but the
+ * foreground service is gone, so nothing is shared and the "Sharing location" notice is missing.
+ * The first start in each app run therefore restarts a registered task on Android.
+ */
+export function sharingStartAction(registered: boolean, restartedThisRun: boolean, os: string): "start" | "restart" | "keep" {
+  if (!registered) return "start";
+  if (os === "android" && !restartedThisRun) return "restart";
+  return "keep";
+}

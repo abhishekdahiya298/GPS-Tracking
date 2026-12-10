@@ -12,7 +12,7 @@ import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
 import { driver, driverTokens } from "./api";
-import { mergeQueue, paceSettings, permissionFrom, toPoints, type Permission, type ReportPoint, type TrackingPace } from "./model";
+import { mergeQueue, paceSettings, permissionFrom, sharingStartAction, toPoints, type Permission, type ReportPoint, type TrackingPace } from "./model";
 
 export const LOCATION_TASK = "rio-driver-location";
 const QUEUE_KEY = "rio.driver-queue";
@@ -76,12 +76,18 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, 
   await sendReport(toPoints(data.locations));
 });
 
+/** True once this app run has (re)started the background task; see sharingStartAction. */
+let restartedThisRun = false;
+
 /** Starts sharing (after the driver allowed location). Safe to call again. */
 export async function startTracking(companyName: string): Promise<boolean> {
   const { permission } = await phonePermission();
   if (permission === "off") return false;
   try {
-    if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) return true;
+    const action = sharingStartAction(await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK), restartedThisRun, Platform.OS);
+    if (action === "keep") return true;
+    if (action === "restart") await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+    restartedThisRun = true;
     const p = paceSettings(await readPace(), Platform.OS === "android");
     await Location.startLocationUpdatesAsync(LOCATION_TASK, {
       accuracy: p.precise ? Location.Accuracy.High : Location.Accuracy.Balanced,

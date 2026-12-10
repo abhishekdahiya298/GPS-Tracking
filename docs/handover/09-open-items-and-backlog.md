@@ -12,6 +12,11 @@ Fixes U-1 to U-7 from the UI rules suite (`apps/web/e2e/ui-rules.spec.ts`, root 
 - **U-6** Dashboard recent trips screen-reader line: `tripsSinceText` (`lib/dashboard-model.ts`, unit-tested) reads "Trips in the last 24 hours, since Dec 9, 1:04 PM PST" in the company zone and clock instead of an ISO timestamp.
 - **U-7** E-mail recipients in "Add maintenance reminder" and "New report email": one line per person (name first, the rest truncated, full "Name <email>" in the tooltip), so no row is cut in half.
 - **Open (owner decides): U-8** pick lists that scroll inside a dialog that itself fits (Assign a load, Change driver, New load · who drives it?, Assign tracker to a vehicle, console Move to another customer). Reported as "scrolling-list" notes, not failures.
+## Android: sharing did not come back after the app was killed · 2026-12-11 (PR open; store build only)
+- Found on the Android emulator while recording the Play declaration video: after the app is swiped away or force-stopped, opening it again did not restart background sharing. Expo still reports the location task as registered, so `startTracking` returned early; the foreground service and its "Sharing location with …" notice were gone and nothing was sent while the app was closed.
+- Fix: core-free helper `sharingStartAction` in `apps/mobile/src/driver/model.ts`; on Android the first start of each app run restarts a registered task (queue of unsent points kept). iOS unchanged.
+- Verify on a phone after the store build: sign in as a driver, swipe the app away, reopen → the "Sharing location" notification is back and the web map gets new points with the app closed.
+- Note: on an emulator the "Allow notifications" step never shows Android's prompt because `registerDriverPush` skips non-devices (`Device.isDevice`); real phones are asked.
 
 ## Edge-case bugs fixed · 2026-12-11 (PR open on fix/matrix-bugs; web deploy with migration 0058, then a store build for the app part)
 All 16 bugs from `apps/web/tests/edge-cases/bugs-edge.md` are fixed and their `it.fails` marks removed (status table there). Integration tests `apps/web/tests/integration/edge-case-fixes.itest.ts`.
