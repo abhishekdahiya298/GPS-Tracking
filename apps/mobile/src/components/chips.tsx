@@ -68,7 +68,7 @@ export const InfoChip = memo(function InfoChip({ label, meaning, icon, picture, 
  * A filter chip with a count. Plain chips are white; a chip with a status wears its colour
  * (12% fill, 40% line). Selected: navy fill, white label. Every chip starts with its icon.
  */
-export const FilterChip = memo(function FilterChip({ label, count, meaning, icon, tone, selected, onPress }: { label: string; count?: number; meaning?: Meaning; icon?: ChipIcon | null; tone?: ChipTone; selected: boolean; onPress: () => void }) {
+export const FilterChip = memo(function FilterChip({ label, count, meaning, icon, tone, selected, onPress, raised }: { label: string; count?: number; meaning?: Meaning; icon?: ChipIcon | null; tone?: ChipTone; selected: boolean; onPress: () => void; /** A soft shadow, for chips floating over the map. */ raised?: boolean }) {
   const glyph = iconOf(meaning, icon);
   const t = tone ?? (meaning ? MEANINGS[meaning].tone : "quiet");
   const status = t !== "quiet" && !selected ? ink(TONES[t].color) : null;
@@ -87,7 +87,7 @@ export const FilterChip = memo(function FilterChip({ label, count, meaning, icon
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
     >
       {({ pressed }) => (
-        <View style={[styles.filter, { backgroundColor: fill, borderColor: line }, pressed && styles.pressed]}>
+        <View style={[styles.filter, raised && styles.raised, { backgroundColor: raised && status ? colors.background : fill, borderColor: line }, pressed && styles.pressed]}>
           {glyph ? <ChipGlyph icon={glyph} size={16} color={fg} /> : null}
           <Text style={[styles.filterText, { color: fg, fontWeight: status ? "700" : "600" }]} numberOfLines={1}>{label}</Text>
           {count !== undefined ? (
@@ -192,6 +192,7 @@ const styles = themed(() => ({
   filterText: { fontSize: 13, lineHeight: 18 },
   filterRow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg },
   pressed: { opacity: 0.75 },
+  raised: { ...elevation.sm },
   bubble: { minWidth: 20, height: 20, paddingHorizontal: space.xs, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   bubbleText: { fontSize: 12, lineHeight: 16, fontWeight: "700", fontVariant: ["tabular-nums"] },
   segment: { flexDirection: "row", gap: space.xs, height: 44, padding: space.xs, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },

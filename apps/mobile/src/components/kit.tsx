@@ -11,6 +11,8 @@ import { STATE_META, type FleetState, type sheetFacts } from "../fleet/model";
 import { haptic } from "../haptics";
 import { colors, elevation, font, ink, isDark, radius, size, softTint, space, type, themed } from "../theme";
 import { Dots, FadeInUp, PopIn, PressableScale, Skeleton } from "./motion";
+import { FilterChip, StatusPill as ChipStatusPill } from "./chips";
+import { vehicleMeaning, type ChipTone, type Meaning } from "./chipMeaning";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -55,24 +57,14 @@ export function ScreenHeader({ title, badge, badgeTone = "brand", right, org, br
   );
 }
 
-/** The small shape that says the state without colour: play, pause, square, no signal. */
-const STATE_GLYPH: Record<FleetState, IconName> = { moving: "play", idle: "pause", stopped: "square", power_cut: "flash-off", parked: "unlink", offline: "cloud-offline", never_seen: "cloud-offline" };
-
 /**
- * "Moving", "Idling" … in the status colour, with its shape. The shape pulses while the vehicle moves.
- * `detail` follows the status after a dot, as in MD01: "Moving · 74 km/h".
+ * "Moving", "Idling" … as the shared status pill (chips.tsx): the status word in its colour with
+ * its legend icon. `detail` follows the status after a dot, as in MD01: "Moving · 74 km/h".
  */
 export const StatusPill = memo(function StatusPill({ state, compact = false, detail }: { state: FleetState; compact?: boolean; detail?: string }) {
   const meta = STATE_META[state];
   const label = compact && state === "parked" ? "Parked" : meta.label;
-  return (
-    <View style={[styles.pill, { backgroundColor: softTint(meta.color, meta.soft) }]}>
-      <Ionicons name={STATE_GLYPH[state]} size={state === "stopped" ? 8 : 10} color={ink(meta.color)} />
-      <Text style={[styles.pillText, { color: ink(meta.color) }]} numberOfLines={1}>
-        {detail ? `${label} · ${detail}` : label}
-      </Text>
-    </View>
-  );
+  return <ChipStatusPill label={label} detail={detail} meaning={vehicleMeaning(state)} />;
 });
 
 /** The tinted rounded square behind an icon. One size and shape everywhere. */
@@ -297,33 +289,17 @@ export function AddressCard({ title, line, coords, label, onCopy }: { title: str
   );
 }
 
-/** Shape for each filter chip: the same shapes as the status pills; "All" shows stacked layers. */
-const FILTER_GLYPH: Record<string, IconName> = { all: "layers", moving: "play", idle: "pause", stopped: "square", offline: "cloud-offline" };
+/** Filter key → chip meaning (icon and colour from the legend). */
+const FILTER_MEANING: Record<string, Meaning> = { all: "all", moving: "moving", idle: "idling", stopped: "stopped", offline: "no_signal" };
 
-/** A filter chip: a small tinted tile with the status shape, the label and how many there are. */
+/**
+ * A filter chip, now the shared FilterChip (chips.tsx): the legend icon, the label and the count.
+ * `glyph` names the vehicle filter; `dot` gives other chips a status colour (red needs you, amber waiting).
+ */
 export const Chip = memo(function Chip({ label, count, selected, dot, glyph, onPress }: { label: string; count?: number; selected: boolean; dot?: string; glyph?: string; onPress: () => void }) {
-  const tint = dot ?? colors.primary;
-  const icon = glyph ? FILTER_GLYPH[glyph] : undefined;
-  // Status chips (U6) wear their status colour: a light wash and border, filled when chosen.
-  const status = dot ? (selected ? { backgroundColor: ink(dot), borderColor: ink(dot) } : { backgroundColor: isDark ? colors.background : `${dot}1f`, borderColor: `${dot}66` }) : null;
-  const fg = selected ? colors.primaryForeground : dot ? ink(dot) : colors.foreground;
-  return (
-    <PressableScale onPress={onPress} hitSlop={4} style={[styles.chip, selected && styles.chipOn, status]} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={count === undefined ? label : `${label}, ${count}`}>
-      {icon ? (
-        <View style={[styles.chipTile, { backgroundColor: selected ? "rgba(255,255,255,0.18)" : dot ? colors.background : softTint(tint, colors.primarySoft) }]}>
-          <Ionicons name={icon} size={11} color={selected ? colors.primaryForeground : ink(tint)} />
-        </View>
-      ) : dot && !selected ? (
-        <View style={[styles.chipDot, { backgroundColor: ink(dot) }]} />
-      ) : null}
-      <Text style={[styles.chipText, { color: fg, fontWeight: dot ? "800" : "600" }]}>{label}</Text>
-      {count !== undefined ? (
-        <View style={[styles.chipBubble, { backgroundColor: selected ? "rgba(255,255,255,0.22)" : colors.background }]}>
-          <Text style={[styles.chipBubbleText, { color: fg }]}>{count}</Text>
-        </View>
-      ) : null}
-    </PressableScale>
-  );
+  const meaning = glyph ? FILTER_MEANING[glyph] : undefined;
+  const tone: ChipTone | undefined = meaning ? undefined : dot === colors.danger ? "bad" : dot === colors.warning ? "warn" : dot ? "neutral" : "quiet";
+  return <FilterChip label={label} count={count} meaning={meaning} tone={tone} selected={selected} onPress={onPress} raised />;
 });
 
 /**

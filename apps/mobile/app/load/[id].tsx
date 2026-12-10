@@ -3,7 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { formatLoadDistance } from "@rio-gps/core/loads";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { ActionSheetIOS, Alert, Linking, Platform, RefreshControl, ScrollView, Share, Text, View } from "react-native";
 import { Banner, Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
 import { PressableScale } from "@/components/motion";
@@ -15,6 +15,11 @@ import { agoText, etaText, isEnded, loadState, stopName, stopTimes, time } from 
 import { useFleet } from "@/fleet/FleetProvider";
 import { StopLine, ToneChip, toneColors } from "@/loads/parts";
 import { PacketSheet } from "@/loads/PacketSheet";
+import { InfoChip, StatusPill } from "@/components/chips";
+import { loadMeaning } from "@/components/chipMeaning";
+import { carrierLoadPill } from "@/loads/carrierModel";
+import { routeText, WhereNow } from "@/loads/CarrierCards";
+import { LoadProgress } from "@/loads/LoadProgress";
 import { useRole } from "@/loads/RoleProvider";
 import { hoursMinutes } from "@/driver/model";
 import { usePolled } from "@/loads/useLoads";
@@ -26,7 +31,7 @@ import { colors, ink, radius, space, themed, type } from "@/theme";
 const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 const LoadMap = inExpoGo ? null : lazy(() => import("@/loads/LoadMap"));
 
-/** Load details (F4 carriers, B3 brokers): map, where it is, who moves it, stops, paperwork, share. */
+/** Load details (F4 carriers, B3 brokers): map, status pill, progress bar, where it is, who moves it, stops, paperwork, share. */
 export default function LoadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role, can } = useRole();
@@ -64,6 +69,7 @@ export default function LoadScreen() {
   }
 
   const st = loadState(l);
+  const pill = broker ? { label: st.label, meaning: loadMeaning(l) } : carrierLoadPill(l);
   const tone = toneColors(st.tone);
   const eta = etaText(l, timeZone);
   const late = l.eta?.lateByMinutes;
@@ -168,12 +174,17 @@ export default function LoadScreen() {
         </View>
 
         <Card style={styles.card}>
-          <View style={styles.row}>
-            <ToneChip label={st.label} tone={st.tone} />
+          <View style={[styles.row, styles.wrapRow]}>
+            <StatusPill label={pill.label} meaning={pill.meaning} />
             {eta ? <Text style={styles.strong}>{eta}</Text> : null}
             {/* The website's rule: late after the 15-minute grace (eta.late), in hours and minutes. */}
             {late != null && !ended ? <Text style={[type.small, { color: l.eta?.late ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{l.eta?.late ? `· about ${hoursMinutes(late)} late` : "· on time"}</Text> : null}
           </View>
+          <View style={[styles.row, styles.wrapRow]}>
+            <Text style={styles.route} numberOfLines={2}>{routeText(l)}</Text>
+            {l.intermediateStops?.length ? <InfoChip label={`+${l.intermediateStops.length} stop${l.intermediateStops.length === 1 ? "" : "s"}`} meaning="extra_stops" /> : null}
+          </View>
+          {l.status !== "cancelled" && l.status !== "declined" ? <LoadProgress load={l} system={units?.system ?? "imperial"} variant="detail" /> : null}
           {miles || l.pickupNumber ? (
             <View style={styles.facts}>
               {miles ? (
@@ -199,10 +210,7 @@ export default function LoadScreen() {
             </View>
           ) : null}
           {where ? (
-            <View style={styles.row}>
-              <Ionicons name="location-outline" size={16} color={colors.mutedForeground} />
-              <Text style={[styles.body, styles.flex]} numberOfLines={2}>{`${where} · ${agoText(l.lastPosition!.at, now)}`}</Text>
-            </View>
+            <WhereNow text={`${l.stale ? "Last seen: " : ""}${where}`} ago={agoText(l.lastPosition!.at, now)} source={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
           ) : (
             <Text style={type.small}>{l.status === "invited" ? (l.trackingMode === "phone" ? "Waiting for the driver to accept in the RIO GPS app." : "Starts when the truck reports.") : "No position yet."}</Text>
           )}
@@ -211,11 +219,16 @@ export default function LoadScreen() {
         {paper.data ? <DocumentsEntry count={fileCount} pill={docsPill} onPress={() => scroll.current?.scrollTo({ y: Math.max(0, docsY.current - space.md), animated: true })} /> : null}
 
         <Card style={styles.card}>
-          <Person icon="person" title={l.driverName ?? "No driver yet"} sub={l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} · truck tracker` : "Driver's phone"} phone={l.driverPhone} onCall={call} />
+          <Person icon="person" title={l.driverName ?? "No driver yet"} phone={l.driverPhone} onCall={call}>
+            {l.vehicle ? <InfoChip label={l.vehicle.name} meaning="vehicle" /> : null}
+            <InfoChip label={l.trackingMode === "vehicle" ? "Truck tracker" : "Driver's phone"} meaning={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
+          </Person>
           {broker && l.carrierName ? (
             <>
               <View style={styles.line} />
-              <Person icon="business" title={l.carrierName} sub="Carrier" phone={null} onCall={call} />
+              <Person icon="business" title={l.carrierName} phone={null} onCall={call}>
+                <Text style={type.small}>Carrier</Text>
+              </Person>
             </>
           ) : null}
         </Card>
@@ -290,15 +303,17 @@ export default function LoadScreen() {
   );
 }
 
-function Person({ icon, title, sub, phone, onCall }: { icon: "person" | "business"; title: string; sub: string; phone: string | null; onCall: (p: string) => void }) {
+/** Who moves it (F4): initials, name, then their vehicle and how the load is followed as info chips. */
+function Person({ icon, title, phone, onCall, children }: { icon: "person" | "business"; title: string; phone: string | null; onCall: (p: string) => void; children?: ReactNode }) {
+  const letters = icon === "person" && title !== "No driver yet" ? title.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") : null;
   return (
     <View style={styles.row}>
       <View style={styles.avatar}>
-        <Ionicons name={icon} size={18} color={colors.primary} />
+        {letters ? <Text style={styles.initials}>{letters}</Text> : <Ionicons name={icon} size={18} color={colors.primary} />}
       </View>
-      <View style={styles.flex}>
+      <View style={[styles.flex, styles.personBody]}>
         <Text style={type.rowTitle} numberOfLines={1}>{title}</Text>
-        <Text style={type.small} numberOfLines={1}>{sub}</Text>
+        <View style={[styles.row, styles.wrapRow]}>{children}</View>
       </View>
       {phone ? (
         <PressableScale onPress={() => onCall(phone)} style={styles.call} accessibilityRole="button" accessibilityLabel={`Call ${title}`}>
@@ -334,6 +349,10 @@ const styles = themed(() => ({
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   call: { flexDirection: "row", alignItems: "center", gap: 5, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   callText: { fontSize: 13, fontWeight: "700", color: colors.foreground },
+  wrapRow: { flexWrap: "wrap", rowGap: space.xs },
+  route: { fontSize: 17, lineHeight: 22, fontWeight: "600", color: colors.foreground, flexShrink: 1 },
+  initials: { fontSize: 13, fontWeight: "700", color: colors.primary },
+  personBody: { gap: space.xs },
   hint: { ...type.caption, textAlign: "center", paddingHorizontal: space.md },
   docs: { gap: space.md }
 }));
