@@ -49,3 +49,40 @@ export function placeSpot(visits: { latitude: number; longitude: number }[]): { 
   if (!visits.length) return null;
   return { latitude: median(visits.map((v) => v.latitude)), longitude: median(visits.map((v) => v.longitude)) };
 }
+
+// ---------- names for stops typed as coordinates ----------
+
+const COORDS = /^\s*\(?\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?\s*$/;
+
+/** True for text that is only a position ("42.9849, -81.2453"), not a name or an address. */
+export function isCoordinateText(s: string | null | undefined): boolean {
+  const m = s ? COORDS.exec(s) : null;
+  return !!m && Math.abs(Number(m[1])) <= 90 && Math.abs(Number(m[2])) <= 180;
+}
+
+/** "Pin at 42.98490, -81.24530": the address-book label for a spot with no street address. */
+export function pinLabel(latitude: number, longitude: number): string {
+  return `Pin at ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+}
+
+/**
+ * How a stop is saved in the address book. A stop typed as coordinates never gets a numeric name
+ * ("42.98490"): it has no name, and its address is the street address found for the spot, or
+ * "Pin at …" when none is found.
+ */
+export function placeForBook(st: { name: string | null; address: string; latitude: number; longitude: number }, foundAddress: string | null): { name: string | null; address: string } {
+  const name = st.name?.trim() && !isCoordinateText(st.name) && !/^-?\d+(\.\d+)?$/.test(st.name.trim()) ? st.name.trim() : null;
+  if (!isCoordinateText(st.address)) return { name, address: st.address.trim() };
+  return { name, address: foundAddress?.trim() || pinLabel(st.latitude, st.longitude) };
+}
+
+/** A saved place's title in lists: its name, else the first part of its address; a pin keeps its whole label. */
+export function placeTitle(p: { name: string | null; address: string; latitude?: number; longitude?: number }): string {
+  if (p.name?.trim() && !isCoordinateText(p.name)) return p.name.trim();
+  if (p.address.startsWith("Pin at ")) return p.address;
+  if (isCoordinateText(p.address)) {
+    const m = COORDS.exec(p.address)!;
+    return pinLabel(Number(m[1]), Number(m[2]));
+  }
+  return p.address.split(",")[0]!.trim();
+}

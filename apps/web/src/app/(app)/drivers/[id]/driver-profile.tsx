@@ -1,4 +1,5 @@
 "use client";
+import { csvFile } from "@rio-gps/core/csv";
 import { Segmented } from "@/components/ui/segmented";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 /**
@@ -79,10 +80,10 @@ export function DriverProfile({
   const licDays = licenceDays(d.licenseExpiresOn);
 
   function exportCsv() {
-    const esc = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
-    const rows = history.map((l) => [l.reference, l.createdAt.slice(0, 10), l.pickup.address, l.delivery.address, LOAD_STATUS_META[l.status]?.label, String(Math.round(progress(l).total / 1609.344)), l.paperwork ? `${l.paperwork.requiredDone}/${l.paperwork.requiredCount}` : ""].map(esc).join(","));
+    // Date in the company's zone, distance in the company's unit (progress() is in metres).
+    const rows = history.map((l) => [l.reference, t.dayKey(l.createdAt), l.pickup.address, l.delivery.address, LOAD_STATUS_META[l.status]?.label ?? "Other", Math.round(u.dist(progress(l).total / 1000)), l.paperwork ? `${l.paperwork.requiredDone} of ${l.paperwork.requiredCount}` : ""]);
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([["Load,Date,Pickup,Delivery,Status,Miles,Docs", ...rows].join("\n")], { type: "text/csv" }));
+    a.href = URL.createObjectURL(new Blob([csvFile(["Load", "Date", "Pickup", "Delivery", "Status", u.distance === "mi" ? "Miles" : "Kilometres", "Docs"], rows)], { type: "text/csv;charset=utf-8" }));
     a.download = `${d.name.replace(/\W+/g, "-")}-loads.csv`;
     a.click();
     URL.revokeObjectURL(a.href);

@@ -20,3 +20,22 @@ export async function assertRateLimit(name: string, subject: string, limit: numb
   }
   if (n > limit) throw new TooManyRequestsError(message);
 }
+
+/**
+ * Short duplicate guard: true the first time `name:subject` is seen within `windowSeconds`,
+ * false for a repeat (a double click, a retried request). Returns a release function so a
+ * failed send can be tried again at once. If Redis is down every call is allowed.
+ */
+export async function claimOnce(name: string, subject: string, windowSeconds: number): Promise<{ claimed: boolean; release: () => Promise<void> }> {
+  const key = `once:${name}:${subject}`;
+  const noop = async () => {};
+  try {
+    const redis = await getReadyRedisPublisher();
+    const ok = await redis.set(key, "1", "EX", windowSeconds, "NX");
+    if (ok !== "OK") return { claimed: false, release: noop };
+    return { claimed: true, release: async () => void (await redis.del(key).catch(() => 0)) };
+  } catch (err) {
+    logger.warn("claim_once.unavailable", { name }, err);
+    return { claimed: true, release: noop };
+  }
+}

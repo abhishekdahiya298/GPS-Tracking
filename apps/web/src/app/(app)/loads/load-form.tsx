@@ -1,4 +1,5 @@
 "use client";
+import { useSingleFlight } from "@/lib/client/single-flight";
 import { DateTimeField } from "@/components/app/date-field";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { AddDeliveryButton, useStops } from "./intermediate-stops";
@@ -288,6 +289,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
   const [driverPhone, setDriverPhone] = useState(initial?.driverPhone ?? prefill?.driverPhone ?? "");
   const [paperwork, setPaperwork] = useState<{ key: string; mode: "off" | "optional" | "required" }[]>([]);
   const [busy, setBusy] = useState(false);
+  const flight = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
   const [stopErrors, setStopErrors] = useState<{ pickup: string | null; delivery: string | null }>({ pickup: null, delivery: null });
   const [created, setCreated] = useState<{ id: string; reference: string; driverLink: string | null; sms: SmsResult | null; share: DriverShare | null; hasApp?: boolean } | null>(null);
@@ -302,7 +304,14 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
     appointmentAt: s.appointment ? appointmentUtc(s.appointment, stopZone(s, t.timeZone), original).toISOString() : null
   });
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
+  // One request per click: a double click (or Enter twice) while saving must not send the load twice.
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (flight.running) return;
+    void flight.run(() => submitNow(e));
+  }
+
+  async function submitNow(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (extra.invalidTime || missingHour(pickup, pickup.appointment, t.timeZone) || missingHour(delivery, delivery.appointment, t.timeZone))
       return setError("A clock change skips that local time. Choose another appointment time.");

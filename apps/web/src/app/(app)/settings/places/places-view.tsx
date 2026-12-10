@@ -1,4 +1,5 @@
 "use client";
+import { placeTitle } from "@/lib/load-places-model";
 import { ink } from "@/lib/ink";
 import { LOAD_RADIUS_DEFAULT_M } from "@rio-gps/core/loads";
 import { History, MapPin, MapPinned, Pencil, Plus, Search, Trash2, Truck } from "lucide-react";
@@ -117,7 +118,7 @@ export function PlacesView({ places, canWrite }: { places: PlaceRow[]; canWrite:
                     <src.icon className="size-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="m-0 truncate font-semibold">{p.name ?? p.address.split(",")[0]}</p>
+                    <p className="m-0 truncate font-semibold">{placeTitle(p)}</p>
                     <p className="m-0 truncate text-sm text-muted-foreground">{p.address}</p>
                   </div>
                   <div className="hidden w-48 shrink-0 text-sm text-muted-foreground md:block">

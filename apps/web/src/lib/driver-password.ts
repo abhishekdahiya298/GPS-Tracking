@@ -11,7 +11,7 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { writeAudit } from "./audit";
-import { isEmailEnabled, sendEmail } from "./email";
+import { driverPasswordResetEmail, isEmailEnabled, sendEmail } from "./email";
 import { getServerEnv } from "./env";
 import { TooManyRequestsError, UnauthenticatedError, ValidationError } from "./errors";
 import { logger } from "./logger";
@@ -142,13 +142,7 @@ export async function startDriverPasswordReset(login: string, ip: string | null)
   await getDb().update(schema.driverAccounts).set({ resetTokenHash: sha(token), resetExpiresAt: new Date(Date.now() + RESET_MS), updatedAt: new Date() }).where(eq(schema.driverAccounts.id, a.id));
   const link = `${origin()}/driver-app/reset#token=${token}`;
   try {
-    await sendEmail({
-      to: a.email,
-      subject: "Reset your RIO GPS password",
-      template: "driver_password_reset",
-      text: `Someone asked to reset the password for your RIO GPS driver account.\n\nChoose a new password: ${link}\n\nThe link works for 1 hour. If it wasn't you, you can ignore this email.`,
-      html: `<p>Someone asked to reset the password for your RIO GPS driver account.</p><p><a href="${link}">Choose a new password</a></p><p>The link works for 1 hour. If it wasn't you, you can ignore this email.</p>`
-    });
+    await sendEmail(driverPasswordResetEmail(a.email, link, RESET_MS / 60_000));
   } catch (err) {
     logger.error("driver_password.reset_email_failed", {}, err);
     return { via: "code", phone: codePhone(a.phone) };

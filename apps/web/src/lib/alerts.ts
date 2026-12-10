@@ -22,6 +22,7 @@ import { pushAlerts } from "./push";
 import { getServerEnv, offlineThresholdSeconds } from "./env";
 import { NotFoundError, ValidationError } from "./errors";
 import { logger } from "./logger";
+import { planAllows } from "./plans";
 import { getReadyRedisPublisher } from "./redis";
 
 /**
@@ -441,6 +442,12 @@ export async function deliver(organizationId: string, fired: FiredEvent[]) {
     for (const f of fired) await pub.publish(alertChannel(organizationId), JSON.stringify(toEventDto(f.row, f.row.vehicleId ? (names.get(f.row.vehicleId) ?? null) : null)));
   } catch (err) {
     logger.error("alerts.publish_failed", { organizationId }, err);
+  }
+
+  // A plan with Alerts locked shows "Not in your plan" on /alerts: no phone push or email either.
+  if (!(await planAllows(organizationId, "alerts"))) {
+    logger.info("alerts.plan_locked", { organizationId, events: fired.length });
+    return;
   }
 
   // Phones that registered for this kind of alert (no-op when none are registered).

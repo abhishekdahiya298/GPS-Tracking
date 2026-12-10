@@ -44,6 +44,8 @@
     "./truck": "./src/truck.ts",
     "./load-progress": "./src/load-progress.ts",
     "./dates": "./src/dates.ts",
-    "./place-text": "./src/place-text.ts"
+    "./place-text": "./src/place-text.ts",
+    "./sort": "./src/sort.ts",
+    "./csv": "./src/csv.ts"
   }
 }

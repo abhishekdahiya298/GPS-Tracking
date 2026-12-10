@@ -17,7 +17,7 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `trips.ts` | Trip detection (`TRIP_ENGINE_VERSION` 3: driving = ignition on OR ≥ 5 km/h; trip ≥ 200 m; stop ≥ 5 min; gap 20 min). Bump the version when results change: daily stats rebuild themselves |
 | `activity.ts` | Stops, idling, speeding, mileage per local day |
 | `freshness.ts` | Stale fix / parked / no-signal rules shared by map, dashboard and app |
-| `vehicle-status.ts` | One live status per tracked vehicle (`vehicleLiveState`: moving, idle, stopped, power_cut, parked, offline) for lists, dashboard, map and app |
+| `vehicle-status.ts` | One live status per tracked vehicle (`vehicleLiveState`: moving, idle, stopped, power_cut, parked, offline) for lists, dashboard, map and app; `countFleet` for the dashboard tiles and map chips |
 | `driver-status.ts` | One status per driver on the map (driving, stopped, no signal, location off, signed out, waiting) and "2 h" durations |
 | `gps.ts`, `geo.ts`, `units.ts` | Position normalisation helpers, distances, unit conversion |
 | `place-text.ts` | How a position reads: `townText(town, unit)` in the company's unit ("6 mi NE of …"), `placeText` (street, else town, else "Location received"; never coordinates) |
@@ -33,6 +33,8 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `app-version.ts` | Mobile version compare for the update gate |
 | `map-usage.ts` | Map/address services RIO pays for: items, free allowances, prices, monthly cost estimate and per-company share |
 | `map-packages.ts` | Map packages per company (Standard / Google), truck routing add-on, caps, add-on charges |
+| `csv.ts` | Spreadsheet exports: `csvFile`, `csvTime` (company zone, "2026-12-10 05:52"), `csvZone`, status words (`VEHICLE_STATUS_WORD`, `DRIVER_APP_WORD`, `statusWord`) |
+| `sort.ts` | `naturalCompare` / `sortNatural` ("Truck 2" before "Truck 10") for lists and emails |
 | `truck.ts` | Truck profiles, HERE Routing v8 truck parameters, reading HERE routes, Flexible Polyline decoding |
 
 Run: `pnpm --filter @rio-gps/core test` and `pnpm --filter @rio-gps/core typecheck`.

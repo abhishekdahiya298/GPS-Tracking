@@ -123,7 +123,11 @@ describe("team with email enabled", () => {
     const res = await resetPOST(req("POST", `/api/team/${u!.id}/reset-password`), { params: Promise.resolve({ userId: u!.id }) });
     expect(await res.json()).toMatchObject({ temporaryPassword: null, emailed: true });
     expect((await signIn("new@a.test", "new-hire-password-1")).status).toBe(401);
-    expect(outbox[0]).toMatchObject({ to: "new@a.test", template: "password_reset" });
+    expect(outbox[0]).toMatchObject({ to: "new@a.test", template: "admin_password_reset", subject: "Set a new password for Acme Fleet on RIO GPS" });
+    // Says an admin sent it and how long it lasts in plain words (bug 11).
+    expect(outbox[0]!.text).toContain("An administrator at Acme Fleet reset your RIO GPS password");
+    expect(outbox[0]!.text).toContain("expires in 24 hours");
+    expect(outbox[0]!.text).not.toMatch(/1440|If you didn't ask for this/);
     expect((await auth("/reset-password", { token: tokenFrom(outbox[0]!), newPassword: "after-admin-reset-1" })).status).toBe(200);
     expect((await signIn("new@a.test", "after-admin-reset-1")).status).toBe(200);
   });

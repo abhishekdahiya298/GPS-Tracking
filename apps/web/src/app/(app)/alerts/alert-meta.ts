@@ -81,3 +81,14 @@ export function alertMapHref(e: AlertEventDto): string | null {
   const t = Date.parse(e.occurredAt);
   return `/map?${new URLSearchParams({ device: e.deviceId, from: new Date(t - 15 * 60_000).toISOString(), to: new Date(t + 15 * 60_000).toISOString() })}`;
 }
+
+/**
+ * "Seen" is shared by the whole company (one person marking alerts seen clears them for everyone),
+ * so the page says so instead of "since you last looked".
+ */
+export const SEEN_COPY = {
+  button: "Mark all as seen for the team",
+  done: "All alerts marked as seen for your team.",
+  doneOne: "Alert marked as seen for your team.",
+  newCount: (n: number) => `${n} new ${n === 1 ? "alert" : "alerts"} not yet marked as seen by your team`
+};

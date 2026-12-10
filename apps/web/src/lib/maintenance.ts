@@ -7,6 +7,7 @@ import { isEmailEnabled, maintenanceEmail, sendEmail } from "./email";
 import { getServerEnv } from "./env";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { logger } from "./logger";
+import { planAllows } from "./plans";
 
 /**
  * Maintenance reminders (maintenance.read / maintenance.write).
@@ -251,6 +252,8 @@ export async function runMaintenanceCheck(now = new Date()): Promise<number> {
         )
         .returning({ id: schema.maintenanceItems.id });
       if (claimed.length === 0 || target === null || item.notifyUserIds.length === 0) continue;
+      // The transition is recorded, but a plan with Maintenance locked gets no email.
+      if (!(await planAllows(item.organizationId, "maintenance", now))) continue;
       const recipients = await db
         .select({ email: schema.users.email, name: schema.users.name })
         .from(schema.memberships)

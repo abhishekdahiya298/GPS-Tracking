@@ -1,4 +1,5 @@
 "use client";
+import { csvFile, DRIVER_APP_WORD, DRIVER_RECORD_WORD, statusWord } from "@rio-gps/core/csv";
 import { ink } from "@/lib/ink";
 import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverStatus, noSignalReason, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -108,10 +109,10 @@ const LINK_CHIP: Record<string, { label: string; cls: string; title: string }> =
 };
 const LOAD_STATUS: Record<string, string> = { invited: "Waiting", tracking: "Tracking", at_pickup: "At pickup", in_transit: "In transit", at_delivery: "At delivery" };
 
+/** The Drivers list as CSV, with the words the list shows ("Active", "No app yet"), never internal codes. */
 function toCsv(rows: DriverRow[]): string {
-  const esc = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
   const head = ["Name", "Phone", "Email", "Status", "In app", "Vehicle", "Load", "Licence", "Licence expires"];
-  return [head.join(","), ...rows.map((d) => [d.name, d.phone, d.email, d.status, d.link.state === "active" ? d.app.state : d.link.state, d.vehicle?.name, d.load?.reference, d.licenseNumber, d.licenseExpiresOn].map(esc).join(","))].join("\n");
+  return csvFile(head, rows.map((d) => [d.name, d.phone, d.email, statusWord(DRIVER_RECORD_WORD, d.status), statusWord(DRIVER_APP_WORD, d.link.state === "active" ? d.app.state : d.link.state), d.vehicle?.name, d.load?.reference, d.licenseNumber, d.licenseExpiresOn]));
 }
 
 const AVATAR = ["#1d4ed8", "#0f766e", "#6d28d9", "#b45309", "#be185d", "#0369a1", "#15803d", "#c2410c"];

@@ -24,3 +24,4 @@ export { MIN_PASSWORD_LENGTH } from "./password.js";
 export * from "./load-progress.js";
 export * from "./dates.js";
 export * from "./place-text.js";
+export * from "./sort.js";
