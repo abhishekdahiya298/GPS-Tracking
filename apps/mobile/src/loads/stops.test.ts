@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IntermediateStop } from "@rio-gps/core/loads";
-import { draftsFrom, finalTitle, firstPickupTitle, isUnderWay, moveStop, newStop, openOf, popDelivery, reachedText, removeStop, routeOrder, stopTitles, stopsComplete, stopsPayload } from "./stops";
+import { draftsFrom, finalTitle, mainStopPatch, firstPickupTitle, isUnderWay, moveStop, newStop, openOf, popDelivery, reachedText, removeStop, routeOrder, stopTitles, stopsComplete, stopsPayload } from "./stops";
 
 const stop = (kind: "pickup" | "delivery", n: number, over: Partial<IntermediateStop> = {}): IntermediateStop => ({
   kind,
@@ -119,5 +119,21 @@ describe("reachedText", () => {
   });
   it("reads older events without a stop index as the first pickup", () => {
     expect(reachedText("pickup", 0, [{ type: "departed_pickup", at: "2026-12-10T14:42:00Z", actorName: null, latitude: null, longitude: null }], tz, now)).toMatch(/^Picked up/);
+  });
+});
+
+describe("mainStopPatch", () => {
+  const orig = { latitude: 43.5, longitude: -80.2, address: "1 Main St, Guelph, ON", appointmentAt: "2026-12-11T14:00:00.000Z", radiusM: 1200 };
+  const place = { name: null, address: orig.address, latitude: orig.latitude, longitude: orig.longitude, timeZone: null };
+  it("sends nothing when the stop is unchanged", () => {
+    expect(mainStopPatch({ place, at: new Date(orig.appointmentAt), number: "" }, orig)).toBeNull();
+  });
+  it("a new time keeps the stop's own radius", () => {
+    expect(mainStopPatch({ place, at: new Date("2026-12-11T15:00:00Z"), number: "" }, orig)).toMatchObject({ appointmentAt: "2026-12-11T15:00:00.000Z", radiusM: 1200 });
+  });
+  it("a new place takes the default radius", () => {
+    const p = mainStopPatch({ place: { ...place, address: "9 King St, Guelph, ON", latitude: 43.55 }, at: null, number: "" }, orig);
+    expect(p).toMatchObject({ address: "9 King St, Guelph, ON", appointmentAt: null });
+    expect(p && "radiusM" in p).toBe(false);
   });
 });

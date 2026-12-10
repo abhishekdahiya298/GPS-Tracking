@@ -116,8 +116,14 @@ export interface DriverRow {
   } | null;
   /** Driver-first: has the driver accepted this company? */
   link: { state: "pending" | "active" | "declined" | "left"; at: string | null };
-  /** The open load this driver is on (by phone or truck), if any, with route, ETA and how far along it is. */
+  /**
+   * The load this driver is on (by phone or truck), with route, ETA and how far along it is. Only a
+   * load the driver accepted (or that follows the truck): a load still waiting for the driver's yes
+   * is `request`, so the Drivers list never says "driving PO-4470" while Loads says "Waiting for driver".
+   */
   load: LoadSummaryDto | null;
+  /** The newest load sent to this driver's phone and not accepted yet ("Request sent"). */
+  request: { id: string; reference: string; sentAt: string | null } | null;
   /**
    * Where the driver is: the truck's tracker when it reports (most accurate), otherwise the
    * phone. `phoneOff` marks a driver whose phone location is off while the truck still reports.
@@ -125,6 +131,13 @@ export interface DriverRow {
   where: { latitude: number; longitude: number; at: string; source: "tracker" | "phone"; phoneOff: boolean } | null;
   /** The RIO GPS app on the driver's phone (always on while signed in). */
   app: { state: DriverAppState; permission: string | null; platform: string | null; batteryPct: number | null; charging: boolean | null; lastReportAt: string | null; phoneDeviceId: string | null; speedKph: number | null; inviteSentAt: string | null; locationAskedAt: string | null; canNotify: boolean };
+}
+
+/** The pending load request column (json from Postgres) as the API sends it. */
+function requestOf(v: unknown): DriverRow["request"] {
+  const j = (typeof v === "string" ? (JSON.parse(v) as unknown) : v) as { id?: unknown; reference?: unknown; sentAt?: unknown } | null;
+  if (!j || !j.id) return null;
+  return { id: String(j.id), reference: String(j.reference ?? ""), sentAt: j.sentAt ? new Date(String(j.sentAt)).toISOString() : null };
 }
 
 /** Licence expiring within 30 days (or already expired). */
@@ -216,9 +229,14 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
              s.location_asked_at as s_asked,
              exists (select 1 from driver_app_sessions x where x.driver_id = d.id and x.revoked_at is null and x.push_token is not null) as s_notify,
              (select l.id from loads l
-                where l.organization_id = d.organization_id and l.status not in ('delivered', 'cancelled', 'declined')
+                where l.organization_id = d.organization_id and l.status not in ('invited', 'delivered', 'cancelled', 'declined')
                   and ((d.phone is not null and l.driver_phone = d.phone) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id))
                 order by l.created_at desc limit 1) as l_load,
+             (select json_build_object('id', l.id, 'reference', l.reference, 'sentAt', coalesce(l.invite_sent_at, l.created_at)) from loads l
+                where l.organization_id = d.organization_id and l.status = 'invited'
+                  and l.tracking_mode = 'phone' and l.accepted_at is null
+                  and d.phone is not null and l.driver_phone = d.phone
+                order by l.created_at desc limit 1) as l_request,
              count(*) over() as total
       ${base} and ${filters[q.state]}
       order by d.status asc, ${order}, d.id
@@ -277,6 +295,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
         assignedAt: r.assigned_at ? new Date(r.assigned_at as string).toISOString() : null,
         link: { state: (r.app_link as DriverRow["link"]["state"]) ?? "active", at: r.app_link_at ? new Date(r.app_link_at as string).toISOString() : null },
         load: r.l_load ? (loadsById.get(String(r.l_load)) ?? null) : null,
+        request: requestOf(r.l_request),
         where,
         vehicle: r.vehicle_id
           ? {

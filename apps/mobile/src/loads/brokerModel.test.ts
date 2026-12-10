@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brokerChipsOf, brokerList, countBroker, docsChip, driverCarrier, endLabels, followedLine, initials, inWindow, progressText, progressTone, routeLine, whereLine, windowStart } from "./brokerModel";
+import { brokerChipsOf, brokerList, countBroker, docsChip, driverCarrier, endLabels, followedLine, initials, inWindow, progressText, progressTone, routeLine, whereLine, windowStart, loadMapPoint } from "./brokerModel";
 import type { LoadSummary } from "./model";
 
 const TZ = "America/Toronto";
@@ -113,7 +113,7 @@ describe("card lines", () => {
     expect(whereLine(load({ stale: true }), "Hwy 115 N, Clarington, ON", NOW)).toMatchObject({ source: "phone_off", text: "Last seen: Hwy 115 N, Clarington, ON" });
     expect(whereLine(load({ status: "invited", lastPosition: null, driverPhone: "+14165550187" }), null, NOW).text).toBe("Sent to (416) 555-0187. Waiting for the driver to accept in the app.");
     expect(whereLine(load({ status: "delivered" }), null, NOW).text).toBe("Delivered: 4438 King St E, Kitchener, ON N2P 2G4, Canada");
-    expect(whereLine(load(), null, NOW).text).toBe("43.5000, -80.1000");
+    expect(whereLine(load(), null, NOW).text).toBe("Location received");
   });
   it("who, docs and initials", () => {
     expect(driverCarrier(load())).toBe("Gurpreet Kaur · Dhillon Transport");
@@ -129,5 +129,17 @@ describe("card lines", () => {
     expect(endLabels(d, new Date(NOW))).toEqual({ from: "A · Brampton · left 9:48 AM", to: "B · Kitchener" });
     expect(followedLine({ ...load(), acceptedAt: "2026-12-10T13:41:00Z" }, new Date(NOW))).toBe("Followed by the driver's phone · (416) 555-0142 · accepted 8:41 AM");
     expect(followedLine({ ...load({ trackingMode: "vehicle", vehicle: { id: "v", name: "Truck 12" } }), acceptedAt: null })).toBe("Followed by Truck 12's tracker");
+  });
+});
+
+describe("map dot (bug 22)", () => {
+  it("sits at the last position, never at the delivery", () => {
+    const l = load({ lastPosition: { latitude: 41.9584, longitude: -86.2955, accuracyM: 5, speedKph: 80, at: "2026-12-10T18:59:00Z" } });
+    expect(loadMapPoint(l)).toEqual([-86.2955, 41.9584]);
+    expect(loadMapPoint(l)).not.toEqual([l.delivery.longitude, l.delivery.latitude]);
+  });
+  it("waits at the pickup before the start, and has no dot on the road without a position", () => {
+    expect(loadMapPoint(load({ status: "invited", lastPosition: null }))).toEqual([load().pickup.longitude, load().pickup.latitude]);
+    expect(loadMapPoint(load({ status: "in_transit", lastPosition: null }))).toBeNull();
   });
 });

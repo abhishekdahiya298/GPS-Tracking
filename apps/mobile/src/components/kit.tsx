@@ -278,7 +278,6 @@ export function AddressCard({ title, line, coords, label, onCopy }: { title: str
         {label ? <Text style={type.caption}>{label}</Text> : null}
         <Text style={styles.addressTitle} numberOfLines={1}>{title ?? coords}</Text>
         {line ? <Text style={type.caption} numberOfLines={1}>{line}</Text> : null}
-        {title ? <Text style={type.caption}>{coords}</Text> : null}
       </View>
       {onCopy ? (
         <PressableScale onPress={onCopy} hitSlop={8} style={styles.addressCopy} accessibilityRole="button" accessibilityLabel="Copy address">

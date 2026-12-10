@@ -1,5 +1,6 @@
 import { isFixStale, maxFixAgeFor } from "@rio-gps/core/freshness";
 import { isVehiclePowerCut, vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 
 /**
  * Fleet data as the server sends it (GET /api/v1/locations/current) and the pure logic the
@@ -150,11 +151,14 @@ export function statusLine(d: FleetDevice, fmtSpeed: (kph: number | null) => str
   return `${state === "idle" ? "Engine on" : "Parked"} · ${fresh}`;
 }
 
-/** "43.5132, -79.8821": where a vehicle is when no street address is known. Never a guessed address. */
+/**
+ * What to show for a vehicle's position when no street address or town is known: "Location received"
+ * (never raw coordinates, never a guessed address), or null when there is no position at all.
+ */
 export function coordsText(d: FleetDevice): string | null {
   const l = d.location;
   if (!l || !Number.isFinite(l.latitude) || !Number.isFinite(l.longitude)) return null;
-  return `${l.latitude.toFixed(4)}, ${l.longitude.toFixed(4)}`;
+  return NO_PLACE_TEXT;
 }
 
 /** How long the vehicle has been in its state, or how fresh the last report is: "Updated 30 sec ago", "Last seen 6 h ago". */

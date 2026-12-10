@@ -3,6 +3,7 @@
  * the filter chips with counts, the search, the "When" window, and the short lines on each card.
  * No React Native here, so it is unit-tested (carrierModel.test.ts).
  */
+import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { etaStop, stopTime } from "@rio-gps/core/stop-time";
 import { loadMeaning, type ChipTone, type Meaning } from "../components/chipMeaning";
 import { agoText, deliveredAt, deliveredVerdict, driverState, isEnded, licenceDays, type DriverItem, type LoadSummary } from "./model";
@@ -15,7 +16,8 @@ export type DriverFilter = "all" | "driving" | "stopped" | "no_load" | "off" | "
 export interface ChipOption<K extends string> {
   key: K;
   label: string;
-  count: number;
+  /** Undefined while the list is loading: the chip shows no number. */
+  count?: number;
   meaning: Meaning;
   tone?: ChipTone;
 }
@@ -26,9 +28,25 @@ export function licenceDue(d: Pick<DriverItem, "licenseExpiresOn">, now = new Da
   return days !== null && days <= 30;
 }
 
+/**
+ * The load a driver is on, for the Drivers list: only one the driver accepted (or that follows the
+ * truck) and is not finished. A load still "Waiting for driver" is a request, not the driver's load,
+ * so Drivers and Loads agree (bug 17, 2026-12-10). Works with older servers that sent it as `load`.
+ */
+export function currentLoad(d: Pick<DriverItem, "load">): LoadSummary | null {
+  const l = d.load;
+  return l && !isEnded(l.status) && l.status !== "invited" ? l : null;
+}
+
+/** A load sent to the driver and not accepted yet: "Request sent · PO-4470". */
+export function pendingRequest(d: Pick<DriverItem, "load" | "request">): { id: string; reference: string; sentAt: string | null } | null {
+  if (d.request) return d.request;
+  return d.load && d.load.status === "invited" ? { id: d.load.id, reference: d.load.reference, sentAt: null } : null;
+}
+
 function driverMatches(d: DriverItem, key: DriverFilter, now: number): boolean {
   if (key === "all") return true;
-  if (key === "no_load") return d.link.state !== "pending" && !d.load;
+  if (key === "no_load") return d.link.state !== "pending" && !currentLoad(d) && !pendingRequest(d);
   if (key === "licence") return licenceDue(d, new Date(now));
   const st = driverState(d, now).key;
   if (key === "driving") return st === "driving";
@@ -47,9 +65,9 @@ const DRIVER_CHIPS: { key: DriverFilter; label: string; meaning: Meaning; tone?:
   { key: "licence", label: "Licence due", meaning: "licence_due", tone: "bad" }
 ];
 
-/** The F3 filter chips with how many drivers each would show. */
-export function driverChips(drivers: DriverItem[], now = Date.now()): ChipOption<DriverFilter>[] {
-  return DRIVER_CHIPS.map((c) => ({ ...c, count: drivers.filter((d) => driverMatches(d, c.key, now)).length }));
+/** The F3 filter chips with how many drivers each would show; no counts until the list has loaded (never "All 0"). */
+export function driverChips(drivers: DriverItem[] | null | undefined, now = Date.now()): ChipOption<DriverFilter>[] {
+  return DRIVER_CHIPS.map((c) => ({ ...c, count: drivers ? drivers.filter((d) => driverMatches(d, c.key, now)).length : undefined }));
 }
 
 /** Drivers for a chip and a search (name, phone, truck, load #). */
@@ -73,13 +91,13 @@ export function licencePill(expiresOn: string | null, now = new Date()): { label
 }
 
 /**
- * Where the driver is now, for the card: the full address (or coordinates until it arrives),
+ * Where the driver is now, for the card: the full address (or the town, else "Location received"; never coordinates),
  * "Last seen: …" once the position is not live, and how long ago.
  */
 export function whereLine(d: Pick<DriverItem, "where" | "app" | "vehicle" | "load" | "link">, address: string | null, now = Date.now()): { text: string; ago: string; source: "tracker" | "phone" } | null {
   if (!d.where) return null;
   const key = driverState(d, now).key;
-  const place = address ?? `${d.where.latitude.toFixed(4)}, ${d.where.longitude.toFixed(4)}`;
+  const place = address ?? NO_PLACE_TEXT;
   const stale = key === "no_signal" || key === "location_off" || key === "signed_out";
   return { text: stale ? `Last seen: ${place}` : place, ago: agoText(d.where.at, now), source: d.where.source };
 }
@@ -119,9 +137,9 @@ const LOAD_CHIPS: { key: CarrierLoadFilter; label: string; meaning: Meaning; ton
   { key: "paperwork", label: "Paperwork missing", meaning: "paperwork_missing" }
 ];
 
-/** The F2 filter chips; the plain "All loads" chip has no status colour. */
-export function loadChips(loads: LoadSummary[]): ChipOption<CarrierLoadFilter>[] {
-  return LOAD_CHIPS.map((c) => ({ ...c, tone: c.key === "all" ? "quiet" : c.tone, count: loads.filter((l) => loadMatches(l, c.key)).length }));
+/** The F2 filter chips; the plain "All loads" chip has no status colour. No counts until the list has loaded. */
+export function loadChips(loads: LoadSummary[] | null | undefined): ChipOption<CarrierLoadFilter>[] {
+  return LOAD_CHIPS.map((c) => ({ ...c, tone: c.key === "all" ? "quiet" : c.tone, count: loads ? loads.filter((l) => loadMatches(l, c.key)).length : undefined }));
 }
 
 export function filterCarrierLoads(loads: LoadSummary[], key: CarrierLoadFilter, q = ""): LoadSummary[] {
@@ -209,4 +227,38 @@ export function carrierLoadPill(l: LoadSummary): { label: string; meaning: Meani
     in_transit: "In transit"
   };
   return { label: label[m] ?? "In transit", meaning: m };
+}
+
+/* ---------- Change driver / truck on a load (F4, like the website's Change driver) ---------- */
+
+export interface ChangeDriverPlan {
+  /** The PATCH /api/loads/:id body, or null when this driver can't take the load as it is. */
+  patch: { driverName: string; driverPhone: string | null; trackingMode?: "vehicle" | "phone"; vehicleId?: string } | null;
+  /** How the load will be followed after the change. */
+  follow: "vehicle" | "phone";
+  /** Plain words for the sheet: what happens, or why it can't. */
+  note: string;
+}
+
+/** True when this driver already has the load (same phone, same truck on a truck load, or same name). */
+export function isLoadDriver(l: Pick<LoadSummary, "driverPhone" | "driverName" | "trackingMode" | "vehicle">, d: Pick<DriverItem, "phone" | "name" | "vehicle">): boolean {
+  return (!!d.phone && d.phone === l.driverPhone) || (l.trackingMode === "vehicle" && !!d.vehicle && d.vehicle.id === l.vehicle?.id) || d.name === l.driverName;
+}
+
+/**
+ * What giving a load to another driver does (the website's rule): before pickup it follows the new
+ * driver's truck tracker when they have one, else their phone; once under way it keeps how it is
+ * followed. A truck load needs a truck; a phone load needs a mobile number.
+ */
+export function changeDriverPlan(l: Pick<LoadSummary, "status" | "trackingMode" | "vehicle">, d: Pick<DriverItem, "name" | "phone" | "vehicle">): ChangeDriverPlan {
+  const beforePickup = l.status === "invited" || l.status === "tracking";
+  const follow: "vehicle" | "phone" = beforePickup ? (d.vehicle?.deviceId ? "vehicle" : "phone") : l.trackingMode;
+  const first = d.name.split(" ")[0] || d.name;
+  if (follow === "vehicle" && !d.vehicle) return { patch: null, follow, note: `${first} has no truck. This load follows a truck's tracker, so pick a driver with a truck.` };
+  if (follow === "phone" && !d.phone) return { patch: null, follow, note: `${first} has no mobile number. Add it on the website first.` };
+  const patch: NonNullable<ChangeDriverPlan["patch"]> = { driverName: d.name, driverPhone: d.phone };
+  if (follow !== l.trackingMode) patch.trackingMode = follow;
+  if (follow === "vehicle" && d.vehicle) patch.vehicleId = d.vehicle.id;
+  const note = follow === "vehicle" ? `${d.vehicle!.name}'s tracker follows the load from now on.` : `${first} gets the load in the RIO GPS app and taps Accept.`;
+  return { patch, follow, note };
 }

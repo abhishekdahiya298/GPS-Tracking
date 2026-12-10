@@ -126,7 +126,7 @@ describe("vehicle card facts", () => {
 
   it("writes coordinates and freshness", () => {
     const d: FleetDevice = { ...base, vehicle: null, location: loc({}) };
-    expect(coordsText(d)).toBe("43.5132, -79.8821");
+    expect(coordsText(d)).toBe("Location received");
     expect(freshnessLine(d, Date.parse("2026-11-14T10:05:00Z"))).toBe("Updated 5 min ago");
     expect(freshnessLine({ ...d, connectivity: "offline", lastSeenAt: "2026-11-14T04:00:00Z" }, Date.parse("2026-11-14T10:00:00Z"))).toBe("Last seen 6 h ago");
   });

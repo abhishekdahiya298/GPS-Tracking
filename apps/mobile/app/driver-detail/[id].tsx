@@ -104,6 +104,11 @@ export default function DriverDetail() {
         <SectionLabel text="Load" />
         {d.load ? (
           <CarrierLoadCard load={d.load} now={now} system={units.system} onOpen={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} />
+        ) : d.request ? (
+          <Card style={styles.card}>
+            <Text style={type.small}>{`Request sent · ${d.request.reference}. Waiting for ${d.name.split(" ")[0]} to accept it in the app.`}</Text>
+            <Button variant="outline" title={`Open ${d.request.reference}`} icon="cube-outline" onPress={() => router.push({ pathname: "/load/[id]", params: { id: d.request!.id } })} />
+          </Card>
         ) : (
           <Card style={styles.card}>
             <Text style={type.small}>No load right now.</Text>

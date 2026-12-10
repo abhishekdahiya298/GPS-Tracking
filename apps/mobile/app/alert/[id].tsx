@@ -11,6 +11,9 @@ import { Button } from "@/components/ui";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
 import { STATE_META, timeAgo } from "@/fleet/model";
 import { haptic } from "@/haptics";
+import { useAddress } from "@/map/useAddress";
+import { useRole } from "@/loads/RoleProvider";
+import { NO_PLACE_TEXT } from "@/map/town";
 import { useBottomInset } from "@/layout";
 import { colors, ink, radius, softTint, space, themed, type } from "@/theme";
 
@@ -27,7 +30,10 @@ export default function AlertScreen() {
   const { units, devices, timeZone, timeFormat } = useFleet();
   const fmt = useMemo(() => dateFormatter(timeZone, timeFormat), [timeZone, timeFormat]);
   const [busy, setBusy] = useState(false);
+  const canMark = useRole().can("alerts.write");
   const event = events.find((e) => String(e.id) === id);
+  // The street or nearest town, never raw coordinates (they still open Maps).
+  const address = useAddress(event?.latitude ?? null, event?.longitude ?? null);
   // Opened from a notification: the alert can be newer than the list on the phone, so read it once more.
   const [checked, setChecked] = useState(false);
   useEffect(() => {
@@ -94,7 +100,7 @@ export default function AlertScreen() {
       {coords ? (
         <FadeInUp index={1}>
           <Card style={styles.place}>
-            <AddressCard title={null} coords={coords} label="Where it happened" />
+            <AddressCard title={address?.line1 ?? null} line={address?.line2} coords={NO_PLACE_TEXT} label="Where it happened" />
             <Button compact variant="outline" title="Open in Maps" icon="navigate-outline" onPress={openInMaps} />
           </Card>
         </FadeInUp>
@@ -116,7 +122,7 @@ export default function AlertScreen() {
       <FadeInUp index={3} style={styles.actions}>
         {loadId ? <Button title={loadRef ? `Open load ${loadRef}` : "Open load"} icon="cube-outline" onPress={() => router.push({ pathname: "/load/[id]", params: { id: loadId } })} /> : null}
         {known ? <Button variant={loadId ? "outline" : undefined} title="View vehicle" icon="car-outline" onPress={() => router.push({ pathname: "/vehicle/[id]", params: { id: event.deviceId! } })} /> : null}
-        {!event.acknowledgedAt ? <Button variant="outline" title="Mark as read" icon="checkmark-circle-outline" onPress={() => void markRead()} loading={busy} /> : null}
+        {!event.acknowledgedAt && canMark ? <Button variant="outline" title="Mark as read" icon="checkmark-circle-outline" onPress={() => void markRead()} loading={busy} /> : null}
       </FadeInUp>
     </ScrollView>
   );

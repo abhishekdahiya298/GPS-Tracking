@@ -1,3 +1,4 @@
+import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { Ionicons } from "@expo/vector-icons";
 import { dateFormatter } from "@rio-gps/core/timezones";
 import Constants, { ExecutionEnvironment } from "expo-constants";
@@ -114,7 +115,7 @@ export default function TripScreen() {
   const summary = trackSummary(track);
   const first = track.at[0]!;
   const last = track.at[track.at.length - 1]!;
-  const where = (p: [number, number]) => `${p[1].toFixed(4)}, ${p[0].toFixed(4)}`;
+  const where = (_p: [number, number]) => NO_PLACE_TEXT;
 
   return (
     <View style={styles.wrap}>
@@ -184,7 +185,7 @@ export default function TripScreen() {
           </View>
         </View>
 
-        {/* Start, driving and end, like a short timeline. Positions are coordinates until addresses are switched on. */}
+        {/* Start, driving and end, like a short timeline. */}
         <View style={styles.timeline}>
           <PlaceStop color={STOP_START} title="Start" time={fmt.time(track.startT)} at={first} fallback={where(first)} />
           <Stop color={colors.primary} title="Driving" time={durationText(summary.durationMs / 60000)} detail={`${units.fmtDist(summary.distanceKm)}${summary.maxSpeedKph !== null ? ` · top ${units.fmtSpeed(summary.maxSpeedKph)}` : ""}`} />
@@ -217,7 +218,7 @@ function Stop({ color, title, time, detail, last = false }: { color: string; tit
   );
 }
 
-/** A start or end stop: its street address when addresses are on, else the coordinates. */
+/** A start or end stop: its street address (or nearest town) when known, else "Location received". */
 function PlaceStop({ at, fallback, ...rest }: { color: string; title: string; time: string; at: [number, number]; fallback: string; last?: boolean }) {
   const address = useAddress(at[1], at[0]);
   return <Stop {...rest} detail={address ? address.label : fallback} />;

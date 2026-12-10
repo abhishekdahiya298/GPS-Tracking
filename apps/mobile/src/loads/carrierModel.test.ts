@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carrierLoadPill, driverChips, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, whenStart, whereLine } from "./carrierModel";
+import { carrierLoadPill, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, whenStart, whereLine } from "./carrierModel";
 import type { DriverItem, LoadSummary } from "./model";
 
 const NOW = Date.parse("2026-12-10T17:00:00Z"); // Thu Dec 10, 12:00 PM in Toronto
@@ -82,7 +82,7 @@ describe("driver chips (F3)", () => {
     expect(whereLine(driver(), "Hwy 401 E, Greater Napanee, ON K7R 3L1", NOW)).toEqual({ text: "Hwy 401 E, Greater Napanee, ON K7R 3L1", ago: "just now", source: "phone" });
     const off = driver({ app: { ...driver().app, state: "location_off" }, where: { ...driver().where!, at: iso(40 * 60_000) } });
     expect(whereLine(off, "Hwy 400 N, Barrie, ON", NOW)).toMatchObject({ text: "Last seen: Hwy 400 N, Barrie, ON", ago: "40 min ago" });
-    expect(whereLine(driver(), null, NOW)?.text).toBe("44.2500, -76.9500");
+    expect(whereLine(driver(), null, NOW)?.text).toBe("Location received");
     expect(whereLine(driver({ where: null }), null, NOW)).toBeNull();
   });
 });
@@ -160,5 +160,54 @@ describe("carrierLoadPill", () => {
     expect(carrierLoadPill(load({ eta: { target: "delivery", at: "2026-12-10T21:05:00Z", distanceM: 1, lateByMinutes: 25, late: true } })).label).toBe("Late");
     expect(carrierLoadPill(load({ stale: true, trackingMode: "phone" })).label).toBe("Location off");
     expect(carrierLoadPill(load({ status: "delivered" })).meaning).toBe("delivered");
+  });
+});
+
+describe("bugs 17 and 18 (2026-12-10)", () => {
+  it("shows no chip counts while the list loads, never All 0", () => {
+    expect(driverChips(null, NOW).every((c) => c.count === undefined)).toBe(true);
+    expect(loadChips(undefined).every((c) => c.count === undefined)).toBe(true);
+    expect(driverChips([], NOW)[0]!.count).toBe(0);
+    expect(loadChips([])[0]!.count).toBe(0);
+  });
+  it("a load waiting for the driver's yes is a request, not the driver's load", () => {
+    const waiting = load({ id: "po", reference: "PO-4470", status: "invited", vehicle: null, trackingMode: "phone" });
+    const old = driver({ load: waiting });
+    expect(currentLoad(old)).toBeNull();
+    expect(pendingRequest(old)).toEqual({ id: "po", reference: "PO-4470", sentAt: null });
+    const fresh = driver({ load: null, request: { id: "po", reference: "PO-4470", sentAt: iso(60_000) } });
+    expect(currentLoad(fresh)).toBeNull();
+    expect(pendingRequest(fresh)?.reference).toBe("PO-4470");
+  });
+  it("an accepted load is the driver's load; finished ones are not", () => {
+    expect(currentLoad(driver({ load: load() }))?.reference).toBe("L-2062");
+    expect(currentLoad(driver({ load: load({ status: "delivered" }) }))).toBeNull();
+    expect(pendingRequest(driver({ load: load() }))).toBeNull();
+  });
+  it("a driver with a request is not under No load", () => {
+    const req = driver({ id: "r", request: { id: "po", reference: "PO-4470", sentAt: null } });
+    expect(filterDrivers([req, driver({ id: "n" })], "no_load", "", NOW).map((d) => d.id)).toEqual(["n"]);
+  });
+});
+
+describe("change driver on a load", () => {
+  const truck = { id: "v2", name: "Truck 102", type: "truck", licensePlate: null, deviceId: "dev2", moving: false, speedKph: null, lastSeenAt: null };
+  it("before pickup, follows the new driver's truck tracker", () => {
+    const p = changeDriverPlan(load({ status: "invited", trackingMode: "phone", vehicle: null }), driver({ name: "Maria Lopez", phone: "+14165550199", vehicle: truck }));
+    expect(p.patch).toEqual({ driverName: "Maria Lopez", driverPhone: "+14165550199", trackingMode: "vehicle", vehicleId: "v2" });
+    expect(p.note).toContain("Truck 102");
+  });
+  it("before pickup, a driver with no tracker gets it on the phone", () => {
+    const p = changeDriverPlan(load({ status: "tracking", trackingMode: "vehicle" }), driver({ vehicle: null }));
+    expect(p.patch).toEqual({ driverName: "Harjit Singh", driverPhone: "+14165550142", trackingMode: "phone" });
+  });
+  it("under way keeps how the load is followed and refuses a driver who can't take it", () => {
+    expect(changeDriverPlan(load({ status: "in_transit", trackingMode: "vehicle" }), driver({ vehicle: null })).patch).toBeNull();
+    expect(changeDriverPlan(load({ status: "in_transit", trackingMode: "phone", vehicle: null }), driver({ phone: null })).patch).toBeNull();
+    expect(changeDriverPlan(load({ status: "in_transit", trackingMode: "vehicle" }), driver({ vehicle: truck })).patch).toEqual({ driverName: "Harjit Singh", driverPhone: "+14165550142", vehicleId: "v2" });
+  });
+  it("knows the current driver", () => {
+    expect(isLoadDriver(load(), driver())).toBe(true);
+    expect(isLoadDriver(load(), driver({ name: "Other", phone: "+14165550100" }))).toBe(false);
   });
 });

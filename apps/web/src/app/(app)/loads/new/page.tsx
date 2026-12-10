@@ -58,7 +58,7 @@ export default async function NewLoadPage({ searchParams }: { searchParams: Prom
       hasTracker: Boolean(x.vehicle?.deviceId),
       hasApp: x.app.state !== "no_app" && x.app.state !== "signed_out",
       position: x.where ? { latitude: x.where.latitude, longitude: x.where.longitude } : null,
-      status: x.vehicle?.moving ? "driving" : x.load ? `on ${x.load.reference}` : "free now"
+      status: x.vehicle?.moving ? "driving" : x.load ? `on ${x.load.reference}` : x.request ? `request sent for ${x.request.reference}` : "free now"
     }));
   return (
     <>
