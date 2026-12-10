@@ -515,20 +515,8 @@ const FLEET_PAGES = (ids: OrgIds) => [
  * Remove an entry when the bug is fixed (the test then passes and test.fail turns it red).
  */
 const KNOWN: { plan: string; role: string; theme: Theme | "*"; check: Kind; bugs: string }[] = [
-  // U-1: load "Paperwork" dialog scrolls at 1366x768; "Send now" is below the fold.
-  { plan: "*", role: "*", theme: "*", check: "fit", bugs: "U-1 (bugs-ui.md): Paperwork dialog scrolls at 1366x768" },
-  { plan: "*", role: "admin", theme: "*", check: "primary", bugs: "U-1 (bugs-ui.md): Paperwork 'Send now' below the fold" },
-  { plan: "*", role: "dispatch", theme: "*", check: "primary", bugs: "U-1 (bugs-ui.md): Paperwork 'Send now' below the fold" },
-  // U-3 Add pickup/Add delivery grey in dark; U-4 late red #b91c1c on dark; U-5 white on danger red.
-  { plan: "*", role: "admin", theme: "dark", check: "contrast", bugs: "U-3, U-4, U-5 (bugs-ui.md): low contrast in dark mode" },
-  { plan: "*", role: "dispatch", theme: "dark", check: "contrast", bugs: "U-3, U-4, U-5 (bugs-ui.md): low contrast in dark mode" },
-  { plan: "*", role: "viewer", theme: "dark", check: "contrast", bugs: "U-4, U-5 (bugs-ui.md): low contrast in dark mode" },
-  // U-6: dashboard "Trips since <ISO timestamp>" (screen-reader text) on GPS plans.
-  { plan: "rio-fleet", role: "*", theme: "light", check: "copy", bugs: "U-6 (bugs-ui.md): raw ISO timestamp on the dashboard" },
-  // U-2: console "Edit customer" and "Change plan" taller than 768 px; Save below the fold.
-  { plan: "console", role: "super", theme: "*", check: "fit", bugs: "U-2 (bugs-ui.md): console dialogs scroll at 1366x768" },
-  { plan: "console", role: "super", theme: "*", check: "primary", bugs: "U-2 (bugs-ui.md): console Save below the fold" },
-  { plan: "console", role: "super", theme: "dark", check: "contrast", bugs: "U-5 (bugs-ui.md): white on danger red in dark mode" }
+  // U-1 to U-7 fixed on fix/ui-rules (2026-12-11). U-8 (pick lists that scroll inside a dialog) is a
+  // "scrolling-list" note, not a failure, and stays for the owner to decide.
 ];
 
 const knownFor = (plan: string, role: string, theme: Theme, check: Kind) =>

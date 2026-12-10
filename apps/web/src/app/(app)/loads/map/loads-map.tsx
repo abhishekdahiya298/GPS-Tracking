@@ -14,6 +14,7 @@ import { AlertTriangle, ArrowRight, ChevronUp, Clock, Cpu, FileText, Info, List,
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type MapLayerMouseEvent, type Marker } from "maplibre-gl";
 import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import Link from "next/link";
+import { ink } from "@/lib/ink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pin } from "@/components/app/load-map";
 import { EmptyState } from "@/components/app/states";
@@ -637,7 +638,7 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
       <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r" style={{ background: color }} />
       <span className="flex items-center gap-2">
         <b className="text-[14px] text-navy dark:text-foreground">{l.reference}</b>
-        <span className={cn("rounded-full px-1.5 py-px text-2xs font-semibold", r.look === "off" && "bg-primary-soft text-primary")} style={r.look === "off" ? undefined : { color, background: `color-mix(in srgb, ${color} 12%, transparent)` }}>
+        <span className={cn("rounded-full px-1.5 py-px text-2xs font-semibold", r.look === "off" && "bg-primary-soft text-primary")} style={r.look === "off" ? undefined : { color: ink(color), background: `color-mix(in srgb, ${color} 12%, transparent)` }}>
           {statusText}
         </span>
         <span className={cn("ml-auto shrink-0 text-ui font-bold tabular-nums", late ? "text-danger" : r.look === "waiting" ? "text-foreground" : "text-success")}>

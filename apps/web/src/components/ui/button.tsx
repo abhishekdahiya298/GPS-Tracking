@@ -12,7 +12,7 @@ export const buttonVariants = cva(
         primary: "border-transparent bg-primary text-primary-foreground hover:bg-primary-hover",
         secondary: "border-border bg-background text-foreground shadow-card hover:bg-muted",
         ghost: "border-transparent bg-transparent text-foreground hover:bg-muted",
-        danger: "border-transparent bg-danger text-white hover:bg-danger-hover",
+        danger: "border-transparent bg-danger text-danger-foreground hover:bg-danger-hover",
         "danger-outline": "border-border bg-background text-danger hover:bg-danger-soft",
         link: "border-transparent bg-transparent text-primary underline-offset-4 hover:underline px-0 h-auto"
       },

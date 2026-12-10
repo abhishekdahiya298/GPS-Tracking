@@ -274,7 +274,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                       <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
                       <span className="min-w-0">
                         {/* Wraps instead of cutting off ("Dec 12, 4:22 PM EST" in a half-width tile at 1366). */}
-                        <dd className="m-0 text-ui font-semibold leading-tight tabular-nums [overflow-wrap:anywhere]" style={label.startsWith("ETA") && load.eta?.late ? { color: "#b91c1c" } : undefined}>
+                        <dd className={cn("m-0 text-ui font-semibold leading-tight tabular-nums [overflow-wrap:anywhere]", label.startsWith("ETA") && load.eta?.late && "text-danger")}>
                           {value}
                         </dd>
                         <dt className="truncate text-2xs text-muted-foreground">{label}</dt>

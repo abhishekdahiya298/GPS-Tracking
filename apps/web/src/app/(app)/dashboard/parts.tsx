@@ -132,7 +132,7 @@ export const QA_TONE = {
   green: "bg-success-soft text-success group-hover:bg-success group-hover:text-white",
   purple: "bg-[#e3d6fb] text-accent-purple dark:bg-white/10 dark:text-foreground group-hover:bg-accent-purple group-hover:text-white",
   amber: "bg-warning-soft text-warning group-hover:bg-warning group-hover:text-white",
-  red: "bg-danger-soft text-danger group-hover:bg-danger group-hover:text-white"
+  red: "bg-danger-soft text-danger group-hover:bg-danger group-hover:text-danger-foreground"
 } as const;
 
 export function QuickAction({ href, icon: Icon, label, hint, tone }: { href: string; icon: typeof Truck; label: string; hint: string; tone: keyof typeof QA_TONE }) {

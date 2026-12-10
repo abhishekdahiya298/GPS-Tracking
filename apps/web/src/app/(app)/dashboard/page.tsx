@@ -34,7 +34,7 @@ import { currentUsage } from "@/lib/plans";
 import { FleetTrends, TrendsSkeleton } from "./fleet-trends";
 import { IconTitle } from "@/components/app/icon-title";
 import { deviceDisplayName } from "@/lib/device-name";
-import { fleetMovingText, loadsSummaryText } from "@/lib/dashboard-model";
+import { fleetMovingText, loadsSummaryText, tripsSinceText } from "@/lib/dashboard-model";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard · RIO GPS" };
@@ -287,7 +287,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       {can("history.read") && open("trip_history") && (
         <div className="mb-4">
           <Suspense fallback={<TripsSkeleton />}>
-            <RecentTrips ctx={ctx} devices={devices} now={now} u={u} />
+            <RecentTrips ctx={ctx} devices={devices} now={now} u={u} timeZone={rc.timeZone} timeFormat={rc.timeFormat} />
           </Suspense>
         </div>
       )}
@@ -412,7 +412,7 @@ const tripsLast24h = cache(async (ctx: TenantContext, devices: CurrentDeviceLoca
   return { trips: trips.sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt)), partial: devices.length > TRIP_SUMMARY_MAX_DEVICES, from };
 });
 
-async function RecentTrips({ ctx, devices, now, u }: { ctx: TenantContext; devices: CurrentDeviceLocation[]; now: Date; u: Units }) {
+async function RecentTrips({ ctx, devices, now, u, timeZone, timeFormat }: { ctx: TenantContext; devices: CurrentDeviceLocation[]; now: Date; u: Units; timeZone: string; timeFormat: import("@rio-gps/core/timezones").TimeFormat }) {
   const { trips, partial, from } = await tripsLast24h(ctx, devices, now);
   const km = trips.reduce((a, t) => a + t.distanceKm, 0);
   return (
@@ -464,7 +464,7 @@ async function RecentTrips({ ctx, devices, now, u }: { ctx: TenantContext; devic
           ))}
         </ul>
       )}
-      <span className="sr-only">Trips since {from.toISOString()}</span>
+      <span className="sr-only">{tripsSinceText(from, timeZone, timeFormat)}</span>
     </Card>
   );
 }

@@ -312,8 +312,9 @@ function NewScheduleDialog({
             <legend className="mb-1 text-sm font-medium">Recipients</legend>
             <div className="grid max-h-48 gap-1.5 overflow-auto rounded-md border border-border p-2">
               {members.map((m) => (
-                <CheckLabel key={m.id}>
-                  <Checkbox name="recipient" value={m.id} defaultChecked={m.id === myUserId} /> {m.label}
+                // One line per person (name first; the full address is in the tooltip), so no row is cut in half (U-7).
+                <CheckLabel key={m.id} className="min-w-0" title={m.label}>
+                  <Checkbox name="recipient" value={m.id} defaultChecked={m.id === myUserId} className="shrink-0" /> <span className="min-w-0 truncate">{m.label}</span>
                 </CheckLabel>
               ))}
             </div>

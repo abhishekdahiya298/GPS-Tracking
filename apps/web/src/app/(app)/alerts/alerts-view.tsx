@@ -272,7 +272,7 @@ function AlertRow({ e, title, timeLabel, canMap, canWrite, busy, onOpen, onAck }
               {TYPE_LABEL[e.type] ?? kindTile.label}
             </span>
           )}
-          {unread && <span className="inline-flex h-5 items-center rounded-full bg-danger px-2 text-2xs font-semibold text-white">New</span>}
+          {unread && <span className="inline-flex h-5 items-center rounded-full bg-danger px-2 text-2xs font-semibold text-danger-foreground">New</span>}
         </span>
         <span className={cn("mt-1 block text-sm leading-snug", unread ? "font-semibold" : "font-medium")}>{title}</span>
         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
