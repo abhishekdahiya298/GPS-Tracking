@@ -326,7 +326,8 @@ export const Chip = memo(function Chip({ label, count, selected, dot, glyph, onP
  * A row of two to four choices where one is always picked. The white thumb slides to the
  * choice. Used for All / Unread, the look of the app, and playback speed.
  */
-export function Segmented<T extends string | number | boolean>({ options, value, onChange, label }: { options: ReadonlyArray<{ value: T; label: string; icon?: IconName }>; value: T; onChange: (value: T) => void; label: string }) {
+/** `disabled` greys out one choice (nothing to pick there); `fit` shrinks a long label a little instead of cutting it. */
+export function Segmented<T extends string | number | boolean>({ options, value, onChange, label, fit = false }: { options: ReadonlyArray<{ value: T; label: string; icon?: IconName; disabled?: boolean }>; value: T; onChange: (value: T) => void; label: string; fit?: boolean }) {
   const [width, setWidth] = useState(0);
   const index = Math.max(0, options.findIndex((o) => o.value === value));
   const slide = useRef(new Animated.Value(index)).current;
@@ -343,17 +344,18 @@ export function Segmented<T extends string | number | boolean>({ options, value,
           <Pressable
             key={String(o.value)}
             onPress={() => {
-              if (on) return;
+              if (on || o.disabled) return;
               haptic.tap();
               onChange(o.value);
             }}
-            style={styles.segmentItem}
+            disabled={o.disabled}
+            style={[styles.segmentItem, o.disabled && { opacity: 0.45 }]}
             accessibilityRole="radio"
-            accessibilityState={{ selected: on }}
+            accessibilityState={{ selected: on, disabled: !!o.disabled }}
             accessibilityLabel={o.label}
           >
             {o.icon ? <Ionicons name={o.icon} size={16} color={on ? colors.primary : colors.mutedForeground} /> : null}
-            <Text style={[styles.segmentText, on && styles.segmentTextOn]} numberOfLines={1}>{o.label}</Text>
+            <Text style={[styles.segmentText, on && styles.segmentTextOn]} numberOfLines={1} adjustsFontSizeToFit={fit} minimumFontScale={fit ? 0.8 : undefined}>{o.label}</Text>
           </Pressable>
         );
       })}
