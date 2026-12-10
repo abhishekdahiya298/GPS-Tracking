@@ -3,7 +3,8 @@ import { useSingleFlight } from "@/lib/client/single-flight";
 import { Label } from "@/components/ui/label";
 import { DialogOverlay } from "@/components/ui/dialog";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
-import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, STOP_PLACE, StopLabel, useStops, zoned } from "./intermediate-stops";
+import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, STOP_PLACE, STOP_TIME_WIDE, STOPS_BOX, StopLabel, useStops, zoned } from "./intermediate-stops";
+import { useStopsLayout } from "@/lib/client/stops-layout";
 /**
  * Quick new load (A09): one 760 px popup, no scrolling on a 1366×768 laptop. Load # and
  * customer, then one row per stop (type-ahead place + calendar time), then how we follow it,
@@ -92,6 +93,8 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const [deliveryNumber, setDeliveryNumber] = useState(edit?.deliveryNumber ?? "");
   const [bPhone, setBPhone] = useState("");
   const [bName, setBName] = useState("");
+  // Stop rows follow the width of the Stops box (one line, two lines or stacked).
+  const stopsBox = useStopsLayout<HTMLElement>();
   const stopsCb = useRef(onStops);
   stopsCb.current = onStops;
   // Tell the page (map preview) only when a stop really changed. extra.rows is a new array on every
@@ -216,7 +219,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
           {isPickup ? "Pickup number" : "Delivery number"} (optional)
         </Label>
         <input id={`nl-${key}-no`} className={NUMBER_INPUT} value={isPickup ? pickupNumber : deliveryNumber} onChange={(e) => (isPickup ? setPickupNumber : setDeliveryNumber)(e.target.value)} maxLength={40} placeholder={isPickup ? "Pickup #" : "Delivery #"} />
-        <div className="@md:col-span-2">
+        <div className={STOP_TIME_WIDE}>
           <Label htmlFor={`nl-${key}-at`} className="sr-only">
             {isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
           </Label>
@@ -271,7 +274,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
               </div>
 
               {/* Where and when: one row per stop. */}
-              <section aria-label="Stops" className="@container grid gap-2 rounded-xl border border-border bg-canvas/40 p-3">
+              <section ref={stopsBox} aria-label="Stops" className={cn(STOPS_BOX, "grid gap-2 rounded-xl border border-border bg-canvas/40 p-3")}>
                 {extra.locked ? (
                   // Picked up: the first pickup and the stops already reached stay as they happened.
                   <div className="grid gap-1 text-sm text-muted-foreground">
