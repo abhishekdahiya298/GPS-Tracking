@@ -1,5 +1,5 @@
 import { phoneHealthAlerts, type NormalizedPosition, type PhoneHealth, type TenantContext } from "@rio-gps/core";
-import { loadDistance, type LoadDistance } from "@rio-gps/core/loads";
+import { estimateLoadEta, etaPositionFresh, isLoadPositionStale, isLoadTracking, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
 import { getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
@@ -828,6 +828,16 @@ export interface DriverLoadDto {
   distance: LoadDistance;
   /** The sending company's units: miles (imperial) or km (metric). */
   units: "imperial" | "metric";
+  /** Road distance pickup → delivery when a routing service gave one (two-stop loads), for the progress bar. */
+  routeDistanceM: number | null;
+  /** Where the load was last seen (its truck's tracker or the driver's phone) and how fast. */
+  lastPosition: { latitude: number; longitude: number; speedKph: number | null; at: string } | null;
+  /** Arrival estimate at the stop it's heading to, from a fresh position; null otherwise. */
+  eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  /** Tracking, but no position for a while. */
+  stale: boolean;
+  /** Required paperwork sent / asked for (GET /driver-app/loads only; other callers leave it out). */
+  docs?: { done: number; total: number };
 }
 
 /**
@@ -836,7 +846,8 @@ export interface DriverLoadDto {
  * loads plus those delivered in the last 24 hours, soonest pickup first. Requests waiting for an
  * answer are listed by driverLoadRequests.
  */
-export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
+export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } = {}): Promise<DriverLoadDto[]> {
+  const doneDays = Math.min(31, Math.max(1, Math.trunc(opts.doneDays ?? 1)));
   const db = getDb();
   const [d] = await db.select({ id: schema.drivers.id, phone: schema.drivers.phone }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
   if (!d) throw new UnauthorizedError("Your sign-in has ended. Sign in again.");
@@ -847,22 +858,32 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
   const trucks = linked.filter((t) => t.vehicleId).map((t) => sql`(l.organization_id = ${t.organizationId} and l.vehicle_id = ${t.vehicleId})`);
   const carriers = await carrierIds(own);
   const ownIn = own.length ? sql`l.organization_id in (${sql.join(own.map((o) => sql`${o}`), sql`, `)})` : sql`false`;
-  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; pickup_time_zone: string | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivery_time_zone: string | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric" }>(sql`
+  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; pickup_time_zone: string | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivery_time_zone: string | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric"; last_lat: number | null; last_lon: number | null; last_speed_kph: number | null; last_position_at: Date | null; accepted_at: Date | null; created_at: Date }>(sql`
     select l.id, l.reference, l.status, l.notes, l.pickup_name, l.pickup_address, l.pickup_lat, l.pickup_lon, l.pickup_appointment_at, l.pickup_time_zone, l.delivery_time_zone,
            l.delivery_name, l.delivery_address, l.delivery_lat, l.delivery_lon, l.delivery_appointment_at, l.ended_at as delivered_at,
            o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.tracking_mode, l.sharing_stopped_at, ${ownIn} as is_own,
-           l.intermediate_stops, l.stop_index, l.pickup_number, l.delivery_number, l.route_distance_m, o.unit_system
+           l.intermediate_stops, l.stop_index, l.pickup_number, l.delivery_number, l.route_distance_m, o.unit_system,
+           l.last_lat, l.last_lon, l.last_speed_kph, l.last_position_at, l.accepted_at, l.created_at
     from loads l join organizations o on o.id = l.organization_id and o.status = 'active'
     where (
         ${trucks.length ? sql.join(trucks, sql` or `) : sql`false`}
         or (${phone ? sql`l.driver_phone = ${phone}` : sql`false`} and (${ownIn} or (l.tracking_mode = 'phone' and l.accepted_at is not null)))
       )
       and l.status not in ('cancelled', 'declined')
-      and (l.status <> 'delivered' or l.ended_at > now() - interval '24 hours')
+      and (l.status <> 'delivered' or l.ended_at > now() - make_interval(days => ${doneDays}))
     order by (l.status = 'delivered'), coalesce(l.pickup_appointment_at, l.created_at)
     limit 50`);
   const iso = (v: Date | string | null) => (v ? new Date(v).toISOString() : null);
-  return rows.map((r) => ({
+  const now = new Date();
+  return rows.map((r) => {
+    const status = r.status as LoadStatus;
+    const at = r.last_position_at ? new Date(r.last_position_at) : null;
+    const last = at && r.last_lat !== null && r.last_lon !== null ? { latitude: Number(r.last_lat), longitude: Number(r.last_lon), speedKph: r.last_speed_kph === null ? null : Number(r.last_speed_kph), at: at.toISOString() } : null;
+    const stop = (k: "pickup" | "delivery") => ({ latitude: Number(r[`${k}_lat`]), longitude: Number(r[`${k}_lon`]), radiusM: 0, appointmentAt: r[`${k}_appointment_at`] ? new Date(r[`${k}_appointment_at`]!) : null });
+    // Same estimate as the company's load list (toLoadSummary): only from a fresh position, never while paused.
+    const eta = last && at && !r.sharing_stopped_at && etaPositionFresh(at, now) ? estimateLoadEta(status, last, at, stop("pickup"), stop("delivery"), r.intermediate_stops[r.stop_index - 1]) : null;
+    const since = at ?? (r.accepted_at ? new Date(r.accepted_at) : new Date(r.created_at));
+    return {
     id: r.id,
     reference: r.reference,
     status: r.status,
@@ -880,6 +901,11 @@ export async function driverLoads(auth: DriverAuth): Promise<DriverLoadDto[]> {
     pickupNumber: r.pickup_number,
     deliveryNumber: r.delivery_number ?? null,
     distance: loadDistance(r.route_distance_m === null ? null : Number(r.route_distance_m), { latitude: Number(r.pickup_lat), longitude: Number(r.pickup_lon) }, { latitude: Number(r.delivery_lat), longitude: Number(r.delivery_lon) }, r.intermediate_stops),
-    units: r.unit_system === "metric" ? "metric" : "imperial"
-  }));
+    units: r.unit_system === "metric" ? "metric" : "imperial",
+    routeDistanceM: r.intermediate_stops.length || r.route_distance_m === null ? null : Number(r.route_distance_m),
+    lastPosition: r.sharing_stopped_at ? null : last,
+    eta: eta ? { target: eta.target, at: eta.eta.toISOString(), distanceM: eta.distanceM, lateByMinutes: eta.lateByMinutes, late: eta.late } : null,
+    stale: isLoadTracking(status) && !r.sharing_stopped_at && isLoadPositionStale(since, now)
+  } satisfies DriverLoadDto;
+  });
 }

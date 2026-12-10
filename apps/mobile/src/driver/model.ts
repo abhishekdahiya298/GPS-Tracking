@@ -1,4 +1,6 @@
-import { formatLoadDistance, loadDistance, type LoadDistance } from "@rio-gps/core/loads";
+import { formatLoadDistance, LATE_GRACE_MINUTES, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
+import { loadProgress, progressLine, wholeDistance, type LoadProgressInput } from "@rio-gps/core/load-progress";
+import { stopTime, stopZone } from "@rio-gps/core/stop-time";
 /**
  * Driver mode, plain TypeScript (unit-tested): what the phone sends and how it is shown.
  * Location is shared all the time while the driver is signed in. There is no duty switch.
@@ -90,6 +92,16 @@ export interface DriverLoad {
   distance?: LoadDistance;
   /** The sending company's units. */
   units?: "imperial" | "metric";
+  /** Road distance pickup → delivery (two-stop loads with a route; older servers leave it out). */
+  routeDistanceM?: number | null;
+  /** Where the load was last seen (truck tracker or phone) and how fast (older servers leave it out). */
+  lastPosition?: { latitude: number; longitude: number; speedKph: number | null; at: string } | null;
+  /** Arrival estimate at the stop it's heading to (older servers leave it out). */
+  eta?: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  /** Tracking, but no position for a while. */
+  stale?: boolean;
+  /** Required paperwork sent / asked for ("Docs 1/2"). */
+  docs?: { done: number; total: number };
 }
 
 /** "412 mi" / "about 663 km" for a load, in its company's units; null when unknown. */
@@ -256,4 +268,149 @@ export function vehicleLine(vehicle: { description?: string | null; company?: { 
 /** Notifications that change the driver's company or truck: ask for them again at once instead of within a minute. */
 export function refreshesToday(type: unknown): boolean {
   return type === "vehicle_assigned";
+}
+
+/* ---------- Today (D4) and Loads (D9) cards ---------- */
+
+type Place = { name: string | null; address: string; lat: number; lon: number; timeZone?: string | null };
+const place = (p: Place) => ({ lat: p.lat, lon: p.lon, ...(p.timeZone ? { timeZone: p.timeZone } : {}) });
+
+/** A load as the shared progress bar reads it (@rio-gps/core/load-progress). */
+export function progressInput(l: DriverLoad): LoadProgressInput {
+  return {
+    status: l.status as LoadStatus,
+    pickup: { latitude: l.pickup.lat, longitude: l.pickup.lon },
+    delivery: { latitude: l.delivery.lat, longitude: l.delivery.lon },
+    intermediateStops: l.intermediateStops ?? null,
+    stopIndex: l.stopIndex ?? null,
+    routeDistanceM: l.routeDistanceM ?? null,
+    distance: l.distance ?? null,
+    eta: l.eta ?? null,
+    lastPosition: l.lastPosition ?? null
+  };
+}
+
+/** "Stop 2 of 4 · 228 of 541 km done · 313 km left" in the load's company units; null without a distance. */
+export function progressText(l: DriverLoad): string | null {
+  const system = l.units ?? "imperial";
+  const p = loadProgress(progressInput(l));
+  const line = progressLine(p, system, l.status as LoadStatus);
+  if (!line || l.status === "delivered" || !(p.totalM > 0)) return line;
+  return `${line} · ${wholeDistance(p.leftM, system)} left`;
+}
+
+/** The town of an address: "1046 Gardiners Rd, Kingston, ON K7P 1R7" → "Kingston". */
+export function cityOf(address: string): string {
+  const parts = address.split(",").map((x) => x.trim()).filter(Boolean);
+  if (parts.length && /^(canada|usa|us|united states( of america)?)$/i.test(parts[parts.length - 1]!)) parts.pop();
+  if (parts.length >= 3) return parts[parts.length - 2]!;
+  return parts[0] ?? address.trim();
+}
+
+/** "Toronto → Montréal": the towns of the first pickup and the final delivery. */
+export const routeTitle = (l: Pick<DriverLoad, "pickup" | "delivery">): string => `${cityOf(l.pickup.address)} → ${cityOf(l.delivery.address)}`;
+
+/** A position this recent says the truck is moving now; older, it says nothing about now. */
+export const LIVE_SPEED_MAX_AGE_MIN = 10;
+/** Moving from this speed up, as on the map (trips: 5 km/h). */
+const MOVING_KPH = 5;
+
+export type LoadPillMeaning = "moving" | "in_transit" | "to_pickup" | "at_pickup" | "at_delivery" | "starts_later" | "late" | "delivered" | "no_signal" | "location_off";
+
+/**
+ * The status pill of a driver's load card. Done first, then what needs the driver (sharing
+ * paused, no position, late), then moving with its speed, then where the load is.
+ * `current` = the load on the road now; other open loads that haven't started say "Starts later".
+ */
+export function loadPill(l: DriverLoad, current: boolean, now = Date.now()): { meaning: LoadPillMeaning; label: string; detail: string | null } {
+  if (l.status === "delivered") return { meaning: "delivered", label: "Delivered", detail: null };
+  if ((l.status === "invited" || l.status === "tracking") && !current) return { meaning: "starts_later", label: "Starts later", detail: null };
+  if (l.paused) return { meaning: "location_off", label: "Sharing paused", detail: null };
+  if (l.stale) return l.byPhone ? { meaning: "location_off", label: "No location", detail: null } : { meaning: "no_signal", label: "No signal", detail: null };
+  if (l.eta?.late) return { meaning: "late", label: "Late", detail: null };
+  if (l.status === "at_pickup") return { meaning: "at_pickup", label: "At pickup", detail: null };
+  if (l.status === "at_delivery") return { meaning: "at_delivery", label: "At delivery", detail: null };
+  const pos = l.lastPosition;
+  const fresh = pos && now - Date.parse(pos.at) <= LIVE_SPEED_MAX_AGE_MIN * 60_000;
+  if (fresh && pos.speedKph !== null && pos.speedKph >= MOVING_KPH) {
+    const imperial = (l.units ?? "imperial") === "imperial";
+    return { meaning: "moving", label: "Moving", detail: imperial ? `${Math.round(pos.speedKph / 1.609344)} mph` : `${Math.round(pos.speedKph)} km/h` };
+  }
+  if (l.status === "tracking" || l.status === "invited") return { meaning: "to_pickup", label: "To pickup", detail: null };
+  return { meaning: "in_transit", label: "In transit", detail: null };
+}
+
+/** "25 min" / "1 h 20 min" late, rounded to 5 minutes. */
+function lateWords(min: number): string {
+  const m = Math.max(5, Math.round(min / 5) * 5);
+  return `About ${hoursMinutes(m)} late`;
+}
+
+/** Same calendar day in the stop's zone. */
+function sameDay(p: Place, a: number, b: number): boolean {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone: stopZone(place(p)), year: "numeric", month: "2-digit", day: "2-digit" });
+  return f.format(new Date(a)) === f.format(new Date(b));
+}
+
+/** A time at a stop in its own zone: "1:30 PM EST" today, "Dec 11, 7:00 AM EST" on another day. */
+export function stopClock(p: Place, iso: string, now = Date.now()): string {
+  return stopTime(place(p), iso, "12h", sameDay(p, Date.parse(iso), now));
+}
+
+/** "ETA 1:05 PM" and whether that's on time ("On time" / "About 25 min late"); null without an estimate. */
+export function etaWords(l: DriverLoad, stop: Place | null, now = Date.now()): { eta: string; verdict: string | null; late: boolean } | null {
+  if (!l.eta || !stop) return null;
+  const eta = `ETA ${stopClock(stop, l.eta.at, now)}`;
+  const by = l.eta.lateByMinutes;
+  if (by === null) return { eta, verdict: null, late: false };
+  return l.eta.late || by > LATE_GRACE_MINUTES ? { eta, verdict: lateWords(by), late: true } : { eta, verdict: "On time", late: false };
+}
+
+/** "Delivered 2:14 PM" and on time or late against the delivery appointment. */
+export function deliveredWords(l: DriverLoad): { when: string; verdict: string | null; late: boolean } {
+  if (!l.deliveredAt) return { when: "Delivered", verdict: null, late: false };
+  const when = `Delivered ${stopClock(l.delivery, l.deliveredAt, Date.parse(l.deliveredAt))}`;
+  if (!l.delivery.appointmentAt) return { when, verdict: null, late: false };
+  const by = Math.round((Date.parse(l.deliveredAt) - Date.parse(l.delivery.appointmentAt)) / 60_000);
+  return by > LATE_GRACE_MINUTES ? { when, verdict: lateWords(by), late: true } : { when, verdict: "On time", late: false };
+}
+
+/** "Stop 2 of 4" for the stop the load is heading to (two-stop loads: null). */
+export function stopOfText(l: DriverLoad): string | null {
+  const p = loadProgress(progressInput(l));
+  return p.stopCount > 2 ? `Stop ${p.stopNumber} of ${p.stopCount}` : null;
+}
+
+/** Up next (D4): "395 km · Pickup Fri, Dec 11, 7:00 AM · Sobeys DC Vaughan". */
+export function upNextLine(l: DriverLoad, now = Date.now()): string {
+  const first = l.pickup;
+  return [loadMiles(l), first.appointmentAt ? `Pickup ${stopClock(first, first.appointmentAt, now)}` : null, placeName(first)].filter(Boolean).join(" · ");
+}
+
+/** The first line under a load's reference: "Maple Leaf Foods · from Dhillon Transport". */
+export function fromLine(l: DriverLoad): string {
+  const shipper = l.pickup.name?.trim() || null;
+  const from = l.from ? `from ${l.from.name}` : null;
+  return [shipper, from].filter(Boolean).join(" · ");
+}
+
+/** Loads the driver finished, newest first, by the phone's day: "Yesterday · Wed, Dec 9". */
+export function doneByDay(loads: DriverLoad[], now = new Date()): { title: string; loads: DriverLoad[] }[] {
+  const done = loads.filter((l) => l.status === "delivered").sort((a, b) => Date.parse(b.deliveredAt ?? "") - Date.parse(a.deliveredAt ?? ""));
+  const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const today = key(now);
+  const yesterday = key(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const groups: { key: string; title: string; loads: DriverLoad[] }[] = [];
+  for (const l of done) {
+    const d = l.deliveredAt ? new Date(l.deliveredAt) : null;
+    const k = d ? key(d) : "unknown";
+    let g = groups.find((x) => x.key === k);
+    if (!g) {
+      const day = d ? d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "Earlier";
+      g = { key: k, title: k === today ? `Today · ${day}` : k === yesterday ? `Yesterday · ${day}` : day, loads: [] };
+      groups.push(g);
+    }
+    g.loads.push(l);
+  }
+  return groups.map(({ title, loads: list }) => ({ title, loads: list }));
 }

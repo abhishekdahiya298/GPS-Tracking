@@ -1,6 +1,5 @@
 import { stopTime } from "@rio-gps/core/stop-time";
 import { Ionicons } from "@expo/vector-icons";
-import * as Battery from "expo-battery";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -11,7 +10,8 @@ import type { DriverMe, DriverRequest, LoadAnswer, LoadRequest } from "@/driver/
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
 import { ago, currentLoad, greeting, vehicleLine } from "@/driver/model";
-import { DriverHeader, driverStyles as ds, Group, LoadCard, LoadFacts, Row } from "@/driver/parts";
+import { NowLoadCard, UpNextRow } from "@/driver/cards";
+import { DriverHeader, driverStyles as ds, Group, LoadFacts, Row } from "@/driver/parts";
 import { typeLabel } from "@/fleet/model";
 import { colors, elevation, isDark, space, themed } from "@/theme";
 import { PW_LATER_KEY, PW_LATER_MS, PW_RESET_KEY } from "../driver/password";
@@ -31,12 +31,6 @@ export default function Today() {
     }, [])
   );
   const [refreshing, setRefreshing] = useState(false);
-  const [battery, setBattery] = useState<number | null>(null);
-  useEffect(() => {
-    void Battery.getBatteryLevelAsync()
-      .then((l) => setBattery(l >= 0 ? Math.round(l * 100) : null))
-      .catch(() => undefined);
-  }, [data.lastSentAt]);
   // Sign-in v2: signed in with a text code and no password yet: ask once (again a week after "Not now").
   // Forgot password (text-code path): go straight to "New password".
   const noPassword = state.status === "signedIn" && state.me.account?.hasPassword === false;
@@ -64,15 +58,6 @@ export default function Today() {
   const off = data.permission === "off" || !data.locationEnabled;
   const notAlways = !off && data.permission === "while_using";
   const asked = me.locationRequest && (off || notAlways);
-  const outsideSharing = open.filter((load) => load.kind === "outside" && !load.paused).length;
-  const companyCount = me.companiesSharing ?? 1;
-  const sharingWith = companyCount > 1
-    ? `${companyCount} companies`
-    : companyCount === 1
-      ? me.company.name
-      : outsideSharing > 0
-        ? `${outsideSharing} accepted load${outsideSharing === 1 ? "" : "s"}`
-        : "No recipients yet";
 
   return (
     <View style={ds.screen}>
@@ -139,16 +124,13 @@ export default function Today() {
           vehicle={me.vehicle}
           companyId={me.company.id}
           openDocuments={() => router.push("/driver/truck-documents")}
-          sharing={off || notAlways ? null : {
-            audience: sharingWith,
-            lastSentAt: data.lastSentAt,
-            battery,
-            openSettings: () => router.push("/me")
-          }}
         />
 
         {now ? (
-          <LoadCard load={now} dispatchPhone={now.from?.phone ?? me.company.phone} onPress={() => router.push({ pathname: "/driver/load", params: { id: now.id } })} />
+          <>
+            <Text style={ds.h2} accessibilityRole="header">Your load now</Text>
+            <NowLoadCard load={now} dispatchPhone={now.from?.phone ?? me.company.phone} />
+          </>
         ) : data.loads ? (
           <View style={styles.empty}>
             <View style={styles.emptyIcon}>
@@ -161,14 +143,15 @@ export default function Today() {
 
         {later.length ? (
           <>
-            <Text style={ds.section}>UP NEXT</Text>
+            <Text style={ds.h2} accessibilityRole="header">Up next</Text>
             {later.slice(0, 3).map((l) => (
-              <LoadCard key={l.id} load={l} onPress={() => router.push({ pathname: "/driver/load", params: { id: l.id } })} />
+              <UpNextRow key={l.id} load={l} />
             ))}
           </>
         ) : null}
 
-        {me.company.phone ? (
+        {/* With a load, Call dispatch is on its card (D4); without one it stays here (D3B). */}
+        {me.company.phone && !now ? (
           <Group>
             <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={me.company.phone} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} />
           </Group>
@@ -286,18 +269,14 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
   );
 }
 
-type VehicleSharing = {
-  audience: string;
-  lastSentAt: string | null;
-  battery: number | null;
-  openSettings: () => void;
-};
-
-function AssignedVehicle({ vehicle, companyId, openDocuments, sharing }: {
+/**
+ * The truck card (D3B, D4). Owner decision 2026-12-10: no "Location sharing is on" line here;
+ * the screen only speaks up when location is off (D12).
+ */
+function AssignedVehicle({ vehicle, companyId, openDocuments }: {
   vehicle: DriverMe["vehicle"];
   companyId: string;
   openDocuments: () => void;
-  sharing: VehicleSharing | null;
 }) {
   const plate = vehicle?.licensePlate
     ? [vehicle.licensePlate, vehicle.plateRegion].filter(Boolean).join(" · ")
@@ -311,16 +290,6 @@ function AssignedVehicle({ vehicle, companyId, openDocuments, sharing }: {
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       />
-      {sharing ? (
-        <Pressable onPress={sharing.openSettings} style={[styles.vehicleAction, styles.sharingRow]} accessibilityRole="button" accessibilityHint="Opens your location sharing settings">
-          <View style={styles.sharingMarker}><View style={styles.sharingDot} /></View>
-          <View style={styles.flex}>
-            <Text style={styles.sharingTitle}>Location sharing is on</Text>
-            <Text style={styles.vehicleDescription}>{sharing.audience}{sharing.battery !== null ? ` · Battery ${sharing.battery}%` : ""}</Text>
-          </View>
-          <Text style={styles.sharingTime}>{sharing.lastSentAt ? `Updated ${ago(sharing.lastSentAt)}` : "Waiting for update"}</Text>
-        </Pressable>
-      ) : null}
       <View style={styles.vehicleRow}>
         <View style={styles.flex}>
           <Text style={styles.vehicleSection} accessibilityRole="header">Assigned vehicle</Text>
@@ -375,11 +344,6 @@ const styles = themed(() => ({
   vehicleFact: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 6, maxWidth: "100%" },
   vehicleValue: { fontSize: 14, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
   vehicleAction: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 9 },
-  sharingRow: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 8 },
-  sharingTitle: { fontSize: 14, fontWeight: "700", color: colors.success },
-  sharingMarker: { width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: colors.successSoft },
-  sharingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
-  sharingTime: { maxWidth: "37%", flexShrink: 1, fontSize: 12, textAlign: "right", color: colors.mutedForeground },
   vehicleDocuments: { borderWidth: 1, borderColor: isDark ? "#465e84" : "#bcd0ec", borderRadius: 11, backgroundColor: isDark ? "#192c46" : "#f7faff", paddingVertical: 5, paddingHorizontal: 8 },
   documentsIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.primarySoft },
   alert: { position: "relative", gap: space.md, padding: 16, paddingLeft: 20, borderRadius: 20, overflow: "hidden", borderWidth: 1.5 },

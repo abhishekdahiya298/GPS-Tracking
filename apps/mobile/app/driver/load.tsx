@@ -11,8 +11,10 @@ import { Button } from "@/components/ui";
 import { driver as driverCalls, type LoadPaperwork } from "@/driver/api";
 import { navigateTo, useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { driverStop, canFinish, loadMiles, loadStage, milesLeft, placeName } from "@/driver/model";
-import { StopLine, ToneChip } from "@/loads/parts";
+import { StatusPill } from "@/components/chips";
+import { canAddFuel } from "@/driver/cards";
+import { currentLoad, driverStop, canFinish, loadMiles, loadPill, milesLeft, placeName } from "@/driver/model";
+import { StopLine } from "@/loads/parts";
 import { colors, ink, radius, space, themed, type } from "@/theme";
 
 const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
@@ -75,7 +77,9 @@ export default function DriverLoad() {
     );
   }
 
-  const st = loadStage(l.status);
+  const pill = loadPill(l, currentLoad((data.loads ?? []).filter((x) => x.status !== "delivered"))?.id === l.id);
+  // Paperwork can be added for a day after delivery (the server's window); older Done loads are read-only.
+  const paperworkOpen = l.status !== "invited" && (l.status !== "delivered" || !l.deliveredAt || Date.now() - Date.parse(l.deliveredAt) < 24 * 3_600_000);
   const next = driverStop(l);
   const phone = l.from?.phone ?? (state.status === "signedIn" ? state.me.company.phone : null);
   const companyName = l.from?.name ?? (state.status === "signedIn" ? state.me.company.name : "your company");
@@ -98,18 +102,18 @@ export default function DriverLoad() {
         <View style={styles.map}>
           {LoadMap ? (
             <Suspense fallback={<Loading text="Loading map…" />}>
-              <LoadMap load={{ intermediateStops: l.intermediateStops, pickup: { latitude: l.pickup.lat, longitude: l.pickup.lon }, delivery: { latitude: l.delivery.lat, longitude: l.delivery.lon }, lastPosition: null }} />
+              <LoadMap load={{ intermediateStops: l.intermediateStops, stopIndex: l.stopIndex, pickup: { latitude: l.pickup.lat, longitude: l.pickup.lon }, delivery: { latitude: l.delivery.lat, longitude: l.delivery.lon }, lastPosition: l.status === "delivered" ? null : (l.lastPosition ?? null) }} />
             </Suspense>
           ) : null}
         </View>
 
-        <FactsPanel total={loadMiles(l)} left={l.status === "in_transit" || l.status === "at_pickup" || l.status === "tracking" ? milesLeft(l, here) : null} pickupNumber={l.pickupNumber ?? null} />
+        <FactsPanel total={loadMiles(l)} left={l.status === "in_transit" || l.status === "at_pickup" || l.status === "tracking" ? milesLeft(l, here ?? l.lastPosition ?? null) : null} pickupNumber={l.pickupNumber ?? null} />
 
         {next ? (
           <View style={styles.card}>
             <View style={styles.row}>
               <Text style={[type.title, styles.flex]} numberOfLines={1}>{`${next.kind === "pickup" ? "Pickup" : "Delivery"} · ${placeName(next)}`}</Text>
-              <ToneChip label={st.label} tone={st.tone === "success" ? "good" : st.tone === "warning" ? "warn" : st.tone === "brand" ? "brand" : "neutral"} />
+              <StatusPill meaning={pill.meaning} label={pill.label} detail={pill.detail} />
             </View>
             {next.appointmentAt ? (
               <View style={styles.row}>
@@ -156,8 +160,8 @@ export default function DriverLoad() {
           <Text style={[type.caption, styles.flex]}>Arrived and left are marked for you from your location.</Text>
         </View>
 
-        {l.status !== "invited" ? <Button variant="outline" title="Paperwork" icon="document-text-outline" onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference } })} /> : null}
-        {l.canAddFuelReceipt && l.kind === "own" ? <Button variant="outline" title="Fuel receipt" icon="receipt-outline" onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference, mode: "fuel" } })} /> : null}
+        {paperworkOpen ? <Button variant="outline" title="Paperwork" icon="document-text-outline" onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference } })} /> : null}
+        {canAddFuel(l) ? <Button variant="outline" title="Fuel receipt" icon="receipt-outline" onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference, mode: "fuel" } })} /> : null}
         {canDeliver ? <Button title="Finish delivery" icon="checkmark-done" onPress={() => router.push({ pathname: "/driver/deliver", params: { id: l.id } })} /> : null}
         {l.status === "delivered" ? (
           <View style={[styles.card, styles.row]}>

@@ -91,6 +91,8 @@ export const MEANINGS = {
   expires_soon: { tone: "warn", icon: mci("calendar-clock-outline") },
   expired: { tone: "bad", icon: mci("calendar-remove-outline") },
   received: { tone: "good", icon: ion("checkmark") },
+  fuel_receipt: { tone: "quiet", icon: mci("gas-station-outline") },
+  scan: { tone: "warn", icon: mci("line-scan") },
   // Alerts
   unread: { tone: "brand", icon: mci("bell-ring-outline") },
   // Actions on list cards (24 px icons in a 44 tap area)
