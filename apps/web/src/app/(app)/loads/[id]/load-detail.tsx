@@ -1,6 +1,9 @@
 "use client";
 import { ink } from "@/lib/ink";
-import { stopTime, etaStop } from "@rio-gps/core/stop-time";
+import { stopTime, etaStop, viewerTime } from "@rio-gps/core/stop-time";
+import { StopWhen } from "@/components/app/stop-when";
+import { stopAtIndex } from "@rio-gps/core/appointments";
+import type { TimeFormat } from "@rio-gps/core/timezones";
 import { CancelLoadDialog } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
 import { formatLoadDistance, isLoadEnded } from "@rio-gps/core/loads";
@@ -33,6 +36,8 @@ type DetailTab = "overview" | "paperwork" | "timeline";
 function StopCard({ title, color, stop, arrivedAt, departedAt, number, numberLabel = "Pickup #" }: { title: string; color: string; stop: LoadStopDto; arrivedAt?: string; departedAt?: string; /** Pickup number for this stop. */ number?: string | null; numberLabel?: string }) {
   const t = useTime();
   const name = shortPlace(stop.name, stop.address);
+  // The stop's own zone always; the viewer's clock only as a small second line (2026-12-10).
+  const yours = stop.appointmentAt ? viewerTime(stop, stop.appointmentAt, t.timeZone, t.timeFormat) : null;
   const when = [number ? `${numberLabel} ${number}` : null, stop.appointmentAt ? `Appt ${stopTime(stop, stop.appointmentAt, t.timeFormat)}` : "No appointment", arrivedAt ? `Arrived ${stopTime(stop, arrivedAt, t.timeFormat, true)}` : null, departedAt ? `Left ${stopTime(stop, departedAt, t.timeFormat, true)}` : null].filter(Boolean).join(" · ");
   return (
     <div className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-2 leading-snug">
@@ -49,10 +54,21 @@ function StopCard({ title, color, stop, arrivedAt, departedAt, number, numberLab
             {stop.address}
           </p>
         )}
-        <p className={cn("m-0 truncate text-[12px] tabular-nums", arrivedAt ? "text-success" : "text-foreground/80")}>{when}</p>
+        <p className={cn("m-0 truncate text-[12px] tabular-nums", arrivedAt ? "text-success" : "text-foreground/80")} suppressHydrationWarning>{when}</p>
+        {yours && !arrivedAt && <p className="m-0 truncate text-2xs text-muted-foreground" suppressHydrationWarning>{`Appt ${yours}`}</p>}
       </div>
     </div>
   );
+}
+
+/** Arrived / left / delivered: in that stop's own zone ("Today · 10:42 AM EST"); null for other events. */
+function eventWhen(load: LoadDetailDto, e: LoadDetailDto["events"][number], format: TimeFormat): string | null {
+  const m = /^(arrived|departed)_(pickup|delivery)$|^delivered$/.exec(e.type);
+  if (!m) return null;
+  const extra = load.intermediateStops.length;
+  const index = typeof e.stopIndex === "number" ? e.stopIndex : m[2] === "pickup" ? 0 : extra + 1;
+  const stop = stopAtIndex(load, e.type === "delivered" ? extra + 1 : index)?.stop ?? (m[2] === "pickup" ? load.pickup : load.delivery);
+  return stopTime(stop, e.at, format);
 }
 
 type LinkDialog = { kind: "driver"; link: string; sms: SmsResult | null; share: DriverShare } | { kind: "shipper"; link: string } | null;
@@ -244,7 +260,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                     [
                       ["Remaining", load.eta ? fmtDistanceM(load.eta.distanceM, u.system === "imperial") : ended ? (load.status === "delivered" ? "Delivered" : load.status === "cancelled" ? "Cancelled" : "Ended") : load.lastPosition ? "No fresh ping" : "—", Route],
                       [load.eta?.target === "pickup" ? "ETA to pickup" : "ETA", load.eta ? stopTime(etaStop(load), load.eta.at, t.timeFormat, true) : "—", Clock],
-                      ["Deliver by", load.delivery.appointmentAt ? stopTime(load.delivery, load.delivery.appointmentAt, t.timeFormat) : "No appointment", CalendarClock],
+                      ["Deliver by", load.delivery.appointmentAt ? <StopWhen key="dw" place={load.delivery} at={load.delivery.appointmentAt} /> : "No appointment", CalendarClock],
                       ["Last location", load.lastPosition ? <RelativeTime key="rt" iso={load.lastPosition.at} /> : "None yet", MapPin],
                       ["Distance", formatLoadDistance(load.distance, u.system) ?? "—", Route],
                       ["Pickup #", load.pickupNumber ?? "—", Hash]
@@ -308,7 +324,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                       {LOAD_EVENT_LABEL[e.type] ?? e.type}
                       {e.actorName && <span className="font-normal text-muted-foreground"> · {e.actorName}</span>}
                     </span>
-                    <span className="text-xs tabular-nums text-muted-foreground">{t.dateTime(e.at)}</span>
+                    <span className="text-xs tabular-nums text-muted-foreground" suppressHydrationWarning>{eventWhen(load, e, t.timeFormat) ?? `${t.dateTime(e.at)} ${t.abbr(e.at)}`}</span>
                   </li>
                 ))}
               </ol>

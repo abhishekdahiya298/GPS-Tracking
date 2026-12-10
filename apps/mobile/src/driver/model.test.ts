@@ -166,7 +166,9 @@ describe("Today and Loads cards (D4, D9)", () => {
     expect(loadPill({ ...base, stale: true, byPhone: true }, true, NOW)).toMatchObject({ meaning: "location_off" });
     expect(loadPill({ ...base, paused: true }, true, NOW).label).toBe("Sharing paused");
     expect(loadPill({ ...base, status: "tracking" }, false, NOW).label).toBe("Starts later");
-    expect(loadPill({ ...base, status: "tracking", lastPosition: null }, true, NOW).label).toBe("To pickup");
+    expect(loadPill({ ...base, status: "tracking", lastPosition: null, pickup: { ...base.pickup, appointmentAt: "2026-12-10T18:00:00Z" } }, true, NOW).label).toBe("To pickup");
+    // The pickup appointment (8 AM EST) passed and the truck isn't there: Late, red (2026-12-10).
+    expect(loadPill({ ...base, status: "tracking", lastPosition: null }, true, NOW)).toMatchObject({ meaning: "late", label: "Late" });
     expect(loadPill({ ...base, status: "at_delivery" }, true, NOW).label).toBe("At delivery");
     expect(loadPill({ ...base, status: "delivered" }, true, NOW).label).toBe("Delivered");
   });
@@ -184,7 +186,8 @@ describe("Today and Loads cards (D4, D9)", () => {
     expect(etaWords(base, stop, NOW)).toEqual({ eta: "ETA 1:05 PM EST", verdict: "On time", late: false });
     expect(etaWords({ ...base, eta: { ...base.eta!, lateByMinutes: 27, late: true } }, stop, NOW)).toMatchObject({ verdict: "About 25 min late", late: true });
     expect(etaWords({ ...base, eta: null }, stop, NOW)).toBeNull();
-    expect(stopClock(stop, "2026-12-11T12:00:00Z", NOW)).toBe("Dec 11, 7:00 AM EST");
+    expect(stopClock(stop, "2026-12-11T12:00:00Z", NOW)).toBe("Fri, Dec 11 · 7:00 AM EST");
+    expect(stopClock(stop, "2026-12-10T18:00:00Z", NOW)).toBe("1:00 PM EST");
   });
 
   it("says when a load was delivered and against its appointment", () => {
@@ -196,7 +199,9 @@ describe("Today and Loads cards (D4, D9)", () => {
 
   it("writes the Up next line", () => {
     const next = { ...base, status: "tracking", intermediateStops: [], distance: { meters: 395_000, estimated: false }, pickup: { name: "Sobeys DC Vaughan", address: "Vaughan, ON", lat: 43.8, lon: -79.5, appointmentAt: "2026-12-11T12:00:00Z" } };
-    expect(upNextLine(next, NOW)).toBe("395 km · Pickup Dec 11, 7:00 AM EST · Sobeys DC Vaughan");
+    expect(upNextLine(next, NOW)).toBe("395 km · Sobeys DC Vaughan\nAppointment Fri, Dec 11 · 7:00 AM EST");
+    // Summer: EDT.
+    expect(upNextLine({ ...next, pickup: { ...next.pickup, appointmentAt: "2026-07-11T11:00:00Z" } }, NOW)).toBe("395 km · Sobeys DC Vaughan\nAppointment Sat, Jul 11 · 7:00 AM EDT");
   });
 
   it("groups Done loads by day, newest first", () => {
@@ -279,6 +284,23 @@ describe("Today: your load now and up next", () => {
   });
 });
 
+describe("Rio Panjeta Trucking, load 4903116-1 (2026-12-10): one appointment, one time, in the stop's zone", () => {
+  // Swedesboro NJ delivery, Dec 10 10:30 AM EST; the driver's phone and the company are on Pacific time.
+  const l = { id: "x", reference: "4903116-1", status: "in_transit", notes: null, stopIndex: 1, pickup: { name: "P", address: "Brampton, ON", lat: 43.7, lon: -79.76, appointmentAt: "2026-12-09T13:00:00Z" }, delivery: { name: null, address: "1771 Oldmans Creek Road, Swedesboro, NJ", lat: 39.74, lon: -75.33, appointmentAt: "2026-12-10T15:30:00Z" }, deliveredAt: null, units: "imperial", eta: null } as DriverLoad;
+  const stop = { ...l.delivery, kind: "delivery" as const };
+  it("the Today card names the zone before, and turns red with Missed after", () => {
+    expect(arrivalLine(l, stop, Date.parse("2026-12-09T20:00:00Z"))).toEqual({ text: "Appointment Thu, Dec 10 · 10:30 AM EST", verdict: null, late: false });
+    expect(arrivalLine(l, stop, Date.parse("2026-12-10T14:00:00Z"))?.text).toBe("Appointment Today · 10:30 AM EST");
+    const after = Date.parse("2026-12-10T16:42:00Z");
+    expect(loadPill(l, true, after)).toMatchObject({ meaning: "late", label: "Late" });
+    expect(arrivalLine(l, stop, after)).toEqual({ text: "Appointment Today · 10:30 AM EST", verdict: "Missed 10:30 AM EST appt · 1 h 12 min ago", late: true });
+    // A fresh ETA that still says "on time" can't hide a passed appointment.
+    const eta = { target: "delivery" as const, at: "2026-12-10T15:20:00Z", distanceM: 1000, lateByMinutes: -10, late: false };
+    expect(loadPill({ ...l, eta }, true, after).label).toBe("Late");
+    expect(arrivalLine({ ...l, eta }, stop, after)?.verdict).toBe("Missed 10:30 AM EST appt · 1 h 12 min ago");
+  });
+});
+
 describe("late against the appointment without an ETA", () => {
   const NOW = Date.parse("2026-12-10T10:00:00Z");
   const l = (status: string, appt: string | null, eta: DriverLoad["eta"] = null) =>
@@ -289,7 +311,7 @@ describe("late against the appointment without an ETA", () => {
     const x = l("in_transit", "2026-12-10T09:00:00Z");
     expect(minutesPastAppointment(x, stop(x), NOW)).toBe(60);
     expect(loadPill(x, true, NOW).label).toBe("Late");
-    expect(arrivalLine(x, stop(x), NOW)).toEqual({ text: "Appointment 4:00 AM EST", verdict: "About 1 h late", late: true });
+    expect(arrivalLine(x, stop(x), NOW)).toEqual({ text: "Appointment Today · 4:00 AM EST", verdict: "Missed 4:00 AM EST appt · 1 h ago", late: true });
   });
 
   it("not late when arrived, within the grace minutes, or with no appointment", () => {
@@ -300,7 +322,7 @@ describe("late against the appointment without an ETA", () => {
 
   it("puts appointment, ETA and the verdict on one line", () => {
     const x = l("in_transit", "2026-12-10T12:00:00Z", { target: "delivery", at: "2026-12-10T11:40:00Z", distanceM: 50_000, lateByMinutes: -20, late: false });
-    expect(arrivalLine(x, stop(x), NOW)).toEqual({ text: "Appointment 7:00 AM EST · ETA 6:40 AM EST", verdict: "On time", late: false });
+    expect(arrivalLine(x, stop(x), NOW)).toEqual({ text: "Appointment Today · 7:00 AM EST · ETA 6:40 AM EST", verdict: "On time", late: false });
     expect(arrivalLine(l("in_transit", null), stop(l("in_transit", null)), NOW)).toBeNull();
   });
 });

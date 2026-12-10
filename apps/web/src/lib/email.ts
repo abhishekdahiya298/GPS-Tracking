@@ -1,6 +1,7 @@
 import { RENEWAL_TYPE_LABEL, renewalDueText, type RenewalType } from "@rio-gps/core/renewals";
 import { dateFormatter, zoneLabel, type TimeFormat } from "@rio-gps/core/timezones";
 import { units, type UnitSystem } from "@rio-gps/core";
+import { stopClockText, viewerTime } from "@rio-gps/core/stop-time";
 import { getServerEnv } from "./env";
 import { logger } from "./logger";
 
@@ -280,10 +281,21 @@ export function alertEmail(
   const u = units(unitSystem);
   const ref = typeof ev.details?.reference === "string" ? ev.details.reference : null;
   const who = ref ? `Load ${ref}` : (ev.vehicleName ?? "A device");
-  const what = ALERT_LABEL[ev.type] ?? ev.type;
+  const target = typeof ev.details?.target === "string" ? ev.details.target : "";
+  const missed = ev.type === "load_late" && ev.details?.missed === true;
+  const what = missed ? `missed its ${target ? `${target} ` : ""}appointment` : (ALERT_LABEL[ev.type] ?? ev.type);
   const extra: string[] = [];
   if (ev.details?.stop) extra.push(`At: ${String(ev.details.stop)}`);
-  if (typeof ev.details?.lateByMinutes === "number") extra.push(`About ${delayText(ev.details.lateByMinutes)} after the ${String(ev.details.target ?? "")} appointment`.replace(" the  appointment", " the appointment"));
+  // The appointment in the stop's own zone with its abbreviation, the reader's clock only as a second note.
+  const appt = typeof ev.details?.appointmentAt === "string" ? ev.details.appointmentAt : null;
+  const apptZone = typeof ev.details?.timeZone === "string" ? ev.details.timeZone : null;
+  if (appt && apptZone) {
+    const place = { timeZone: apptZone };
+    const yours = viewerTime(place, appt, time.timeZone, time.timeFormat);
+    extra.push(`Appointment: ${stopClockText(place, appt, { format: time.timeFormat, now: ev.occurredAt })}${yours ? ` (${yours})` : ""}`);
+  }
+  if (missed && typeof ev.details?.minutesAgo === "number") extra.push(`The appointment passed ${delayText(ev.details.minutesAgo)} ago and the ${target || "stop"} isn't reached yet.`);
+  else if (typeof ev.details?.lateByMinutes === "number") extra.push(`About ${delayText(ev.details.lateByMinutes)} after the ${target} appointment`.replace(" the  appointment", " the appointment"));
   if (ev.details?.geofence) extra.push(`Zone: ${String(ev.details.geofence)}`);
   if (typeof ev.details?.speedKph === "number") extra.push(`Speed: ${u.fmtSpeed(ev.details.speedKph)} (limit ${u.fmtSpeed(Number(ev.details.limitKph))})`);
   const when = dateFormatter(time.timeZone, time.timeFormat).full(ev.occurredAt); // e.g. "Sep 25, 2026, 3:52:07 PM EDT"

@@ -1,6 +1,7 @@
 import { formatLoadDistance, LATE_GRACE_MINUTES, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
 import { loadProgress, progressLine, wholeDistance, type LoadProgressInput } from "@rio-gps/core/load-progress";
 import { stopTime, stopZone } from "@rio-gps/core/stop-time";
+import { appointmentStatus, appointmentWords, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { addDays } from "@rio-gps/core/timezones";
 import { isDateOnly } from "@rio-gps/core/dates";
 /**
@@ -442,7 +443,7 @@ export function loadPill(l: DriverLoad, current: boolean, now = Date.now()): { m
   if ((l.status === "invited" || l.status === "tracking") && !current) return { meaning: "starts_later", label: "Starts later", detail: null };
   if (l.paused) return { meaning: "location_off", label: "Sharing paused", detail: null };
   if (l.stale) return l.byPhone ? { meaning: "location_off", label: "No location", detail: null } : { meaning: "no_signal", label: "No signal", detail: null };
-  if (l.eta?.late || (!l.eta && minutesPastAppointment(l, nextStopOf(l), now) !== null)) return { meaning: "late", label: "Late", detail: null };
+  if (l.eta?.late || isAppointmentLate(driverAppointment(l, now)) || (!l.eta && minutesPastAppointment(l, nextStopOf(l), now) !== null)) return { meaning: "late", label: "Late", detail: null };
   if (l.status === "at_pickup") return { meaning: "at_pickup", label: "At pickup", detail: null };
   if (l.status === "at_delivery") return { meaning: "at_delivery", label: "At delivery", detail: null };
   const pos = l.lastPosition;
@@ -467,15 +468,29 @@ function lateWords(min: number): string {
   return `About ${hoursMinutes(m)} late`;
 }
 
-/** Same calendar day in the stop's zone. */
-function sameDay(p: Place, a: number, b: number): boolean {
-  const f = new Intl.DateTimeFormat("en-CA", { timeZone: stopZone(place(p)), year: "numeric", month: "2-digit", day: "2-digit" });
-  return f.format(new Date(a)) === f.format(new Date(b));
+
+/** A time at a stop in its own zone (ETAs, delivered): "1:30 PM EST" today there, "Fri, Dec 11 · 7:00 AM EST" on another day. */
+export function stopClock(p: Place, iso: string, now = Date.now()): string {
+  return stopTime(place(p), iso, "12h", true, now);
 }
 
-/** A time at a stop in its own zone: "1:30 PM EST" today, "Dec 11, 7:00 AM EST" on another day. */
-export function stopClock(p: Place, iso: string, now = Date.now()): string {
-  return stopTime(place(p), iso, "12h", sameDay(p, Date.parse(iso), now));
+/** An appointment at a stop, always with its day and zone: "Today · 10:30 AM EST", "Fri, Dec 11 · 7:00 AM EST". */
+export function apptClock(p: Place, iso: string, now = Date.now()): string {
+  return stopTime(place(p), iso, "12h", false, now);
+}
+
+/** The next stop's appointment as core sees it (on time, late, missed), worked out on the phone. */
+export function driverAppointment(l: DriverLoad, now = Date.now()): AppointmentStatus | null {
+  const pl = (p: Place & { appointmentAt?: string | null }) => ({ ...place(p), appointmentAt: p.appointmentAt ?? null });
+  return appointmentStatus({ status: l.status as LoadStatus, stopIndex: l.stopIndex, pickup: pl(l.pickup), delivery: pl(l.delivery), intermediateStops: l.intermediateStops, eta: l.eta }, now);
+}
+
+/** "Missed 10:30 AM EST appt · 1 h 12 min ago" when the next stop's appointment passed unreached; else null. */
+export function missedWords(l: DriverLoad, now = Date.now()): string | null {
+  const a = driverAppointment(l, now);
+  if (a?.state !== "missed") return null;
+  const pl = (p: Place) => place(p);
+  return appointmentWords({ pickup: pl(l.pickup), delivery: pl(l.delivery), intermediateStops: l.intermediateStops }, a, { now });
 }
 
 /** Arrived at this stop already (the load is at it, or past it). */
@@ -502,10 +517,13 @@ export function minutesPastAppointment(l: DriverLoad, stop: { kind: "pickup" | "
  */
 export function etaWords(l: DriverLoad, stop: (Place & { kind?: "pickup" | "delivery"; appointmentAt?: string | null }) | null, now = Date.now()): { eta: string | null; verdict: string | null; late: boolean } | null {
   if (!stop) return null;
+  // Passed and not reached: "Missed 10:30 AM EST appt · 1 h 12 min ago", whatever the ETA says.
+  const missed = missedWords(l, now);
   if (!l.eta) {
     const past = stop.kind ? minutesPastAppointment(l, { kind: stop.kind, appointmentAt: stop.appointmentAt ?? null }, now) : null;
-    return past === null ? null : { eta: null, verdict: lateWords(past), late: true };
+    return past === null ? null : { eta: null, verdict: missed ?? lateWords(past), late: true };
   }
+  if (missed) return { eta: `ETA ${stopClock(stop, l.eta.at, now)}`, verdict: missed, late: true };
   const eta = `ETA ${stopClock(stop, l.eta.at, now)}`;
   const by = l.eta.lateByMinutes;
   if (by === null) return { eta, verdict: null, late: false };
@@ -515,7 +533,7 @@ export function etaWords(l: DriverLoad, stop: (Place & { kind?: "pickup" | "deli
 /** One line for the next stop: "Appointment 4:00 AM EST · ETA 5:10 AM EST · About 1 h 10 min late". */
 export function arrivalLine(l: DriverLoad, stop: (Place & { kind?: "pickup" | "delivery"; appointmentAt?: string | null }) | null, now = Date.now()): { text: string; verdict: string | null; late: boolean } | null {
   if (!stop) return null;
-  const appt = stop.appointmentAt ? `Appointment ${stopClock(stop, stop.appointmentAt, now)}` : null;
+  const appt = stop.appointmentAt ? `Appointment ${apptClock(stop, stop.appointmentAt, now)}` : null;
   const e = etaWords(l, stop, now);
   const text = [appt, e?.eta].filter(Boolean).join(" · ");
   if (!text && !e?.verdict) return null;
@@ -537,10 +555,14 @@ export function stopOfText(l: DriverLoad): string | null {
   return p.stopCount > 2 ? `Stop ${p.stopNumber} of ${p.stopCount}` : null;
 }
 
-/** Up next (D4): "395 km · Pickup Fri, Dec 11, 7:00 AM · Sobeys DC Vaughan". */
+/**
+ * Up next (D4), two lines: "395 km · Sobeys DC Vaughan" and the pickup appointment in the pickup's
+ * own zone with its day, "Appointment Fri, Dec 11 · 7:00 AM EST" (never a bare clock).
+ */
 export function upNextLine(l: DriverLoad, now = Date.now()): string {
   const first = l.pickup;
-  return [loadMiles(l), first.appointmentAt ? `Pickup ${stopClock(first, first.appointmentAt, now)}` : null, placeName(first)].filter(Boolean).join(" · ");
+  const where = [loadMiles(l), placeName(first)].filter(Boolean).join(" · ");
+  return first.appointmentAt ? `${where}\nAppointment ${apptClock(first, first.appointmentAt, now)}` : where;
 }
 
 /** The first line under a load's reference: "Maple Leaf Foods · from Dhillon Transport". */

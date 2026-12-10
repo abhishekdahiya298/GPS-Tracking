@@ -1,7 +1,7 @@
-import { stopTime, etaStop } from "@rio-gps/core/stop-time";
+import { stopTime, etaStop, viewerTime, type StopPlace } from "@rio-gps/core/stop-time";
+import { appointmentStatus, appointmentWords, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { deliveryPunctuality, type LoadDistance } from "@rio-gps/core/loads";
 import { driverLastSeen, driverStatus, sinceText } from "@rio-gps/core/driver-status";
-import { zoneAbbr } from "@rio-gps/core/timezones";
 import { durationText } from "../trips/model";
 /**
  * Loads for owners and brokers (web /api/loads): the shapes the server sends, and the plain words
@@ -98,12 +98,34 @@ export interface LoadState {
   attention: boolean;
 }
 
-export function loadState(l: Pick<LoadSummary, "status" | "stale" | "sharingStopped" | "eta" | "trackingMode" | "driverName" | "vehicle">): LoadState {
+type ApptFields = Partial<Pick<LoadSummary, "pickup" | "delivery" | "intermediateStops" | "stopIndex">>;
+
+/**
+ * The next stop's appointment, worked out on the phone (core appointmentStatus) so it turns late the
+ * minute it passes, between refreshes: on time, late (ETA past it) or missed (passed, not reached).
+ */
+export function loadAppointment(l: Pick<LoadSummary, "status" | "eta"> & ApptFields, now = Date.now()): AppointmentStatus | null {
+  if (!l.pickup || !l.delivery) return null;
+  return appointmentStatus({ status: l.status, stopIndex: l.stopIndex, pickup: l.pickup, delivery: l.delivery, intermediateStops: l.intermediateStops, eta: l.eta }, now);
+}
+
+/** Late: the ETA says so, or the appointment passed and the stop isn't reached. */
+export const isLoadLate = (l: Pick<LoadSummary, "status" | "eta"> & ApptFields, now = Date.now()): boolean => Boolean(l.eta?.late) || isAppointmentLate(loadAppointment(l, now));
+
+/** "Missed 10:30 AM EST appt · 1 h 12 min ago" when the next stop's appointment passed; else null. */
+export function missedText(l: Pick<LoadSummary, "status" | "eta"> & ApptFields, now = Date.now()): string | null {
+  const a = loadAppointment(l, now);
+  return a?.state === "missed" && l.pickup && l.delivery ? appointmentWords({ pickup: l.pickup, delivery: l.delivery, intermediateStops: l.intermediateStops }, a, { now }) : null;
+}
+
+export function loadState(l: Pick<LoadSummary, "status" | "stale" | "sharingStopped" | "eta" | "trackingMode" | "driverName" | "vehicle"> & ApptFields, now = Date.now()): LoadState {
   if (l.status === "delivered") return { label: "Delivered", tone: "neutral", attention: false };
   if (l.status === "cancelled") return { label: "Cancelled", tone: "neutral", attention: false };
   if (l.status === "declined") return { label: "Declined", tone: "bad", attention: true };
   if (l.sharingStopped) return { label: "Sharing stopped", tone: "bad", attention: true };
   if (l.stale) return { label: l.trackingMode === "vehicle" ? "No signal" : "Location off", tone: "bad", attention: true };
+  // The appointment passed and the stop isn't reached: Late, never a green "In transit" (2026-12-10).
+  if (loadAppointment(l, now)?.state === "missed") return { label: "Late", tone: "bad", attention: true };
   if (l.status === "invited") return { label: l.trackingMode === "phone" ? "Waiting for driver" : "Not started", tone: "warn", attention: false };
   // How late, like the load page: "About 25 min late".
   if (l.eta?.late) return { label: l.eta.lateByMinutes != null ? `About ${durationText(Math.round(l.eta.lateByMinutes))} late` : "Late", tone: "bad", attention: true };
@@ -130,8 +152,12 @@ export function stopTown(s: Pick<LoadStop, "address" | "name">): string {
   return stopName(s);
 }
 
-/** "3:40 PM" today, "Wed 3:40 PM" on any other day (so an old appointment never reads as today's). */
+/**
+ * With a zone: "3:40 PM EST" today there, "Wed, Dec 9 · 3:40 PM EST" on any other day (core
+ * stopTime: the zone is always named). Without one: "3:40 PM" / "Wed 3:40 PM" on the phone's clock.
+ */
 export function time(iso: string, tz?: string, now = new Date()): string {
+  if (tz) return stopTime({ timeZone: tz }, iso, "12h", true, now);
   const d = new Date(iso);
   const zone = tz ? { timeZone: tz } : {};
   const clock = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...zone });
@@ -141,13 +167,24 @@ export function time(iso: string, tz?: string, now = new Date()): string {
 }
 
 /** "ETA 3:40 PM", or the appointment when there is no ETA yet. */
-export function etaText(l: Pick<LoadSummary, "eta" | "status" | "intermediateStops" | "stopIndex" | "pickup" | "delivery" | "updatedAt"> & { endedAt?: string | null }, _tz?: string): string {
-  if (l.status === "delivered") return `Delivered ${stopTime(l.delivery, l.endedAt ?? l.updatedAt)}`;
+export function etaText(l: Pick<LoadSummary, "eta" | "status" | "intermediateStops" | "stopIndex" | "pickup" | "delivery" | "updatedAt"> & { endedAt?: string | null }, _tz?: string, now = Date.now()): string {
+  if (l.status === "delivered") return `Delivered ${stopTime(l.delivery, l.endedAt ?? l.updatedAt, "12h", false, now)}`;
   if (isEnded(l.status)) return "";
-  if (l.eta) return `ETA ${stopTime(etaStop(l), l.eta.at)}`;
+  const missed = missedText(l, now);
+  if (missed) return missed;
+  if (l.eta) return `ETA ${stopTime(etaStop(l), l.eta.at, "12h", true, now)}`;
   const next = l.intermediateStops?.[(l.stopIndex ?? 0) - 1] ?? (l.status === "invited" || l.status === "tracking" || l.status === "at_pickup" ? l.pickup : l.delivery);
-  if (next.appointmentAt) return `${next === l.pickup ? "Pickup" : "Appt"} ${stopTime(next, next.appointmentAt)}`;
+  if (next.appointmentAt) return `${next === l.pickup ? "Pickup" : "Appt"} ${stopTime(next, next.appointmentAt, "12h", false, now)}`;
   return "";
+}
+
+/**
+ * An appointment line for a stop: "Appt Thu, Dec 10 · 10:30 AM EST", and when the viewer's zone
+ * reads differently a second line "7:30 AM PST your time" (never instead of the stop's time).
+ */
+export function apptWhen(prefix: string, stop: StopPlace, at: string, viewerZone?: string | null, now = Date.now()): string {
+  const yours = viewerTime(stop, at, viewerZone);
+  return `${prefix ? `${prefix} ` : ""}${stopTime(stop, at, "12h", false, now)}${yours ? `\n${yours}` : ""}`;
 }
 
 /** Who moves it: "Arjun Singh · Truck 101", "Arjun · Maple Haul", or "No driver yet". */
@@ -199,7 +236,7 @@ export function countLoads(loads: LoadSummary[]): Record<LoadFilter, number> & {
     waiting: open.filter((l) => l.status === "invited").length,
     done: loads.length - open.length,
     onTime: open.filter((l, i) => l.status !== "invited" && !states[i]!.attention).length,
-    late: open.filter((l) => !!l.eta?.late).length,
+    late: open.filter((l) => isLoadLate(l)).length,
     off: open.filter((l) => l.stale || l.sharingStopped).length
   };
 }
@@ -231,14 +268,12 @@ export const eventText = (type: string): string => EVENT_WORDS[type] ?? type.rep
  * "Arrived 9:02 AM · Left 9:48 AM EST" for one stop, from the timeline, in the stop's zone (named,
  * like the "Appt … EST" next to it).
  */
-export function stopTimes(events: LoadEvent[], stop: "pickup" | "delivery", tz?: string): string | null {
+export function stopTimes(events: LoadEvent[], stop: "pickup" | "delivery", tz?: string, now = new Date()): string | null {
   const arrived = events.find((e) => e.type === `arrived_${stop}`);
   const left = events.find((e) => e.type === `departed_${stop}`);
-  const parts = [arrived ? `Arrived ${time(arrived.at, tz)}` : null, left ? `Left ${time(left.at, tz)}` : null].filter(Boolean);
-  if (!parts.length) return null;
-  const at = (left ?? arrived)!.at;
-  const zone = tz ? zoneAbbr(tz, new Date(at)) : "";
-  return `${parts.join(" · ")}${zone ? ` ${zone}` : ""}`;
+  // Each time in the stop's zone, named: "Arrived 9:02 AM EST · Left 9:48 AM EST".
+  const parts = [arrived ? `Arrived ${time(arrived.at, tz, now)}` : null, left ? `Left ${time(left.at, tz, now)}` : null].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
 }
 
 /** Driver list rows on the owner app (web /api/drivers). */

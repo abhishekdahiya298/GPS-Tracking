@@ -1,4 +1,6 @@
-import { estimateLoadEta, isLoadEnded, isLoadTracking, LOAD_STALE_MINUTES, advanceRoute, orderedStops, type LoadEventType, type LoadStatus } from "@rio-gps/core/loads";
+import { estimateLoadEta, etaPositionFresh, isLoadEnded, isLoadTracking, LOAD_STALE_MINUTES, advanceRoute, orderedStops, type LoadEventType, type LoadStatus } from "@rio-gps/core/loads";
+import { appointmentStatus, shouldAlertAppointment, stopAtIndex, type AppointmentStatus } from "@rio-gps/core/appointments";
+import { stopZone } from "@rio-gps/core/stop-time";
 import type { LoadAlertType } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -196,10 +198,28 @@ export async function updateLoadsForDevicePosition(device: { id: string; organiz
 
 const LOAD_CHECK_LOCK_KEY = 72_610_026;
 
+/** The next stop's appointment when it is late or missed and worth an alert (core shouldAlertAppointment), else null. */
+export function lateAppointment(r: Pick<LoadRow, "status" | "stopIndex" | "intermediateStops" | "pickupAppointmentAt" | "deliveryAppointmentAt">, etaAt: Date | null, now: Date): AppointmentStatus | null {
+  const a = appointmentStatus({ status: r.status, stopIndex: r.stopIndex, pickup: { appointmentAt: r.pickupAppointmentAt }, delivery: { appointmentAt: r.deliveryAppointmentAt }, intermediateStops: r.intermediateStops, eta: etaAt ? { at: etaAt } : null }, now);
+  return shouldAlertAppointment(a) ? a : null;
+}
+
+/** The driver's one push for a late or missed stop (lib/load-late-push.ts). Never throws. */
+async function notifyDriverLate(r: LoadRow, appt: AppointmentStatus, now: Date): Promise<void> {
+  try {
+    const { pushDriverLate } = await import("./load-late-push");
+    await pushDriverLate(r, appt, now);
+  } catch (err) {
+    logger.error("load.driver_late_push_failed", { loadId: r.id }, err);
+  }
+}
+
 /**
  * Once a minute (single runner): for every load being tracked and not paused,
  * - "no signal": no position for LOAD_STALE_MINUTES (counted from acceptance when there is none yet), raised once until a position arrives;
- * - "running late": the estimate is past the next stop's appointment (plus grace), raised once per stop.
+ * - "running late" / "missed appointment" (core appointments): the estimate is past the next stop's
+ *   appointment, or the appointment itself has passed, plus grace; raised once per stop, with one
+ *   push to the driver.
  */
 export async function runLoadChecks(now = new Date()): Promise<number> {
   const db = getDb();
@@ -219,31 +239,58 @@ export async function runLoadChecks(now = new Date()): Promise<number> {
         )
       )
       .limit(5_000);
-    const out: { row: LoadRow; alert: LoadAlert }[] = [];
+    const out: { row: LoadRow; alert: LoadAlert; appt?: AppointmentStatus }[] = [];
     for (const r of rows) {
       const since = r.lastPositionAt ?? r.acceptedAt ?? r.createdAt;
       if (!r.staleAlertedAt && now.getTime() - since.getTime() > LOAD_STALE_MINUTES * 60_000) {
         await tx.update(l).set({ staleAlertedAt: now }).where(eq(l.id, r.id));
         out.push({ row: r, alert: { type: "load_no_signal", at: now, latitude: r.lastLat, longitude: r.lastLon, details: { minutes: Math.round((now.getTime() - since.getTime()) / 60_000) } } });
       }
-      if (r.lastLat !== null && r.lastLon !== null && r.lastPositionAt) {
-        const eta = estimateLoadEta(
-          r.status,
-          { latitude: r.lastLat, longitude: r.lastLon },
-          r.lastPositionAt,
-          { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt },
-          { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt },
-          r.intermediateStops[r.stopIndex - 1]
-        );
-        if (eta?.late && r.lateAlertTarget !== eta.target) {
-          await tx.update(l).set({ lateAlertTarget: eta.target }).where(eq(l.id, r.id));
-          out.push({ row: r, alert: { type: "load_late", at: now, latitude: r.lastLat, longitude: r.lastLon, details: { target: eta.target, lateByMinutes: eta.lateByMinutes, etaAt: eta.eta.toISOString() } } });
-        }
+      // Running late / missed appointment (core appointments): once per stop, the company's alert and
+      // the driver's push together. lateAlertTarget is cleared when the load moves on to the next stop.
+      const raw =
+        r.lastLat !== null && r.lastLon !== null && r.lastPositionAt && etaPositionFresh(r.lastPositionAt, now)
+          ? estimateLoadEta(
+              r.status,
+              { latitude: r.lastLat, longitude: r.lastLon },
+              r.lastPositionAt,
+              { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt },
+              { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt },
+              r.intermediateStops[r.stopIndex - 1]
+            )
+          : null;
+      const appt = lateAppointment(r, raw ? raw.eta : null, now);
+      if (appt && r.lateAlertTarget !== appt.kind) {
+        await tx.update(l).set({ lateAlertTarget: appt.kind }).where(eq(l.id, r.id));
+        const stop = stopAtIndex({ pickup: { latitude: r.pickupLat, longitude: r.pickupLon, timeZone: r.pickupTimeZone }, delivery: { latitude: r.deliveryLat, longitude: r.deliveryLon, timeZone: r.deliveryTimeZone }, intermediateStops: r.intermediateStops }, appt.stopIndex)?.stop ?? null;
+        out.push({
+          row: r,
+          appt,
+          alert: {
+            type: "load_late",
+            at: now,
+            latitude: r.lastLat,
+            longitude: r.lastLon,
+            details: {
+              target: appt.kind,
+              stopIndex: appt.stopIndex,
+              missed: appt.state === "missed",
+              appointmentAt: appt.appointmentAt,
+              timeZone: stopZone(stop),
+              lateByMinutes: appt.lateByMinutes,
+              ...(appt.minutesAgo !== null ? { minutesAgo: appt.minutesAgo } : {}),
+              ...(raw ? { etaAt: raw.eta.toISOString() } : {})
+            }
+          }
+        });
       }
     }
     return out;
   });
-  for (const p of pending) await raiseLoadAlerts(p.row, [p.alert]);
+  for (const p of pending) {
+    await raiseLoadAlerts(p.row, [p.alert]);
+    if (p.appt) await notifyDriverLate(p.row, p.appt, now);
+  }
   return pending.length;
 }
 

@@ -83,3 +83,15 @@ describe("packet and driver reset emails use the branded layout (bug 15)", () =>
     expect(m.template).toBe("driver_password_reset");
   });
 });
+
+describe("missed appointment alert email (2026-12-10)", () => {
+  it("names the appointment in the stop's zone, the reader's clock only in brackets", () => {
+    const details = { reference: "4903116-1", target: "delivery", missed: true, minutesAgo: 72, lateByMinutes: 72, appointmentAt: "2026-12-10T15:30:00Z", timeZone: "America/New_York" };
+    const m = alertEmail("a@x.test", "A", { type: "load_late", ruleName: "Load 4903116-1", vehicleName: null, occurredAt: "2026-12-10T16:42:00Z", latitude: null, longitude: null, details }, "https://x/loads/1", "imperial", { timeZone: "America/Los_Angeles", timeFormat: "12h" });
+    expect(m.subject).toBe("RIO GPS alert: Load 4903116-1 missed its delivery appointment");
+    expect(m.text).toContain("Appointment: 10:30 AM EST (7:30 AM PST your time)");
+    expect(m.text).toContain("The appointment passed 1 h 12 min ago and the delivery isn't reached yet.");
+    const same = alertEmail("a@x.test", "A", { type: "load_late", ruleName: "Load 4903116-1", vehicleName: null, occurredAt: "2026-12-10T16:42:00Z", latitude: null, longitude: null, details }, "https://x/loads/1", "imperial", { timeZone: "America/Toronto", timeFormat: "12h" });
+    expect(same.text).toContain("Appointment: 10:30 AM EST\n");
+  });
+});

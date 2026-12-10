@@ -27,6 +27,8 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `alerts.ts` | Alert rule evaluation helpers |
 | `phone.ts` | Canada/US +1 phone rules shared by server, web and app: `checkPhone`, `toE164`, `formatNational`, `displayPhone`, `countryOfAreaCode` (the web's `lib/phone.ts` `normalizePhone` wraps it) |
 | `timezones.ts` | Effective zone, DST-safe day ranges, curated Canada/US abbreviations |
+| `stop-time.ts` | Stop times, always in the stop's own zone with its abbreviation: `stopTime` ("Thu, Dec 10 · 10:30 AM EST" / "Today · 10:30 AM EST"), `stopHour`, `stopClockText`, `viewerTime` ("7:30 AM PST your time", a second line only), `stopZone` |
+| `appointments.ts` | Late / missed appointments: `appointmentStatus` (next stop not reached; missed after the 15-min grace), `appointmentWords` ("Missed 10:30 AM EST appt · 1 h 12 min ago"), `lateAlertWords`, `driverLateMessage`, `shouldAlertAppointment`, `etaWithAppointment` |
 | `renewals.ts`, `maintenance.ts`, `schedule.ts` | Due states and schedules |
 | `channels.ts` | Redis channel names: `rio:org:<id>:locations`, `:alerts`, `:seen` |
 | `identity.ts` | IMEI checks |

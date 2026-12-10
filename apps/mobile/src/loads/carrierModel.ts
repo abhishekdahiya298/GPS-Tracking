@@ -7,7 +7,7 @@ import { driverWork } from "@rio-gps/core/loads";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { etaStop, stopTime } from "@rio-gps/core/stop-time";
 import { loadMeaning, type ChipTone, type Meaning } from "../components/chipMeaning";
-import { agoText, deliveredAt, deliveredVerdict, driverState, isEnded, licenceDays, type DriverItem, type LoadSummary } from "./model";
+import { agoText, deliveredAt, deliveredVerdict, driverState, isEnded, licenceDays, missedText, type DriverItem, type LoadSummary } from "./model";
 import { durationText } from "../trips/model";
 
 /* ---------- Drivers (F3) ---------- */
@@ -196,32 +196,35 @@ export function inWhen(l: Pick<LoadSummary, "status" | "updatedAt" | "createdAt"
  * The line beside the progress bar: "Stop 2 of 4 · ETA 4:05 PM EST" with "On time" or "25 min late"
  * after it, "Stop 1 of 2 · at pickup", "no ETA, location is off", "Pickup Fri 8:00 AM", "Delivered 10:12 AM".
  */
-export function loadLine(l: LoadSummary): { text: string; after: { label: string; tone: ChipTone } | null } {
+export function loadLine(l: LoadSummary, now = Date.now()): { text: string; after: { label: string; tone: ChipTone } | null } {
   const count = (l.intermediateStops?.length ?? 0) + 2;
   const index = l.status === "delivered" ? count - 1 : typeof l.stopIndex === "number" ? Math.min(count - 1, Math.max(0, l.stopIndex)) : l.status === "in_transit" || l.status === "at_delivery" ? count - 1 : 0;
   const stop = `Stop ${index + 1} of ${count}`;
   if (l.status === "delivered") {
     const v = deliveredVerdict(l);
     const after = !v ? null : v.late ? { label: `${durationText(Math.round(v.lateByMinutes))} late`, tone: "bad" as const } : { label: "On time", tone: "good" as const };
-    return { text: `Delivered ${stopTime(l.delivery, deliveredAt(l), "12h", true)}`, after };
+    return { text: `Delivered ${stopTime(l.delivery, deliveredAt(l), "12h", true, now)}`, after };
   }
   if (l.status === "cancelled" || l.status === "declined") return { text: l.status === "cancelled" ? "Cancelled" : "Declined", after: null };
   if (l.status === "invited") {
     const at = l.pickup.appointmentAt;
-    return { text: at ? `Pickup ${stopTime(l.pickup, at)}` : "Not started", after: null };
+    return { text: at ? `Pickup ${stopTime(l.pickup, at, "12h", false, now)}` : "Not started", after: null };
   }
   if (l.stale || l.sharingStopped) return { text: `${stop} · no ETA, ${l.trackingMode === "vehicle" ? "no signal" : "location is off"}`, after: null };
   if (l.status === "at_pickup" || l.status === "at_delivery") return { text: `${stop} · at ${l.status === "at_pickup" ? "pickup" : "delivery"}`, after: null };
+  // "Missed 10:30 AM EST appt · 1 h 12 min ago": the appointment passed and the stop isn't reached.
+  const missed = missedText(l, now);
+  if (missed) return { text: stop, after: { label: missed, tone: "bad" } };
   if (!l.eta) return { text: stop, after: null };
-  const eta = `${stop} · ETA ${stopTime(etaStop(l), l.eta.at, "12h", true)}`;
+  const eta = `${stop} · ETA ${stopTime(etaStop(l), l.eta.at, "12h", true, now)}`;
   if (l.eta.late) return { text: eta, after: { label: l.eta.lateByMinutes != null ? `${durationText(Math.round(l.eta.lateByMinutes))} late` : "Late", tone: "bad" } };
   return { text: eta, after: l.eta.lateByMinutes != null ? { label: "On time", tone: "good" } : null };
 }
 
 /** The status pill of a load on the carrier's lists (F2): one word, its icon and colour. */
-export function carrierLoadPill(l: LoadSummary): { label: string; meaning: Meaning } {
+export function carrierLoadPill(l: LoadSummary, now = Date.now()): { label: string; meaning: Meaning } {
   if (needsDriver(l)) return { label: "Needs a driver", meaning: "needs_driver" };
-  const m = loadMeaning(l);
+  const m = loadMeaning(l, now);
   const label: Partial<Record<Meaning, string>> = {
     delivered: "Delivered",
     cancelled: "Cancelled",

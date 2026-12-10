@@ -218,3 +218,14 @@ describe("change driver on a load", () => {
     expect(isLoadDriver(load(), driver({ name: "Other", phone: "+14165550100" }))).toBe(false);
   });
 });
+
+describe("missed appointment on the carrier's cards (2026-12-10)", () => {
+  it("says Missed with the stop's time and zone instead of a green on-the-way line", async () => {
+    const { loadLine, carrierLoadPill } = await import("./carrierModel");
+    const nj = { name: null, address: "1771 Oldmans Creek Road, Swedesboro, NJ", latitude: 39.74, longitude: -75.33, radiusM: 500, appointmentAt: "2026-12-10T15:30:00Z" };
+    const l = { id: "x", reference: "4903116-1", status: "in_transit", stale: false, sharingStopped: false, eta: null, trackingMode: "vehicle", driverName: "G", driverPhone: null, vehicle: { id: "v", name: "Truck 12" }, stopIndex: 1, intermediateStops: [], updatedAt: "2026-12-10T12:00:00Z", createdAt: "2026-12-09T12:00:00Z", pickup: { ...nj, address: "Brampton, ON", latitude: 43.7, longitude: -79.76, appointmentAt: null }, delivery: nj } as never;
+    const after = Date.parse("2026-12-10T16:42:00Z");
+    expect(loadLine(l, after)).toEqual({ text: "Stop 2 of 2", after: { label: "Missed 10:30 AM EST appt · 1 h 12 min ago", tone: "bad" } });
+    expect(carrierLoadPill(l, after).meaning).toBe("late");
+  });
+});

@@ -21,6 +21,7 @@ import {
   type LoadStatus
 } from "@rio-gps/core/loads";
 import { phoneAppState, type PhoneAppState } from "@rio-gps/core/driver-status";
+import { appointmentStatus, etaWithAppointment, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { getDb, schema } from "@rio-gps/db";
 import { getPlatformSettings } from "./platform-settings";
 import { logger } from "./logger";
@@ -198,6 +199,8 @@ export interface LoadSummaryDto {
   /** Tracking, but no position for 30 minutes. */
   stale: boolean;
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  /** The next stop's appointment: on time, late (ETA past it) or missed (passed, not reached). Core appointmentStatus. */
+  appointment?: AppointmentStatus | null;
   /** When it was delivered, cancelled or declined (lists show this as the delivered time, like the detail). */
   endedAt: string | null;
   /** Delivered loads: on time or late against the delivery appointment (LATE_GRACE_MINUTES); null without one. */
@@ -267,7 +270,9 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
   const last = pos ? { latitude: pos.latitude, longitude: pos.longitude, accuracyM: pos.accuracyM, speedKph: pos.speedKph, at: pos.at.toISOString() } : null;
   const pickup = { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt };
   const delivery = { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt };
-  const eta = last && pos && !r.sharingStoppedAt && etaPositionFresh(pos.at, now) ? estimateLoadEta(r.status, last, pos.at, pickup, delivery, r.intermediateStops[r.stopIndex - 1]) : null;
+  const raw = last && pos && !r.sharingStoppedAt && etaPositionFresh(pos.at, now) ? estimateLoadEta(r.status, last, pos.at, pickup, delivery, r.intermediateStops[r.stopIndex - 1]) : null;
+  const appointment = appointmentStatus({ status: r.status, stopIndex: r.stopIndex, pickup, delivery, intermediateStops: r.intermediateStops, eta: raw ? { at: raw.eta } : null }, now);
+  const eta = etaWithAppointment(raw ? { target: raw.target, at: raw.eta.toISOString(), distanceM: raw.distanceM, lateByMinutes: raw.lateByMinutes, late: raw.late } : null, appointment);
   return {
     id: r.id,
     reference: r.reference,
@@ -290,7 +295,8 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     lastPosition: last,
     sharingStopped: r.sharingStoppedAt !== null && isLoadTracking(r.status),
     stale: signal.stale,
-    eta: eta ? { target: eta.target, at: eta.eta.toISOString(), distanceM: eta.distanceM, lateByMinutes: eta.lateByMinutes, late: eta.late } : null,
+    eta,
+    appointment,
     endedAt: r.endedAt?.toISOString() ?? null,
     delivered: deliveryPunctuality(r.status, r.endedAt, r.deliveryAppointmentAt),
     near: last ? nearestTown(last.latitude, last.longitude) : null,

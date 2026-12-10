@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLoads, driverState, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary, trialNotice, pastedStop } from "./model";
+import { apptWhen, countLoads, driverState, etaText, isLoadLate, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary, trialNotice, pastedStop } from "./model";
 
 const stop = (address: string, name: string | null = null) => ({ name, address, latitude: 43.6, longitude: -79.6, radiusM: 300, appointmentAt: null });
 const load = (over: Partial<LoadSummary> = {}): LoadSummary => ({
@@ -83,8 +83,10 @@ describe("stop times", () => {
       { type: "arrived_pickup", at: `${day}T14:02:00Z`, actorName: null, latitude: null, longitude: null },
       { type: "departed_pickup", at: `${day}T14:48:00Z`, actorName: null, latitude: null, longitude: null }
     ];
-    expect(stopTimes(ev, "pickup", "UTC")).toBe("Arrived 2:02 PM · Left 2:48 PM UTC");
-    expect(stopTimes(ev, "pickup", "America/Toronto")).toMatch(/^Arrived (\w{3} )?9:02 AM · Left (\w{3} )?9:48 AM E[SD]T$/);
+    expect(stopTimes(ev, "pickup", "UTC")).toBe("Arrived 2:02 PM UTC · Left 2:48 PM UTC");
+    expect(stopTimes(ev, "pickup", "America/Toronto")).toMatch(/^Arrived 9:02 AM E[SD]T · Left 9:48 AM E[SD]T$/);
+    // Another day at the stop: the day is named too.
+    expect(stopTimes(ev, "pickup", "America/Toronto", new Date(Date.parse(`${day}T14:02:00Z`) + 3 * 86_400_000))).toMatch(/^Arrived \w{3}, \w{3} \d{1,2} · 9:02 AM E[SD]T · Left/);
     expect(stopTimes(ev, "delivery", "UTC")).toBeNull();
   });
 });
@@ -134,8 +136,8 @@ describe("driverState", () => {
 describe("time", () => {
   it("shows only the clock today and adds the weekday on other days", () => {
     const now = new Date("2026-12-03T15:00:00Z");
-    expect(time("2026-12-03T18:30:00Z", "UTC", now)).not.toMatch(/^[A-Z][a-z]{2} /);
-    expect(time("2026-12-02T20:02:00Z", "UTC", now)).toMatch(/^Wed /);
+    expect(time("2026-12-03T18:30:00Z", "UTC", now)).toBe("6:30 PM UTC");
+    expect(time("2026-12-02T20:02:00Z", "UTC", now)).toBe("Wed, Dec 2 · 8:02 PM UTC");
   });
 });
 
@@ -156,4 +158,24 @@ it("spots a whole stop pasted at once", () => {
   expect(pastedStop("2651 Oldmans", "2651 Oldmans C")).toBe(false); // typing
   expect(pastedStop("", "Toronto Ontario Canada")).toBe(false); // no number: the type-ahead is enough
   expect(pastedStop("", "43.65, -79.38 something")).toBe(true);
+});
+
+describe("owner app: appointments in the stop's zone (2026-12-10, load 4903116-1)", () => {
+  // Swedesboro NJ delivery, Dec 10 10:30 AM EST; the company (and phone) on Pacific time.
+  const nj = { name: null, address: "1771 Oldmans Creek Road, Swedesboro, NJ 08085", latitude: 39.74, longitude: -75.33, radiusM: 500, appointmentAt: "2026-12-10T15:30:00Z" };
+  const l = { status: "in_transit", stale: false, sharingStopped: false, eta: null, trackingMode: "vehicle", driverName: "Gurpreet", vehicle: { id: "v", name: "Truck 12" }, stopIndex: 1, intermediateStops: [], updatedAt: "2026-12-10T12:00:00Z", pickup: { ...nj, address: "Brampton, ON", latitude: 43.7, longitude: -79.76, appointmentAt: "2026-12-09T13:00:00Z" }, delivery: nj } as unknown as LoadSummary;
+  it("the Stops line names the stop's zone and day; the company's clock is only a second line", () => {
+    expect(apptWhen("Appt", nj, nj.appointmentAt, "America/Los_Angeles", Date.parse("2026-12-09T20:00:00Z"))).toBe("Appt Thu, Dec 10 · 10:30 AM EST\n7:30 AM PST your time");
+    expect(apptWhen("Appt", nj, nj.appointmentAt, "America/New_York", Date.parse("2026-12-10T12:00:00Z"))).toBe("Appt Today · 10:30 AM EST");
+  });
+  it("before: In transit with the appointment; after: Late with Missed … ago", () => {
+    const before = Date.parse("2026-12-10T14:00:00Z");
+    expect(loadState(l, before)).toMatchObject({ label: "In transit", tone: "good" });
+    expect(etaText(l, undefined, before)).toBe("Appt Today · 10:30 AM EST");
+    const after = Date.parse("2026-12-10T16:42:00Z");
+    expect(loadState(l, after)).toEqual({ label: "Late", tone: "bad", attention: true });
+    expect(etaText(l, undefined, after)).toBe("Missed 10:30 AM EST appt · 1 h 12 min ago");
+    expect(isLoadLate(l, after)).toBe(true);
+    expect(loadState({ ...l, status: "at_delivery" }, after).label).toBe("At delivery");
+  });
 });

@@ -7,6 +7,8 @@
  */
 import type { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import type { FleetState } from "../fleet/model";
+import { appointmentStatus, type AppointmentLoad } from "@rio-gps/core/appointments";
+import type { LoadStatus } from "@rio-gps/core/loads";
 
 /** Colour pairs for status pills and status filter chips. Text on its tint is at least 4.5:1. */
 export type ChipTone = "good" | "brand" | "warn" | "bad" | "neutral" | "quiet" | "idle" | "power" | "parked";
@@ -146,12 +148,14 @@ export function driverMeaning(key: string): Meaning {
  * The meaning of a load's status pill, the same order of checks as loadState: ended first,
  * then anything that needs someone (sharing stopped, no position, late), then where it is.
  */
-export function loadMeaning(l: { status: string; stale: boolean; sharingStopped: boolean; trackingMode: "phone" | "vehicle"; eta: { late: boolean } | null; driverName?: string | null; vehicle?: unknown }): Meaning {
+export function loadMeaning(l: { status: string; stale: boolean; sharingStopped: boolean; trackingMode: "phone" | "vehicle"; eta: { late: boolean; at?: string } | null; driverName?: string | null; vehicle?: unknown } & Partial<Pick<AppointmentLoad, "pickup" | "delivery" | "intermediateStops" | "stopIndex">>, now = Date.now()): Meaning {
   if (l.status === "delivered") return "delivered";
   if (l.status === "cancelled") return "cancelled";
   if (l.status === "declined") return "declined";
   if (l.sharingStopped) return "location_off";
   if (l.stale) return l.trackingMode === "vehicle" ? "no_signal" : "location_off";
+  // The next stop's appointment passed and it isn't reached: late, whatever the ETA says (2026-12-10).
+  if (l.pickup && l.delivery && appointmentStatus({ status: l.status as LoadStatus, stopIndex: l.stopIndex, pickup: l.pickup, delivery: l.delivery, intermediateStops: l.intermediateStops, eta: l.eta?.at ? { at: l.eta.at } : null }, now)?.state === "missed") return "late";
   if (l.status === "invited") return l.trackingMode === "phone" ? "waiting" : "starts_later";
   if (l.eta?.late) return "late";
   if (l.status === "at_pickup") return "at_pickup";
