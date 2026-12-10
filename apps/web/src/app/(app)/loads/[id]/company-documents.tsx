@@ -1,8 +1,9 @@
 "use client";
-import { Download, Eye, FileText, Lock, Trash2, Upload } from "lucide-react";
+import { FileText, Lock, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DocumentList, DocumentRow } from "@/components/app/document-row";
 import { useTime } from "@/components/app/time-context";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -47,12 +48,14 @@ export function CompanyDocuments({ loadId, docs, canWrite, onChange }: { loadId:
       setBusy(null);
     }
   }
-  async function act(d: LoadDocumentDto, init: { method: "PATCH" | "DELETE"; json?: unknown }) {
+  async function act(d: LoadDocumentDto, init: { method: "PATCH" | "DELETE"; json?: unknown }, rethrow = false) {
     setBusy(d.id);
     try {
       onChange(await api<LoadPaperworkDto>(`/api/loads/${loadId}/documents/${d.id}`, init));
+      if (init.method === "DELETE") toast.success("Document removed");
     } catch (e) {
       toast.error(errorMessage(e));
+      if (rethrow) throw e;
     } finally {
       setBusy(null);
     }
@@ -68,43 +71,26 @@ export function CompanyDocuments({ loadId, docs, canWrite, onChange }: { loadId:
       </div>
       <p className="m-0 text-xs text-muted-foreground">Rate confirmation, invoice and other office files. Turn on “In packet” to add a file to the load packet you send.</p>
       {docs.length > 0 && (
-        <ul className="m-0 grid list-none gap-1.5 p-0">
+        <DocumentList className="gap-1.5">
           {docs.map((d) => (
-            <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-border bg-background px-2.5 py-2">
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
-                <FileText className="size-4" aria-hidden="true" />
-              </span>
-              <span className="grid min-w-0 flex-1 basis-40">
-                <b className="truncate text-ui">{d.label}</b>
-                <span className="truncate text-2xs text-muted-foreground">
-                  {d.fileName} · {t.dateTime(d.at)}
-                  {d.byName ? ` · ${d.byName}` : ""}
+            <DocumentRow
+              key={d.id}
+              title={d.label ?? d.fileName ?? "Document"}
+              meta={`${d.fileName} · ${t.dateTime(d.at)}${d.byName ? ` · ${d.byName}` : ""}`}
+              viewHref={url(d)}
+              downloadHref={url(d, true)}
+              busy={busy === d.id}
+              extra={
+                <span className="flex items-center gap-1.5 text-xs font-medium">
+                  <Switch checked={d.includeInPacket === true} disabled={!canWrite || busy === d.id} onCheckedChange={(v) => void act(d, { method: "PATCH", json: { includeInPacket: v } })} label={`Include ${d.label} in the load packet`} />
+                  In packet
                 </span>
-              </span>
-              <span className="flex items-center gap-1.5 text-xs font-medium">
-                <Switch checked={d.includeInPacket === true} disabled={!canWrite || busy === d.id} onCheckedChange={(v) => void act(d, { method: "PATCH", json: { includeInPacket: v } })} label={`Include ${d.label} in the load packet`} />
-                In packet
-              </span>
-              <span className="flex items-center">
-                <IconButton asChild label={`View ${d.label}`} size="icon-sm">
-                  <a href={url(d)} target="_blank" rel="noreferrer">
-                    <Eye aria-hidden="true" />
-                  </a>
-                </IconButton>
-                <IconButton asChild label={`Download ${d.label}`} size="icon-sm">
-                  <a href={url(d, true)}>
-                    <Download aria-hidden="true" />
-                  </a>
-                </IconButton>
-                {canWrite && (
-                  <IconButton label={`Remove ${d.label}`} size="icon-sm" className="text-danger" disabled={busy === d.id} onClick={() => void act(d, { method: "DELETE" })}>
-                    <Trash2 aria-hidden="true" />
-                  </IconButton>
-                )}
-              </span>
-            </li>
+              }
+              onRemove={canWrite ? () => act(d, { method: "DELETE" }, true) : undefined}
+              removeDescription="The file is deleted from this load and from the load packet. Download it first if you still need it."
+            />
           ))}
-        </ul>
+        </DocumentList>
       )}
       {!docs.length && <p className="m-0 rounded-lg border border-dashed border-border bg-background px-3 py-3 text-center text-xs text-muted-foreground">No company documents on this load yet.</p>}
       {canWrite && (
