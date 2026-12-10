@@ -22,12 +22,18 @@ type Meta = { ipAddress: string | null; userAgent: string | null };
 type Row = typeof schema.maintenanceItems.$inferSelect;
 
 const notFuture = (d: Date) => d.getTime() <= Date.now() + 5 * 60_000;
+/** A date the form must send: "Pick …" when it is missing, "… is not a real date" when it can't be read. */
+const requiredDate = (missing: string) =>
+  z.preprocess(
+    (v) => (v === undefined || v === null || v === "" ? undefined : v instanceof Date ? v : typeof v === "string" || typeof v === "number" ? new Date(v) : v),
+    z.date({ required_error: missing, invalid_type_error: missing })
+  );
 const itemFields = {
   vehicleId: z.string().uuid(),
   name: z.string().trim().min(1).max(120),
   intervalKm: z.number().int().min(1).max(1_000_000).nullable().default(null),
   intervalDays: z.number().int().min(1).max(3650).nullable().default(null),
-  lastServiceAt: z.coerce.date().refine(notFuture, "Last service can't be in the future"),
+  lastServiceAt: requiredDate("Pick the last service date.").refine(notFuture, "Last service can't be in the future"),
   lastServiceOdometerKm: z.number().int().min(0).max(10_000_000).nullable().default(null),
   notifyUserIds: z.array(z.string().uuid()).max(50).default([]),
   note: z.string().trim().max(500).nullable().default(null)

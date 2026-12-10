@@ -13,7 +13,7 @@ import { DriverDocsCard } from "./driver-docs-card";
 import { useMemo, useState, type ReactNode } from "react";
 import { LoadMap } from "@/components/app/load-map";
 import { RelativeTime } from "@/components/app/local-time";
-import { useTime } from "@/components/app/time-context";
+import { useNow, useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -28,15 +28,12 @@ import { AssignLoadDialog } from "../assign-load-dialog";
 import { APP_STATE } from "../driver-app-bits";
 import { DriverFormDialog, type VehicleOption } from "../driver-form-dialog";
 import { DriverAvatar } from "../drivers-view";
+import { licenseDays } from "../licence-dialog";
 
 type Tab = "overview" | "loads" | "paperwork" | "vehicles";
 type Range = 30 | 90 | 0;
 const ENDED = ["delivered", "cancelled", "declined"];
 
-function licenceDays(d: string | null): number | null {
-  if (!d) return null;
-  return Math.floor((new Date(`${d}T23:59:59`).getTime() - Date.now()) / 86_400_000);
-}
 
 export function DriverProfile({
   driver: d,
@@ -55,6 +52,7 @@ export function DriverProfile({
 }) {
   const router = useRouter();
   const t = useTime();
+  const clock = useNow();
   const u = useUnits();
   const [tab, setTab] = useState<Tab>("overview");
   const [range, setRange] = useState<Range>(30);
@@ -68,7 +66,7 @@ export function DriverProfile({
   const app = APP_STATE[d.app.state];
 
   // 30-day numbers from the load history.
-  const since = (days: number) => Date.now() - days * 86_400_000;
+  const since = (days: number) => clock - days * 86_400_000;
   const in30 = record.loads.filter((l) => Date.parse(l.createdAt) >= since(30) && l.status !== "cancelled");
   const delivered30 = in30.filter((l) => l.status === "delivered");
   const withAppt = delivered30.filter((l) => l.delivery.appointmentAt);
@@ -76,7 +74,7 @@ export function DriverProfile({
   const loadedMi = delivered30.reduce((a, l) => a + progress(l).total, 0);
   const missing = record.loads.filter((l) => l.status === "delivered" && (l.paperwork?.missing ?? 0) > 0);
   const history = useMemo(() => record.loads.filter((l) => range === 0 || Date.parse(l.createdAt) >= since(range)), [record.loads, range]); // eslint-disable-line react-hooks/exhaustive-deps
-  const licDays = licenceDays(d.licenseExpiresOn);
+  const licDays = licenseDays(d.licenseExpiresOn, t.dayKey(clock));
 
   function exportCsv() {
     const esc = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
@@ -185,7 +183,9 @@ export function DriverProfile({
       </div>
 
       {/* Tabs */}
-      <div role="tablist" aria-label="Driver" className="mb-4 flex gap-1 border-b border-border">
+      {/* Phones: the tabs scroll sideways and the two links wrap to their own line. */}
+      <div className="mb-4 flex flex-wrap items-end gap-x-2 border-b border-border">
+        <div role="tablist" aria-label="Driver" className="flex min-w-0 max-w-full gap-1 overflow-x-auto">
         {(
           [
             ["overview", "Overview", null],
@@ -194,12 +194,13 @@ export function DriverProfile({
             ["vehicles", "Vehicles driven", new Set(record.history.map((h) => h.vehicle.id)).size]
           ] as const
         ).map(([k, label, n]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k as Tab)} className={cn("-mb-px cursor-pointer border-0 border-b-2 bg-transparent px-3.5 py-2.5 text-[15px] font-semibold", tab === k ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k as Tab)} className={cn("shrink-0 cursor-pointer whitespace-nowrap border-0 border-b-2 bg-transparent px-3.5 py-2.5 text-[15px] font-semibold", tab === k ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
             {label}
             {n !== null && <span className="ml-1.5 tabular-nums text-muted-foreground">{n}</span>}
           </button>
         ))}
-        <span className="ml-auto flex items-center gap-1 self-center">
+        </div>
+        <span className="ml-auto flex items-center gap-1 self-center py-1">
           {(d.vehicle?.deviceId ?? d.app.phoneDeviceId) && (
             <Link href={`/trips?driver=${d.id}`} className="inline-flex items-center gap-1.5 px-2 text-sm font-semibold text-primary no-underline hover:underline">
               <History className="size-4" aria-hidden="true" /> Trip history

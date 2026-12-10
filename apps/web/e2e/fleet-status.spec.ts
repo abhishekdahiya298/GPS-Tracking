@@ -1,12 +1,13 @@
 import { test, expect } from "@playwright/test";
+import { ADMIN_STATE, e2eDir } from "./base-url";
 import { writeFileSync } from "node:fs";
 import { vehicleLiveState, VEHICLE_LIVE_LABEL } from "@rio-gps/core/vehicle-status";
 import { driverStatus } from "@rio-gps/core/driver-status";
 
 // Status correctness: the chip on /vehicles, /map and /drivers must match the core rules
 // applied to the JSON APIs (same session), and agree across pages.
-const OUT = "/tmp/agent-fleet/out";
-test.use({ storageState: "/tmp/agent-fleet/admin.json" });
+const OUT = e2eDir("fleet");
+test.use({ storageState: ADMIN_STATE });
 
 const VLABELS = ["Moving", "Idling", "Stopped", "Power cut", "Parked (unhooked)", "Unhooked", "No signal", "No GPS", "No data yet", "Parked"];
 const DLABELS = ["Driving", "Stopped", "Location off", "No signal", "Signed out", "Waiting for app"];

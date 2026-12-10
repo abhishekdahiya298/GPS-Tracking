@@ -76,7 +76,7 @@ export function useMenuPlanCard(): boolean {
   if (!plan) return false;
   // Early in a free trial nothing is sold: the card appears in the last days (Console → Sign-up → reminder days).
   if (trial) return trial.soon;
-  return (!plan.offers.some((o) => o.current) && plan.offers.length > 0);
+  return plan.canUpgrade && !plan.offers.some((o) => o.current) && plan.offers.length > 0;
 }
 
 export function MenuPlanCard({ light = false }: { light?: boolean }) {
@@ -106,7 +106,7 @@ export function MenuPlanCard({ light = false }: { light?: boolean }) {
       </div>
     );
   }
-  if (plan.offers.some((o) => o.current) || plan.offers.length === 0) return null;
+  if (!plan.canUpgrade || plan.offers.some((o) => o.current) || plan.offers.length === 0) return null;
   const days = plan.limits.historyDays;
   return (
     <div className={cn("relative mx-3 mt-2 grid gap-1.5 rounded-xl border px-3 py-2.5", box)}>
@@ -160,7 +160,8 @@ export function PlanBadge() {
     );
   }
   // Paid plans get no badge; free ones (or any with locks or limits) show it with Upgrade.
-  if (plan.offers.some((o) => o.current)) return null;
+  // The top plan (nothing higher to move to) never shows upsell.
+  if (!plan.canUpgrade || plan.offers.some((o) => o.current)) return null;
   if (plan.lockShown.length === 0 && Object.keys(plan.limits).length === 0) return null;
   const keys = KEYS.filter((k) => plan.limits[k] !== undefined);
   const full = keys.find((k) => plan.usage[k] >= plan.limits[k]!);
@@ -238,8 +239,8 @@ export function PlanBadge() {
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
-      <button type="button" onClick={() => requestUpgrade()} className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border-0 bg-[linear-gradient(135deg,#f59e0b,#d97706)] px-3 text-ui font-bold text-white shadow-sm hover:brightness-105">
-        <Sparkles className="size-3.5" aria-hidden="true" /> Upgrade
+      <button type="button" onClick={() => requestUpgrade()} aria-label="Upgrade" className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border-0 bg-[linear-gradient(135deg,#f59e0b,#d97706)] px-2 text-ui font-bold text-white shadow-sm hover:brightness-105 sm:px-3">
+        <Sparkles className="size-3.5" aria-hidden="true" /> <span className="hidden sm:inline">Upgrade</span>
       </button>
     </div>
   );

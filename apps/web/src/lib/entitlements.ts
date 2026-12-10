@@ -1,6 +1,8 @@
 import {
   atLimit,
+  cleanFeatures,
   cleanLimits,
+  isHigherPlan,
   planMenuOf,
   DEFAULT_FEATURE_RULES,
   FEATURES,
@@ -205,6 +207,11 @@ export interface PlanAccessDto {
   trialReminderDays: number;
   /** The paid plans in "Choose your plan" (A47), the company's own type first. */
   offers: PlanOffer[];
+  /**
+   * There is something to upgrade to: a trial to keep, or an offered plan that opens more and
+   * takes nothing away. False on the top plan (RIO Complete): no Upgrade buttons, no upsell.
+   */
+  canUpgrade: boolean;
 }
 
 export interface PlanOffer {
@@ -240,11 +247,18 @@ export async function planOffers(currentPlanName: string, currentMenu: PlanMenu)
   return offers.sort((a, b) => Number(b.menu === mine) - Number(a.menu === mine));
 }
 
+/** Whether any active, offered plan is higher than the company's (see isHigherPlan). */
+export async function higherPlanExists(current: { planName: string; lockedFeatures: readonly Feature[]; limits: PlanLimits; menu: PlanMenu }): Promise<boolean> {
+  const rows = await getDb().select({ name: schema.plans.name, lockedFeatures: schema.plans.lockedFeatures, limits: schema.plans.limits, options: schema.plans.options, visibility: schema.plans.visibility })
+    .from(schema.plans).where(eq(schema.plans.active, true));
+  return rows.some((p) => p.visibility !== "hidden" && p.name !== current.planName && isHigherPlan({ lockedFeatures: cleanFeatures(p.lockedFeatures), limits: cleanLimits(p.limits), menu: planMenuOf(p.options) }, current));
+}
+
 /** Everything the customer screens need to show locks and limits. Null = no plan recorded. */
 export async function planAccessFor(organizationId: string): Promise<PlanAccessDto | null> {
   const access = await organizationPlanAccess(organizationId);
   if (!access) return null;
-  const [rules, usage, contact, signup, offers] = await Promise.all([getFeatureRules(), organizationUsage(organizationId), getUpgradeContact(), getSignupSettings(), planOffers(access.planName, access.menu)]);
+  const [rules, usage, contact, signup, offers, higher] = await Promise.all([getFeatureRules(), organizationUsage(organizationId), getUpgradeContact(), getSignupSettings(), planOffers(access.planName, access.menu), higherPlanExists(access)]);
   return {
     planName: access.planName,
     loadsInMenu: access.loadsInMenu,
@@ -257,7 +271,8 @@ export async function planAccessFor(organizationId: string): Promise<PlanAccessD
     usage,
     contact,
     trialReminderDays: signup.trialReminderDays,
-    offers
+    offers,
+    canUpgrade: !!access.trialEndsAt || higher
   };
 }
 

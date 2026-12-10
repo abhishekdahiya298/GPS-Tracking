@@ -147,6 +147,33 @@ describe("driver app", () => {
     }
   });
 
+  it("vehicle paperwork accepts iPhone photos (HEIC/HEIF) like the file picker says, and refuses other files plainly", async () => {
+    const db = getDb();
+    const [sub] = await db.select().from(schema.subscriptions).where(and(eq(schema.subscriptions.organizationId, orgId), isNull(schema.subscriptions.endedAt)));
+    const carrier = (await listPlans()).find(plan => plan.name === "RIO Fleet")!;
+    await db.update(schema.subscriptions).set({ planId: carrier.id, planName: carrier.name }).where(eq(schema.subscriptions.id, sub!.id));
+    const send = (name: string, bytes: Uint8Array<ArrayBuffer>, type: string) => {
+      const form = new FormData();
+      form.set("title", name);
+      form.set("category", "Inspection");
+      form.set("file", new Blob([bytes], { type }), name);
+      return uploadVehicleDocument(new Request(BASE, { method: "POST", headers: { origin: BASE, cookie }, body: form }), params(vehicleId));
+    };
+    try {
+      const heic = new Uint8Array([0, 0, 0, 0x18, ...Buffer.from("ftypheic"), 0, 0, 0, 0, ...Buffer.from("mif1heic")]);
+      const ok = await send("inspection.heic", heic, "image/heic");
+      expect(ok.status).toBe(201);
+      expect((await ok.json()).documents.some((d: { contentType: string }) => d.contentType === "image/heic")).toBe(true);
+      const heif = new Uint8Array([0, 0, 0, 0x18, ...Buffer.from("ftypmif1"), 0, 0, 0, 0, ...Buffer.from("mif1heic")]);
+      expect((await send("inspection.heif", heif, "image/heif")).status).toBe(201);
+      const gif = await send("x.gif", new Uint8Array([...Buffer.from("GIF89a....")]), "image/gif");
+      expect(gif.status).toBe(400);
+      expect((await gif.json()).error.message).toBe("Choose a PDF or a photo (JPG, PNG, WebP or HEIC).");
+    } finally {
+      await db.update(schema.subscriptions).set({ planId: sub!.planId, planName: sub!.planName }).where(eq(schema.subscriptions.id, sub!.id));
+    }
+  });
+
   it("phone points go through the tracker pipeline; the phone stands for a truck without a tracker", async () => {
     const t0 = Date.now() - 60_000;
     const res = await reportPOST(

@@ -12,7 +12,7 @@ const ORDER = ["trip_history", "alerts", "reports", "gps_trackers", "zones", "ma
 /** "Not in your plan": the locked features worth asking about, with Compare plans and Request upgrade. */
 export function NotInPlanCard() {
   const { plan } = usePlan();
-  if (!plan || plan.lockShown.length === 0) return null;
+  if (!plan || plan.lockShown.length === 0 || !plan.canUpgrade) return null;
   const items = [...plan.lockShown].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).slice(0, 6);
   return (
     <Card className="min-w-0">

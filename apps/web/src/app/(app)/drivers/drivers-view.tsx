@@ -30,7 +30,7 @@ import type { DriverListQuery, DriverRow } from "@/lib/drivers";
 import { asVehicleType, VEHICLE_TYPE_LABEL } from "@/lib/schemas/vehicle";
 import { DriverFormDialog, type VehicleOption } from "./driver-form-dialog";
 import { DensityToggle, useDensity } from "@/components/app/vehicle-tags";
-import { useTime } from "@/components/app/time-context";
+import { useNow, useTime } from "@/components/app/time-context";
 import { cn } from "@/lib/cn";
 import { shortPlace } from "@/lib/load-meta";
 import { Select } from "@/components/ui/input";
@@ -67,13 +67,13 @@ function NoSignalWhy({ d }: { d: DriverRow }) {
 }
 
 /** One status per driver: the truck's tracker while it reports, otherwise the phone. */
-function driverNow(d: DriverRow) {
+function driverNow(d: DriverRow, now: number) {
   return driverStatus({
     appState: d.app.state,
     lastReportAt: d.app.lastReportAt,
     position: d.where?.source === "phone" ? { at: d.where.at, speedKph: d.app.speedKph } : null,
     truck: d.vehicle?.live ?? null
-  });
+  }, now);
 }
 
 function DriverWhere({ d }: { d: DriverRow }) {
@@ -199,6 +199,9 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
   }
   const [density, setDensity] = useDensity("drivers");
   const time = useTime();
+  // One clock for every row: the server's render time while hydrating, then the browser's
+  // (otherwise "12 min" on the server vs "13 min" in the browser is React error #418).
+  const now = useNow();
   const c = data.counts;
   const filtered = query.search !== "" || query.state !== "active";
 
@@ -279,8 +282,8 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           if (d.link.state !== "active") return <span className="text-xs text-muted-foreground">{d.link.state === "pending" ? "Not sharing until they accept" : "Not sharing with you"}</span>;
           const where = <DriverWhere d={d} />;
           // The truck's tracker first while it reports, otherwise the driver's phone (core driver-status).
-          const st = driverNow(d);
-          const tail = st.key === "driving" ? u.fmtSpeed((st.source === "tracker" ? d.vehicle?.speedKph : d.app.speedKph) ?? 0) :st.key === "stopped" || st.key === "no_signal" ? sinceText(st.since) : null;
+          const st = driverNow(d, now);
+          const tail = st.key === "driving" ? u.fmtSpeed((st.source === "tracker" ? d.vehicle?.speedKph : d.app.speedKph) ?? 0) :st.key === "stopped" || st.key === "no_signal" ? sinceText(st.since, now) : null;
           return (
             <span className="grid min-w-0 gap-1">
               <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
@@ -350,7 +353,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
         header: "Licence",
         meta: { sortKey: "license", hideable: true, label: "Licence", width: "128px", hideBelow: 940 } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => {
-          const days = licenseDays(d.licenseExpiresOn);
+          const days = licenseDays(d.licenseExpiresOn, time.dayKey(now));
           const label = days == null ? (d.licenseNumber ? "On file" : "Add") : days < 0 ? "Expired" : days <= 30 ? `${days} day${days === 1 ? "" : "s"} left` : "Valid";
           const tone = days == null ? "border border-dashed border-border bg-background text-muted-foreground" : days < 0 ? "bg-danger-soft text-danger" : days <= 30 ? "bg-warning-soft text-warning" : "border border-border bg-background text-foreground/80";
           if (days == null && !d.licenseNumber && !can.update && !can.docs) return <span className="text-xs text-muted-foreground">—</span>;
@@ -485,7 +488,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       }
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [can, u, time]
+    [can, u, time, now]
   );
 
   return (
@@ -594,7 +597,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           onRowClick={(d) => router.push(`/drivers/${d.id}`)}
           rowLabel={(d) => `Open ${d.name}'s record`}
           mobileRow={(d) => {
-            const st = driverNow(d);
+            const st = driverNow(d, now);
             const live = d.status === "active" && d.link.state === "active";
             return (
               <div className={cn("flex min-w-0 items-start gap-3", d.status === "inactive" && "opacity-60")}>

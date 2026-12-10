@@ -20,8 +20,8 @@ const dollars = (cents: number) => (cents / 100).toFixed(2);
 function planFields(p: PlanDto | null): FieldSpec[] {
   return [
     { name: "name", label: "Plan name", kind: "text", required: true, maxLength: 60, defaultValue: p?.name ?? "", placeholder: "e.g. Loads Pro" },
-    { name: "gps", label: "GPS tracking", kind: "checkbox", defaultValue: p ? p.modules.includes("gps") : true, description: "Live map, vehicles, trackers, trips, zones, reports, maintenance." },
-    { name: "loads", label: "Loads", kind: "checkbox", defaultValue: p ? p.modules.includes("loads") : true, description: "Broker loads tracked by the driver's phone (or the customer's own trucks when GPS is included)." },
+    { name: "gps", label: "GPS tracking", kind: "checkbox", defaultValue: p ? p.modules.includes("gps") : true, half: true, description: "Live map, vehicles, trackers, trips, zones, reports, maintenance." },
+    { name: "loads", label: "Loads", kind: "checkbox", defaultValue: p ? p.modules.includes("loads") : true, half: true, description: "Broker loads tracked by the driver's phone (or the customer's own trucks when GPS is included)." },
     { name: "monthlyFee", label: "Monthly fee ($)", kind: "money", defaultValue: dollars(p?.monthlyFeeCents ?? 0), half: true },
     { name: "perTracker", label: "Per truck tracker per month ($)", kind: "money", defaultValue: dollars(p?.perTrackerCents ?? 0), half: true, description: "GPS plans." },
     { name: "perTrailer", label: "Per trailer tracker per month ($)", kind: "money", defaultValue: dollars(p?.perTrailerCents ?? 0), half: true, description: "Shown on the price list." },
@@ -36,7 +36,7 @@ function planFields(p: PlanDto | null): FieldSpec[] {
       options: PLAN_MENUS.map((m) => ({ value: m, label: PLAN_MENU_LABEL[m] })),
       description: "Carrier: Drivers & loads is one item, no broker pages. Broker: load pages only, no vehicles or trackers. Full: both."
     },
-    { name: "active", label: "Offered to new customers", kind: "checkbox", defaultValue: p?.active ?? true }
+    { name: "active", label: "Offered to new customers", kind: "checkbox", defaultValue: p?.active ?? true, half: true }
   ];
 }
 
@@ -109,6 +109,7 @@ export function PlansView({ plans, rules, signup, contact }: { plans: PlanDto[];
             ) : undefined
           }
           fields={planFields(current)}
+          wide
           confirmLabel={current ? "Save plan" : "Create plan"}
           onOpenChange={(o) => !o && setEditing(null)}
           onSubmit={async (v) => {

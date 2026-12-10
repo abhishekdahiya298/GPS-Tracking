@@ -160,6 +160,35 @@
   }
 }
 
+/* Map controls (MapLibre zoom / compass, attribution) follow dark mode instead of staying white.
+   Root-qualified so they win over maplibre-gl.css, which loads after this file. */
+:root[data-theme="dark"] .maplibregl-ctrl-group,
+:root[data-theme="dark"] .maplibregl-ctrl-attrib,
+:root[data-theme="dark"] .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: var(--color-card);
+  color: var(--color-muted-foreground);
+}
+:root[data-theme="dark"] .maplibregl-ctrl-group:not(:empty) { box-shadow: 0 0 0 1px var(--color-border), var(--shadow-card); }
+:root[data-theme="dark"] .maplibregl-ctrl-group button + button { border-top-color: var(--color-border); }
+:root[data-theme="dark"] .maplibregl-ctrl-group button:not(:disabled):hover { background-color: var(--color-muted); }
+:root[data-theme="dark"] .maplibregl-ctrl button .maplibregl-ctrl-icon,
+:root[data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1) hue-rotate(180deg) brightness(0.95); }
+:root[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--color-muted-foreground); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .maplibregl-ctrl-group,
+  :root:not([data-theme="light"]) .maplibregl-ctrl-attrib,
+  :root:not([data-theme="light"]) .maplibregl-ctrl-attrib.maplibregl-compact {
+    background-color: var(--color-card);
+    color: var(--color-muted-foreground);
+  }
+  :root:not([data-theme="light"]) .maplibregl-ctrl-group:not(:empty) { box-shadow: 0 0 0 1px var(--color-border), var(--shadow-card); }
+  :root:not([data-theme="light"]) .maplibregl-ctrl-group button + button { border-top-color: var(--color-border); }
+  :root:not([data-theme="light"]) .maplibregl-ctrl-group button:not(:disabled):hover { background-color: var(--color-muted); }
+  :root:not([data-theme="light"]) .maplibregl-ctrl button .maplibregl-ctrl-icon,
+  :root:not([data-theme="light"]) .maplibregl-ctrl-attrib-button { filter: invert(1) hue-rotate(180deg) brightness(0.95); }
+  :root:not([data-theme="light"]) .maplibregl-ctrl-attrib a { color: var(--color-muted-foreground); }
+}
+
 @keyframes rio-in { from { opacity: 0; transform: translateY(4px) scale(0.99); } to { opacity: 1; transform: none; } }
 @keyframes rio-slide-left { from { transform: translateX(-100%); } to { transform: none; } }
 @keyframes rio-slide-bottom { from { transform: translateY(100%); } to { transform: none; } }

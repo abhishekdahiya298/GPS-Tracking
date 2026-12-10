@@ -253,7 +253,8 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                     <div key={label} className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-1.5" title={label.startsWith("ETA") && load.eta ? "An estimate from distance and average truck speed." : undefined}>
                       <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
                       <span className="min-w-0">
-                        <dd className="m-0 truncate text-ui font-semibold tabular-nums" style={label.startsWith("ETA") && load.eta?.late ? { color: "#b91c1c" } : undefined}>
+                        {/* Wraps instead of cutting off ("Dec 12, 4:22 PM EST" in a half-width tile at 1366). */}
+                        <dd className="m-0 text-ui font-semibold leading-tight tabular-nums [overflow-wrap:anywhere]" style={label.startsWith("ETA") && load.eta?.late ? { color: "#b91c1c" } : undefined}>
                           {value}
                         </dd>
                         <dt className="truncate text-2xs text-muted-foreground">{label}</dt>

@@ -28,6 +28,10 @@ const LABELS: Record<string, string> = {
   sortOrder: "List order",
   unitNumber: "Unit number",
   fuelType: "Fuel",
+  radiusM: "Radius",
+  center: "Zone centre",
+  ring: "Zone outline",
+  notifyUserIds: "People to notify",
 };
 
 function fieldName(path: (string | number)[]): string | null {
@@ -96,6 +100,11 @@ export function friendlyIssue(issue: ZodIssue): string {
       return `${subject} is not in the right format.`;
     case "invalid_enum_value":
       return `Choose a ${subject.toLowerCase()} from the list.`;
+    case "invalid_union_discriminator": {
+      const options = issue.options.map(String);
+      // A zone's shape, a load's tracking mode…: name the choices, never zod's wording.
+      return `Choose ${subject === "Kind" || subject === "Type" ? "a type" : `a ${subject.toLowerCase()}`}: ${options.slice(0, -1).join(", ")}${options.length > 1 ? " or " : ""}${options.at(-1)}.`;
+    }
     case "invalid_date":
       return `${subject} is not a real date.`;
     default:

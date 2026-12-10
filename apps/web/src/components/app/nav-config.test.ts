@@ -47,8 +47,10 @@ describe("navigation respects RBAC", () => {
     expect(top("full")).toEqual(["Dashboard", "Live map", "Cameras", "Live loads map", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
     // One straight list (A46): no "Fleet" heading any more.
     expect(menu("full").find((s) => s.title === "Fleet")).toBeUndefined();
-    // Cameras shows with a lock until the company's cameras are connected.
-    expect(menu("carrier")[0]!.items.find((i) => i.label === "Cameras")?.locked).toBe(true);
+    // Cameras follows the plan: open when the plan includes it (top plan), locked when the plan locks it.
+    expect(menu("carrier")[0]!.items.find((i) => i.label === "Cameras")?.locked).toBeUndefined();
+    const camerasLocked = buildNav({ ...base, role: "ORG_ADMIN" as const, lockedFeatures: ["cameras"] as never }, undefined, { menu: "carrier" });
+    expect(camerasLocked[0]!.items.find((i) => i.label === "Cameras")?.locked).toBe(true);
   });
   it("a plan's own layout moves items between the menu, More and off", () => {
     const admin = { ...base, role: "ORG_ADMIN" as const };

@@ -12,6 +12,7 @@ import { Field } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
+import { defaultNewCustomerPlan, newCustomerNextStep, type NewCustomerPlan } from "@/lib/new-customer-model";
 
 const STEPS = ["Company", "First admin", "Review"] as const;
 const slugify = (s: string) =>
@@ -25,11 +26,11 @@ const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Company → first admin → review → create. The server re-validates everything. */
-export type PlanOption = { id: string; name: string; summary: string };
+export type PlanOption = NewCustomerPlan & { summary: string };
 
 export function CreateCustomerWizard({ open, onOpenChange, onCreated, plans }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (id: string) => void; plans: PlanOption[] }) {
   const [step, setStep] = useState(0);
-  const [planId, setPlanId] = useState(plans[plans.length - 1]?.id ?? "");
+  const [planId, setPlanId] = useState(() => defaultNewCustomerPlan(plans)?.id ?? "");
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
@@ -55,6 +56,7 @@ export function CreateCustomerWizard({ open, onOpenChange, onCreated, plans }: {
     setSlugTouched(false);
     setAdminName("");
     setAdminEmail("");
+    setPlanId(defaultNewCustomerPlan(plans)?.id ?? "");
     setError(null);
     setDone(null);
   };
@@ -121,7 +123,7 @@ export function CreateCustomerWizard({ open, onOpenChange, onCreated, plans }: {
                 </Button>
               </div>
             )}
-            <p className="m-0 text-muted-foreground">Next: register their GPS devices on the customer page.</p>
+            <p className="m-0 text-muted-foreground">{newCustomerNextStep(plans.find((p) => p.id === planId))}</p>
             <DialogFooter>
               <Button onClick={close}>
                 Open customer <ArrowRight />

@@ -1,4 +1,5 @@
 import { test as base, expect, type Page, type Browser } from "@playwright/test";
+import { ADMIN_STATE, BASE_URL, e2eDir } from "./base-url";
 import { appendFileSync } from "node:fs";
 
 export const PW = "Demo@2026";
@@ -10,7 +11,8 @@ export const U = {
   gps: "demo-plan-gps-admin@example.com",
   basic: "demo-plan-free-basic-admin@example.com"
 };
-const LOG = "/tmp/agent-fleet/out/errors.log";
+const FLEET_OUT = e2eDir("fleet");
+const LOG = `${FLEET_OUT}/errors.log`;
 
 export function track(page: Page, label: string) {
   page.on("console", (m) => { if (m.type() === "error") appendFileSync(LOG, `[${label}] console: ${m.text().slice(0, 300)} @ ${page.url()}\n`); });
@@ -36,7 +38,7 @@ export async function login(page: Page, email: string) {
 }
 
 export async function asUser(browser: Browser, email: string, label: string) {
-  const ctx = await browser.newContext({ baseURL: "http://localhost:3000", storageState: { cookies: [], origins: [] }, viewport: { width: 1366, height: 768 } });
+  const ctx = await browser.newContext({ baseURL: BASE_URL, storageState: { cookies: [], origins: [] }, viewport: { width: 1366, height: 768 } });
   const page = await ctx.newPage();
   track(page, label);
   await login(page, email);
@@ -65,14 +67,14 @@ export async function dialogFits(page: Page, what: string) {
     return { top: b.top, bottom: b.bottom, h: b.height, vh: window.innerHeight, scrollers };
   });
   const ok = r.top >= 0 && r.bottom <= r.vh + 1;
-  appendFileSync("/tmp/agent-fleet/out/dialogs.log", `${ok ? "OK " : "BAD"} ${what}: top=${Math.round(r.top)} bottom=${Math.round(r.bottom)} vh=${r.vh} scrollers=${JSON.stringify(r.scrollers)}\n`);
+  appendFileSync(`${FLEET_OUT}/dialogs.log`, `${ok ? "OK " : "BAD"} ${what}: top=${Math.round(r.top)} bottom=${Math.round(r.bottom)} vh=${r.vh} scrollers=${JSON.stringify(r.scrollers)}\n`);
   expect.soft(ok, `${what} fits 1366x768 without scrolling: ${JSON.stringify(r)}`).toBe(true);
 }
 
 
 // FLEET area: vehicles, vehicle page, drivers, live map, zones, alert rules, reports, trips,
 // maintenance, devices. Run with the admin session (Free internal & testing plan).
-test.use({ storageState: "/tmp/agent-fleet/admin.json" });
+test.use({ storageState: ADMIN_STATE });
 const stamp = Date.now().toString().slice(-6);
 
 test.describe("Vehicles", () => {
@@ -678,12 +680,12 @@ test.describe("Roles and plans", () => {
       const r = await page.goto(p);
       await page.waitForLoadState("networkidle").catch(() => {});
       const t = (await page.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ");
-      out.push(`${p} [${r?.status()}] → ${page.url().replace("http://localhost:3000", "")}: ${t.slice(0, 160)}`);
+      out.push(`${p} [${r?.status()}] → ${page.url().replace(BASE_URL, "")}: ${t.slice(0, 160)}`);
       // Console → Plans decides: "Lock" shows the lock screen, "Hide" sends the user to the dashboard.
       if (page.url().includes(p)) expect.soft(t, `${p} shows a lock/upgrade screen`).toMatch(/NOT IN YOUR PLAN|not included|locked/i);
       else expect.soft(page.url(), `${p} hidden: sent elsewhere`).not.toContain(p);
       await page.waitForLoadState("networkidle").catch(() => {});
-      await page.screenshot({ path: `/tmp/agent-fleet/out/gps${p.replace(/\//g, "_")}.png` });
+      await page.screenshot({ path: `${FLEET_OUT}/gps${p.replace(/\//g, "_")}.png` });
     }
     const api = await page.request.get("/api/loads");
     out.push(`/api/loads → ${api.status()}`);
@@ -708,7 +710,7 @@ test.describe("Roles and plans", () => {
     for (const p of ["/dashboard", "/vehicles", "/devices", "/map", "/trips", "/reports", "/geofences", "/maintenance"]) {
       const r = await page.goto(p);
       await page.waitForLoadState("networkidle").catch(() => {});
-      out.push(`${p} [${r?.status()}] → ${page.url().replace("http://localhost:3000", "")}: ${(await page.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 140)}`);
+      out.push(`${p} [${r?.status()}] → ${page.url().replace(BASE_URL, "")}: ${(await page.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 140)}`);
       await expect(page.locator("body")).not.toContainText(/Application error|Internal Server Error/);
     }
     test.info().annotations.push({ type: "basic", description: out.join("\n") });

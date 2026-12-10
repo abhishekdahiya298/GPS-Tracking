@@ -1,8 +1,9 @@
-import { contextHasPermission, ORG_ROLES, type OrgRole, type Permission, type TenantContext } from "@rio-gps/core";
+import { contextHasModule, contextHasPermission, featureOf, moduleOf, ORG_ROLES, roleHasPermission, type OrgRole, type Permission, type TenantContext } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, eq } from "drizzle-orm";
 import { getAuth } from "./auth";
 import { ForbiddenError, OrganizationUnavailableError, PlatformOnlyError, UnauthenticatedError } from "./errors";
+import { FeatureLockedError } from "./entitlements";
 import { organizationPlanAccess } from "./plans";
 import { assertAppVersionAllowed } from "./app-releases";
 
@@ -101,9 +102,16 @@ export async function requireTenantContext(request: Request): Promise<TenantCont
 }
 
 export function requirePermission(ctx: TenantContext, permission: Permission): void {
-  if (!contextHasPermission(ctx, permission)) {
-    throw new ForbiddenError();
+  if (contextHasPermission(ctx, permission)) return;
+  // The role may do this, but the company's plan has the feature locked: say so (FEATURE_LOCKED),
+  // so screens show "Not in your plan" instead of "You do not have access".
+  const feature = featureOf(permission);
+  if (feature && ctx.lockedFeatures?.includes(feature)) {
+    const needs = moduleOf(permission);
+    const roleAllows = ctx.isSuperAdmin || (ctx.role !== null && roleHasPermission(ctx.role, permission));
+    if (roleAllows && (!needs || contextHasModule(ctx, needs))) throw new FeatureLockedError(feature);
   }
+  throw new ForbiddenError();
 }
 
 /** Convenience for membership checks that must not reveal whether the org exists. */

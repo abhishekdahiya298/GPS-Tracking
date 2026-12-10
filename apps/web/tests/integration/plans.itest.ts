@@ -264,8 +264,11 @@ describe("plans: side menu per plan", () => {
 
 describe("platform overview: plans and customers", () => {
   it("counts customers per plan, lists each customer with its plan, and 14 days of trackers", async () => {
+    // Northbound was archived above; a current customer, and the hidden drivers company (never counted).
+    await createCustomer(platformId, { name: "Lakeshore Carriers", slug: "lakeshore", timeZone: "America/Toronto", unitSystem: "metric", planId: planIds["Loads Starter"], admin: { email: "owner@lakeshore.test", name: "Owner" } }, meta);
     const stats = await getPlatformPlanStats(300);
-    expect(stats.customers.length).toBeGreaterThan(0);
+    expect(stats.customers.map((c) => c.name)).toContain("Lakeshore Carriers");
+    expect(stats.customers.map((c) => c.name)).not.toContain("RIO GPS drivers");
     expect(stats.byPlan.reduce((t, p) => t + p.customers, 0)).toBe(stats.customers.length);
     expect(stats.trackerDays).toHaveLength(14);
     expect(stats.signups7d).toBeGreaterThanOrEqual(1);
