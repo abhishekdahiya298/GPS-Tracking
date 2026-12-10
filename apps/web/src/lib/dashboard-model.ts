@@ -1,3 +1,4 @@
+import { dateFormatter, type TimeFormat } from "@rio-gps/core/timezones";
 import { isOnRoad } from "./load-list-core";
 import type { LoadSummaryDto } from "./loads";
 
@@ -17,4 +18,13 @@ export function loadsSummaryText(d: { active: number; loads: Pick<LoadSummaryDto
   const onRoad = d.loads.filter(isOnRoad).length;
   const attention = d.counts.attention;
   return `${plural(d.active, "active load")}${d.active > 0 ? ` (${onRoad} on the road)` : ""}${attention ? ` · ${attention} need${attention === 1 ? "s" : ""} attention` : ""}`;
+}
+
+/**
+ * Screen-reader line under the dashboard's recent trips: "Trips in the last 24 hours, since
+ * Dec 9, 1:04 PM PST", in the company's zone and clock (it read a raw ISO timestamp before).
+ */
+export function tripsSinceText(from: Date | string | number, timeZone: string, timeFormat: TimeFormat = "12h"): string {
+  const f = dateFormatter(timeZone, timeFormat);
+  return `Trips in the last 24 hours, since ${f.dateTime(from)} ${f.abbr(from)}`;
 }

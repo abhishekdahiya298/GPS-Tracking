@@ -2,6 +2,16 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## UI rules bugs fixed (dialogs fit 1366×768, dark mode contrast, copy) · 2026-12-11 (PR open on release/2026-12-11; web deploy only)
+Fixes U-1 to U-7 from the UI rules suite (`apps/web/e2e/ui-rules.spec.ts`, root CLAUDE.md rule 9); its `KNOWN` list is now empty, so every customer group (Fleet / Broker × Org Admin / Dispatcher / Viewer × light / dark) and the console pass.
+- **U-1** Load "Paperwork" dialog (Loads row menu, driver page): `PaperworkPanel dialog` layout, 1100 px wide, no inner scroller; pickup and delivery side by side with smaller tiles, an empty "Fuel receipts" box is one line, the Load packet column 380 px. The whole dialog and "Send now" fit 1366×768 for every role. The load page's Paperwork tab is unchanged.
+- **U-2** Console "Edit customer": wide form, three fields to a row (time zone over two columns, new `twoThirds` on `FormDialog` timezone fields). "Change plan": `lg` dialog, plan beside "Includes", trial beside the note. Save is in view at 1366×768.
+- **U-3** "Add pickup" / "Add delivery" (`addButton` in `loads/intermediate-stops.tsx`): `bg-transparent`, so dark mode no longer gets the browser's grey button face.
+- **U-4** Late ETA on the load page uses `text-danger`; the live loads map's status chip uses `ink()` (lifted toward the text colour in dark mode) instead of raw `#b91c1c`.
+- **U-5** New token `--color-danger-foreground` (white in light, `#1f0707` in dark) for text on a solid danger fill: `Button variant="danger"` (console "Archive…"), the alerts "New" badge, the bell count, the live map "Power cut" chip and the dashboard's red icon tiles.
+- **U-6** Dashboard recent trips screen-reader line: `tripsSinceText` (`lib/dashboard-model.ts`, unit-tested) reads "Trips in the last 24 hours, since Dec 9, 1:04 PM PST" in the company zone and clock instead of an ISO timestamp.
+- **U-7** E-mail recipients in "Add maintenance reminder" and "New report email": one line per person (name first, the rest truncated, full "Name <email>" in the tooltip), so no row is cut in half.
+- **Open (owner decides): U-8** pick lists that scroll inside a dialog that itself fits (Assign a load, Change driver, New load · who drives it?, Assign tracker to a vehicle, console Move to another customer). Reported as "scrolling-list" notes, not failures.
 ## Android: sharing did not come back after the app was killed · 2026-12-11 (PR open; store build only)
 - Found on the Android emulator while recording the Play declaration video: after the app is swiped away or force-stopped, opening it again did not restart background sharing. Expo still reports the location task as registered, so `startTracking` returned early; the foreground service and its "Sharing location with …" notice were gone and nothing was sent while the app was closed.
 - Fix: core-free helper `sharingStartAction` in `apps/mobile/src/driver/model.ts`; on Android the first start of each app run restarts a registered task (queue of unsent points kept). iOS unchanged.

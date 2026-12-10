@@ -39,6 +39,8 @@
   --color-danger: #9c1818;
   --color-danger-hover: #a52121;
   --color-danger-soft: #f9d6d6;
+  /* Text on a solid danger fill (buttons, "New" badges): white on the dark red, near-black on the light red of dark mode. */
+  --color-danger-foreground: #ffffff;
   --color-info: #0369a1;
   --color-info-soft: #d6eaf7;
   --color-offline: #6b7280;
@@ -120,6 +122,7 @@
   --color-danger: #f87171;
   --color-danger-hover: #fca5a5;
   --color-danger-soft: #3b1414;
+  --color-danger-foreground: #1f0707;
   --color-info: #38bdf8;
   --color-info-soft: #0c2a3d;
   --color-offline: #9ca3af;
@@ -150,6 +153,7 @@
   --color-danger: #f87171;
   --color-danger-hover: #fca5a5;
   --color-danger-soft: #3b1414;
+  --color-danger-foreground: #1f0707;
   --color-info: #38bdf8;
   --color-info-soft: #0c2a3d;
   --color-offline: #9ca3af;

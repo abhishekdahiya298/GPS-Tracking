@@ -356,10 +356,9 @@ export function PaperworkDialog({ load, canWrite, onClose }: { load: LoadSummary
   const pw = load.paperwork;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={`Paperwork · ${load.reference}`} description={pw ? `${pw.requiredDone} of ${pw.requiredCount} needed · ${loadStatusLabel(load).toLowerCase()}` : undefined} className="sm:max-w-[900px]">
-        <div className="-mx-5 -my-1 max-h-[520px] overflow-y-auto px-5">
-          <PaperworkPanel loadId={load.id} canWrite={canWrite} reference={load.reference} />
-        </div>
+      <DialogContent title={`Paperwork · ${load.reference}`} description={pw ? `${pw.requiredDone} of ${pw.requiredCount} needed · ${loadStatusLabel(load).toLowerCase()}` : undefined} className="sm:max-w-[1100px]">
+        {/* No inner scroller: the dialog layout fits 1366×768 with "Send now" in view (U-1). */}
+        <PaperworkPanel loadId={load.id} canWrite={canWrite} reference={load.reference} dialog />
       </DialogContent>
     </Dialog>
   );

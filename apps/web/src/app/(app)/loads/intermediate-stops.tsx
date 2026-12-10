@@ -46,7 +46,8 @@ export function StopLabel({ kind, title, zone }: { kind: StopKind; title: string
   );
 }
 
-export const addButton = "inline-flex h-7 w-fit cursor-pointer items-center gap-1 rounded-lg border border-dashed px-3 text-xs font-semibold hover:bg-background disabled:opacity-40";
+// bg-transparent: without it a <button> gets the browser's button face (grey in dark mode, U-3).
+export const addButton = "inline-flex h-7 w-fit cursor-pointer items-center gap-1 rounded-lg border border-dashed bg-transparent px-3 text-xs font-semibold hover:bg-muted disabled:opacity-40";
 
 /**
  * Extra stops of a multi-stop load. Pickups come first (after the first pickup), then deliveries

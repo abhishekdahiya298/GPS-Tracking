@@ -202,7 +202,7 @@ function ListRow({
             </span>
           )}
           {noTruckPower(d, r.state) && (
-            <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-2xs font-bold text-white" title="Driving, but the tracker gets no power from the truck: its wire or fuse is off. It runs on its own battery.">
+            <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-2xs font-bold text-danger-foreground" title="Driving, but the tracker gets no power from the truck: its wire or fuse is off. It runs on its own battery.">
               <Zap className="size-3" aria-hidden="true" /> No truck power
             </span>
           )}
