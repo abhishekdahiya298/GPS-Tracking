@@ -58,14 +58,18 @@ export function ScreenHeader({ title, badge, badgeTone = "brand", right, org, br
 /** The small shape that says the state without colour: play, pause, square, no signal. */
 const STATE_GLYPH: Record<FleetState, IconName> = { moving: "play", idle: "pause", stopped: "square", power_cut: "flash-off", parked: "unlink", offline: "cloud-offline", never_seen: "cloud-offline" };
 
-/** "Moving", "Idling" … in the status colour, with its shape. The shape pulses while the vehicle moves. */
-export const StatusPill = memo(function StatusPill({ state, compact = false }: { state: FleetState; compact?: boolean }) {
+/**
+ * "Moving", "Idling" … in the status colour, with its shape. The shape pulses while the vehicle moves.
+ * `detail` follows the status after a dot, as in MD01: "Moving · 74 km/h".
+ */
+export const StatusPill = memo(function StatusPill({ state, compact = false, detail }: { state: FleetState; compact?: boolean; detail?: string }) {
   const meta = STATE_META[state];
+  const label = compact && state === "parked" ? "Parked" : meta.label;
   return (
     <View style={[styles.pill, { backgroundColor: softTint(meta.color, meta.soft) }]}>
       <Ionicons name={STATE_GLYPH[state]} size={state === "stopped" ? 8 : 10} color={ink(meta.color)} />
       <Text style={[styles.pillText, { color: ink(meta.color) }]} numberOfLines={1}>
-        {compact && state === "parked" ? "Parked" : meta.label}
+        {detail ? `${label} · ${detail}` : label}
       </Text>
     </View>
   );

@@ -12,8 +12,9 @@ export const SHEET_HIDDEN = 30;
  * dragged by its handle to half or nearly full height. Lifting it never hides the map entirely.
  * Dragged down from peek it hides to just its handle; a tap on the handle brings it back.
  * `heights` are the visible heights for each stop; `snap` and `onSnap` make it controlled.
+ * `onHeaderHeight` reports the handle plus header height, so a stop can fit its content exactly.
  */
-export function MapSheet({ heights, snap, onSnap, onHeight, header, children }: { heights: Record<SheetSnap, number>; snap: SheetSnap; onSnap: (s: SheetSnap) => void; onHeight?: (h: number) => void; header: ReactNode; children: ReactNode }) {
+export function MapSheet({ heights, snap, onSnap, onHeight, onHeaderHeight, header, children }: { heights: Record<SheetSnap, number>; snap: SheetSnap; onSnap: (s: SheetSnap) => void; onHeight?: (h: number) => void; onHeaderHeight?: (h: number) => void; header: ReactNode; children: ReactNode }) {
   const full = heights.full;
   // translateY 0 = fully open; full - h = showing h.
   const y = useRef(new Animated.Value(full - heights[snap])).current;
@@ -54,7 +55,7 @@ export function MapSheet({ heights, snap, onSnap, onHeight, header, children }: 
 
   return (
     <Animated.View style={[styles.sheet, { height: full, transform: [{ translateY: y }] }]}>
-      <View {...pan.panHandlers} style={styles.drag}>
+      <View {...pan.panHandlers} style={styles.drag} onLayout={onHeaderHeight ? measure(onHeaderHeight) : undefined}>
         <Pressable onPress={() => onSnap(snap === "hidden" ? "peek" : snap === "peek" ? "hidden" : "peek")} hitSlop={{ top: 8, bottom: 8, left: 60, right: 60 }} style={styles.grabTap} accessibilityRole="button" accessibilityLabel={snap === "hidden" ? "Show the list" : "Hide the list"}>
           <View style={styles.grab} />
         </Pressable>
