@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, pgTable, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { gpsDevices } from "./gpsDevices";
 import { organizations } from "./organizations";
 import { vehicles } from "./vehicles";
@@ -26,5 +26,9 @@ export const deviceAssignments = pgTable("device_assignments", {
   // At most one active assignment per device.
   uniqueIndex("device_assignments_one_active_per_device")
     .on(table.deviceId)
+    .where(sql`${table.unassignedAt} is null`),
+  // A vehicle's current device (Vehicles and Drivers lists join it per row); old assignments pile up.
+  index("device_assignments_open_vehicle_idx")
+    .on(table.vehicleId)
     .where(sql`${table.unassignedAt} is null`)
 ]);

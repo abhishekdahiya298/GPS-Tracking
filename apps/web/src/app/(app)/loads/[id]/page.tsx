@@ -13,10 +13,12 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const rc = await requireTenantPage(`/loads/${id}`);
   if (!contextHasPermission(rc.ctx, "loads.read")) redirect("/dashboard");
-  const load = await getLoad(rc.ctx.organizationId, id).catch((err) => {
-    if (err instanceof AppError && err.status === 404) notFound();
-    throw err;
-  });
-  const access = await orgMapAccess(rc.ctx.organizationId);
+  const [load, access] = await Promise.all([
+    getLoad(rc.ctx.organizationId, id).catch((err) => {
+      if (err instanceof AppError && err.status === 404) notFound();
+      throw err;
+    }),
+    orgMapAccess(rc.ctx.organizationId)
+  ]);
   return <LoadDetail initial={load} canWrite={contextHasPermission(rc.ctx, "loads.write")} truckRouting={access.truckRouting} />;
 }

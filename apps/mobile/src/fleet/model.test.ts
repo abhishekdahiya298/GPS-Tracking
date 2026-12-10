@@ -37,12 +37,15 @@ describe("fleetState (must match the web app)", () => {
     expect(fleetState(device({ speed: 80, connectivity: "offline" }))).toBe("offline");
     expect(fleetState(device({ connectivity: "never_seen", location: null }))).toBe("never_seen");
     expect(fleetState(device({ connectivity: "offline", location: null }))).toBe("offline");
-    expect(fleetState(device({ connectivity: "online", location: null }))).toBe("never_seen");
+    // Reporting without a GPS position yet: Stopped like the website (core trackerLiveState), not "never seen".
+    expect(fleetState(device({ connectivity: "online", location: null }))).toBe("stopped");
+    expect(fleetState(device({ connectivity: "online", location: null, powerV: 0.3 }))).toBe("power_cut");
+    expect(fleetState(device({ connectivity: "never_seen", location: null, lastSeenAt: null }))).toBe("never_seen");
   });
   it("shows a silent trailer as parked (unhooked), not offline", () => {
     const trailer = { id: "t", name: "Trailer 7", licensePlate: null, type: "trailer" };
     expect(fleetState(device({ vehicle: trailer, connectivity: "offline" }))).toBe("parked");
-    expect(fleetState(device({ vehicle: trailer, connectivity: "offline", location: null }))).toBe("offline");
+    expect(fleetState(device({ vehicle: trailer, connectivity: "offline", location: null }))).toBe("parked");
     expect(fleetState(device({ vehicle: trailer, speed: 60 }))).toBe("moving");
     expect(statusLine(device({ vehicle: trailer, connectivity: "offline", lastSeenAt: ago(7200) }), fmt, NOW)).toBe("Unhooked · last seen 2 h ago");
   });

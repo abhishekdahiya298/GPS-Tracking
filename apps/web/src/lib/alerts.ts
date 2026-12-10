@@ -6,7 +6,7 @@ import {
   alertChannel,
   evaluateOffline,
   evaluatePosition,
-  insideGeofence,
+  geofenceSide,
   type AlertState,
   type AlertEventType,
   type AlertType,
@@ -340,10 +340,12 @@ export async function evaluateAlertsForPosition(device: { id: string; organizati
 
     const fired: FiredEvent[] = [];
     for (const { rule, fence } of rules) {
-      const inside = fence ? insideGeofence([point.longitude, point.latitude], toShape(fence)) : undefined;
+      // Clearly inside or outside only (core geofenceSide): near the edge the last side stands, so a
+      // truck waiting at the gate does not enter and leave every few minutes.
+      const inside = fence ? geofenceSide([point.longitude, point.latitude], toShape(fence)) : undefined;
       const ev = await db.transaction(async (tx) => {
         const prev = await lockState(tx, rule.id, device.id);
-        const r = evaluatePosition(rule.type as AlertType, { speedKph: rule.speedKph ?? undefined }, prev, { speedKph: point.speedKph, ignition: point.ignition, inside });
+        const r = evaluatePosition(rule.type as AlertType, { speedKph: rule.speedKph ?? undefined }, prev, { speedKph: point.speedKph, ignition: point.ignition, inside, at: point.recordedAt });
         await saveState(tx, rule.id, device.id, r.next);
         if (!r.fire) return null;
         const [row] = await tx

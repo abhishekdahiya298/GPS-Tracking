@@ -51,6 +51,7 @@ export const TILE_LOOK = {
   moving: "bg-[linear-gradient(135deg,#0f5c2c,#166534)]",
   idle: "bg-[linear-gradient(135deg,#8f3d06,#9a3412)]",
   stopped: "bg-[linear-gradient(135deg,#9c1818,#991b1b)]",
+  power_cut: "bg-[linear-gradient(135deg,#a16207,#8a5a00)]",
   offline: "bg-[linear-gradient(135deg,#526079,#3b4558)]",
   alert: "bg-[linear-gradient(135deg,#c81e2b,#991b1b)]",
   calm: "bg-[linear-gradient(135deg,#0a2463,#12357f)]",

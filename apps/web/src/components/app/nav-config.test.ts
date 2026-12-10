@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildNav, isActive, PLATFORM_NAV, settingsTabs } from "./nav-config";
+import { buildNav, isActive, isViewingAsCustomer, PLATFORM_NAV, settingsTabs } from "./nav-config";
 
 const labels = (ctx: Parameters<typeof buildNav>[0]) => buildNav(ctx).flatMap((s) => s.items.map((i) => i.label));
 const base = { userId: "u", organizationId: "o", isSuperAdmin: false };
@@ -19,6 +19,11 @@ describe("navigation respects RBAC", () => {
     // Places (the address book for load stops) only with the Loads module.
     expect(settingsTabs({ ...admin, modules: ["gps"] }).map((t) => t.label)).not.toContain("Places");
     expect(settingsTabs({ ...base, role: "VIEWER" }).map((t) => t.label)).not.toContain("Company");
+  });
+  it("customer view (a platform admin, no role): no My account tab (it would be the admin's own sign-in)", () => {
+    expect(settingsTabs({ ...base, role: null, isSuperAdmin: true }).map((t) => t.label)).not.toContain("My account");
+    expect(isViewingAsCustomer({ role: null, isSuperAdmin: true })).toBe(true);
+    expect(isViewingAsCustomer({ role: "ORG_ADMIN", isSuperAdmin: false })).toBe(false);
   });
   it("only platform admins (viewing a customer) get the way back to the platform console", () => {
     expect(labels({ ...base, role: null, isSuperAdmin: true })).toContain("Platform console");
