@@ -1,23 +1,21 @@
 "use client";
-import { Label } from "@/components/ui/label";
 import { DateField } from "@/components/app/date-field";
 import { DialogOverlay } from "@/components/ui/dialog";
-import { Download, Eye, FileText, Image as ImageIcon, MoreHorizontal, Plus, Trash2, Upload, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { FileText, Plus, Upload, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import * as D from "@radix-ui/react-dialog";
-import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { DocumentList, DocumentRow, Optional } from "@/components/app/document-row";
+import { FileDrop, fileSize } from "@/components/app/file-drop";
 import { useTime } from "@/components/app/time-context";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Field } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import { DRIVER_DOC_KINDS, DRIVER_DOC_LABEL, type DriverDocKind } from "@/lib/driver-document-kinds";
 import type { DriverDocumentDto } from "@/lib/driver-documents";
-
-const size = (b: number) => (b > 1_048_576 ? `${(b / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 /**
  * The hired driver's own paperwork the carrier keeps on file (licence, medical card, contract...).
@@ -27,7 +25,6 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
   const t = useTime();
   const [docs, setDocs] = useState<DriverDocumentDto[] | null>(null);
   const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState<DriverDocumentDto | null>(null);
   const load = useCallback(() => {
     api<{ documents: DriverDocumentDto[] }>(`/api/drivers/${driverId}/documents`)
       .then((r) => setDocs(r.documents))
@@ -35,7 +32,6 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
   }, [driverId]);
   useEffect(load, [load]);
   const base = `/api/drivers/${driverId}/documents`;
-  const today = t.dayKey(Date.now());
 
   const Shell = plain ? "div" : Card;
   return (
@@ -80,70 +76,36 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
           )}
         </div>
       ) : (
-        <ul className="m-0 grid list-none gap-0 p-0">
+        <DocumentList className="px-5 py-4">
           {docs.map((doc) => {
             const img = doc.contentType.startsWith("image/");
-            const expired = doc.expiresOn && doc.expiresOn < today;
-            const soon = doc.expiresOn && !expired && doc.expiresOn <= addDaysKey(today, 30);
             return (
-              <li key={doc.id} className="flex items-center gap-3 border-b border-border px-5 py-2.5 last:border-b-0">
-                <a href={`${base}/${doc.id}`} target="_blank" rel="noreferrer" className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-muted text-muted-foreground" aria-label={`View ${doc.title}`}>
-                  {img ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={`${base}/${doc.id}`} alt="" loading="lazy" className="h-full w-full object-cover" />
-                  ) : (
-                    <FileText className="size-5" aria-hidden="true" />
-                  )}
-                </a>
-                <div className="min-w-0 flex-1">
-                  <p className="m-0 flex min-w-0 items-center gap-2 text-sm font-semibold">
-                    <span className="truncate">{doc.title}</span>
-                    {doc.expiresOn && (
-                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-2xs font-bold", expired ? "bg-danger-soft text-danger" : soon ? "bg-warning-soft text-warning" : "bg-success-soft text-success")}>
-                        {expired ? "Expired" : soon ? "Expires soon" : "Valid"} · {t.date(`${doc.expiresOn}T12:00:00Z`)}
-                      </span>
-                    )}
-                  </p>
-                  <p className="m-0 truncate text-xs text-muted-foreground">
-                    {DRIVER_DOC_LABEL[doc.kind]} · {img ? "Photo" : "PDF"} · {size(doc.bytes)} · added {t.date(doc.createdAt)}
-                  </p>
-                </div>
-                <Button asChild size="sm" variant="secondary" className="hidden sm:inline-flex">
-                  <a href={`${base}/${doc.id}`} target="_blank" rel="noreferrer">
-                    <Eye /> View
-                  </a>
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button size="icon-sm" variant="secondary" aria-label={`More for ${doc.title}`}>
-                      <MoreHorizontal />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem asChild>
-                      <a href={`${base}/${doc.id}`} target="_blank" rel="noreferrer">
-                        <Eye className="size-4" aria-hidden="true" /> View
-                      </a>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <a href={`${base}/${doc.id}?download=1`}>
-                        <Download className="size-4" aria-hidden="true" /> Download
-                      </a>
-                    </DropdownMenuItem>
-                    {canWrite && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem destructive onSelect={() => setRemoving(doc)}>
-                          <Trash2 className="size-4" aria-hidden="true" /> Remove
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </li>
+              <DocumentRow
+                key={doc.id}
+                title={doc.title}
+                meta={`${DRIVER_DOC_LABEL[doc.kind]} · ${img ? "Photo" : "PDF"} · ${fileSize(doc.bytes)} · added ${t.date(doc.createdAt)}`}
+                expiresOn={doc.expiresOn}
+                thumbnail={img ? `${base}/${doc.id}` : null}
+                viewHref={`${base}/${doc.id}`}
+                downloadHref={`${base}/${doc.id}?download=1`}
+                onRemove={
+                  canWrite
+                    ? async () => {
+                        try {
+                          await api(`${base}/${doc.id}`, { method: "DELETE" });
+                        } catch (err) {
+                          toast.error(errorMessage(err));
+                          throw err;
+                        }
+                        toast.success("Document removed");
+                        load();
+                      }
+                    : undefined
+                }
+              />
             );
           })}
-        </ul>
+        </DocumentList>
       )}
       {adding && (
         <AddDocDialog
@@ -156,30 +118,8 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
           }}
         />
       )}
-      {removing && (
-        <ConfirmDialog
-          open
-          title={`Remove ${removing.title}?`}
-          description="The file is deleted from RIO GPS. Download it first if you still need it."
-          confirmLabel="Remove"
-          destructive
-          onOpenChange={(o) => !o && setRemoving(null)}
-          onConfirm={async () => {
-            await api(`${base}/${removing.id}`, { method: "DELETE" });
-            toast.success("Document removed");
-            setRemoving(null);
-            load();
-          }}
-        />
-      )}
     </Shell>
   );
-}
-
-function addDaysKey(day: string, n: number): string {
-  const d = new Date(`${day}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 }
 
 function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: string; driverName: string; onClose: () => void; onAdded: () => void }) {
@@ -189,7 +129,6 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -233,7 +172,7 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
             </header>
             <div className="grid gap-3 px-5 py-4">
               <fieldset className="m-0 grid gap-1.5 border-0 p-0">
-                <legend className="mb-1 text-ui font-semibold">What is it?</legend>
+                <legend className="mb-1 p-0 text-sm font-medium text-foreground">Document type</legend>
                 <div className="flex flex-wrap gap-1.5">
                   {DRIVER_DOC_KINDS.map((k) => (
                     <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={cn("h-8 cursor-pointer rounded-full border px-3 text-ui font-semibold", kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary/50")}>
@@ -242,31 +181,17 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
                   ))}
                 </div>
               </fieldset>
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
-                <div className="grid gap-1">
-                  <Label htmlFor="dd-title">
-                    Name <span className="font-normal text-muted-foreground">(optional)</span>
-                  </Label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field id="dd-title" label={<>Document name<Optional /></>}>
                   <Input id="dd-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder={DRIVER_DOC_LABEL[kind]} />
-                </div>
-                <div className="grid gap-1">
-                  <Label htmlFor="dd-exp">
-                    Expires <span className="font-normal text-muted-foreground">(optional)</span>
-                  </Label>
+                </Field>
+                <Field id="dd-exp" label={<>Expiry date<Optional /></>}>
                   <DateField id="dd-exp" title="Expiry date" value={expires} onChange={(e) => setExpires(e.target.value)} />
-                </div>
+                </Field>
               </div>
-              <input ref={input} type="file" accept="image/*,application/pdf" className="sr-only" id="dd-file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-              <label htmlFor="dd-file" className={cn("flex cursor-pointer items-center gap-3 rounded-xl border-[1.5px] border-dashed px-4 py-3 text-sm", file ? "border-success/50 bg-success-soft/40" : "border-border hover:border-primary/50 hover:bg-primary-soft/30")}>
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground" aria-hidden="true">
-                  {file?.type.startsWith("image/") ? <ImageIcon className="size-5" /> : <FileText className="size-5" />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <b className="block truncate">{file ? file.name : "Choose a photo or PDF"}</b>
-                  <span className="block text-xs text-muted-foreground">{file ? size(file.size) : "JPG, PNG, HEIC or PDF, up to 15 MB"}</span>
-                </span>
-                <span className="text-ui font-semibold text-primary">{file ? "Change" : "Browse"}</span>
-              </label>
+              <Field id="dd-file" label="File" required>
+                <FileDrop id="dd-file" value={file} onChange={setFile} accept="image/*,application/pdf" placeholder="Choose a photo or PDF · up to 15 MB" disabled={busy} />
+              </Field>
               {error && (
                 <p role="alert" className="m-0 text-ui text-danger">
                   {error}
@@ -277,7 +202,7 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
               <Button type="button" variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit" loading={busy}>
+              <Button type="submit" loading={busy} disabled={!file}>
                 <Upload /> Add document
               </Button>
             </footer>
