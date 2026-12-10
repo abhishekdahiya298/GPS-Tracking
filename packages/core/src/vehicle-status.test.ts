@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { POWER_CUT_VOLTS } from "./freshness.js";
-import { isDrivingOnOwnBattery, isVehiclePowerCut, phoneVehicleState, vehicleLiveState, type VehicleLiveInput } from "./vehicle-status.js";
+import { countFleet, fleetBucket, isDrivingOnOwnBattery, isVehiclePowerCut, phoneVehicleState, vehicleLiveState, type VehicleLiveInput } from "./vehicle-status.js";
 
 const now = Date.parse("2026-12-09T04:30:00Z");
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -110,5 +110,21 @@ describe("phoneVehicleState (a truck followed by its driver's phone)", () => {
     expect(phone(29, 29, 7)).toBe("stopped");
     expect(phone(31, 31, 7)).toBe("offline");
     expect(phone(136, 136, 7.4)).toBe("offline"); // TRUCK-04
+  });
+});
+
+describe("countFleet (dashboard tiles and map chips)", () => {
+  it("counts trackers only, parked as stopped and never-seen as no signal", () => {
+    const c = countFleet([
+      { state: "moving" },
+      { state: "offline" },
+      { state: "never_seen" },
+      { state: "parked" },
+      { state: "stopped" },
+      { kind: "phone", state: "offline" },
+      { kind: "phone", state: "moving" }
+    ]);
+    expect(c).toEqual({ all: 5, moving: 1, idle: 0, stopped: 2, power_cut: 0, offline: 2 });
+    expect(fleetBucket("power_cut")).toBe("power_cut");
   });
 });

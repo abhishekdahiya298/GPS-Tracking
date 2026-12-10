@@ -10,12 +10,14 @@ import { carrierIds, FUEL_RECEIPT } from "./fuel-receipts";
 import { writeAudit } from "./audit";
 import { deleteDocument, getDocument, MAX_DOCUMENT_BYTES, putDocument, sniffType } from "./document-store";
 import { notifyDriverPhone } from "./driver-loads";
-import { sendEmail, isEmailEnabled } from "./email";
+import { isEmailEnabled, loadPacketEmail, sendEmail } from "./email";
 import { getServerEnv } from "./env";
-import { NotFoundError, ValidationError } from "./errors";
+import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { LOAD_STATUS_META } from "./load-meta";
 import { renderLoadPacket, type PacketData } from "./load-packet-pdf";
 import { logger } from "./logger";
+import { claimOnce } from "./rate-limit";
+import { createHash } from "node:crypto";
 
 /**
  * Load paperwork (A39–A41): what the driver sends at pickup and delivery, kept with the load,
@@ -484,6 +486,9 @@ async function packetRecipients(organizationId: string, createdBy: string | null
   return [...to];
 }
 
+/** Identical manual sends (same part, files and addresses) within this many seconds are refused as duplicates. */
+export const PACKET_DEDUPE_SECONDS = 30;
+
 export async function sendLoadPacket(organizationId: string, loadId: string, actorUserId: string | null, reason: "manual" | "delivered" | "complete", override?: string[], choice: PacketChoice = {}): Promise<{ sentTo: string[] }> {
   const load = await loadFor(organizationId, loadId);
   const settings = await getPaperworkSettings(organizationId);
@@ -504,21 +509,24 @@ export async function sendLoadPacket(organizationId: string, loadId: string, act
       .where(and(scope, isNull(schema.loads.packetSentAt))).returning({ id: schema.loads.id });
     if (!claimed.length) return { sentTo: [] };
   }
+  // A double click or a retried request with the same choice and addresses sends once (bug: two packets per click).
+  let releaseManual: (() => Promise<void>) | null = null;
+  if (reason === "manual") {
+    const sig = createHash("sha256").update(JSON.stringify([part, [...(choice.documentIds ?? [])].sort(), [...to].sort()])).digest("hex").slice(0, 32);
+    const once = await claimOnce("packet_send", `${organizationId}:${loadId}:${sig}`, PACKET_DEDUPE_SECONDS);
+    if (!once.claimed) throw new ConflictError("This was just sent to the same people. Wait a moment before sending it again.");
+    releaseManual = once.release;
+  }
   let sent = 0;
   try {
     for (const email of to) {
-      await sendEmail({
-        to: email,
-        subject: `Load ${reference}: ${what}`,
-        template: "load_packet",
-        text: `The ${what} for load ${reference} is ${big ? "too large to attach. Open it here" : "attached. The load is here"}: ${link}`,
-        html: `<p>The ${what} for load <b>${reference.replace(/[<>&]/g, "")}</b> is ${big ? "too large to attach" : "attached"}.</p><p><a href="${link}">Open the load in RIO GPS</a></p>`,
-        ...(big ? {} : { attachments: [{ filename, content: pdf }] })
-      });
+      // The branded layout, like every other RIO GPS email; the reference and link are escaped there.
+      await sendEmail({ ...loadPacketEmail(email, { reference, what, loadUrl: link, attached: !big }), ...(big ? {} : { attachments: [{ filename, content: pdf }] }) });
       sent++;
     }
   } catch (error) {
     if (reason !== "manual" && !sent) await getDb().update(schema.loads).set({ packetSentAt: null }).where(scope);
+    if (!sent) await releaseManual?.();
     throw error;
   }
   // Only the whole packet counts as "the packet was sent" (it stops the automatic send); a part is logged only.

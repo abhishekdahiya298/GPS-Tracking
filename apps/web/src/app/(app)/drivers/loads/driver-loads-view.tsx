@@ -84,7 +84,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
 
   function exportCsv(list: LoadSummaryDto[]) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([loadsCsv(list)], { type: "text/csv" }));
+    a.href = URL.createObjectURL(new Blob([loadsCsv(list, t.timeZone)], { type: "text/csv;charset=utf-8" }));
     a.download = `loads-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);

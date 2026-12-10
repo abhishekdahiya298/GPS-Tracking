@@ -14,6 +14,9 @@ import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { LoadDocumentDto, LoadPaperworkDto } from "@/lib/paperwork";
 import { CompanyDocuments } from "./company-documents";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useSingleFlight } from "@/lib/client/single-flight";
+import { uploadChoices } from "@/lib/paperwork-upload-model";
 
 /**
  * Load details → Paperwork (A40): what was sent at pickup and delivery, what's missing, the team's
@@ -32,6 +35,7 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
   const [part, setPart] = useState<PacketPart>("all");
   const [picked, setPicked] = useState<string[]>([]);
   const t = useTime();
+  const sending = useSingleFlight();
 
   const load = useCallback(() => {
     api<LoadPaperworkDto>(`/api/loads/${loadId}/paperwork`)
@@ -91,16 +95,19 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
     if (!recipients.length || recipients.length > 11 || recipients.some(e => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) {
       return toast.error("Enter 1 to 11 valid email addresses, separated by commas.");
     }
-    setBusy("send");
-    try {
-      const r = await api<{ sentTo: string[]; paperwork: LoadPaperworkDto }>(`/api/loads/${loadId}/packet`, { method: "POST", json: { to: recipients, part, ...(part === "custom" ? { documentIds: picked } : {}) } });
-      setPw(r.paperwork);
-      toast.success(`${PACKET_PART_META[part].label} sent to ${r.sentTo.join(", ")}`);
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(null);
-    }
+    // One send per click: a second click while this one runs is ignored (the server also refuses an identical repeat).
+    await sending.run(async () => {
+      setBusy("send");
+      try {
+        const r = await api<{ sentTo: string[]; paperwork: LoadPaperworkDto }>(`/api/loads/${loadId}/packet`, { method: "POST", json: { to: recipients, part, ...(part === "custom" ? { documentIds: picked } : {}) } });
+        setPw(r.paperwork);
+        toast.success(`${PACKET_PART_META[part].label} sent to ${r.sentTo.join(", ")}`);
+      } catch (e) {
+        toast.error(errorMessage(e));
+      } finally {
+        setBusy(null);
+      }
+    });
   }
 
   const docUrl = (d: LoadDocumentDto, download = false) => `/api/loads/${loadId}/documents/${d.id}${download ? "?download=1" : ""}`;
@@ -123,9 +130,22 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
           )}
           {canWrite && pw && (
             <span className="ml-auto flex flex-wrap gap-1.5">
-              <Button size="sm" variant="secondary" onClick={() => (setTarget(pw.items.find((i) => i.missing)?.key ?? pw.items[0]?.key ?? "other"), fileRef.current?.click())} loading={busy?.startsWith("up:")}>
-                <Upload aria-hidden="true" /> Upload
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="secondary" loading={busy?.startsWith("up:")}>
+                    <Upload aria-hidden="true" /> Upload
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="max-h-80 overflow-y-auto">
+                  <DropdownMenuLabel>What is this file?</DropdownMenuLabel>
+                  {uploadChoices(pw.items).map((c) => (
+                    <DropdownMenuItem key={c.key} onSelect={() => (setTarget(c.key), fileRef.current?.click())}>
+                      <span className="flex-1">{c.label}</span>
+                      {c.hint && <span className="text-xs text-muted-foreground">{c.hint}</span>}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button asChild size="sm" variant="secondary">
                 <a href={`/api/loads/${loadId}/packet?download=1`} title="The whole packet. Choose a part in Load packet.">
                   <Download aria-hidden="true" /> Download packet

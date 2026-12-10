@@ -83,3 +83,27 @@ export const VEHICLE_LIVE_LABEL: Record<VehicleLiveState, string> = {
   parked: "Parked (unhooked)",
   offline: "No signal"
 };
+
+/** The five groups the dashboard tiles and the dashboard's live map chips count by. */
+export type FleetBucket = "moving" | "idle" | "stopped" | "power_cut" | "offline";
+
+/** Parked (unhooked) trailers count as Stopped; never-reported trackers count as No signal. */
+export function fleetBucket(state: VehicleLiveState | "never_seen"): FleetBucket {
+  if (state === "parked") return "stopped";
+  if (state === "never_seen") return "offline";
+  return state;
+}
+
+/**
+ * One count for the dashboard tiles and the "Fleet live map" chips, so they always agree:
+ * GPS trackers only. A driver's phone is a driver (Drivers page rule), not a vehicle.
+ */
+export function countFleet(items: readonly { kind?: string | null; state: VehicleLiveState | "never_seen" }[]): Record<FleetBucket | "all", number> {
+  const out: Record<FleetBucket | "all", number> = { all: 0, moving: 0, idle: 0, stopped: 0, power_cut: 0, offline: 0 };
+  for (const i of items) {
+    if (i.kind === "phone") continue;
+    out.all++;
+    out[fleetBucket(i.state)]++;
+  }
+  return out;
+}

@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const query = parseLoadListQuery(Object.fromEntries(new URL(request.url).searchParams));
     const { timeZone } = await getTimePrefs(ctx.organizationId, ctx.userId);
     const loads = await listLoadsForExport(ctx.organizationId, query, timeZone);
-    return new NextResponse(loadsCsv(loads), {
+    return new NextResponse(loadsCsv(loads, timeZone), {
       headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="loads-${new Date().toISOString().slice(0, 10)}.csv"`, "Cache-Control": "no-store" }
     });
   } catch (err) {

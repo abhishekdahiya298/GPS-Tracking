@@ -1,6 +1,7 @@
 import { alertChannel, contextHasPermission, deviceSeenChannel, locationChannel } from "@rio-gps/core";
 import { requireAuthenticatedUserFromHeaders, requirePermission, requireTenantContext, resolveTenantContext } from "@/lib/authz";
 import { getServerEnv, offlineThresholdSeconds } from "@/lib/env";
+import { requireFeature } from "@/lib/entitlements";
 import { AppError, errorResponse, TooManyRequestsError } from "@/lib/errors";
 import { acquireStreamSlot, getLiveHub } from "@/lib/live-hub";
 import { listCurrentLocations } from "@/lib/locations";
@@ -17,6 +18,10 @@ export const dynamic = "force-dynamic";
  *   event: seen      → { deviceId, lastSeenAt }                            (reported, but no new position: no GNSS fix / late record)
  *   event: alert     → AlertEventDto (only with alerts.read)
  *   event: end       → { reason }                                          (server is closing; client should reconnect or re-login)
+ *
+ * `?only=alerts` (the Alerts page): alert events only, after an empty `ready` event. It needs
+ * alerts.read and the Alerts feature instead of locations.read, so a broker plan without the live
+ * map still gets live load alerts. Same path, so the proxy's no-buffering rule for SSE applies.
  *   : keep-alive comments every SSE_HEARTBEAT_SECONDS
  *
  * The snapshot makes reconnects lossless for the "current position" view without
@@ -28,9 +33,13 @@ export async function GET(request: Request) {
   const env = getServerEnv();
   let ctx;
   let release: (() => void) | null = null;
+  const alertsOnly = new URL(request.url).searchParams.get("only") === "alerts";
   try {
     ctx = await requireTenantContext(request);
-    requirePermission(ctx, "locations.read");
+    if (alertsOnly) {
+      requirePermission(ctx, "alerts.read");
+      requireFeature(ctx, "alerts");
+    } else requirePermission(ctx, "locations.read");
     release = acquireStreamSlot(ctx.userId, env.SSE_MAX_STREAMS_PER_USER);
     if (!release) throw new TooManyRequestsError("Too many open live streams");
   } catch (err) {
@@ -82,16 +91,22 @@ export async function GET(request: Request) {
       controllerRef = controller;
       request.signal.addEventListener("abort", cleanup);
       try {
-        // Subscribe before taking the snapshot so no update falls in between.
-        unsubscribe = await getLiveHub().subscribe(channel, (message) => send(`event: location\ndata: ${message}\n\n`));
-        unsubscribeSeen = await getLiveHub().subscribe(deviceSeenChannel(organizationId), (message) => send(`event: seen\ndata: ${message}\n\n`));
-        if (canSeeAlerts) {
+        if (alertsOnly) {
           unsubscribeAlerts = await getLiveHub().subscribe(alertChannel(organizationId), (message) => send(`event: alert\ndata: ${message}\n\n`));
+          send("retry: 5000\n\n");
+          sendEvent("ready", {});
+        } else {
+          // Subscribe before taking the snapshot so no update falls in between.
+          unsubscribe = await getLiveHub().subscribe(channel, (message) => send(`event: location\ndata: ${message}\n\n`));
+          unsubscribeSeen = await getLiveHub().subscribe(deviceSeenChannel(organizationId), (message) => send(`event: seen\ndata: ${message}\n\n`));
+          if (canSeeAlerts) {
+            unsubscribeAlerts = await getLiveHub().subscribe(alertChannel(organizationId), (message) => send(`event: alert\ndata: ${message}\n\n`));
+          }
+          send("retry: 5000\n\n");
+          const now = new Date();
+          const devices = await listCurrentLocations(organizationId, now, offlineThresholdSeconds(env));
+          sendEvent("snapshot", { generatedAt: now.toISOString(), devices });
         }
-        send("retry: 5000\n\n");
-        const now = new Date();
-        const devices = await listCurrentLocations(organizationId, now, offlineThresholdSeconds(env));
-        sendEvent("snapshot", { generatedAt: now.toISOString(), devices });
       } catch (err) {
         logger.error("sse.start_failed", { organizationId }, err);
         end("unavailable");

@@ -6,7 +6,7 @@ import { requireAuthenticatedUserFromHeaders, resolveTenantContext } from "@/lib
 import { AppError } from "@/lib/errors";
 import { listDevices } from "@/lib/vehicles";
 import { TripReports } from "./trip-reports";
-import { deviceDisplayName } from "@/lib/device-name";
+import { reportDeviceOptions } from "@/lib/report-devices";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Trip reports · RIO GPS" };
@@ -23,6 +23,6 @@ export default async function ReportsPage() {
   const locked = await lockedPageFor(ctx, "reports", "Reports", "Mileage, stops, idling and trips");
   if (locked) return locked;
   if (!contextHasPermission(ctx, "history.read")) redirect("/dashboard");
-  const devices = (await listDevices(ctx.organizationId)).map((d) => ({ id: d.id, label: d.vehicle ? `${d.vehicle.name} (${deviceDisplayName(d.name, d.model)})` : deviceDisplayName(d.name, d.model) + (d.status === "active" ? "" : " — inactive") }));
+  const devices = reportDeviceOptions(await listDevices(ctx.organizationId), { markInactive: true });
   return <TripReports devices={devices} canSchedule={contextHasPermission(ctx, "reports.manage")} />;
 }

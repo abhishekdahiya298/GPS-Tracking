@@ -101,9 +101,19 @@ describe("Loads list paging (server)", () => {
     const res = await exportGET(new Request(`${BASE}/api/loads/export?chip=road`, { headers: { cookie } }));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/csv");
-    const lines = (await res.text()).trim().split("\n");
+    const lines = (await res.text()).trim().split("\r\n");
     expect(lines).toHaveLength(31); // header + 30 loads, not just one page
     expect(lines.some((l) => l.includes("OTHER-CO"))).toBe(false);
+  });
+
+  it("writes times in the company's zone and status words, not UTC ISO (bug 6)", async () => {
+    await getDb().insert(schema.loads).values(row(orgA, "APPT-1", "in_transit", daysAgo(0), { pickupAppointmentAt: new Date("2026-12-10T15:00:00Z") }));
+    const res = await exportGET(new Request(`${BASE}/api/loads/export?chip=road&q=APPT-1`, { headers: { cookie } }));
+    const [head, line] = (await res.text()).trim().split("\r\n");
+    expect(head).toContain("Pickup time,Delivery,Delivery time,ETA,Time zone");
+    expect(line).toContain("2026-12-10 10:00");
+    expect(line).toContain(",EST,");
+    expect(line).not.toMatch(/\d{4}-\d\d-\d\dT\d\d|in_transit/);
   });
 
   it("needs a signed-in member", async () => {

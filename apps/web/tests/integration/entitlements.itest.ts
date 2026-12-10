@@ -7,6 +7,7 @@ import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/authz";
 import { createCustomer } from "@/lib/customers";
+import { setEmailTransportForTests, type EmailMessage } from "@/lib/email";
 import { endTrial, listPlans, organizationPlanAccess, setCustomerPlan } from "@/lib/plans";
 import { POST as vehiclesPOST } from "@/app/api/vehicles/route";
 import { POST as upgradePOST } from "@/app/api/upgrade-request/route";
@@ -84,8 +85,18 @@ describe("Free Basic: locks and limits", () => {
   });
 
   it("Request upgrade becomes a lead with the plan and needs", async () => {
+    const sent: EmailMessage[] = [];
+    setEmailTransportForTests(async (m) => void sent.push(m));
     const res = await upgradePOST(req("POST", "/api/upgrade-request", { needs: ["more_vehicles", "gps_trackers"], trucks: 12, contactWay: "whatsapp" }));
+    setEmailTransportForTests(null);
     expect(res.status).toBe(201);
+    // The super admin's email is titled as an upgrade request, with no "Fleet size: - vehicles" or "Phone: -" (bug 13).
+    const mail = sent.find((m) => m.to === "root@rio.test")!;
+    expect(mail).toMatchObject({ template: "lead_upgrade" });
+    expect(mail.subject).toMatch(/^Upgrade request: /);
+    expect(mail.text).toContain("Fleet size: 12 vehicles");
+    expect(mail.text).toContain("Plan: Free Basic");
+    expect(mail.text).not.toMatch(/: -$|- vehicles|pricing request/im);
     const [lead] = await getDb().select().from(schema.leads).where(eq(schema.leads.organizationId, orgId));
     expect(lead).toMatchObject({ source: "upgrade", planName: "Free Basic", contactWay: "whatsapp", fleetSize: "12" });
     expect(lead!.needs).toEqual(["more_vehicles", "gps_trackers"]);

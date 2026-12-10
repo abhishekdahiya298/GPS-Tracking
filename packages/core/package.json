@@ -43,6 +43,8 @@
     "./map-packages": "./src/map-packages.ts",
     "./truck": "./src/truck.ts",
     "./load-progress": "./src/load-progress.ts",
-    "./place-text": "./src/place-text.ts"
+    "./place-text": "./src/place-text.ts",
+    "./sort": "./src/sort.ts",
+    "./csv": "./src/csv.ts"
   }
 }

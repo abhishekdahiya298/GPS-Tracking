@@ -8,6 +8,7 @@ import { isEmailEnabled, renewalEmail, sendEmail } from "./email";
 import { getServerEnv } from "./env";
 import { NotFoundError, ValidationError } from "./errors";
 import { logger } from "./logger";
+import { planAllows } from "./plans";
 
 /**
  * Renewal reminders (maintenance.read / maintenance.write): registration, insurance,
@@ -173,6 +174,8 @@ export async function runRenewalCheck(now = new Date()): Promise<number> {
         .where(and(eq(t.id, r.id), r.notifiedState === null ? isNull(t.notifiedState) : eq(t.notifiedState, r.notifiedState)))
         .returning({ id: t.id });
       if (claimed.length === 0 || target === null || r.notifyUserIds.length === 0) continue;
+      // Renewals are part of the Maintenance feature: a plan with it locked gets no email.
+      if (!(await planAllows(r.organizationId, "maintenance", now))) continue;
       const recipients = await db
         .select({ email: schema.users.email, name: schema.users.name })
         .from(schema.memberships)

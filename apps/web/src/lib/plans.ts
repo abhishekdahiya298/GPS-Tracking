@@ -287,6 +287,16 @@ export async function organizationPlanAccess(organizationId: string, now = new D
   return { planName: row.planName, loadsInMenu: planMenuOf(row.options) !== "carrier", menu: planMenuOf(row.options), menuLayout: menuLayoutOf(row.options), modules: row.modules as Module[], lockedFeatures: cleanFeatures(row.lockedFeatures), limits: cleanLimits(row.limits), includedLoads: row.includedLoads, trialEndsAt: row.trialEndsAt };
 }
 
+/**
+ * Background senders (alert, maintenance, renewal and report emails, phone pushes) have no
+ * session, so they ask here: false when the company's plan locks this feature. No plan recorded
+ * means unrestricted, as for signed-in requests.
+ */
+export async function planAllows(organizationId: string, feature: Feature, now = new Date()): Promise<boolean> {
+  const access = await organizationPlanAccess(organizationId, now);
+  return !access || !access.lockedFeatures.includes(feature);
+}
+
 /** Kept for callers that only need modules. */
 export async function organizationModules(organizationId: string): Promise<Module[] | undefined> {
   return (await organizationPlanAccess(organizationId))?.modules;

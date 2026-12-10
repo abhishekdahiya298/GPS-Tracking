@@ -164,6 +164,21 @@ describe("load paperwork", () => {
     expect(outbox.map(m => m.to)).toEqual(["client@example.test"]);
   });
 
+  it("a double click sends the packet once (identical sends are refused for a moment); branded email", async () => {
+    outbox.length = 0;
+    const send = () => packetPOST(req("POST", "", "dispatch", { to: ["twice@example.test"] }), p(loadId));
+    const [a, b] = await Promise.all([send(), send()]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const refused = a.status === 409 ? a : b;
+    expect(((await refused.json()) as { error: { message: string } }).error.message).toMatch(/just sent/);
+    expect(outbox.map((m) => m.to)).toEqual(["twice@example.test"]);
+    expect(outbox[0]!.html).toMatch(/RIO GPS<\/p>\s*<h1/);
+    expect(outbox[0]!.html).toContain("Open the load in RIO GPS");
+    // Other addresses (or another part) are a different send and go at once.
+    expect((await packetPOST(req("POST", "", "dispatch", { to: ["third@example.test"] }), p(loadId))).status).toBe(200);
+    expect(outbox).toHaveLength(2);
+  });
+
   it("limits repeated tracking emails per load without suppressing the alerts", async () => {
     const [load] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, loadId));
     const { settings } = await (await settingsGET(req("GET", "", "admin"))).json();
