@@ -2,6 +2,11 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Live map: status tiles keep their words on one line · 2026-12-10 (PR open)
+- Owner report: on the carrier live map the "Power cut" and "No signal" tiles wrapped ("Power / cut", "No / signal") and looked uneven. Cause: six tiles were squeezed into one row of the 370 px panel (about 54 px each, too narrow for the label plus its dot).
+- The tiles now sit in one row only when every tile has room for its longest label (container query on the panel); otherwise two even rows of three. Labels never wrap; the status dot moved beside the count. Five tiles (no Power cut) stay one row at 1366×768.
+- Group chips keep the name as typed, cut long names with "…" (full name and count in the tooltip) instead of taking a whole row.
+
 ## App version 3.0.1 · 2026-12-10 (PR open)
 - TestFlight upload of 3.0.0 (29) was refused: Apple already approved a 3.0.0, so its version train is closed (errors 90062, 90186). App version is now 3.0.1; the build number still auto-increments on EAS.
 - Apple warning 90725: from April 2027 builds must use the iOS 27 SDK (Xcode 27). Current builds use iOS 26.5; move the EAS image / Expo SDK before then.
