@@ -85,6 +85,11 @@ describe("loadMeaning", () => {
     expect(l({ status: "tracking" })).toBe("to_pickup");
     expect(l()).toBe("in_transit");
   });
+
+  it("a phone load waiting its turn says Starts later, even if it was started by the old rule (W-7)", () => {
+    expect(l({ status: "invited", trackingMode: "phone", startsLater: true })).toBe("starts_later");
+    expect(l({ status: "tracking", trackingMode: "phone", startsLater: true })).toBe("starts_later");
+  });
 });
 
 describe("toneOf / visibleChips", () => {

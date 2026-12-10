@@ -167,11 +167,15 @@ for (const c of CASES) {
       await first.fill("   ");
       await saveButton(dlg, c).click();
       await page.waitForTimeout(800);
-      const before = (await dlg.locator('[role="alert"]').allInnerTexts()).join(" ");
+      // Messages about this field or the whole form; another field's own inline message ("Email is
+      // required." under Email) is about that field and rightly stays until it is filled.
+      const firstId = await first.getAttribute("id");
+      const messages = () => dlg.locator('[role="alert"]').evaluateAll((els, own) => els.filter((e) => !e.id.endsWith("-error") || e.id === `${own}-error`).map((e) => (e as HTMLElement).innerText).join(" "), firstId);
+      const before = await messages();
       test.skip(!before, "no app message for a blank name (browser validation only)");
       await first.fill("Something");
       await page.waitForTimeout(500);
-      const after = (await dlg.locator('[role="alert"]').allInnerTexts()).join(" ");
+      const after = await messages();
       if (after && after === before) finding(info, { area: c.name, severity: "S4", title: "error stays after the field changes", detail: before.slice(0, 120) });
       await ctx.close();
     });

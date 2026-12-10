@@ -27,7 +27,7 @@ import { Card } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
-import { isLoadLate, LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { isOnRoad, needsDriver, type LoadChip, type LoadListPage, type LoadListQuery, type LoadWindow } from "@/lib/load-list-core";
 import { useListParams } from "@/components/app/use-list-params";
@@ -101,7 +101,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
   };
 
 
-  const statusLabel = (l: LoadSummaryDto) => (noDriver(l) && !ENDED.includes(l.status) ? "Needs a driver" : (LOAD_STATUS_META[l.status]?.label ?? l.status));
+  const statusLabel = (l: LoadSummaryDto) => (noDriver(l) && !ENDED.includes(l.status) ? "Needs a driver" : loadStatusLabel(l));
   const statusPill = (l: LoadSummaryDto) => (noDriver(l) && !ENDED.includes(l.status) ? "bg-danger-soft text-danger" : (STATUS_PILL[l.status] ?? ""));
   const lateText = (min: number) => (min >= 2880 ? `${Math.floor(min / 1440)} d ${Math.floor((min % 1440) / 60)} h` : min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
   const etaText = (l: LoadSummaryDto): { text: string; tone: "success" | "danger" | "muted"; sub?: string } =>

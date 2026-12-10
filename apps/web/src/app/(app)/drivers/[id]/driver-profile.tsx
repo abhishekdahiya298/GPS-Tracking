@@ -2,6 +2,7 @@
 import { csvFile } from "@rio-gps/core/csv";
 import { Segmented } from "@/components/ui/segmented";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
+import { DRIVER_FRESH_MS, driverStatus } from "@rio-gps/core/driver-status";
 /**
  * Driver profile (A42): who they are and what they're doing now, the load they're on (with a
  * map), 30-day numbers, load history, paperwork they sent and the vehicles they drove. Actions
@@ -20,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import type { DriverRecord, DriverRow } from "@/lib/drivers";
-import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { placeText, useAddressState } from "@/lib/use-address";
 import { ChangeDriverDialog, PaperworkDialog, progress, ProgressLine, ShareLinkDialog, StopsTimeline } from "../../loads/load-popups";
@@ -62,8 +63,13 @@ export function DriverProfile({
   const first = d.name.split(" ")[0] ?? d.name;
   const now = record.loads.find((l) => !ENDED.includes(l.status)) ?? null;
   const where = useAddressState(d.where?.latitude ?? null, d.where?.longitude ?? null, Boolean(d.vehicle?.moving));
-  const speed = d.vehicle?.moving ? (d.vehicle.speedKph ?? 0) : (d.app.speedKph ?? 0);
-  const driving = Boolean(d.vehicle?.moving) || (!d.vehicle?.deviceId && d.app.state === "sharing" && (d.app.speedKph ?? 0) >= 5);
+  // One status with the Drivers list and the map (core driverStatus): the truck's tracker while it
+  // reports, else the phone, whose speed counts only from a fresh fix (DRIVER_FRESH_MS). A 27-minute-
+  // old "59 mph" is not "Driving" (bugs-matrix W-9).
+  const st = driverStatus({ appState: d.app.state, lastReportAt: d.app.lastReportAt, position: d.where?.source === "phone" ? { at: d.where.at, speedKph: d.app.speedKph } : null, truck: d.vehicle?.live ?? null }, clock);
+  const driving = st.key === "driving";
+  const speed = st.source === "tracker" ? (d.vehicle?.speedKph ?? 0) : (d.app.speedKph ?? 0);
+  const whereFresh = d.where ? clock - Date.parse(d.where.at) < DRIVER_FRESH_MS : false;
   const app = APP_STATE[d.app.state];
 
   // 30-day numbers from the load history.
@@ -79,7 +85,7 @@ export function DriverProfile({
 
   function exportCsv() {
     // Date in the company's zone, distance in the company's unit (progress() is in metres).
-    const rows = history.map((l) => [l.reference, t.dayKey(l.createdAt), l.pickup.address, l.delivery.address, LOAD_STATUS_META[l.status]?.label ?? "Other", Math.round(u.dist(progress(l).total / 1000)), l.paperwork ? `${l.paperwork.requiredDone} of ${l.paperwork.requiredCount}` : ""]);
+    const rows = history.map((l) => [l.reference, t.dayKey(l.createdAt), l.pickup.address, l.delivery.address, loadStatusLabel(l), Math.round(u.dist(progress(l).total / 1000)), l.paperwork ? `${l.paperwork.requiredDone} of ${l.paperwork.requiredCount}` : ""]);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csvFile(["Load", "Date", "Pickup", "Delivery", "Status", u.distance === "mi" ? "Miles" : "Kilometres", "Docs"], rows)], { type: "text/csv;charset=utf-8" }));
     a.download = `${d.name.replace(/\W+/g, "-")}-loads.csv`;
@@ -110,7 +116,7 @@ export function DriverProfile({
               <Pill tone="green" icon={Navigation}>
                 Driving · {u.fmtSpeed(speed)}
               </Pill>
-            ) : d.where ? (
+            ) : d.where && st.key === "stopped" ? (
               <Pill tone="purple">Stopped</Pill>
             ) : null}
             <Pill tone={d.app.state === "sharing" ? "blue" : d.app.state === "location_off" ? "red" : "gray"} icon={Smartphone}>
@@ -128,7 +134,7 @@ export function DriverProfile({
             )}
             {d.where && (
               <Pill tone="gray" icon={Clock}>
-                Location <RelativeTime iso={d.where.at} />
+                {whereFresh ? "Location" : "Last seen"} <RelativeTime iso={d.where.at} />
               </Pill>
             )}
           </div>
@@ -230,7 +236,7 @@ export function DriverProfile({
                       {now.reference}
                     </Link>
                   </h2>
-                  <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">{LOAD_STATUS_META[now.status]?.label}</span>
+                  <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">{loadStatusLabel(now)}</span>
                   {now.eta && <span className={cn("ml-auto text-base font-bold", now.eta.late ? "text-danger" : "text-success")}>ETA {stopTime(etaStop(now), now.eta.at, t.timeFormat, true)}{now.eta.late && now.eta.lateByMinutes ? ` · ${now.eta.lateByMinutes} min late` : ""}</span>}
                 </div>
                 <div className="grid gap-5 p-5 lg:grid-cols-2">
@@ -383,8 +389,8 @@ function Fact({ icon: Icon, tone, label, title, sub, badge }: { icon: typeof Pho
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-2xs font-bold uppercase tracking-wide text-muted-foreground">{label}</span>
-        <span className="block truncate text-[15px] font-semibold">{title}</span>
-        <span className="block truncate text-xs text-muted-foreground">{sub}</span>
+        <span className="line-clamp-2 block text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]">{title}</span>
+        <span className="line-clamp-2 block text-xs text-muted-foreground [overflow-wrap:anywhere]">{sub}</span>
       </span>
       {badge && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold", TONE[badge.tone])}>{badge.text}</span>}
     </Card>
@@ -467,16 +473,16 @@ function LoadHistory({ loads, total, range, setRange, onExport, onAll, onPaperwo
                     </span>
                   </td>
                   <td className="max-w-[320px] px-2 py-2.5">
-                    <span className="flex min-w-0 items-center gap-1.5 text-ui">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-ui">
                       <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
-                      <span className="truncate">{shortPlace(l.pickup.name, l.pickup.address)}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(l.pickup.name, l.pickup.address)}</span>
                       <span className="text-muted-foreground">→</span>
                       <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
-                      <span className="truncate">{shortPlace(l.delivery.name, l.delivery.address)}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(l.delivery.name, l.delivery.address)}</span>
                     </span>
                   </td>
                   <td className="px-2 py-2.5">
-                    <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", delivered ? "bg-success-soft text-success" : ENDED.includes(l.status) ? "bg-muted text-muted-foreground" : "bg-primary-soft text-primary")}>{LOAD_STATUS_META[l.status]?.label}</span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", delivered ? "bg-success-soft text-success" : ENDED.includes(l.status) ? "bg-muted text-muted-foreground" : "bg-primary-soft text-primary")}>{loadStatusLabel(l)}</span>
                   </td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-ui font-semibold">
                     {!ENDED.includes(l.status) && l.eta ? (

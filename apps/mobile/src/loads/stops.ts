@@ -136,8 +136,8 @@ export const stopsComplete = (rows: readonly StopDraft[]): boolean => rows.every
  * "Arrived 9:02 AM" while the driver is still there, or just "Picked up" / "Delivered".
  * `routeIndex` is the stop's place in the route (0 = first pickup).
  */
-export function reachedText(kind: StopKind, routeIndex: number, events: readonly LoadEvent[] = [], tz?: string, now = new Date()): string {
-  const at = (type: string) => events.find((e) => e.type === `${type}_${kind}` && (e.stopIndex ?? (kind === "pickup" ? 0 : routeIndex)) === routeIndex);
+export function reachedText(kind: StopKind, routeIndex: number, events: readonly LoadEvent[] | undefined, tz: string, now = new Date()): string {
+  const at = (type: string) => (events ?? []).find((e) => e.type === `${type}_${kind}` && (e.stopIndex ?? (kind === "pickup" ? 0 : routeIndex)) === routeIndex);
   const left = at("departed");
   const arrived = at("arrived");
   const done = kind === "pickup" ? "Picked up" : "Delivered";

@@ -148,7 +148,7 @@ export function driverMeaning(key: string): Meaning {
  * The meaning of a load's status pill, the same order of checks as loadState: ended first,
  * then anything that needs someone (sharing stopped, no position, late), then where it is.
  */
-export function loadMeaning(l: { status: string; stale: boolean; sharingStopped: boolean; trackingMode: "phone" | "vehicle"; eta: { late: boolean; at?: string } | null; driverName?: string | null; vehicle?: unknown } & Partial<Pick<AppointmentLoad, "pickup" | "delivery" | "intermediateStops" | "stopIndex">>, now = Date.now()): Meaning {
+export function loadMeaning(l: { status: string; startsLater?: boolean; stale: boolean; sharingStopped: boolean; trackingMode: "phone" | "vehicle"; eta: { late: boolean; at?: string } | null; driverName?: string | null; vehicle?: unknown } & Partial<Pick<AppointmentLoad, "pickup" | "delivery" | "intermediateStops" | "stopIndex">>, now = Date.now()): Meaning {
   if (l.status === "delivered") return "delivered";
   if (l.status === "cancelled") return "cancelled";
   if (l.status === "declined") return "declined";
@@ -156,6 +156,8 @@ export function loadMeaning(l: { status: string; stale: boolean; sharingStopped:
   if (l.stale) return l.trackingMode === "vehicle" ? "no_signal" : "location_off";
   // The next stop's appointment passed and it isn't reached: late, whatever the ETA says (2026-12-10).
   if (l.pickup && l.delivery && appointmentStatus({ status: l.status as LoadStatus, stopIndex: l.stopIndex, pickup: l.pickup, delivery: l.delivery, intermediateStops: l.intermediateStops, eta: l.eta?.at ? { at: l.eta.at } : null }, now)?.state === "missed") return "late";
+  // A phone load waiting its turn (the driver is on another load; server phoneLoadTurn): like the driver app.
+  if (l.startsLater) return "starts_later";
   if (l.status === "invited") return l.trackingMode === "phone" ? "waiting" : "starts_later";
   if (l.eta?.late) return "late";
   if (l.status === "at_pickup") return "at_pickup";

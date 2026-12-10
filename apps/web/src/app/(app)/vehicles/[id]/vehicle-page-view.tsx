@@ -15,7 +15,7 @@ import type { ItemDto } from "@/lib/maintenance";
 import type { VehicleDetail, VehicleWeek } from "@/lib/fleet-list";
 import type { LoadSummaryDto } from "@/lib/loads";
 import type { TripDto } from "@/lib/reports";
-import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import { alertMeta } from "@/lib/alert-meta";
 import { cn } from "@/lib/cn";
 import { deviceDisplayName } from "@/lib/device-name";
@@ -82,7 +82,7 @@ function InfoTile({ label, value, icon: Icon, mono }: { label: string; value: Re
       </span>
       <span className="grid min-w-0 leading-tight">
         <span className="text-2xs text-muted-foreground">{label}</span>
-        <b className={cn("truncate text-ui text-foreground", mono && "font-mono tracking-wide")}>{value}</b>
+        <b className={cn("text-ui text-foreground [overflow-wrap:anywhere]", mono && "font-mono tracking-wide")}>{value}</b>
       </span>
     </div>
   );
@@ -285,7 +285,7 @@ export function VehiclePageView({
                 <span className="flex items-center gap-1.5">
                   <span className="text-xs text-muted-foreground">On load</span>
                   <b className="text-primary">{driverLoad.reference}</b>
-                  <span className="rounded-full bg-background px-1.5 text-2xs font-semibold text-primary">{LOAD_STATUS_META[driverLoad.status]?.label}</span>
+                  <span className="rounded-full bg-background px-1.5 text-2xs font-semibold text-primary">{loadStatusLabel(driverLoad)}</span>
                 </span>
                 <span className="flex min-w-0 items-center gap-1 text-xs">
                   <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />

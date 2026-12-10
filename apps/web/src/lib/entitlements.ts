@@ -13,6 +13,7 @@ import {
   type LimitKey,
   type PlanLimits,
   type MenuLayout,
+  type Module,
   type PlanMenu,
   type TenantContext
 } from "@rio-gps/core";
@@ -44,7 +45,8 @@ export class LimitReachedError extends AppError {
 }
 
 export class FeatureLockedError extends AppError {
-  constructor(public readonly feature: Feature) {
+  /** A plan feature, or a whole module the plan leaves out ("gps", "loads"). */
+  constructor(public readonly feature: Feature | Module) {
     super("FEATURE_LOCKED", 403, "This isn't in your plan. Request an upgrade to switch it on.");
   }
   get details() {

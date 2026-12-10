@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceRoute, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadSignal, nextLoadStatus, reachedExtraStops, type LoadStop } from "./loads.js";
+import { advanceRoute, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadSignal, nextLoadStatus, reachedExtraStops, phoneLoadTurn, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -209,5 +209,50 @@ describe("driverWork (Change driver line)", () => {
     expect(driverWork({ reference: "PO-4461", status: "tracking" }, { reference: "PO-4462" }).text).toBe("on PO-4461");
     expect(driverWork({ reference: "PO-4400", status: "delivered" })).toEqual({ state: "free", text: "free now" });
     expect(driverWork(null, null)).toEqual({ state: "free", text: "free now" });
+  });
+});
+
+describe("phoneLoadTurn (bugs-matrix W-7)", () => {
+  const T = (h: number) => new Date(Date.UTC(2026, 11, 10, 12) + h * 3_600_000);
+  const l = (id: string, status: LoadStatus, over: Partial<PhoneQueueLoad> = {}): PhoneQueueLoad => ({ id, status, trackingMode: "phone", taken: true, pickupAppointmentAt: null, createdAt: T(-48), ...over });
+
+  it("tracks the load under way; tomorrow's and next March's wait", () => {
+    const r = phoneLoadTurn([l("now", "in_transit"), l("tomorrow", "invited", { pickupAppointmentAt: T(20) }), l("march", "tracking", { pickupAppointmentAt: T(2000) })]);
+    expect([...r.now]).toEqual(["now"]);
+    expect([...r.later].sort()).toEqual(["march", "tomorrow"]);
+  });
+
+  it("with nothing under way, the soonest pickup starts (the driver app's Today choice)", () => {
+    const r = phoneLoadTurn([l("march", "invited", { pickupAppointmentAt: T(2000) }), l("tomorrow", "invited", { pickupAppointmentAt: T(20) }), l("done", "delivered")]);
+    expect([...r.now]).toEqual(["tomorrow"]);
+    expect([...r.later]).toEqual(["march"]);
+  });
+
+  it("one the driver started goes before one that hasn't (the driver starts it)", () => {
+    const r = phoneLoadTurn([l("soon", "invited", { pickupAppointmentAt: T(2) }), l("started", "tracking", { pickupAppointmentAt: T(30) })]);
+    expect([...r.now]).toEqual(["started"]);
+    expect([...r.later]).toEqual(["soon"]);
+  });
+
+  it("without appointments, the oldest load goes first", () => {
+    const r = phoneLoadTurn([l("b", "invited", { createdAt: T(-1) }), l("a", "invited", { createdAt: T(-5) })]);
+    expect([...r.now]).toEqual(["a"]);
+  });
+
+  it("a truck load under way for the same driver keeps phone loads waiting", () => {
+    const r = phoneLoadTurn([l("truck", "in_transit", { trackingMode: "vehicle" }), l("phone", "invited", { pickupAppointmentAt: T(1) })]);
+    expect(r.now.size).toBe(0);
+    expect([...r.later]).toEqual(["phone"]);
+  });
+
+  it("a request not answered yet is neither tracked nor waiting", () => {
+    const r = phoneLoadTurn([l("req", "invited", { taken: false, pickupAppointmentAt: T(-1) }), l("own", "invited", { pickupAppointmentAt: T(5) })]);
+    expect([...r.now]).toEqual(["own"]);
+    expect(r.later.size).toBe(0);
+  });
+
+  it("two loads under way both track (both picked up)", () => {
+    const r = phoneLoadTurn([l("a", "in_transit"), l("b", "at_pickup")]);
+    expect([...r.now].sort()).toEqual(["a", "b"]);
   });
 });

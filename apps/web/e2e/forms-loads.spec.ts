@@ -1,5 +1,5 @@
 import { test, type Page, type TestInfo } from "@playwright/test";
-import { apiFor, assertPaintsAfter, BUG, contextFor, expect, matrix, matrixSeed, RUN, watch } from "./matrix/helpers";
+import { apiFor, assertPaintsAfter, contextFor, expect, matrix, matrixSeed, RUN, watch } from "./matrix/helpers";
 
 /**
  * FORM MATRIX · loads: New load (page + popup), Edit load (popup + page), the stop rows they add.
@@ -31,8 +31,7 @@ async function clickAndCheckPaint(page: Page, container: ReturnType<Page["getByR
 test.describe("Edit load popup · add-row buttons paint", () => {
   for (const button of ["Add delivery", "Add pickup"]) {
     test(`${button} keeps the page painted (pixels + hit test, 5 s)`, async ({ browser }, info) => {
-      // W-1: Edit load popup paints blank after "Add delivery" (DOM intact). Fix in progress on fix/edit-load-blank.
-      test.fail(button === "Add delivery", BUG("W-1"));
+      // W-1 (fixed by #190): the Edit load popup painted blank after "Add delivery" (DOM intact).
       const ctx = await contextFor(browser, matrix("admin"));
       const page = await ctx.newPage();
       const w = watch(page, info);
@@ -49,7 +48,6 @@ test.describe("Edit load popup · add-row buttons paint", () => {
   }
 
   test("Add delivery on a multi-stop load under way (stop 2 of 5) paints", async ({ browser }, info) => {
-    test.fail(true, BUG("W-1"));
     const ctx = await contextFor(browser, matrix("admin"));
     const page = await ctx.newPage();
     const dlg = await openEdit(page, seed!.loads.L5.id);
@@ -58,7 +56,6 @@ test.describe("Edit load popup · add-row buttons paint", () => {
   });
 
   test("Add delivery at 390x844 (phone browser) paints", async ({ browser }, info) => {
-    test.fail(true, BUG("W-1"));
     const ctx = await contextFor(browser, matrix("admin"), { viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
     const dlg = await openEdit(page, seed!.loads.L1.id);
@@ -67,7 +64,6 @@ test.describe("Edit load popup · add-row buttons paint", () => {
   });
 
   test("Add delivery in dark mode paints", async ({ browser }, info) => {
-    test.fail(true, BUG("W-1"));
     const ctx = await contextFor(browser, matrix("admin"), { dark: true });
     const page = await ctx.newPage();
     const dlg = await openEdit(page, seed!.loads.L1.id);
@@ -116,8 +112,7 @@ test.describe("Edit load · fields", () => {
     await dlg.getByRole("button", { name: "Save load" }).click();
     await expect(dlg.getByText("Enter the load number.")).toBeVisible();
     await ref.fill("X");
-    // W-2: the popup's error stays until the next Save (it should clear when the field changes).
-    test.fail(true, BUG("W-2"));
+    // W-2 (fixed by #189): the error clears when the field changes, not at the next Save.
     await expect(dlg.getByText("Enter the load number."), "error clears when the field changes").toBeHidden({ timeout: 3_000 });
     await dlg.getByRole("button", { name: "Cancel" }).click();
     await expect(dlg).toBeHidden();
@@ -188,7 +183,6 @@ test.describe("Edit load · fields", () => {
   });
 
   test("A new stop without an address: plain message, nothing saved", async ({ browser }) => {
-    test.fail(true, BUG("W-1"));
     const ctx = await contextFor(browser, matrix("admin"));
     const page = await ctx.newPage();
     const dlg = await openEdit(page, seed!.loads.L4.id);

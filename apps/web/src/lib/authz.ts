@@ -1,4 +1,4 @@
-import { contextHasModule, contextHasPermission, featureOf, moduleOf, ORG_ROLES, roleHasPermission, type OrgRole, type Permission, type TenantContext } from "@rio-gps/core";
+import { contextHasFeature, contextHasModule, contextHasPermission, featureOf, moduleOf, ORG_ROLES, roleHasPermission, type OrgRole, type Permission, type TenantContext } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, eq } from "drizzle-orm";
 import { getAuth } from "./auth";
@@ -103,13 +103,15 @@ export async function requireTenantContext(request: Request): Promise<TenantCont
 
 export function requirePermission(ctx: TenantContext, permission: Permission): void {
   if (contextHasPermission(ctx, permission)) return;
-  // The role may do this, but the company's plan has the feature locked: say so (FEATURE_LOCKED),
-  // so screens show "Not in your plan" instead of "You do not have access".
-  const feature = featureOf(permission);
-  if (feature && ctx.lockedFeatures?.includes(feature)) {
+  // The role may do this, but the company's plan doesn't include it (a locked feature, or a whole
+  // module such as GPS on RIO Broker): say so (FEATURE_LOCKED, "This isn't in your plan…"), so
+  // screens show the upgrade dialog instead of "You do not have access" (bugs-matrix R-1).
+  const roleAllows = ctx.isSuperAdmin || (ctx.role !== null && roleHasPermission(ctx.role, permission));
+  if (roleAllows) {
     const needs = moduleOf(permission);
-    const roleAllows = ctx.isSuperAdmin || (ctx.role !== null && roleHasPermission(ctx.role, permission));
-    if (roleAllows && (!needs || contextHasModule(ctx, needs))) throw new FeatureLockedError(feature);
+    if (needs && !contextHasModule(ctx, needs)) throw new FeatureLockedError(needs);
+    const feature = featureOf(permission);
+    if (feature && !contextHasFeature(ctx, feature)) throw new FeatureLockedError(feature);
   }
   throw new ForbiddenError();
 }

@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type APIRequestContext } from "@playwright/test";
-import { stopZone } from "@rio-gps/core/stop-time";
+import { stopClockText, stopWhen, stopZone } from "@rio-gps/core/stop-time";
 import { e2eDir } from "./base-url";
-import { apiFor, BUG, contextFor, expect, finding, driverToken, freshenMatrixPositions, matrix, matrixSeed } from "./matrix/helpers";
+import { apiFor, contextFor, expect, finding, driverToken, freshenMatrixPositions, matrix, matrixSeed } from "./matrix/helpers";
 
 /**
  * CROSS-SURFACE CONSISTENCY · the same load, the same instant, on every surface.
@@ -26,14 +26,18 @@ test.skip(!seed, "Run e2e/matrix/seed-matrix-tz.mjs first");
 type Stop = { name: string | null; address: string; latitude?: number; longitude?: number; lat?: number; lon?: number; appointmentAt: string | null; timeZone?: string | null };
 type Load = { id: string; reference: string; status: string; pickup: Stop; delivery: Stop; intermediateStops: Stop[]; stopIndex: number; eta: { at: string; late: boolean; lateByMinutes: number | null; target: string } | null; stale: boolean; vehicle: { name: string } | null; driverName?: string | null; delivered?: { late: boolean; lateByMinutes: number } | null; endedAt?: string | null };
 
-/** "Dec 11, 10:30 AM EST" in the stop's own zone (what the web load page and lists print). */
+/**
+ * The stop time as the web prints it since #188 (core stop-time): "Fri, Dec 11 · 10:30 AM EST" /
+ * "Today · 10:30 AM EST" in the stop's own zone; `withDate = false` is the short form used for ETAs
+ * ("10:30 AM EST" today at the stop, else the full form).
+ */
 function stopText(s: Stop, iso: string, withDate = true) {
-  const zone = stopZone({ latitude: s.latitude ?? s.lat ?? null, longitude: s.longitude ?? s.lon ?? null, ...(s.timeZone ? { timeZone: s.timeZone } : {}) } as never);
+  const place = { latitude: s.latitude ?? s.lat ?? null, longitude: s.longitude ?? s.lon ?? null, ...(s.timeZone ? { timeZone: s.timeZone } : {}) };
+  const zone = stopZone(place);
   const d = new Date(iso);
-  const date = d.toLocaleDateString("en-US", { timeZone: zone, month: "short", day: "numeric" });
   const time = d.toLocaleTimeString("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" });
   const abbr = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "short" }).formatToParts(d).find((p) => p.type === "timeZoneName")!.value;
-  return { full: withDate ? `${date}, ${time} ${abbr}` : `${time} ${abbr}`, time, abbr, zone };
+  return { full: withDate ? stopWhen(place, iso) : stopClockText(place, iso), time, abbr, zone };
 }
 /** The same instant on the company's (Pacific) clock: the wrong reading reported on 2026-12-10. */
 const companyClock = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: seed!.companyZone, hour: "numeric", minute: "2-digit" });
@@ -70,9 +74,9 @@ test.describe("API · owner (web), owner/broker app (/api/v1) and driver app agr
   for (const key of OPEN) {
     // eslint-disable-next-line no-empty-pattern -- Playwright needs the fixtures object
     test(`${key}: appointments, status, ETA, late, vehicle, driver`, async ({}, info) => {
-      // W-7: opening the driver app starts every phone load (L4 tomorrow, L7 in March 2027); the owner then shows an
-      // ETA / "late to pickup" computed from the driver's other load, the driver app shows "Starts later" without one.
-      test.fail(key === "L4" || key === "L7", BUG("W-7"));
+      // W-7: opening the driver app used to start every phone load (L4 tomorrow, L7 in March 2027); the owner then
+      // showed an ETA / "late to pickup" from the driver's other load. Only the driver's current load starts now.
+      if (key === "L4" || key === "L7") expect(byRef(state.owner, seed!.loads[key]!.ref)!.status, "a future phone load stays not started").toBe("invited");
       const ref = seed!.loads[key]!.ref;
       const o = byRef(state.owner, ref)!;
       const v = byRef(state.v1, ref)!;
@@ -137,9 +141,13 @@ test.describe("Web UI shows each stop time in the stop's zone, named, and the sa
       if (o.delivery.appointmentAt) expect(text, `${o.reference} delivery`).toContain(stopText(o.delivery, o.delivery.appointmentAt).full);
       if (o.eta) {
         const target = (o.eta.target === "pickup" ? o.pickup : (o.intermediateStops?.[o.stopIndex - 1] ?? o.delivery)) as Stop;
-        expect(text, `${o.reference} ETA`).toContain(stopText(target, o.eta.at, false).full);
+        // A missed appointment takes the ETA's place in the list (#188): "Late · Missed 10:30 AM EST appt · 2 h ago".
+        if ((o as unknown as { appointment?: { state: string } }).appointment?.state === "missed") expect(text, `${o.reference} says missed`).toMatch(/Missed .*appt/);
+        else expect(text, `${o.reference} ETA`).toContain(stopText(target, o.eta.at, false).full);
         if (o.eta.late) expect(text, `${o.reference} says late`).toMatch(/late/i);
       }
+      // A future phone load the driver isn't on yet reads "Starts later", like the driver app (W-7).
+      if (key === "L4" || key === "L7") expect(text, `${o.reference} starts later`).toContain("Starts later");
       const bare = unzonedTimes(text);
       if (bare.length) finding(info, { area: "web loads list", severity: "S3", title: `${o.reference}: time(s) without a zone`, detail: bare.join(", ") });
     }
@@ -160,8 +168,7 @@ test.describe("Web UI shows each stop time in the stop's zone, named, and the sa
       if (d.pickup.appointmentAt) expect(text).toContain(`Appt ${stopText(d.pickup, d.pickup.appointmentAt).full}`);
       if (d.delivery.appointmentAt) expect(text).toContain(`Appt ${stopText(d.delivery, d.delivery.appointmentAt).full}`);
       for (const s of d.intermediateStops ?? []) if (s.appointmentAt) expect(text, `extra stop ${s.name}`).toContain(stopText(s, s.appointmentAt).full);
-      // W-6: the load page shows the ETA and "Deliver by" but never says late (the list and the apps do).
-      test.fail(!!d.eta?.late || (d.status === "delivered" && !!d.delivered?.late), BUG("W-6"));
+      // W-6: the load page says late like the list and the apps (late ETA, missed appointment, delivered late).
       if (d.eta?.late) expect(text).toMatch(/late/i);
       if (d.status === "delivered" && d.delivered?.late) expect(text, "delivered late is said").toMatch(/late/i);
       // The reported mistake: the company-clock reading of an Eastern appointment, unlabelled.
@@ -229,7 +236,9 @@ test.describe("Packet PDF and email", () => {
     expect(r.status()).toBe(200);
     const file = path.join(e2eDir("matrix"), "packet-L5.pdf");
     writeFileSync(file, await r.body());
-    const text = execFileSync("pdftotext", ["-layout", file, "-"]).toString().replace(/\s+/g, " ");
+    const text = execFileSync("pdftotext", ["-layout", file, "-"]).toString().replace(/\s+/g, " ")
+      // The PDF font has no middle dot: the packet prints "Wed, Dec 9 - 3:18 AM PST".
+      .replace(/ - /g, " · ");
     for (const s of [d.pickup, ...(d.intermediateStops ?? []), d.delivery]) if (s.appointmentAt) expect(text, `${s.name}`).toContain(stopText(s, s.appointmentAt).full);
   });
 
@@ -265,18 +274,21 @@ test.describe("Driver app and owner app say the same words about late", () => {
 
   test("a stale load keeps saying late when its appointment has passed (no ETA)", async () => {
     // L3 with its position made 2 h old: no ETA any more; the appointment still passed.
-    // W-5: with no fresh position the ETA (and with it "late") disappears, though the appointment passed.
-    test.fail(true, BUG("W-5"));
+    // W-5: late is part of the load (the `late` field and the missed appointment), not only of a fresh ETA.
+    // Since #187 a phone load's signal is the driver's phone (core loadSignal), so Ben's phone goes quiet too.
     const sql = (await import("postgres")).default(process.env.RIO_DATABASE_URL!, { max: 1 });
     try {
       await sql`update loads set last_position_at = now() - interval '2 hours' where id = ${seed!.loads.L3!.id}`;
+      await sql`update driver_app_status set last_report_at = now() - interval '2 hours', last_fix_at = now() - interval '2 hours' where driver_id = ${seed!.drivers.ben.id}`;
+      await sql`update current_locations set recorded_at = now() - interval '2 hours' where device_id = (select phone_device_id from drivers where id = ${seed!.drivers.ben.id})`;
       const o = byRef((await (await admin.get("/api/loads?filter=all")).json()).loads, seed!.loads.L3!.ref)!;
       expect(o.stale).toBe(true);
       // Late is part of the load's state, not only of a fresh ETA.
       expect(o.eta?.late ?? (o as unknown as { late?: boolean }).late, "API still says late").toBe(true);
+      expect((o as unknown as { appointment?: { state: string } }).appointment?.state).toBe("missed");
     } finally {
-      await sql`update loads set last_position_at = now() - interval '2 minutes' where id = ${seed!.loads.L3!.id}`;
       await sql.end();
+      await freshenMatrixPositions(1);
     }
   });
 });

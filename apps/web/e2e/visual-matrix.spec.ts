@@ -1,7 +1,7 @@
 import path from "node:path";
 import { test, type Page } from "@playwright/test";
 import { e2eDir } from "./base-url";
-import { BUG, contextFor, demo, expect, finding, freshenMatrixPositions, looksBlank, matrix, matrixSeed, paintStats } from "./matrix/helpers";
+import { contextFor, demo, expect, finding, freshenMatrixPositions, looksBlank, matrix, matrixSeed, paintStats } from "./matrix/helpers";
 
 /**
  * VISUAL matrix: every page at 1366x768, 1920x1080 and 390x844, light and dark.
@@ -87,8 +87,7 @@ const DIALOGS: { page: (s: NonNullable<typeof seed>) => string; open: string; ti
 for (const dark of [false, true]) {
   test(`dialogs fit 1366x768 without scrolling (${dark ? "dark" : "light"})`, async ({ browser }, info) => {
     test.skip(!seed, "Run e2e/matrix/seed-matrix-tz.mjs first");
-    // V-1: "Add maintenance reminder" (16px) and "New report email" (52px) scroll inside at 1366x768.
-    test.fail(true, BUG("V-1"));
+    // V-1 (fixed): "Add maintenance reminder", "Add renewal" and "New report email" scrolled inside at 1366x768.
     const ctx = await contextFor(browser, matrix("admin"), { dark });
     const page = await ctx.newPage();
     const bad: string[] = [];

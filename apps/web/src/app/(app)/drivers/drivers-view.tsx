@@ -258,7 +258,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                   {d.vehicle.name}
                 </span>
                 <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                  <span className="truncate">{d.assignedAt ? `since ${time.date(d.assignedAt)}` : "Assigned"}</span>
+                  <span className="leading-4">{d.assignedAt ? `since ${time.date(d.assignedAt)}` : "Assigned"}</span>
                 </span>
               </span>
             </Link>

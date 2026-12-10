@@ -37,7 +37,7 @@ export type LoadListQuery = z.infer<typeof LoadListQuery>;
 
 const ENDED = new Set(["delivered", "cancelled", "declined"]);
 export const isEnded = (l: Pick<LoadSummaryDto, "status">) => ENDED.has(l.status);
-export const isOnRoad = (l: Pick<LoadSummaryDto, "status">) => l.status === "in_transit" || l.status === "at_delivery" || l.status === "tracking";
+export const isOnRoad = (l: Pick<LoadSummaryDto, "status" | "startsLater">) => !l.startsLater && (l.status === "in_transit" || l.status === "at_delivery" || l.status === "tracking");
 export const needsDriver = (l: Pick<LoadSummaryDto, "driverName" | "driverPhone" | "trackingMode">) => !l.driverName && !l.driverPhone && l.trackingMode === "phone";
 
 /** Every chip a load belongs to ("all" always). */
@@ -46,7 +46,7 @@ export function chipsOf(l: LoadSummaryDto, now: number): LoadChip[] {
   if (isOnRoad(l)) out.push("road");
   if (l.status === "at_pickup") out.push("pickup");
   if (needsDriver(l) && !isEnded(l)) out.push("nodriver");
-  if (l.status === "invited" && l.pickup.appointmentAt && Date.parse(l.pickup.appointmentAt) > now) out.push("later");
+  if (l.startsLater || (l.status === "invited" && l.pickup.appointmentAt && Date.parse(l.pickup.appointmentAt) > now)) out.push("later");
   if (l.status === "delivered") out.push("delivered");
   if (l.paperwork && l.paperwork.missing > 0 && l.status !== "cancelled") out.push("paperwork");
   return out;

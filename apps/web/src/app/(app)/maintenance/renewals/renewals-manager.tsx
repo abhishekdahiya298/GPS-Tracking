@@ -131,7 +131,7 @@ export function RenewalsManager(props: { initial: RenewalDto[]; vehicles: Opt[];
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge tone={STATE[i.status.state]!.tone} label={STATE[i.status.state]!.label} />
-                        <span className="font-medium">{i.title}</span>
+                        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{i.title}</span>
                         <span className="text-xs text-muted-foreground">{RENEWAL_TYPE_LABEL[i.type]}</span>
                       </div>
                       <div className={cn("mt-1 text-sm", i.status.state === "overdue" ? "text-danger" : "text-foreground")}>
@@ -240,9 +240,11 @@ function RenewalDialog({ item, vehicles, members, myUserId, onClose, onSaved }: 
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent title={item ? "Edit renewal" : "Add renewal"} description="You'll see it turn to “Due soon” before the date, and get an email if you choose recipients.">
-        <form method="post" onSubmit={submit} className="grid gap-4">
-          <div className="grid gap-3 sm:grid-cols-2">
+      {/* Wide, three columns, people in two: fits 1366×768 without scrolling (rule 9, bugs-matrix V-1). */}
+      <DialogContent size="lg" title={item ? "Edit renewal" : "Add renewal"} description="You'll see it turn to “Due soon” before the date, and get an email if you choose recipients.">
+        {/* A message goes once the person changes the form (bugs-matrix F-2). */}
+        <form method="post" onSubmit={submit} onChange={() => error && setError(null)} className="grid gap-4">
+          <div className="grid gap-3 sm:grid-cols-3">
             <Field id="r-type" label="Type" required>
               <Select id="r-type" value={type} onChange={(e) => setType(e.target.value as RenewalType)}>
                 {RENEWAL_TYPES.map((t) => (
@@ -262,12 +264,6 @@ function RenewalDialog({ item, vehicles, members, myUserId, onClose, onSaved }: 
                 ))}
               </Select>
             </Field>
-            <Field id="r-title" label="Name" required className="sm:col-span-2">
-              <Input id="r-title" name="title" required maxLength={120} defaultValue={item?.title ?? ""} placeholder={type === "insurance" ? "e.g. Fleet insurance policy" : type === "registration" ? "e.g. Plate sticker" : "What needs renewing"} />
-            </Field>
-            <Field id="r-due" label="Expires on" required description="The last day it is valid.">
-              <DateField id="r-due" name="dueDate" title="Due date" required defaultValue={item?.dueDate ?? addDays(today, 30)} min="2000-01-01" max="2100-12-31" />
-            </Field>
             <Field id="r-remind" label="Remind me" required>
               <Select id="r-remind" name="remindDays" defaultValue={String(item?.remindDays ?? 30)}>
                 {[...new Set([7, 14, 30, 45, 60, 90, item?.remindDays ?? 30])]
@@ -279,11 +275,17 @@ function RenewalDialog({ item, vehicles, members, myUserId, onClose, onSaved }: 
                   ))}
               </Select>
             </Field>
+            <Field id="r-title" label="Name" required className="sm:col-span-2">
+              <Input id="r-title" name="title" required maxLength={120} defaultValue={item?.title ?? ""} placeholder={type === "insurance" ? "e.g. Fleet insurance policy" : type === "registration" ? "e.g. Plate sticker" : "What needs renewing"} />
+            </Field>
+            <Field id="r-due" label="Expires on" required description="The last day it is valid.">
+              <DateField id="r-due" name="dueDate" title="Due date" required defaultValue={item?.dueDate ?? addDays(today, 30)} min="2000-01-01" max="2100-12-31" />
+            </Field>
           </div>
           {members.length > 0 && (
             <fieldset className="m-0 grid gap-1.5 border-0 p-0">
               <legend className="mb-1 text-sm font-medium">Email when due soon or expired</legend>
-              <div className="grid max-h-36 gap-1.5 overflow-auto rounded-md border border-border p-2">
+              <div className="grid max-h-44 gap-x-4 gap-y-1.5 overflow-auto rounded-md border border-border p-2 sm:grid-cols-2">
                 {members.map((m) => (
                   <CheckLabel key={m.id}>
                     <Checkbox name="notify" value={m.id} defaultChecked={item ? item.notifyUserIds.includes(m.id) : m.id === myUserId} /> {m.label}

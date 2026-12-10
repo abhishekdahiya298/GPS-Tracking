@@ -22,7 +22,7 @@ import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { MapDriverDto } from "@/lib/driver-app";
-import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { townText } from "@/lib/town-text";
 import { useAddress } from "@/lib/use-address";
@@ -93,10 +93,10 @@ export function StopsTimeline({ load }: { load: LoadSummaryDto }) {
             <span className="block text-2xs font-bold uppercase tracking-wide" style={{ color: ink(x.color) }}>
               {x.k}
             </span>
-            <span className="block truncate text-ui font-semibold" title={x.s.name ?? x.s.address}>
+            <span className="block text-ui font-semibold [overflow-wrap:anywhere]" title={x.s.name ?? x.s.address}>
               {x.s.name || shortPlace(null, x.s.address)}
             </span>
-            <span className="block truncate text-2xs text-muted-foreground" title={x.s.address}>
+            <span className="block text-2xs text-muted-foreground [overflow-wrap:anywhere]" title={x.s.address}>
               {x.s.address}
             </span>
           </span>
@@ -147,7 +147,7 @@ export function LoadQuickView({ load, driverName, onClose, onChangeDriver, onSha
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         className="max-w-[440px]"
-        title={`${load.reference} · ${LOAD_STATUS_META[load.status]?.label ?? load.status}`}
+        title={`${load.reference} · ${loadStatusLabel(load)}`}
         description={[load.customerName, driverName ?? load.driverName ?? "No driver yet", load.vehicle ? `${load.vehicle.name}${load.trackingMode === "vehicle" ? " tracker" : ""}` : "phone", load.delivery.name].filter(Boolean).join(" · ")}
       >
         <div className="grid gap-3 px-5 py-4">
@@ -356,7 +356,7 @@ export function PaperworkDialog({ load, canWrite, onClose }: { load: LoadSummary
   const pw = load.paperwork;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={`Paperwork · ${load.reference}`} description={pw ? `${pw.requiredDone} of ${pw.requiredCount} needed · ${LOAD_STATUS_META[load.status]?.label.toLowerCase() ?? load.status}` : undefined} className="sm:max-w-[900px]">
+      <DialogContent title={`Paperwork · ${load.reference}`} description={pw ? `${pw.requiredDone} of ${pw.requiredCount} needed · ${loadStatusLabel(load).toLowerCase()}` : undefined} className="sm:max-w-[900px]">
         <div className="-mx-5 -my-1 max-h-[520px] overflow-y-auto px-5">
           <PaperworkPanel loadId={load.id} canWrite={canWrite} reference={load.reference} />
         </div>

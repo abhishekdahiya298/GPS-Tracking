@@ -122,7 +122,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
 
   // What is still missing, worked out from the fields as they are now: after a submit the message
   // follows the form, so "Enter the load number." goes away as soon as it is typed (2026-12-10).
-  const missingMessage = () => newLoadMissing({ broker: Boolean(broker), editing: Boolean(edit), brokerPhone: bPhone, reference, pickup, delivery, noPhone, driverFirstName: first });
+  const missingMessage = () => newLoadMissing({ broker: Boolean(broker), editing: Boolean(edit), brokerPhone: bPhone, reference, pickup, delivery, noPhone, driverFirstName: first, extraStops: extra.rows.length });
   const missing = tried ? missingMessage() : null;
   // Any other message (server error, clock change, a stop without an address) clears when the form changes.
   useClearOnChange([reference, pickup, delivery, pickupAt, deliveryAt, bPhone, follow, extra.incomplete, extra.invalidTime], () => setError(null));

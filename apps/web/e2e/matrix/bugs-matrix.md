@@ -11,6 +11,32 @@ inconsistent but recoverable / rule violation, **S4** polish.
 Each bug names the test that catches it. Known failures are marked `test.fail(..., "bugs-matrix.md#ID")`
 (Playwright) or `it.fails` (vitest) so CI stays green and flips red when a fix lands (then remove the mark).
 
+## Status (2026-12-10, branch `fix/matrix-bugs` on `release/2026-12-10-b`)
+
+Every bug below is fixed; no `test.fail` / `it.fails` marks are left.
+
+| ID | Fixed by | How |
+|---|---|---|
+| W-1 | #190 | No CSS container queries in the Edit load popup (`useStopsLayout`). |
+| W-2 | #189 | `newLoadMissing` + `useClearOnChange`: the message follows the fields. |
+| W-6 | #188/#189 + fix/matrix-bugs | Late / Missed badge on the load page; delivered loads say "1 h late" / "On time" next to Delivered. |
+| M-3, M-1 | #188 | Shared `appointmentStatus`; short broker lines name the zone. |
+| W-8 | #188 | Short stop times add the date when it isn't today at the stop. |
+| W-7 | fix/matrix-bugs | Core `phoneLoadTurn`: opening the app starts only the driver's current load; other loads "Starts later" everywhere (no position, ETA, late or alerts from the phone's other load); the phone feeds only the current load. Integration test `phone-load-turn.itest.ts`. |
+| W-5 | fix/matrix-bugs | `late` on load summaries and driver loads (late ETA or missed appointment), kept when the position is stale. |
+| W-4 | fix/matrix-bugs | "Ended" of a delivered load in the delivery's zone, named; other ends name the company zone. |
+| W-9 | fix/matrix-bugs | Driver page header uses core `driverStatus` (phone speed only from a fix under 10 min); older: "Last seen … ago". |
+| V-1 | fix/matrix-bugs | Add renewal (wide, three columns), New report email (wider recipients column), Add maintenance reminder fit 1366×768. |
+| M-2, F-3 | fix/matrix-bugs | Mobile `time()` / `stopTimes()` / `reachedText()` need the zone; `DriverStop.timeZone` typed. |
+| R-1 | fix/matrix-bugs | `requirePermission`: a plan without the module (GPS on RIO Broker) answers `FEATURE_LOCKED` "This isn't in your plan…". |
+| F-1 | fix/matrix-bugs | Add vehicle Name `maxLength` 120, License plate 32 (the API limits). |
+| F-2 | fix/matrix-bugs | Add team member, Add renewal, Add maintenance reminder: the message clears when the form changes (the Email field's own inline message clears when Email is filled). |
+| V-2 | fix/matrix-bugs | Short texts wrap instead of an ellipsis: Drivers "since …", dashboard tiles and panels, vehicle info tiles, driver page facts / load history / stops. |
+
+Test updates for #188's formats: stop times read "Fri, Dec 11 · 10:30 AM EST" (core `stopWhen` / `stopClockText`); the
+packet PDF prints " - " for the middle dot; a missed appointment takes the ETA's place in the loads list; the
+stale-load test also quiets the driver's phone (since #187 the phone decides a phone load's signal).
+
 ---
 
 ## S1

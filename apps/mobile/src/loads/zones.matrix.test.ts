@@ -5,7 +5,8 @@
 // late warning. Every surface must show a stop's time in the stop's own zone, with the zone named,
 // and agree on late. The phone here is in Pacific (TZ below), like the owner's phone in the report.
 //
-// Known failures are marked it.fails with the bug id from the matrix bug list (bugs-matrix.md).
+// Known failures were marked it.fails with the bug id from the matrix bug list (bugs-matrix.md);
+// all of them are fixed now (M-1, M-3 by #188; M-2 on fix/matrix-bugs).
 process.env.TZ = "America/Los_Angeles";
 
 import { describe, expect, it } from "vitest";
@@ -83,27 +84,31 @@ describe("matrix: 10:30 AM Eastern delivery reads 10:30 AM EST everywhere", () =
     expect(hhmm(progressText(l, NOW).text)).toBe("3:30 PM");
   });
 
-  // BUG M-1: the short broker list line (and "today …" dayTime) drop the zone, so "3:30 PM" next to
-  // a Pacific phone clock reads as Pacific. The same card elsewhere says "EST".
-  it.fails("broker app: short progress line names the zone [M-1]", () => {
+  // M-1 (fixed by #188): the short broker list line and dayTime name the zone, so "3:30 PM" next to
+  // a Pacific phone clock never reads as Pacific.
+  it("broker app: short progress line names the zone [M-1]", () => {
     const l = owner({ eta: { target: "delivery", at: "2026-12-10T20:30:00.000Z", distanceM: 240_000, lateByMinutes: -1260, late: false } });
     expect(progressText(l, NOW).text).toMatch(/3:30\s?PM EST/);
   });
 
-  it.fails("broker app: dayTime names the zone [M-1]", () => {
+  it("broker app: dayTime names the zone [M-1]", () => {
     expect(dayTime(APPT, { ...NEWARK, timeZone: null }, new Date(NOW))).toMatch(/10:30\s?AM EST/);
   });
 
   it("owner app: stop timeline (arrived/left) in the stop's zone when the zone is passed", () => {
     const ev = [{ type: "arrived_delivery", at: APPT }, { type: "departed_delivery", at: "2026-12-11T16:10:00.000Z" }] as LoadEvent[];
-    expect(stopTimes(ev, "delivery", "America/New_York")).toBe("Arrived Fri 10:30 AM · Left Fri 11:10 AM EST");
+    expect(stopTimes(ev, "delivery", "America/New_York", new Date(NOW))).toBe("Arrived Fri, Dec 11 · 10:30 AM EST · Left Fri, Dec 11 · 11:10 AM EST");
   });
 
-  // BUG M-2: time() with no zone falls back to the PHONE's zone without a label; stopTimes() without
-  // its tz argument shows the Pacific clock for an Eastern stop.
-  it.fails("owner app: stopTimes without a zone still shows the stop's clock [M-2]", () => {
+  // M-2: time() and stopTimes() need the zone (a type error without it), so no caller can fall
+  // back to the phone's clock without a label; every time they print names its zone.
+  it("owner app: time() and stopTimes() always name the zone [M-2]", () => {
     const ev = [{ type: "arrived_delivery", at: APPT }] as LoadEvent[];
-    expect(stopTimes(ev, "delivery")).toMatch(/10:30/);
+    // @ts-expect-error the stop's zone is required
+    expect(stopTimes(ev, "delivery")).toMatch(/[AP]M [A-Z]{2,4}T?$/);
+    expect(stopTimes(ev, "delivery", "America/New_York", new Date(NOW))).toMatch(/10:30 AM EST$/);
+    // @ts-expect-error the zone is required
+    expect(time(APPT)).toMatch(/[AP]M [A-Z]{2,4}T?$/);
   });
 
   it("every surface agrees on the clock for the same instant", () => {
@@ -159,17 +164,16 @@ describe("matrix: late agrees across apps", () => {
     expect(etaWords(passedDriver(), { ...passedDriver().delivery, kind: "delivery" }, NOW)?.late).toBe(true);
   });
 
-  // BUG M-3: the owner and broker apps call the same load "In transit" with no late warning
-  // (they only read eta.late; without an ETA a missed appointment is never late).
-  it.fails("owner app (carrier) pill says Late too [M-3]", () => {
+  // M-3 (fixed by #188): the owner and broker apps call a missed appointment late without an ETA too.
+  it("owner app (carrier) pill says Late too [M-3]", () => {
     expect(carrierLoadPill(passed()).label).toBe("Late");
   });
 
-  it.fails("owner app (carrier) card line warns late [M-3]", () => {
+  it("owner app (carrier) card line warns late [M-3]", () => {
     expect(loadLine(passed()).after?.tone).toBe("bad");
   });
 
-  it.fails("broker app chips count it as late [M-3]", () => {
+  it("broker app chips count it as late [M-3]", () => {
     expect(brokerChipsOf(passed())).toContain("late");
   });
 
@@ -197,6 +201,6 @@ describe("matrix: late agrees across apps", () => {
 
 describe("matrix: plain time() helper", () => {
   it("with a zone: the stop's clock", () => {
-    expect(time(APPT, "America/New_York", new Date(NOW))).toBe("Fri 10:30 AM");
+    expect(time(APPT, "America/New_York", new Date(NOW))).toBe("Fri, Dec 11 · 10:30 AM EST");
   });
 });

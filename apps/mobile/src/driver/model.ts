@@ -69,6 +69,16 @@ export function greeting(d = new Date()): string {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
+/** A stop as /api/driver-app/loads sends it (bugs-matrix F-3: the zone is part of the type). */
+export interface DriverStop {
+  name: string | null;
+  address: string;
+  lat: number;
+  lon: number;
+  appointmentAt: string | null;
+  timeZone?: string | null;
+}
+
 export interface DriverLoad {
   canAddFuelReceipt?: boolean;
   id: string;
@@ -77,8 +87,12 @@ export interface DriverLoad {
   notes: string | null;
   intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
   stopIndex?: number;
-  pickup: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null };
-  delivery: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null };
+  /**
+   * The stops. `timeZone`: the zone chosen for the stop (servers since 2026-12-10 send it; null =
+   * from the address). stopClock and every stop time read it, so keep it when copying a stop.
+   */
+  pickup: DriverStop;
+  delivery: DriverStop;
   deliveredAt: string | null;
   /** The company the load came from (older servers leave it out); broker: a loads-only company. */
   from?: { id: string; name: string; phone?: string | null; broker?: boolean };
@@ -109,6 +123,10 @@ export interface DriverLoad {
   stale?: boolean;
   /** Required paperwork sent / asked for ("Docs 1/2"). */
   docs?: { done: number; total: number };
+  /** Late for the next stop, also with a stale position (servers since 2026-12-10). */
+  late?: boolean;
+  /** Waiting its turn: the driver is on another load (servers since 2026-12-10). */
+  startsLater?: boolean;
 }
 
 /** "412 mi" / "about 663 km" for a load, in its company's units; null when unknown. */

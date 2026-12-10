@@ -81,7 +81,7 @@ export function Tile({ label, value, total, icon: Icon, look, hint, badge, href,
         <Icon className="size-5" />
       </span>
       <span className="relative min-w-0 flex-1">
-        <span className="block truncate text-ui font-semibold text-white/95">{label}</span>
+        <span className="block text-ui font-semibold leading-tight text-white/95 [overflow-wrap:anywhere]">{label}</span>
         <span className="mt-0.5 flex min-w-0 items-center justify-between gap-2">
           <span className="truncate text-[28px] font-bold leading-8 tabular-nums">{value}</span>
           {pill && shortPill && <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-white/25">{pill}</span>}

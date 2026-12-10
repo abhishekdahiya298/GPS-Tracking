@@ -28,7 +28,8 @@ beforeAll(async () => {
     db
       .insert(schema.loads)
       .values({
-        organizationId: org, reference, status: "tracking", trackingMode: "phone", driverName: reference, driverPhone: phone,
+        // In transit (under way): two loads for one phone both track (core phoneLoadTurn; heading-to-pickup loads take turns).
+        organizationId: org, reference, status: "in_transit", stopIndex: 1, trackingMode: "phone", driverName: reference, driverPhone: phone,
         pickupAddress: "Kitchener", pickupLat: 43.45, pickupLon: -80.49, deliveryAddress: "Windsor", deliveryLat: 42.3, deliveryLon: -83.03,
         driverTokenHash: `hash-${reference}`, acceptedAt: new Date(now - 120 * MIN), createdAt: new Date(now - 130 * MIN),
         lastLat: 43.57, lastLon: -80.31, lastSpeedKph: 0, lastPositionAt: new Date(now - lastAgoMin * MIN)

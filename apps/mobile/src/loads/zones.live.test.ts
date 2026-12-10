@@ -31,8 +31,8 @@ describe.skipIf(!snap)("live: owner app, broker app and driver app render the sa
   });
 
   for (const l of open) {
-    // M-1: the broker summary's "Delivered Wed 5:29 AM" (dayTime) drops the zone.
-    (l.status === "delivered" ? it.fails : it)(`${l.reference}: every clock on the owner card is in a named zone [M-1 when delivered]`, () => {
+    // M-1 (fixed by #188): the broker summary's "Delivered Wed 5:29 AM" (dayTime) dropped the zone.
+    it(`${l.reference}: every clock on the owner card is in a named zone [M-1]`, () => {
       const lines = [loadLine(l).text, progressText(l, takenAt, true).text];
       for (const line of lines) {
         for (const c of clocks(line)) {
@@ -41,15 +41,15 @@ describe.skipIf(!snap)("live: owner app, broker app and driver app render the sa
       }
     });
 
-    // W-7: a load that auto-started while the driver is still on another one is "late to pickup" for the owner only.
-    (l.reference === "MTZ-1004" ? it.fails : it)(`${l.reference}: driver app and owner app agree on the clock and on late`, () => {
+    // W-7 (fixed): a load that auto-started while the driver was still on another one was "late to pickup" for the owner only.
+    it(`${l.reference}: driver app and owner app agree on the clock and on late`, () => {
       const d = Object.values(drivers).flat().find((x) => x.reference === l.reference);
       if (!d) return; // not on a driver's list (ended, or another company's driver)
       const stop = driverStop(d);
       const line = stop ? arrivalLine(d, { ...stop, kind: stop.kind, appointmentAt: stop.appointmentAt ?? null } as never, takenAt) : null;
       if (stop?.appointmentAt && line) {
-        // DriverLoad's pickup/delivery type has no timeZone although the API sends it (driver-app DriverLoadDto).
-        const tz = (stop as { timeZone?: string | null }).timeZone;
+        // F-3: the stop's zone is part of the DriverLoad type now.
+        const tz = stop.timeZone;
         const zone = stopZone({ lat: stop.lat, lon: stop.lon, ...(tz ? { timeZone: tz } : {}) } as never);
         expect(line.text).toContain(zoneClock(stop.appointmentAt, zone));
       }

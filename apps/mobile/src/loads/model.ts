@@ -52,6 +52,10 @@ export interface LoadSummary {
   endedAt?: string | null;
   /** Delivered: on time or late against the delivery appointment (server, LATE_GRACE_MINUTES); null without one. */
   delivered?: { late: boolean; lateByMinutes: number } | null;
+  /** Late for the next stop, also when the position is stale (servers since 2026-12-10). */
+  late?: boolean;
+  /** A phone load waiting its turn: the driver is on another load (servers since 2026-12-10). */
+  startsLater?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -154,16 +158,12 @@ export function stopTown(s: Pick<LoadStop, "address" | "name">): string {
 
 /**
  * With a zone: "3:40 PM EST" today there, "Wed, Dec 9 · 3:40 PM EST" on any other day (core
- * stopTime: the zone is always named). Without one: "3:40 PM" / "Wed 3:40 PM" on the phone's clock.
+ * stopTime: the zone is always named).
  */
-export function time(iso: string, tz?: string, now = new Date()): string {
-  if (tz) return stopTime({ timeZone: tz }, iso, "12h", true, now);
-  const d = new Date(iso);
-  const zone = tz ? { timeZone: tz } : {};
-  const clock = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...zone });
-  const day = (x: Date) => x.toLocaleDateString("en-CA", zone);
-  if (day(d) === day(now)) return clock;
-  return `${d.toLocaleDateString([], { weekday: "short", ...zone })} ${clock}`;
+export function time(iso: string, tz: string, now = new Date()): string {
+  // Always a named zone (bugs-matrix M-2): the stop's, or the company's for times that aren't at a
+  // stop. Never the phone's own clock without a label.
+  return stopTime({ timeZone: tz }, iso, "12h", true, now);
 }
 
 /** "ETA 3:40 PM", or the appointment when there is no ETA yet. */
@@ -268,7 +268,7 @@ export const eventText = (type: string): string => EVENT_WORDS[type] ?? type.rep
  * "Arrived 9:02 AM · Left 9:48 AM EST" for one stop, from the timeline, in the stop's zone (named,
  * like the "Appt … EST" next to it).
  */
-export function stopTimes(events: LoadEvent[], stop: "pickup" | "delivery", tz?: string, now = new Date()): string | null {
+export function stopTimes(events: LoadEvent[], stop: "pickup" | "delivery", tz: string, now = new Date()): string | null {
   const arrived = events.find((e) => e.type === `arrived_${stop}`);
   const left = events.find((e) => e.type === `departed_${stop}`);
   // Each time in the stop's zone, named: "Arrived 9:02 AM EST · Left 9:48 AM EST".

@@ -203,7 +203,7 @@ export function MaintenanceManager(props: { initial: ItemDto[]; vehicles: Vehicl
                             <Wrench className="size-3.5" aria-hidden="true" />
                           </span>
                           <span className="grid min-w-0 leading-tight">
-                            <b className="truncate text-ui text-foreground">{worst.name}</b>
+                            <b className="line-clamp-2 text-ui text-foreground [overflow-wrap:anywhere]" title={worst.name}>{worst.name}</b>
                             <span className="text-xs font-semibold" style={{ color: ink(COLOR[worst.status.state]) }}>
                               {dueText(worst)}
                             </span>
@@ -358,7 +358,8 @@ function AddReminderDialog({ open, onOpenChange, vehicleId, vehicles, members, m
             Custom
           </Button>
         </div>
-        <form method="post" onSubmit={submit} className="grid gap-3" key={preset?.name ?? "custom"}>
+        {/* A message goes once the person changes the form (bugs-matrix F-2). */}
+        <form method="post" onSubmit={submit} onChange={() => error && setError(null)} className="grid gap-3" key={preset?.name ?? "custom"}>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field id="m-vehicle" label="Vehicle" required>
               <Select id="m-vehicle" name="vehicleId" required defaultValue={vehicleId ?? undefined}>
@@ -491,7 +492,7 @@ function ServiceRow({ i, vehicle, active, every, due, canWrite, onOpen, onDone }
         <Wrench className="size-3.5" aria-hidden="true" />
       </span>
       <button type="button" onClick={onOpen} className="grid min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left leading-tight">
-        <b className="truncate text-ui text-foreground">{vehicle ? `${vehicle} · ${i.name}` : i.name}</b>
+        <b className="line-clamp-2 text-ui text-foreground [overflow-wrap:anywhere]">{vehicle ? `${vehicle} · ${i.name}` : i.name}</b>
         <span className="truncate text-xs text-muted-foreground">
           Every {every} · last done {time.date(i.lastServiceAt)}
         </span>

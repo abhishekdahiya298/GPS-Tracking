@@ -11,6 +11,7 @@ import { getServerEnv } from "./env";
 import { NotFoundError, UnauthenticatedError as UnauthorizedError, ValidationError } from "./errors";
 import { raiseLoadAlerts } from "./load-tracking";
 import { logger } from "./logger";
+import { phoneLoadTurns } from "./phone-load-turns";
 import { recordBillableLoad } from "./plans";
 import { sendPushMessages } from "./push";
 
@@ -26,6 +27,7 @@ import { sendPushMessages } from "./push";
  */
 
 export { DRIVERS_ORG_SLUG };
+export { phoneLoadTurns };
 const origin = () => new URL(getServerEnv().AUTH_URL).origin;
 
 let driversOrgCache: string | null = null;
@@ -255,22 +257,30 @@ async function notifyCarriers(phone: string, driverId: string, l: typeof schema.
   }
 }
 
-/** Loads from the driver's own companies start without an answer (sent to the phone by the company itself). */
+/**
+ * Loads from the driver's own companies start without an answer (sent to the phone by the company
+ * itself), but only the one that is the driver's turn (core phoneLoadTurn): opening the app must not
+ * start tomorrow's load, or next March's, while the driver is on another one (bugs-matrix W-7).
+ */
 export async function startOwnLoads(phone: string, own: string[], now = new Date()): Promise<void> {
   if (!own.length) return;
   const db = getDb();
   const rows = await db.select().from(schema.loads).where(and(inArray(schema.loads.organizationId, own), eq(schema.loads.trackingMode, "phone"), eq(schema.loads.driverPhone, phone), isNull(schema.loads.acceptedAt), inArray(schema.loads.status, ["invited", "tracking", "at_pickup", "in_transit", "at_delivery"])));
-  for (const l of rows) await accept(l, now, "RIO GPS driver app (own company)");
+  if (!rows.length) return;
+  const turn = await phoneLoadTurns([phone]);
+  for (const l of rows) if (turn.now.has(l.id)) await accept(l, now, "RIO GPS driver app (own company)");
 }
 
-/** Phone loads this phone feeds now: accepted, tracking, not paused. */
+/** Phone loads this phone feeds now: accepted, tracking, not paused, and its turn (a later load gets no positions). */
 export async function feedingLoadIds(phone: string): Promise<string[]> {
   const rows = await getDb()
     .select({ id: schema.loads.id })
     .from(schema.loads)
     .innerJoin(schema.organizations, and(eq(schema.organizations.id, schema.loads.organizationId), eq(schema.organizations.status, "active")))
     .where(and(eq(schema.loads.trackingMode, "phone"), eq(schema.loads.driverPhone, phone), isNotNull(schema.loads.acceptedAt), isNull(schema.loads.sharingStoppedAt), inArray(schema.loads.status, ["tracking", "at_pickup", "in_transit", "at_delivery"])));
-  return rows.map((r) => r.id);
+  if (!rows.length) return [];
+  const turn = await phoneLoadTurns([phone]);
+  return rows.filter((r) => !turn.later.has(r.id)).map((r) => r.id);
 }
 
 export interface DriverLookup {

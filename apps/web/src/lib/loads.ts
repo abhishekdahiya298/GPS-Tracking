@@ -21,7 +21,7 @@ import {
   type LoadStatus
 } from "@rio-gps/core/loads";
 import { phoneAppState, type PhoneAppState } from "@rio-gps/core/driver-status";
-import { appointmentStatus, etaWithAppointment, type AppointmentStatus } from "@rio-gps/core/appointments";
+import { appointmentStatus, etaWithAppointment, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { getDb, schema } from "@rio-gps/db";
 import { getPlatformSettings } from "./platform-settings";
 import { logger } from "./logger";
@@ -34,6 +34,7 @@ import { recordBillableLoad } from "./plans";
 import { paperworkCounts } from "./paperwork";
 import { assertRateLimit } from "./rate-limit";
 import { appAccessForPhone, notifyDriverPhone } from "./driver-loads";
+import { laterPhoneLoads } from "./phone-load-turns";
 import { inviteTextsEnabled, sendSms, type SmsResult } from "./sms";
 import { rememberStops } from "./load-places";
 import { noteGoogleStops, noteIntermediatePlaces } from "./google-place-refs";
@@ -201,6 +202,17 @@ export interface LoadSummaryDto {
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
   /** The next stop's appointment: on time, late (ETA past it) or missed (passed, not reached). Core appointmentStatus. */
   appointment?: AppointmentStatus | null;
+  /**
+   * Late for the next stop: the ETA is past its appointment, or the appointment passed and the stop
+   * isn't reached. A property of the load, so it stays when the position goes stale and the ETA
+   * disappears (bugs-matrix W-5).
+   */
+  late: boolean;
+  /**
+   * A phone load waiting its turn: the driver is on another load (core phoneLoadTurn). Shown as
+   * "Starts later", with no position or ETA (bugs-matrix W-7). Left out otherwise.
+   */
+  startsLater?: boolean;
   /** When it was delivered, cancelled or declined (lists show this as the delivered time, like the detail). */
   endedAt: string | null;
   /** Delivered loads: on time or late against the delivery appointment (LATE_GRACE_MINUTES); null without one. */
@@ -252,9 +264,12 @@ export interface LoadPhoneSignal {
   position: { latitude: number; longitude: number; accuracyM: number | null; speedKph: number | null; at: Date } | null;
 }
 
-export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string | null = null, phone: LoadPhoneSignal | null = null): LoadSummaryDto {
+export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string | null = null, phone: LoadPhoneSignal | null = null, later = false): LoadSummaryDto {
+  // A phone load waiting its turn (core phoneLoadTurn: the driver is on another load) has no
+  // position, no ETA and no "no signal": whatever the phone says now is about another load (W-7).
+  const startsLater = later && r.trackingMode === "phone" && (r.status === "invited" || r.status === "tracking");
   // One rule with the driver card (core loadSignal): the phone's own state and newest position count.
-  const signal = loadSignal(
+  const signal = startsLater ? { position: null, stale: false } : loadSignal(
     {
       status: r.status,
       trackingMode: r.trackingMode,
@@ -275,6 +290,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
   const eta = etaWithAppointment(raw ? { target: raw.target, at: raw.eta.toISOString(), distanceM: raw.distanceM, lateByMinutes: raw.lateByMinutes, late: raw.late } : null, appointment);
   return {
     id: r.id,
+    ...(startsLater ? { startsLater: true } : {}),
     reference: r.reference,
     status: r.status,
     carrierName: r.carrierName,
@@ -297,6 +313,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     stale: signal.stale,
     eta,
     appointment,
+    late: Boolean(eta?.late) || isAppointmentLate(appointment),
     endedAt: r.endedAt?.toISOString() ?? null,
     delivered: deliveryPunctuality(r.status, r.endedAt, r.deliveryAppointmentAt),
     near: last ? nearestTown(last.latitude, last.longitude) : null,
@@ -369,7 +386,7 @@ export async function loadPhoneSignals(organizationId: string, rows: LoadRow[], 
 
 /** Load rows → summaries: the driver's phone (loadPhoneSignals) and paperwork counts added. Both lookups run at once. */
 export async function summarizeLoads(organizationId: string, items: { row: LoadRow; vehicleName: string | null }[], now = new Date()): Promise<LoadSummaryDto[]> {
-  const [phones, counts] = await Promise.all([
+  const [phones, counts, turns] = await Promise.all([
     loadPhoneSignals(
       organizationId,
       items.map((x) => x.row),
@@ -378,10 +395,11 @@ export async function summarizeLoads(organizationId: string, items: { row: LoadR
       logger.error("loads.phone_signals_failed", { organizationId }, err);
       return new Map<string, LoadPhoneSignal>();
     }),
-    paperworkFor(organizationId, items.map((x) => x.row))
+    paperworkFor(organizationId, items.map((x) => x.row)),
+    laterPhoneLoads(items.map((x) => x.row))
   ]);
   return items.map((x) => {
-    const dto = toLoadSummary(x.row, now, x.vehicleName, phones.get(x.row.id) ?? null);
+    const dto = toLoadSummary(x.row, now, x.vehicleName, phones.get(x.row.id) ?? null, turns.has(x.row.id));
     return counts.has(x.row.id) ? { ...dto, paperwork: counts.get(x.row.id) } : dto;
   });
 }
@@ -419,7 +437,7 @@ export async function getLoad(organizationId: string, id: string, now = new Date
   const trailFrom = r.acceptedAt ?? r.createdAt;
   const trailTo = r.endedAt;
   // One round trip: the driver's phone signal is read alongside the timeline and trail.
-  const [events, pings, creator, vehicle, phone] = await Promise.all([
+  const [events, pings, creator, vehicle, phone, later] = await Promise.all([
     db
       .select({ detail: e.detail, type: e.type, at: e.at, latitude: e.latitude, longitude: e.longitude, actorName: schema.users.name })
       .from(e)
@@ -442,10 +460,11 @@ export async function getLoad(organizationId: string, id: string, now = new Date
           .limit(TRAIL_LIMIT),
     r.createdBy ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, r.createdBy)) : Promise.resolve([]),
     r.vehicleId ? db.select({ name: schema.vehicles.name }).from(schema.vehicles).where(and(eq(schema.vehicles.id, r.vehicleId), eq(schema.vehicles.organizationId, organizationId))) : Promise.resolve([]),
-    loadPhoneSignals(organizationId, [r], now).catch(() => new Map<string, LoadPhoneSignal>())
+    loadPhoneSignals(organizationId, [r], now).catch(() => new Map<string, LoadPhoneSignal>()),
+    laterPhoneLoads([r])
   ]);
   return {
-    ...toLoadSummary(r, now, vehicle[0]?.name ?? null, phone.get(r.id) ?? null),
+    ...toLoadSummary(r, now, vehicle[0]?.name ?? null, phone.get(r.id) ?? null, later.has(r.id)),
     notes: r.notes,
     inviteSentAt: r.inviteSentAt?.toISOString() ?? null,
     acceptedAt: r.acceptedAt?.toISOString() ?? null,

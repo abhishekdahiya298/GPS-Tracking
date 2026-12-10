@@ -319,3 +319,50 @@ export function driverWork(load: { reference: string; status: LoadStatus } | nul
   if (pending) return { state: "request", text: `Request sent · ${pending.reference}` };
   return { state: "free", text: "free now" };
 }
+
+/* ---------- whose turn: one phone, several loads (bugs-matrix W-7) ---------- */
+
+/** Statuses where a load is under way: past "heading to pickup". */
+export const LOAD_UNDER_WAY_STATUSES: readonly LoadStatus[] = ["at_pickup", "in_transit", "at_delivery"];
+
+/** One of the open loads that name the same driver phone (any company, phone- or truck-tracked). */
+export interface PhoneQueueLoad {
+  id: string;
+  status: LoadStatus;
+  trackingMode: "phone" | "vehicle";
+  /**
+   * The driver has it: accepted in the app, or sent by a company the driver works for (those need
+   * no answer). A request still waiting for an answer is not the driver's yet.
+   */
+  taken: boolean;
+  pickupAppointmentAt: Date | string | null;
+  createdAt: Date | string;
+}
+
+const ms = (v: Date | string | null) => (v === null ? null : new Date(v).getTime());
+
+/**
+ * Which of one driver's phone loads the phone tracks now. Opening the driver app used to start
+ * every load sent to the driver, even one for next March, and the owner then saw "32 h late to
+ * pickup" worked out from where the driver was on another load (2026-12-10).
+ *
+ * - A phone load under way (at pickup, in transit, at delivery) is tracked.
+ * - Otherwise, when the driver has nothing under way (no phone load and no truck load naming this
+ *   phone), the one load the driver takes next: one already started (or accepted) first, then the
+ *   soonest pickup appointment (else when it was made), like the driver app's Today ("Your load now").
+ * - Every other taken load waits its turn: "Starts later", no position, no ETA, never late from a
+ *   position collected for another load.
+ *
+ * Returns the ids of the loads that track now; `later` lists the taken ones that wait.
+ */
+export function phoneLoadTurn(loads: readonly PhoneQueueLoad[]): { now: Set<string>; later: Set<string> } {
+  const open = loads.filter((l) => !isLoadEnded(l.status));
+  const underWay = open.filter((l) => LOAD_UNDER_WAY_STATUSES.includes(l.status));
+  const now = new Set(underWay.filter((l) => l.trackingMode === "phone").map((l) => l.id));
+  const waiting = open
+    .filter((l) => l.trackingMode === "phone" && l.taken && (l.status === "invited" || l.status === "tracking"))
+    // One the driver already started (or accepted) goes before one that hasn't started.
+    .sort((a, b) => Number(b.status === "tracking") - Number(a.status === "tracking") || (ms(a.pickupAppointmentAt) ?? ms(a.createdAt)!) - (ms(b.pickupAppointmentAt) ?? ms(b.createdAt)!) || ms(a.createdAt)! - ms(b.createdAt)! || a.id.localeCompare(b.id));
+  if (!underWay.length && waiting[0]) now.add(waiting[0].id);
+  return { now, later: new Set(waiting.filter((l) => !now.has(l.id)).map((l) => l.id)) };
+}

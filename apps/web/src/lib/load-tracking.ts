@@ -6,6 +6,7 @@ import { getDb, schema } from "@rio-gps/db";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { deliver, type FiredEvent } from "./alerts";
 import { logger } from "./logger";
+import { laterPhoneLoads } from "./phone-load-turns";
 
 /**
  * What happens when a load gets new positions, from either source:
@@ -240,7 +241,11 @@ export async function runLoadChecks(now = new Date()): Promise<number> {
       )
       .limit(5_000);
     const out: { row: LoadRow; alert: LoadAlert; appt?: AppointmentStatus }[] = [];
+    // A phone load waiting its turn (the driver is on another load) gets no "no signal" or late
+    // alerts: its phone reports about the other load (bugs-matrix W-7).
+    const later = await laterPhoneLoads(rows);
     for (const r of rows) {
+      if (later.has(r.id)) continue;
       const since = r.lastPositionAt ?? r.acceptedAt ?? r.createdAt;
       if (!r.staleAlertedAt && now.getTime() - since.getTime() > LOAD_STALE_MINUTES * 60_000) {
         await tx.update(l).set({ staleAlertedAt: now }).where(eq(l.id, r.id));

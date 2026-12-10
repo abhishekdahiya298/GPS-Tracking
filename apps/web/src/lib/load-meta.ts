@@ -14,6 +14,15 @@ export const LOAD_STATUS_META: Record<LoadStatus, { label: string; tone: StatusT
   declined: { label: "Driver declined", tone: "danger", shipperLabel: "Not available" }
 };
 
+/**
+ * The status words for a load: "Starts later" for a phone load waiting its turn (the driver is on
+ * another load; server core phoneLoadTurn), the same words as the driver app; else the status.
+ */
+export function loadStatusLabel(l: { status: LoadStatus; startsLater?: boolean }): string {
+  if (l.startsLater) return "Starts later";
+  return LOAD_STATUS_META[l.status]?.label ?? l.status;
+}
+
 export const LOAD_EVENT_LABEL: Record<string, string> = {
   created: "Load created",
   invite_sent: "Invite texted to driver",
@@ -74,6 +83,8 @@ export const MOTION_META: Record<LoadMotion, { label: string; color: string; ord
 
 interface MotionInput {
   status: string;
+  /** Waiting its turn (the driver is on another load): reads like a load not started yet. */
+  startsLater?: boolean;
   sharingStopped: boolean;
   stale: boolean;
   lastPosition: { speedKph: number | null; at: string } | null;
@@ -88,7 +99,7 @@ export function isLoadLate(l: Pick<MotionInput, "eta" | "appointment">): boolean
 }
 
 export function loadMotion(l: MotionInput, now = Date.now()): LoadMotion {
-  if (l.status === "invited") return "waiting";
+  if (l.status === "invited" || l.startsLater) return "waiting";
   if (l.sharingStopped) return "paused";
   if (l.stale || !l.lastPosition) return "no_signal";
   const fresh = now - Date.parse(l.lastPosition.at) <= MOVING_FRESH_MS;
@@ -106,7 +117,7 @@ export type LoadLook = "on_time" | "late" | "off" | "waiting";
 export function loadLook(l: MotionInput & { status: string }): LoadLook {
   // A missed appointment reads Late even before the driver accepts (2026-12-10).
   if (l.appointment?.state === "missed") return "late";
-  if (l.status === "invited") return "waiting";
+  if (l.status === "invited" || l.startsLater) return "waiting";
   if (isLoadLate(l)) return "late";
   if (l.stale || l.sharingStopped || !l.lastPosition) return "off";
   return "on_time";
