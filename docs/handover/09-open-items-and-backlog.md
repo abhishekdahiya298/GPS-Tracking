@@ -2,6 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Load packet: send the whole packet, pickup only, delivery only, or chosen files · 2026-12-10 (PR open)
+- Load page → Paperwork → Load packet has "What to send": Whole, Pickup, Delivery, Choose (tick files, company documents included). Preview, Download and Send use the choice; the PDF title, file name (`L-2062-pickup.pdf`) and email subject ("Load L-2062: pickup paperwork") say which part.
+- Rule in `packages/core/src/packet.ts` (`packetDocuments`, `packetShowsStop`, `PACKET_PART_META`) so the mobile app sends the same thing. API: GET `/api/loads/:id/packet?part=pickup|delivery|custom&docs=id,id`, POST `{ to, part, documentIds }`.
+- Automatic sending (on delivery / when complete) stays the whole packet. Sending one part is logged on the timeline but doesn't mark the packet as sent, so the automatic whole packet still goes out.
+- Mobile: design and app work follow (load details "Email packet" sheet).
+
 ## App version 3.0.1 · 2026-12-10 (PR open)
 - TestFlight upload of 3.0.0 (29) was refused: Apple already approved a 3.0.0, so its version train is closed (errors 90062, 90186). App version is now 3.0.1; the build number still auto-increments on EAS.
 - Apple warning 90725: from April 2027 builds must use the iOS 27 SDK (Xcode 27). Current builds use iOS 26.5; move the EAS image / Expo SDK before then.

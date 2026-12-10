@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzl
 import { stopTime } from "@rio-gps/core/stop-time";
 import { dateFormatter } from "@rio-gps/core/timezones";
 import { displayPhone } from "@rio-gps/core/phone";
+import { packetDocuments, packetShowsStop, PACKET_PART_META, type PacketPart } from "@rio-gps/core/packet";
 import { z } from "zod";
 import { carrierIds, FUEL_RECEIPT } from "./fuel-receipts";
 import { writeAudit } from "./audit";
@@ -374,7 +375,15 @@ export async function documentFile(organizationId: string, loadId: string, docum
 // ---------- the load packet ----------
 
 /** Gathers one load's facts and files; the layout lives in load-packet-pdf.ts. */
-export async function buildLoadPacket(organizationId: string, loadId: string): Promise<{ pdf: Buffer; filename: string; reference: string }> {
+/** Which part of the packet: the whole packet, one stop's paperwork, or files chosen one by one. */
+export interface PacketChoice {
+  part?: PacketPart;
+  /** For part "custom": the document ids to include (others on the load are left out). */
+  documentIds?: string[];
+}
+
+export async function buildLoadPacket(organizationId: string, loadId: string, choice: PacketChoice = {}): Promise<{ pdf: Buffer; filename: string; reference: string; part: PacketPart; documents: number }> {
+  const part = choice.part ?? "all";
   const db = getDb();
   const [l] = await db
     .select({ l: schema.loads, org: schema.organizations.name, tz: schema.organizations.timeZone, timeFormat: schema.organizations.timeFormat, units: schema.organizations.unitSystem, vehicle: schema.vehicles.name })
@@ -384,9 +393,11 @@ export async function buildLoadPacket(organizationId: string, loadId: string): P
     .where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
   if (!l) throw new NotFoundError("Load not found");
   const pw = await loadPaperwork(organizationId, loadId);
-  const officeDocs = (await documentsOf(organizationId, [loadId], "office")).filter((d) => d.includeInPacket);
-  // Company documents the team chose to include come first, then what the driver sent.
-  const docs = [...officeDocs, ...(await documentsOf(organizationId, [loadId]))];
+  // Company documents come first, then what the driver sent; the part decides which ones go in.
+  const docs = packetDocuments([...(await documentsOf(organizationId, [loadId], "office")), ...(await documentsOf(organizationId, [loadId]))], part, choice.documentIds);
+  if (part !== "all" && !docs.length)
+    throw new ValidationError(part === "custom" ? "Choose at least one file for the packet." : `No ${part} paperwork on this load yet.`);
+  const officeDocs = docs.filter((d) => d.stop === OFFICE_STOP);
   const tz = l.tz ?? "America/Toronto";
   const company = dateFormatter(tz, l.timeFormat);
   const when = (d: Date | string) => `${company.dateTime(d)} ${company.abbr(d)}`;
@@ -413,6 +424,7 @@ export async function buildLoadPacket(organizationId: string, loadId: string): P
     files.push({ title, meta: metaLine, contentType: d.contentType, data });
   }
   const pdf = await renderLoadPacket({
+    title: PACKET_PART_META[part].title,
     org: l.org,
     reference: load.reference,
     status: {
@@ -430,7 +442,7 @@ export async function buildLoadPacket(organizationId: string, loadId: string): P
     ],
     notes: load.notes,
     stops,
-    paperwork: pw.items.map((i) => ({
+    paperwork: pw.items.filter((i) => packetShowsStop(part, i.stop)).map((i) => ({
       stop: i.stop === "pickup" ? "Pickup" : "Delivery",
       label: i.label,
       required: i.mode === "required",
@@ -442,7 +454,7 @@ export async function buildLoadPacket(organizationId: string, loadId: string): P
     generatedAt: when(new Date())
   });
   const safeRef = load.reference.replace(/[^\w.-]+/g, "-");
-  return { pdf: Buffer.from(pdf), filename: `${safeRef}-packet.pdf`, reference: load.reference };
+  return { pdf: Buffer.from(pdf), filename: `${safeRef}-${PACKET_PART_META[part].file}.pdf`, reference: load.reference, part, documents: docs.length };
 }
 
 /** Who gets the packet: the company's list, plus the person who created the load when chosen. */
@@ -455,13 +467,15 @@ async function packetRecipients(organizationId: string, createdBy: string | null
   return [...to];
 }
 
-export async function sendLoadPacket(organizationId: string, loadId: string, actorUserId: string | null, reason: "manual" | "delivered" | "complete", override?: string[]): Promise<{ sentTo: string[] }> {
+export async function sendLoadPacket(organizationId: string, loadId: string, actorUserId: string | null, reason: "manual" | "delivered" | "complete", override?: string[], choice: PacketChoice = {}): Promise<{ sentTo: string[] }> {
   const load = await loadFor(organizationId, loadId);
   const settings = await getPaperworkSettings(organizationId);
   const to = override ? [...new Set(override.map(e => e.trim().toLowerCase()))] : await packetRecipients(organizationId, load.createdBy, settings);
   if (!to.length) throw new ValidationError("Add who gets the load packet in Settings → Load paperwork");
   if (!isEmailEnabled()) throw new ValidationError("Email isn't set up on this server yet");
-  const { pdf, filename, reference } = await buildLoadPacket(organizationId, loadId);
+  // Automatic sends are always the whole packet; a person can send one part.
+  const { pdf, filename, reference, part, documents } = await buildLoadPacket(organizationId, loadId, reason === "manual" ? choice : {});
+  const what = PACKET_PART_META[part].subject;
   const link = `${getServerEnv().AUTH_URL}/loads/${loadId}`;
   const big = pdf.length > 18 * 1024 * 1024;
   if (big && override) throw new ValidationError("This packet is too large to attach. Download the PDF to share it separately.");
@@ -478,10 +492,10 @@ export async function sendLoadPacket(organizationId: string, loadId: string, act
     for (const email of to) {
       await sendEmail({
         to: email,
-        subject: `Load ${reference}: paperwork packet`,
+        subject: `Load ${reference}: ${what}`,
         template: "load_packet",
-        text: `The paperwork packet for load ${reference} is ${big ? "too large to attach. Open it here" : "attached. The load is here"}: ${link}`,
-        html: `<p>The paperwork packet for load <b>${reference.replace(/[<>&]/g, "")}</b> is ${big ? "too large to attach" : "attached"}.</p><p><a href="${link}">Open the load in RIO GPS</a></p>`,
+        text: `The ${what} for load ${reference} is ${big ? "too large to attach. Open it here" : "attached. The load is here"}: ${link}`,
+        html: `<p>The ${what} for load <b>${reference.replace(/[<>&]/g, "")}</b> is ${big ? "too large to attach" : "attached"}.</p><p><a href="${link}">Open the load in RIO GPS</a></p>`,
         ...(big ? {} : { attachments: [{ filename, content: pdf }] })
       });
       sent++;
@@ -490,8 +504,9 @@ export async function sendLoadPacket(organizationId: string, loadId: string, act
     if (reason !== "manual" && !sent) await getDb().update(schema.loads).set({ packetSentAt: null }).where(scope);
     throw error;
   }
-  await getDb().update(schema.loads).set({ packetSentAt: new Date() }).where(scope);
-  await getDb().insert(schema.loadEvents).values({ organizationId, loadId, type: "packet_sent", actorUserId, detail: { to: to.length, reason } });
+  // Only the whole packet counts as "the packet was sent" (it stops the automatic send); a part is logged only.
+  if (part === "all") await getDb().update(schema.loads).set({ packetSentAt: new Date() }).where(scope);
+  await getDb().insert(schema.loadEvents).values({ organizationId, loadId, type: "packet_sent", actorUserId, detail: { to: to.length, reason, part, documents } });
   return { sentTo: to };
 }
 

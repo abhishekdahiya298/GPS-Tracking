@@ -1,5 +1,7 @@
 "use client";
 import { Label } from "@/components/ui/label";
+import { Segmented } from "@/components/ui/segmented";
+import { packetDocuments, PACKET_PART_META, type PacketPart } from "@rio-gps/core/packet";
 import { Bell, Camera, Check, Download, Eye, FileText, Mail, Send, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RelativeTime } from "@/components/app/local-time";
@@ -26,6 +28,9 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
   const recipients = [...new Set(recipientText.split(/[,;\s]+/).filter(Boolean).map(e => e.toLowerCase()))];
   const fileRef = useRef<HTMLInputElement>(null);
   const [target, setTarget] = useState<string>("");
+  // What to send: the whole packet, one stop's paperwork, or files picked one by one.
+  const [part, setPart] = useState<PacketPart>("all");
+  const [picked, setPicked] = useState<string[]>([]);
   const t = useTime();
 
   const load = useCallback(() => {
@@ -66,15 +71,31 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
       setBusy(null);
     }
   }
+  // Every file on the load that can go in a packet, with its stop, for the choice below.
+  const labelOf = (d: LoadDocumentDto) => d.label ?? pw?.items.find((i) => i.key === d.itemKey)?.label ?? "Other document";
+  const allDocs = pw ? [...(pw.office ?? []), ...pw.items.flatMap((i) => i.docs), ...pw.other] : [];
+  const chosen = packetDocuments(allDocs, part, picked);
+  const counts = { all: packetDocuments(allDocs, "all").length, pickup: packetDocuments(allDocs, "pickup").length, delivery: packetDocuments(allDocs, "delivery").length };
+  const empty = part !== "all" && chosen.length === 0;
+  const packetQuery = (download = false) => {
+    const q = new URLSearchParams();
+    if (part !== "all") q.set("part", part);
+    if (part === "custom") q.set("docs", picked.join(","));
+    if (download) q.set("download", "1");
+    const s = q.toString();
+    return `/api/loads/${loadId}/packet${s ? `?${s}` : ""}`;
+  };
+  const fileName = `${reference.replace(/[^\w.-]+/g, "-")}-${PACKET_PART_META[part].file}.pdf`;
+
   async function sendPacket() {
     if (!recipients.length || recipients.length > 11 || recipients.some(e => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) {
       return toast.error("Enter 1 to 11 valid email addresses, separated by commas.");
     }
     setBusy("send");
     try {
-      const r = await api<{ sentTo: string[]; paperwork: LoadPaperworkDto }>(`/api/loads/${loadId}/packet`, { method: "POST", json: { to: recipients } });
+      const r = await api<{ sentTo: string[]; paperwork: LoadPaperworkDto }>(`/api/loads/${loadId}/packet`, { method: "POST", json: { to: recipients, part, ...(part === "custom" ? { documentIds: picked } : {}) } });
       setPw(r.paperwork);
-      toast.success(`Packet sent to ${r.sentTo.join(", ")}`);
+      toast.success(`${PACKET_PART_META[part].label} sent to ${r.sentTo.join(", ")}`);
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -106,7 +127,7 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
                 <Upload aria-hidden="true" /> Upload
               </Button>
               <Button asChild size="sm" variant="secondary">
-                <a href={`/api/loads/${loadId}/packet?download=1`}>
+                <a href={`/api/loads/${loadId}/packet?download=1`} title="The whole packet. Choose a part in Load packet.">
                   <Download aria-hidden="true" /> Download packet
                 </a>
               </Button>
@@ -217,22 +238,69 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
           </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 text-sm">
+          {pw && (
+            <div className="grid gap-1.5">
+              <span className="text-xs font-semibold text-muted-foreground">What to send</span>
+              <Segmented
+                label="What to send"
+                size="sm"
+                fill
+                value={part}
+                onChange={setPart}
+                options={[
+                  { value: "all", label: "Whole" },
+                  { value: "pickup", label: `Pickup${counts.pickup ? ` · ${counts.pickup}` : ""}`, disabled: !counts.pickup },
+                  { value: "delivery", label: `Delivery${counts.delivery ? ` · ${counts.delivery}` : ""}`, disabled: !counts.delivery },
+                  { value: "custom", label: "Choose", disabled: !allDocs.length }
+                ]}
+              />
+              {part === "custom" && (
+                <fieldset className="m-0 grid max-h-56 gap-1 overflow-y-auto rounded-lg border border-border p-2">
+                  <legend className="sr-only">Files to send</legend>
+                  {allDocs.map((d) => (
+                    <label key={d.id} className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-xs hover:bg-muted/50">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={picked.includes(d.id)}
+                        onChange={(e) => setPicked((p) => (e.target.checked ? [...p, d.id] : p.filter((x) => x !== d.id)))}
+                      />
+                      <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{labelOf(d)}</span>
+                      <span className="shrink-0 text-muted-foreground">{d.stop === "pickup" ? "Pickup" : d.stop === "delivery" ? "Delivery" : "Company"} · {t.time(d.at)}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <span className="text-xs text-muted-foreground">
+                {part === "all"
+                  ? "Shipment details, every pickup and delivery document, and company documents marked In packet."
+                  : part === "custom"
+                    ? `${chosen.length} of ${allDocs.length} file${allDocs.length === 1 ? "" : "s"} chosen, with the shipment details page.`
+                    : `Shipment details and the ${part} documents only (${chosen.length}). Company documents are left out.`}
+              </span>
+            </div>
+          )}
           <div className="flex items-center gap-3 rounded-xl bg-muted/50 p-2.5">
             <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-danger-soft text-danger">
               <FileText className="size-5" aria-hidden="true" />
             </span>
             <span className="grid min-w-0 flex-1">
-              <b className="break-all">{reference.replace(/[^\w.-]+/g, "-")}-packet.pdf</b>
+              <b className="break-all">{fileName}</b>
               <span className="text-xs text-muted-foreground">
-                Shipment details and paperwork
-                {pw?.office?.some((d) => d.includeInPacket) ? ` · ${pw.office.filter((d) => d.includeInPacket).length} company document${pw.office.filter((d) => d.includeInPacket).length === 1 ? "" : "s"}` : ""}
+                {PACKET_PART_META[part].title} · {part === "all" ? counts.all : chosen.length} document{(part === "all" ? counts.all : chosen.length) === 1 ? "" : "s"}
               </span>
             </span>
-            <Button asChild size="sm" variant="secondary">
-              <a href={`/api/loads/${loadId}/packet`} target="_blank" rel="noreferrer">
+            {empty ? (
+              <Button size="sm" variant="secondary" disabled>
                 <Eye aria-hidden="true" /> Preview
-              </a>
-            </Button>
+              </Button>
+            ) : (
+              <Button asChild size="sm" variant="secondary">
+                <a href={packetQuery()} target="_blank" rel="noreferrer">
+                  <Eye aria-hidden="true" /> Preview
+                </a>
+              </Button>
+            )}
           </div>
           {pw && (
             <div className="grid gap-1 text-xs leading-5 text-muted-foreground">
@@ -245,7 +313,7 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
           )}
           {pw && canWrite && (
             <Label className="grid gap-1.5">
-              Send this packet to
+              Send {part === "all" ? "this packet" : PACKET_PART_META[part].label.toLowerCase()} to
               <textarea rows={2} className="w-full resize-y rounded-lg border border-border bg-background p-2 text-sm font-normal text-foreground"
                 placeholder="billing@example.com, customer@example.com" value={recipientText}
                 onChange={e => setAddresses(e.target.value)} />
@@ -261,9 +329,16 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
           )}
           {canWrite && (
             <div className="flex flex-wrap gap-2">
-              <Button disabled={!pw || !recipients.length} onClick={sendPacket} loading={busy === "send"}>
-                <Send aria-hidden="true" /> {pw?.packet.sentAt ? "Send again" : "Send now"}
+              <Button disabled={!pw || !recipients.length || empty} onClick={sendPacket} loading={busy === "send"}>
+                <Send aria-hidden="true" /> {part !== "all" ? `Send ${PACKET_PART_META[part].label.toLowerCase()}` : pw?.packet.sentAt ? "Send again" : "Send now"}
               </Button>
+              {!empty && (
+                <Button asChild variant="secondary">
+                  <a href={packetQuery(true)}>
+                    <Download aria-hidden="true" /> Download
+                  </a>
+                </Button>
+              )}
               {pw && pw.missing > 0 && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <Bell className="size-3.5" aria-hidden="true" /> Driver reminders are sent in the app

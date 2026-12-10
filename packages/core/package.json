@@ -31,6 +31,7 @@
     "./stop-time": "./src/stop-time.ts",
     "./driver-status": "./src/driver-status.ts",
     "./loads": "./src/loads.ts",
+    "./packet": "./src/packet.ts",
     "./app-version": "./src/app-version.ts",
     "./freshness": "./src/freshness.ts",
     "./vehicle-status": "./src/vehicle-status.ts",
