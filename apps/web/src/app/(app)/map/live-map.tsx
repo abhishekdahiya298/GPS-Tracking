@@ -87,6 +87,15 @@ function splitName(name: string): { main: string; imei: string | null } {
 }
 /** Below this width the card sits over the bottom sheet instead of beside the list. */
 const WIDE = "(min-width: 768px)";
+/**
+ * Status tiles (All + each status): one row when every tile has room for its longest label
+ * ("Power cut", "No signal") on one line, otherwise two even rows. Keyed by tile count; the
+ * container is the side panel (370 px on wide screens, the full sheet on phones).
+ */
+const STATUS_TILE_COLS: Record<number, string> = {
+  5: "grid-cols-3 @min-[21rem]:grid-cols-5",
+  6: "grid-cols-3 @min-[25.25rem]:grid-cols-6"
+};
 const ZONE_LAYERS = ["fences-fill", "fences-line", "fences-label"];
 type Filter = "all" | Exclude<MapState, "parked">;
 
@@ -877,7 +886,7 @@ export function LiveMap({
         <DriversMapPanel onVisiblePhones={updateDriverIds} map={map} devices={devices} version={version} onFocus={flyToDevice} vehicleInfo={vehicleInfo} canAddDriver={canAddDriver} canLoads={canLoads} />
       ) : (
         <>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-2 border-b border-border bg-gradient-to-b from-background to-canvas px-3 pb-2.5">
+          <div className="@container grid grid-cols-[minmax(0,1fr)] gap-2 border-b border-border bg-gradient-to-b from-background to-canvas px-3 pb-2.5">
             <div className="flex min-w-0 gap-1.5">
               <div className="min-w-0 flex-1">
                 <SearchInput value={search} onChange={setSearch} placeholder="Vehicle, driver, plate, VIN" label="Search vehicles" debounceMs={150} className="sm:w-full" />
@@ -893,7 +902,8 @@ export function LiveMap({
                 <Download />
               </Button>
             </div>
-            <div role="radiogroup" aria-label="Filter by status" className="grid gap-1" style={{ gridTemplateColumns: `repeat(${chipStates.length + 1}, minmax(0, 1fr))` }}>
+            {/* One row when every label fits on one line, else two even rows (never "Power / cut"). */}
+            <div role="radiogroup" aria-label="Filter by status" className={cn("grid gap-1", STATUS_TILE_COLS[chipStates.length + 1] ?? "grid-cols-3")}>
               {(["all", ...chipStates] as Filter[]).map((f) => {
                 const on = filter === f;
                 const n = counts[f];
@@ -906,20 +916,18 @@ export function LiveMap({
                     aria-checked={on}
                     title={f === "all" ? "Every vehicle" : STATE_HINT[f]}
                     onClick={() => setFilter(f)}
-                    className={cn("grid cursor-pointer justify-items-center gap-px rounded-lg border-0 px-0.5 py-1 transition-shadow", on ? "text-white" : "text-foreground hover:brightness-95")}
+                    className={cn("grid min-w-0 cursor-pointer justify-items-center gap-px rounded-lg border-0 px-1 py-1 transition-shadow", on ? "text-white" : "text-foreground hover:brightness-95")}
                     style={
                       on
                         ? { background: `linear-gradient(135deg, ${f === "all" ? "#1849c6" : color}, ${f === "all" ? "#0a2463" : ink(color)})`, boxShadow: `0 4px 10px -4px ${color}` }
                         : { background: tint(color, 12), boxShadow: `inset 0 0 0 1px ${tint(color, 40)}` }
                     }
                   >
-                    <span className="text-[15px] font-extrabold leading-[18px] tabular-nums" style={on ? undefined : { color: f === "all" ? undefined : ink(color) }}>
+                    <span className="inline-flex items-center gap-1 text-[15px] font-extrabold leading-[18px] tabular-nums" style={on ? undefined : { color: f === "all" ? undefined : ink(color) }}>
+                      {f !== "all" && <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full" style={{ background: on ? "currentColor" : color }} />}
                       {n}
                     </span>
-                    <span className="flex items-center gap-1 text-2xs font-semibold">
-                      {f !== "all" && !on && <span aria-hidden="true" className="inline-block size-1.5 rounded-full" style={{ background: color }} />}
-                      {f === "all" ? "All" : STATE_LABEL[f]}
-                    </span>
+                    <span className="max-w-full truncate whitespace-nowrap text-2xs font-semibold leading-[14px]">{f === "all" ? "All" : STATE_LABEL[f]}</span>
                   </button>
                 );
               })}
@@ -938,13 +946,14 @@ export function LiveMap({
                       role="radio"
                       aria-checked={on}
                       onClick={() => setGroupId(g.id)}
+                      title={`${g.name} (${g.n})`}
                       className={cn(
-                        "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border-0 px-2 text-2xs font-semibold transition-colors",
+                        "inline-flex h-6 max-w-[11rem] cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border-0 px-2 text-2xs font-semibold transition-colors",
                         on ? "bg-primary text-primary-foreground" : "bg-background text-foreground shadow-[inset_0_0_0_1px_var(--color-border)] hover:bg-muted"
                       )}
                     >
-                      {g.name}
-                      <span className={on ? "opacity-80" : "text-muted-foreground"}>{g.n}</span>
+                      <span className="min-w-0 truncate">{g.name}</span>
+                      <span className={cn("shrink-0 tabular-nums", on ? "opacity-80" : "text-muted-foreground")}>{g.n}</span>
                     </button>
                   );
                 })}
