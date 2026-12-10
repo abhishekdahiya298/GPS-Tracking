@@ -13,8 +13,9 @@ import { ErrorNote, Field } from "@/components/ui";
 import { runPhoneCheck } from "@/auth/firebasePhone";
 import { driver, type InvitePeek, type PhoneStart } from "@/driver/api";
 import { useDriverSession } from "@/driver/DriverSession";
-import { inviteToken, pwStrength } from "@/driver/model";
-import { PW_RESET_KEY } from "./password";
+import { inviteToken, passwordMeter } from "@/driver/model";
+import { PW_RESET_KEY } from "@/driver/SetPassword";
+import { displayPhone } from "@rio-gps/core/phone";
 import { colors, space, themed } from "@/theme";
 
 /** Sign-up v2: what the driver typed on Create account, sent with the one-time code. */
@@ -27,6 +28,8 @@ type Mode =
   | { m: "invite"; token: string }
   | { m: "paste" };
 
+/** "(905) 555-0142" for a number as typed or stored. */
+const shownPhone = (p: string) => displayPhone(phoneE164(p) ?? p);
 const say = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 const T = DRIVER_TONE;
 
@@ -129,13 +132,13 @@ export default function DriverSignIn() {
               </View>
             </View>
             {error && <ErrorNote text={error} />}
-            <AuthButton action="driver" title={`Continue as ${(peek.driverName ?? "").split(" ")[0]}`} loading={busy} onPress={() => run(async () => session.signInWithInvite(mode.token).catch((e) => setError(say(e, "Couldn't sign in. Try again."))))} />
+            <AuthButton action="signIn" title={`Continue as ${(peek.driverName ?? "").split(" ")[0]}`} loading={busy} onPress={() => run(async () => session.signInWithInvite(mode.token).catch((e) => setError(say(e, "Couldn't sign in. Try again."))))} />
             <Note tone={T} text={`${peek.companyName} sees your location while you're signed in. You can leave any time in Account.`} />
           </>
         ) : (
           <>
             <ErrorNote text={peek.state === "used" ? "This link was already used." : peek.state === "expired" ? "This link has expired." : "This link isn't valid."} />
-            <AuthButton action="driver" title="Use my mobile number" onPress={() => setMode({ m: "phone" })} />
+            <AuthButton action="signIn" title="Use my mobile number" onPress={() => setMode({ m: "phone" })} />
           </>
         )}
       </AuthShell>
@@ -147,7 +150,7 @@ export default function DriverSignIn() {
       <AuthShell back photo="driver" title="Your company's" accent="link" tagline="Paste the RIO GPS link your company sent you." cardKey="paste">
         <Field label="Link" icon="link-outline" value={link} onChangeText={setLink} placeholder="https://app.riogps.com/driver-app?t=…" autoCapitalize="none" autoCorrect={false} />
         {error && <ErrorNote text={error} />}
-        <AuthButton action="driver"
+        <AuthButton action="signIn"
           title="Continue"
           onPress={() => {
             const t = inviteToken(link);
@@ -175,7 +178,7 @@ export default function DriverSignIn() {
         await session.verifyPhone(mode.phone, proof).catch((e) => setError(say(e, "That check didn't work. Try again.")));
       });
     return (
-      <AuthShell back photo="driver" title={mode.reset ? "Reset your" : "Confirm your"} accent={mode.reset ? "password" : "number"} tagline={`We'll text a 6-digit code to ${start.sentTo ?? mode.phone}.`} cardKey="code">
+      <AuthShell back photo="driver" title={mode.reset ? "Reset your" : "Confirm your"} accent={mode.reset ? "password" : "number"} tagline={`We'll text a 6-digit code to ${start.sentTo ?? shownPhone(mode.phone)}.`} cardKey="code">
         <StepDots step={mode.reset ? 1 : 2} of={mode.account || mode.reset ? 2 : 3} tone={T} />
         <Text style={styles.h1}>Confirm your number</Text>
         <Text style={styles.muted}>A secure page opens, texts you a code and brings you back here.</Text>
@@ -187,14 +190,14 @@ export default function DriverSignIn() {
         </View>
         {error && <ErrorNote text={error} />}
         <AuthButton action="verify" title="Text me a code" onPress={check} loading={busy} />
-        <Note tone={T} text="Nothing is shared until you accept a request." />
+        {mode.reset ? null : <Note tone={T} text="Nothing is shared until you accept a request." />}
       </AuthShell>
     );
   }
 
   if (mode.m === "code") {
     const { start } = mode;
-    const where = start.channel === "test" ? "Test number: your code is filled in for you." : start.channel === "email" ? `We emailed a 6-digit code to ${start.sentTo ?? "your email"}.` : `We sent a 6-digit code to ${start.sentTo ?? mode.phone}.`;
+    const where = start.channel === "test" ? "Test number: your code is filled in for you." : start.channel === "email" ? `We emailed a 6-digit code to ${start.sentTo ?? "your email"}.` : `We sent a 6-digit code to ${start.sentTo ?? shownPhone(mode.phone)}.`;
     const next = () =>
       run(async () => {
         if (code.length !== 6) return setError("Enter the 6-digit code.");
@@ -216,7 +219,7 @@ export default function DriverSignIn() {
         </View>
         {error && <ErrorNote text={error} />}
         <AuthButton action="verify" title={mode.reset ? "Verify and set new password" : start.newDriver ? "Continue" : "Verify"} onPress={next} loading={busy} />
-        <Note tone={T} text="Nothing is shared until you accept a request." />
+        {mode.reset ? null : <Note tone={T} text="Nothing is shared until you accept a request." />}
       </AuthShell>
     );
   }
@@ -229,7 +232,7 @@ export default function DriverSignIn() {
           <View style={styles.confirmed}>
             <Ionicons name="checkmark-circle" size={20} color="#0f5c2c" />
             <Text style={styles.confirmedText}>
-              <Text style={{ fontWeight: "800" }}>{mode.phone}</Text> confirmed
+              <Text style={{ fontWeight: "800" }}>{shownPhone(mode.phone)}</Text> confirmed
             </Text>
           </View>
         </PopIn>
@@ -256,7 +259,13 @@ export default function DriverSignIn() {
   }
 
   if (mode.m === "create") {
-    const strength = pwStrength(password);
+    // The bar follows what is in the field now (empty field: no bar).
+    const strength = passwordMeter(password);
+    // A server answer ("This number already has a RIO GPS account") is about what was sent: any edit clears it.
+    const edit = (set: (v: string) => void) => (v: string) => {
+      set(v);
+      setError(null);
+    };
     const submit = () =>
       run(async () => {
         if (name.trim().length < 2) return setError("Enter your name.");
@@ -277,21 +286,23 @@ export default function DriverSignIn() {
       <AuthShell back photo="driver" title="Drive with" accent="RIO GPS" tagline="Free forever. No company needed." cardKey="create">
         <StepDots step={1} of={2} tone={T} />
         <Text style={styles.h1}>Create your driver account</Text>
-        <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} autoComplete="name" textContentType="name" placeholder="First and last name" />
-        <PhoneField value={phone} onChangeText={setPhone} />
+        <Field label="Full name" icon="person-outline" value={name} onChangeText={edit(setName)} autoComplete="name" textContentType="name" placeholder="First and last name" />
+        <PhoneField value={phone} onChangeText={edit(setPhone)} />
         <Text style={styles.muted}>We text a code once to confirm it. After that you sign in with your password.</Text>
-        <Field label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" placeholder="you@example.com" />
+        <Field label="Email" icon="mail-outline" value={email} onChangeText={edit(setEmail)} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" placeholder="you@example.com" />
         <Field
           label="Password"
           icon="lock-closed-outline"
           value={password}
-          onChangeText={setPassword}
+          onChangeText={edit(setPassword)}
+          // iOS can empty the field when its strong-password sheet closes without telling onChangeText.
+          onEndEditing={(e) => setPassword(e.nativeEvent.text ?? "")}
           secureTextEntry
           autoComplete="new-password"
           textContentType="newPassword"
           placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
         />
-        {password ? (
+        {strength ? (
           <View style={styles.meter} accessibilityLabel={`Password strength: ${strength.label}`}>
             {[0, 1, 2, 3].map((i) => (
               <View key={i} style={[styles.meterBar, i < strength.score && { backgroundColor: strength.color }]} />
@@ -299,7 +310,7 @@ export default function DriverSignIn() {
             <Text style={[styles.meterText, { color: strength.color }]}>{strength.label}</Text>
           </View>
         ) : null}
-        <Pressable onPress={() => setAgree((a) => !a)} style={styles.agree} accessibilityRole="checkbox" accessibilityState={{ checked: agree }}>
+        <Pressable onPress={() => (setAgree((a) => !a), setError(null))} style={styles.agree} accessibilityRole="checkbox" accessibilityState={{ checked: agree }}>
           <View style={[styles.box, agree && { backgroundColor: T.main, borderColor: T.main }]}>{agree ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}</View>
           <Text style={styles.agreeText}>I agree to the Terms and Privacy policy.</Text>
         </Pressable>
@@ -315,7 +326,7 @@ export default function DriverSignIn() {
 
   if (params.reset === "1" && params.phone) {
     return (
-      <AuthShell back photo="driver" title="Reset your" accent="password" tagline={`We're texting a code to ${params.phone}.`} cardKey="reset">
+      <AuthShell back photo="driver" title="Reset your" accent="password" tagline={`We're texting a code to ${shownPhone(params.phone)}.`} cardKey="reset">
         {error ? (
           <>
             <ErrorNote text={error} />

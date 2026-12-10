@@ -1,23 +1,55 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as Location from "expo-location";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusPill } from "@/components/chips";
 import { DriveMap } from "@/driver/DriveMap";
 import { navigateTo, useDriverData } from "@/driver/DriverData";
-import { driverStop, currentLoad, loadStage, placeName } from "@/driver/model";
+import { useDriverSession } from "@/driver/DriverSession";
+import { driverStop, currentLoad, loadStage, myPosition, placeName } from "@/driver/model";
 import { colors, elevation, space, themed } from "@/theme";
+
+/** The phone's own position while this screen is open (the last known fix, then a fresh one). */
+function usePhoneFix(on: boolean) {
+  const [fix, setFix] = useState<{ latitude: number; longitude: number } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!on) return;
+      let live = true;
+      const read = async () => {
+        const last = await Location.getLastKnownPositionAsync().catch(() => null);
+        if (live && last) setFix({ latitude: last.coords.latitude, longitude: last.coords.longitude });
+        const now = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
+        if (live && now) setFix({ latitude: now.coords.latitude, longitude: now.coords.longitude });
+      };
+      void read();
+      const t = setInterval(() => void read(), 30_000);
+      return () => {
+        live = false;
+        clearInterval(t);
+      };
+    }, [on])
+  );
+  return fix;
+}
 
 /** Map (D10): me on the map and the next stop, with Navigate. */
 export default function Drive() {
   const insets = useSafeAreaInsets();
   const data = useDriverData();
-  const load = currentLoad((data.loads ?? []).filter((l) => l.status !== "delivered"));
+  const { state } = useDriverSession();
+  const me = state.status === "signedIn" ? state.me : null;
+  const load = currentLoad(data.loads ?? [], { vehicleId: me?.vehicle?.id, companyId: me?.vehicle?.company?.id ?? me?.company.id });
   const st = load ? loadStage(load.status) : null;
   const s = load ? driverStop(load) : null;
   const sharing = data.permission !== "off" && data.locationEnabled;
+  const fix = usePhoneFix(sharing);
+  const you = myPosition(fix, data.loads ?? []);
   return (
     <View style={styles.screen}>
-      <DriveMap stop={s && st?.next ? { lat: s.lat, lon: s.lon, kind: s.kind, title: placeName(s) } : null} />
+      <DriveMap me={you} stop={s && st?.next ? { lat: s.lat, lon: s.lon, kind: s.kind, title: placeName(s) } : null} />
       {/* Owner decision 2026-12-10: say nothing while location is on; only "Location is off" when it's off. */}
       {sharing ? null : (
         <View style={[styles.chip, { top: insets.top + space.sm }]}>

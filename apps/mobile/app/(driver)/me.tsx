@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
+import { displayPhone } from "@rio-gps/core/phone";
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Alert, AppState, Linking, ScrollView, Text, View } from "react-native";
@@ -55,7 +56,7 @@ export default function DriverAccount() {
           <View style={styles.flex}>
             <Text style={styles.name}>{me.driver.name}</Text>
             <Text style={styles.sub}>{data.companies.length > 1 ? `Driver · ${data.companies.length} companies` : me.link === "self" && !data.companies.length ? "Independent driver" : `Driver · ${data.companies[0]?.company.name ?? me.company.name}`}</Text>
-            {me.driver.phone ? <Text style={styles.sub}>{me.driver.phone}</Text> : null}
+            {me.driver.phone ? <Text style={styles.sub}>{displayPhone(me.driver.phone)}</Text> : null}
           </View>
           {/* Only when it's off (owner decision 2026-12-10): no "Sharing" badge while location is on. */}
           {sharing ? null : <StatusPill meaning="location_off" label="Location off" />}
@@ -160,7 +161,7 @@ export default function DriverAccount() {
 
         <Text style={ds.section}>HELP</Text>
         <Group>
-          {me.company.phone ? <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={me.company.phone} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} /> : null}
+          {me.company.phone ? <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={displayPhone(me.company.phone)} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} /> : null}
           <Row
             icon="log-out-outline"
             color="#4b5563"

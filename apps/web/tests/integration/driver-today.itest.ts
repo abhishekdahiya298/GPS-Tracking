@@ -41,6 +41,7 @@ type Load = {
   stale: boolean;
   docs?: { done: number; total: number };
   units: string;
+  vehicleId: string | null;
 };
 const myLoads = async () => {
   const res = await loadsGET(app("GET", "/api/driver-app/loads"));
@@ -89,6 +90,8 @@ describe("driver app loads for Today and Loads", () => {
     expect(loads.map((l) => l.reference)).toEqual(["L-2062"]);
     const l = loads[0]!;
     expect(l.units).toBe("metric");
+    // The truck it's on, so Today can prefer the load on the driver's own truck.
+    expect(l.vehicleId).toBe(vehicleId);
     expect(l.stopIndex).toBe(1);
     // Multi-stop: the legs are the total, so no single road distance is sent.
     expect(l.routeDistanceM).toBeNull();

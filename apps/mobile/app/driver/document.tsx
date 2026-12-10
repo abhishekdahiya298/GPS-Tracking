@@ -55,7 +55,16 @@ export default function AddDocument() {
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: "Add a document" }} />
+      <Stack.Screen
+        options={{
+          title: "Add a document",
+          headerLeft: () => (
+            <Pressable onPress={() => router.back()} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel">
+              <Text style={styles.cancel}>Cancel</Text>
+            </Pressable>
+          )
+        }}
+      />
       <Text style={type.label}>What is it?</Text>
       <View style={styles.chips} accessibilityRole="radiogroup">
         {KINDS.map((k) => {
@@ -98,6 +107,7 @@ export default function AddDocument() {
 }
 
 const styles = themed(() => ({
+  cancel: { fontSize: 16, fontWeight: "600", color: colors.primary },
   wrap: { flex: 1, backgroundColor: colors.canvas },
   content: { padding: space.lg, gap: space.md },
   flex: { flex: 1 },

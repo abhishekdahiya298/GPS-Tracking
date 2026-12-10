@@ -1,4 +1,5 @@
 import { stopTime } from "@rio-gps/core/stop-time";
+import { displayPhone } from "@rio-gps/core/phone";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -9,7 +10,7 @@ import { VehiclePicture } from "@/components/kit";
 import type { DriverMe, DriverRequest, LoadAnswer, LoadRequest } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { ago, currentLoad, greeting, vehicleLine } from "@/driver/model";
+import { ago, greeting, todayLoads, uniqueLoads, vehicleLine } from "@/driver/model";
 import { NowLoadCard, UpNextRow } from "@/driver/cards";
 import { DriverHeader, driverStyles as ds, Group, LoadFacts, Row } from "@/driver/parts";
 import { typeLabel } from "@/fleet/model";
@@ -51,10 +52,9 @@ export default function Today() {
   if (state.status !== "signedIn") return null;
   const { me } = state;
   const first = me.driver.name.split(/\s+/)[0] ?? me.driver.name;
-  const loads = data.loads ?? [];
-  const open = loads.filter((l) => l.status !== "delivered");
-  const now = currentLoad(open);
-  const later = open.filter((l) => l.id !== now?.id);
+  const open = uniqueLoads(data.loads ?? []).filter((l) => l.status !== "delivered");
+  // Your load now: the one under way on this driver's truck (its company), never another company's first.
+  const { now, upNext: later } = todayLoads(open, { vehicleId: me.vehicle?.id, companyId: me.vehicle?.company?.id ?? me.company.id });
   const off = data.permission === "off" || !data.locationEnabled;
   const notAlways = !off && data.permission === "while_using";
   const asked = me.locationRequest && (off || notAlways);
@@ -153,7 +153,7 @@ export default function Today() {
         {/* With a load, Call dispatch is on its card (D4); without one it stays here (D3B). */}
         {me.company.phone && !now ? (
           <Group>
-            <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={me.company.phone} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} />
+            <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={displayPhone(me.company.phone)} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} />
           </Group>
         ) : null}
       </ScrollView>

@@ -42,7 +42,7 @@ describe("chip meanings", () => {
     expect(["waiting", "signed_out"].map((m) => tone(m as Meaning))).toEqual(["warn", "warn"]);
     expect(["stopped", "location_off", "late", "needs_driver"].map((m) => tone(m as Meaning))).toEqual(["bad", "bad", "bad", "bad"]);
     expect(tone("no_signal")).toBe("neutral");
-    expect([tone("delivered"), tone("starts_later")]).toEqual(["quiet", "quiet"]);
+    expect([tone("delivered"), tone("starts_later")]).toEqual(["good", "quiet"]);
   });
 });
 

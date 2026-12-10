@@ -819,6 +819,8 @@ export interface DriverLoadDto {
   kind: "own" | "outside";
   /** Sent to the driver's phone (the phone tracks it) rather than followed by a truck's tracker. */
   byPhone: boolean;
+  /** The truck that carries it (Today prefers the load on the driver's own truck); null for phone-only loads. */
+  vehicleId: string | null;
   /** The driver stopped sharing for this load. */
   paused: boolean;
   /** The number the driver gives at the shipper. */
@@ -858,12 +860,12 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
   const trucks = linked.filter((t) => t.vehicleId).map((t) => sql`(l.organization_id = ${t.organizationId} and l.vehicle_id = ${t.vehicleId})`);
   const carriers = await carrierIds(own);
   const ownIn = own.length ? sql`l.organization_id in (${sql.join(own.map((o) => sql`${o}`), sql`, `)})` : sql`false`;
-  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; pickup_time_zone: string | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivery_time_zone: string | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric"; last_lat: number | null; last_lon: number | null; last_speed_kph: number | null; last_position_at: Date | null; accepted_at: Date | null; created_at: Date }>(sql`
+  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; pickup_time_zone: string | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivery_time_zone: string | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric"; last_lat: number | null; last_lon: number | null; last_speed_kph: number | null; last_position_at: Date | null; accepted_at: Date | null; created_at: Date; vehicle_id: string | null }>(sql`
     select l.id, l.reference, l.status, l.notes, l.pickup_name, l.pickup_address, l.pickup_lat, l.pickup_lon, l.pickup_appointment_at, l.pickup_time_zone, l.delivery_time_zone,
            l.delivery_name, l.delivery_address, l.delivery_lat, l.delivery_lon, l.delivery_appointment_at, l.ended_at as delivered_at,
            o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.tracking_mode, l.sharing_stopped_at, ${ownIn} as is_own,
            l.intermediate_stops, l.stop_index, l.pickup_number, l.delivery_number, l.route_distance_m, o.unit_system,
-           l.last_lat, l.last_lon, l.last_speed_kph, l.last_position_at, l.accepted_at, l.created_at
+           l.last_lat, l.last_lon, l.last_speed_kph, l.last_position_at, l.accepted_at, l.created_at, l.vehicle_id
     from loads l join organizations o on o.id = l.organization_id and o.status = 'active'
     where (
         ${trucks.length ? sql.join(trucks, sql` or `) : sql`false`}
@@ -897,6 +899,7 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
     from: { id: r.org_id, name: r.org_name, phone: r.org_phone },
     kind: r.is_own ? "own" : "outside",
     byPhone: r.tracking_mode === "phone",
+    vehicleId: r.vehicle_id ?? null,
     paused: Boolean(r.sharing_stopped_at),
     pickupNumber: r.pickup_number,
     deliveryNumber: r.delivery_number ?? null,

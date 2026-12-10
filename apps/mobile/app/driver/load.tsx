@@ -77,7 +77,8 @@ export default function DriverLoad() {
     );
   }
 
-  const pill = loadPill(l, currentLoad((data.loads ?? []).filter((x) => x.status !== "delivered"))?.id === l.id);
+  const who = state.status === "signedIn" ? state.me : null;
+  const pill = loadPill(l, currentLoad(data.loads ?? [], { vehicleId: who?.vehicle?.id, companyId: who?.vehicle?.company?.id ?? who?.company.id })?.id === l.id);
   // Paperwork can be added for a day after delivery (the server's window); older Done loads are read-only.
   const paperworkOpen = l.status !== "invited" && (l.status !== "delivered" || !l.deliveredAt || Date.now() - Date.parse(l.deliveredAt) < 24 * 3_600_000);
   const next = driverStop(l);

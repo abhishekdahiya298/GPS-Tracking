@@ -12,7 +12,7 @@ import type { FleetState } from "../fleet/model";
 export type ChipTone = "good" | "brand" | "warn" | "bad" | "neutral" | "quiet" | "idle" | "power" | "parked";
 
 export const TONES: Record<ChipTone, { color: string; soft: string }> = {
-  /** Driving, To pickup, In transit, a valid document. */
+  /** Driving, To pickup, In transit, Delivered, a valid document. */
   good: { color: "#0f5c2c", soft: "#d3eedc" },
   /** At pickup, At delivery, Next stop. */
   brand: { color: "#133a8f", soft: "#c9d8f6" },
@@ -22,7 +22,7 @@ export const TONES: Record<ChipTone, { color: string; soft: string }> = {
   bad: { color: "#9c1818", soft: "#f9d6d6" },
   /** No signal. */
   neutral: { color: "#414b59", soft: "#c6cdd8" },
-  /** Delivered, Starts later, Cancelled. */
+  /** Starts later, Cancelled. */
   quiet: { color: "#3f4b5e", soft: "#f3f4f6" },
   /** Vehicle only: Idling, Power cut, Parked (unhooked). */
   idle: { color: "#8f3d06", soft: "#fbcd9b" },
@@ -76,7 +76,7 @@ export const MEANINGS = {
   starts_later: { tone: "quiet", icon: mci("calendar-clock-outline") },
   late: { tone: "bad", icon: ion("alarm-outline") },
   on_time: { tone: "good", icon: ion("checkmark") },
-  delivered: { tone: "quiet", icon: mci("package-variant-closed-check") },
+  delivered: { tone: "good", icon: mci("package-variant-closed-check") },
   done: { tone: "good", icon: mci("package-variant-closed-check") },
   cancelled: { tone: "quiet", icon: ion("close-circle-outline") },
   declined: { tone: "bad", icon: mci("account-remove-outline") },

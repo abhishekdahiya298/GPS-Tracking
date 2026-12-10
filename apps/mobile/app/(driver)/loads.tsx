@@ -5,7 +5,7 @@ import { CountSegmented } from "@/components/chips";
 import { DoneLoadRow, OpenLoadCard } from "@/driver/cards";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { currentLoad, doneByDay } from "@/driver/model";
+import { currentLoad, doneByDay, uniqueLoads } from "@/driver/model";
 import { DriverHeader, driverStyles as ds } from "@/driver/parts";
 import { colors, radius, space, themed } from "@/theme";
 
@@ -20,9 +20,10 @@ export default function Loads() {
   const [tab, setTab] = useState<"open" | "done">("open");
   const [refreshing, setRefreshing] = useState(false);
   if (state.status !== "signedIn") return null;
-  const all = data.loads ?? [];
+  const all = uniqueLoads(data.loads ?? []);
   const open = all.filter((l) => l.status !== "delivered");
-  const now = currentLoad(open);
+  const me = state.me;
+  const now = currentLoad(open, { vehicleId: me.vehicle?.id, companyId: me.vehicle?.company?.id ?? me.company.id });
   const groups = doneByDay(all);
   const doneCount = groups.reduce((n, g) => n + g.loads.length, 0);
 

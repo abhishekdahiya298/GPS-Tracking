@@ -16,7 +16,7 @@ import { MEANINGS } from "@/components/chipMeaning";
 import { LoadProgress } from "@/loads/LoadProgress";
 import { colors, elevation, ink, radius, space, themed } from "@/theme";
 import { navigateTo } from "./DriverData";
-import { cityOf, deliveredWords, driverStop, etaWords, fromLine, loadMiles, loadPill, placeName, progressInput, progressText, routeTitle, stopClock, stopOfText, upNextLine, type DriverLoad } from "./model";
+import { arrivalLine, cityOf, deliveredWords, driverStop, fromLine, loadMiles, loadPill, placeName, progressInput, progressText, routeTitle, shortCompany, stopOfText, upNextLine, type DriverLoad } from "./model";
 
 const openLoad = (l: DriverLoad) => router.push({ pathname: "/driver/load", params: { id: l.id } });
 const openPaperwork = (l: DriverLoad) => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference } });
@@ -77,12 +77,7 @@ export const NowLoadCard = memo(function NowLoadCard({ load: l, dispatchPhone }:
             <Text style={styles.kicker}>{`NEXT STOP · ${next.kind === "pickup" ? "PICKUP" : "DELIVERY"}`}</Text>
             <Text style={styles.nextName}>{placeName(next)}</Text>
             <Text style={styles.small}>{next.address}</Text>
-            {next.appointmentAt ? <Text style={styles.small}>{`Appointment ${stopClock(next, next.appointmentAt)}`}</Text> : null}
-            {etaWords(l, next) ? (
-              <Text style={styles.small}>
-                <EtaInline l={l} stop={next} />
-              </Text>
-            ) : null}
+            <ArrivalText l={l} stop={next} />
           </View>
         </View>
       ) : null}
@@ -132,6 +127,7 @@ export const UpNextRow = memo(function UpNextRow({ load: l }: { load: DriverLoad
           <Pill l={l} current={false} />
         </View>
         <Text style={styles.route} numberOfLines={1}>{routeTitle(l)}</Text>
+        {l.from ? <Text style={styles.company} numberOfLines={1}>{`From ${shortCompany(l.from.name)}`}</Text> : null}
         <Text style={styles.small}>{upNextLine(l)}</Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
@@ -165,17 +161,11 @@ export const OpenLoadCard = memo(function OpenLoadCard({ load: l, current, vehic
         </View>
         <Text style={styles.route} numberOfLines={1}>{routeTitle(l)}</Text>
         <Text style={styles.small} numberOfLines={1}>
-          {[`From ${who}${outside ? " (broker)" : ""}`, !outside && !l.byPhone ? vehicleName : null].filter(Boolean).join(" · ")}
+          {[`From ${shortCompany(who)}${outside ? " (broker)" : ""}`, !outside && !l.byPhone ? vehicleName : null].filter(Boolean).join(" · ")}
         </Text>
         <LoadProgress load={progressInput(l)} system={l.units ?? "imperial"} text={null} />
         {nextLine ? <Text style={styles.small}>{nextLine}</Text> : null}
-        {next ? (
-          <Text style={styles.small}>
-            {next.appointmentAt ? `Appt ${stopClock(next, next.appointmentAt)}` : null}
-            {next.appointmentAt && l.eta ? " · " : null}
-            <EtaInline l={l} stop={next} />
-          </Text>
-        ) : null}
+        {next ? <ArrivalText l={l} stop={next} /> : null}
         <LoadChips l={l} distance />
       </Pressable>
       {outside && l.byPhone ? (
@@ -197,20 +187,20 @@ const withTown = (name: string, address: string) => {
   return town && !name.toLowerCase().includes(town.toLowerCase()) ? `${name}, ${town}` : name;
 };
 
-/** "ETA 1:05 PM · On time" inside another line. */
-function EtaInline({ l, stop }: { l: DriverLoad; stop: ReturnType<typeof driverStop> }) {
-  const e = etaWords(l, stop);
-  if (!e) return null;
+/** "Appointment 4:00 AM EST · ETA 5:10 AM EST · About 1 h late": the arrival, said once. */
+function ArrivalText({ l, stop }: { l: DriverLoad; stop: ReturnType<typeof driverStop> }) {
+  const a = arrivalLine(l, stop);
+  if (!a) return null;
   return (
-    <>
-      {e.eta}
-      {e.verdict ? (
+    <Text style={styles.small}>
+      {a.text}
+      {a.verdict ? (
         <>
-          {" · "}
-          <Text style={[styles.bold, { color: ink(e.late ? colors.danger : colors.success) }]}>{e.verdict}</Text>
+          {a.text ? " · " : null}
+          <Text style={[styles.bold, { color: ink(a.late ? colors.danger : colors.success) }]}>{a.verdict}</Text>
         </>
       ) : null}
-    </>
+    </Text>
   );
 }
 
@@ -233,7 +223,7 @@ export const DoneLoadRow = memo(function DoneLoadRow({ load: l }: { load: Driver
               <Text style={[styles.bold, { color: ink(d.late ? colors.danger : colors.success) }]}>{d.verdict}</Text>
             </>
           ) : null}
-          {l.from ? ` · ${l.from.name}` : null}
+          {l.from ? ` · ${shortCompany(l.from.name)}` : null}
         </Text>
         <View style={styles.chips}>
           {loadMiles(l) ? <InfoChip meaning="distance" label={loadMiles(l)!} /> : null}
@@ -259,6 +249,7 @@ const styles = themed(() => ({
   routeRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   route: { fontSize: 15, lineHeight: 20, fontWeight: "600", color: colors.foreground, flexShrink: 1 },
   small: { fontSize: 13, lineHeight: 18, color: colors.mutedForeground },
+  company: { fontSize: 13, lineHeight: 18, fontWeight: "600", color: colors.foreground },
   caption: { fontSize: 12, lineHeight: 16, color: colors.mutedForeground },
   bold: { fontWeight: "700" },
   kicker: { fontSize: 12, lineHeight: 16, fontWeight: "600", letterSpacing: 0.7, color: colors.mutedForeground },

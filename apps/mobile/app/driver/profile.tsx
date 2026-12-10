@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { displayPhone } from "@rio-gps/core/phone";
 import { useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -49,7 +50,7 @@ export default function EditProfile() {
         <Field label="Licence expires (YYYY-MM-DD)" icon="calendar-outline" value={form.licenseExpiresOn} onChangeText={(v) => set("licenseExpiresOn", v)} keyboardType="numbers-and-punctuation" placeholder="2027-05-31" />
         <View style={styles.readonly}>
           <Text style={styles.roLabel}>Mobile number</Text>
-          <Text style={styles.roValue}>{me.driver.phone ?? "Not set"}</Text>
+          <Text style={styles.roValue}>{me.driver.phone ? displayPhone(me.driver.phone) : "Not set"}</Text>
           <Text style={styles.roHint}>Your number is how companies find you. To change it, ask your company.</Text>
         </View>
       </View>

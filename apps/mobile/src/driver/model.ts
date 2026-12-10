@@ -83,6 +83,8 @@ export interface DriverLoad {
   kind?: "own" | "outside";
   /** The phone tracks this load (not a truck's tracker). */
   byPhone?: boolean;
+  /** The truck that carries it (older servers leave it out). */
+  vehicleId?: string | null;
   /** The driver stopped sharing for this load. */
   paused?: boolean;
   /** The number to give at the shipper (older servers leave it out). */
@@ -116,14 +118,54 @@ export function milesLeft(l: Pick<DriverLoad, "intermediateStops" | "stopIndex">
   return formatLoadDistance(d, l.units ?? "imperial");
 }
 
-/** The load the driver is working on now: on the road first, then the next pickup. */
-export function currentLoad(loads: DriverLoad[]): DriverLoad | null {
-  const order = ["at_delivery", "in_transit", "at_pickup", "tracking", "invited"];
-  for (const s of order) {
-    const hit = loads.find((l) => l.status === s);
-    if (hit) return hit;
-  }
-  return null;
+/** Under way: picked up, or at one of its stops. In this order on Today. */
+const UNDER_WAY = ["in_transit", "at_pickup", "at_delivery"] as const;
+/** Accepted but not started yet ("Up next"). */
+const NOT_STARTED = ["tracking", "invited"] as const;
+
+/** What Today prefers: the truck the driver is on and the company that assigned it. */
+export interface DriverContext {
+  vehicleId?: string | null;
+  companyId?: string | null;
+}
+
+const pickupMs = (l: DriverLoad) => (l.pickup?.appointmentAt ? Date.parse(l.pickup.appointmentAt) : Number.POSITIVE_INFINITY);
+/** 0 = on the driver's truck, 1 = from the truck's (or sign-in's) company, 2 = anyone else. */
+const closeness = (l: DriverLoad, ctx: DriverContext) => (ctx.vehicleId && l.vehicleId === ctx.vehicleId ? 0 : ctx.companyId && l.from?.id === ctx.companyId ? 1 : 2);
+
+/** The same load listed twice (same id) shows once; different loads on the same route all stay. */
+export function uniqueLoads(loads: DriverLoad[]): DriverLoad[] {
+  const seen = new Set<string>();
+  return loads.filter((l) => (seen.has(l.id) ? false : (seen.add(l.id), true)));
+}
+
+/**
+ * Today (D4): "Your load now" and "Up next".
+ * - Now: a load under way, on the driver's own truck first, then from that truck's company, then
+ *   any other; in transit before at pickup before at delivery; then the soonest pickup. With none
+ *   under way, the next load to start (same preference, soonest pickup).
+ * - Up next: only loads that haven't started (never one at a stop), soonest pickup first.
+ */
+export function todayLoads(loads: DriverLoad[], ctx: DriverContext = {}): { now: DriverLoad | null; upNext: DriverLoad[] } {
+  const open = uniqueLoads(loads.filter((l) => l.status !== "delivered"));
+  const byPickup = (a: DriverLoad, b: DriverLoad) => pickupMs(a) - pickupMs(b);
+  const underWay = open
+    .filter((l) => (UNDER_WAY as readonly string[]).includes(l.status))
+    .sort((a, b) => closeness(a, ctx) - closeness(b, ctx) || UNDER_WAY.indexOf(a.status as (typeof UNDER_WAY)[number]) - UNDER_WAY.indexOf(b.status as (typeof UNDER_WAY)[number]) || byPickup(a, b));
+  const waiting = open.filter((l) => (NOT_STARTED as readonly string[]).includes(l.status)).sort(byPickup);
+  const now = underWay[0] ?? [...waiting].sort((a, b) => closeness(a, ctx) - closeness(b, ctx) || byPickup(a, b))[0] ?? null;
+  return { now, upNext: waiting.filter((l) => l.id !== now?.id) };
+}
+
+/** The load the driver is working on now (see todayLoads). */
+export function currentLoad(loads: DriverLoad[], ctx: DriverContext = {}): DriverLoad | null {
+  return todayLoads(loads, ctx).now;
+}
+
+/** A company name short enough for a card: legal endings dropped, then cut at 24 characters. */
+export function shortCompany(name: string, max = 24): string {
+  const s = name.trim().replace(/[,\s]+(inc|ltd|llc|corp|corporation|co|limited|incorporated)\.?$/i, "").trim();
+  return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 }
 
 /** How often the phone shares: "load" while the driver has a load, "idle" between loads (saves battery). */
@@ -201,6 +243,27 @@ export function pwStrength(p: string): { score: number; label: string; color: st
   return score <= 1 ? { score, label: "Too short", color: "#9c1818" } : score === 2 ? { score, label: "OK", color: "#b45309" } : score === 3 ? { score, label: "Good", color: "#0f5c2c" } : { score, label: "Strong", color: "#0f5c2c" };
 }
 
+
+/** The strength bar for what is in the password field now: nothing when it's empty. */
+export function passwordMeter(p: string | null | undefined): ReturnType<typeof pwStrength> | null {
+  return p ? pwStrength(p) : null;
+}
+
+/** The point to show for "you" on the Map: the phone's own fix, else the newest position a load has of this phone. */
+export function myPosition(phone: { latitude: number; longitude: number } | null, loads: DriverLoad[]): { latitude: number; longitude: number } | null {
+  if (phone) return { latitude: phone.latitude, longitude: phone.longitude };
+  const byPhone = loads.filter((l) => l.byPhone && l.lastPosition && l.status !== "delivered").sort((a, b) => Date.parse(b.lastPosition!.at) - Date.parse(a.lastPosition!.at))[0];
+  return byPhone?.lastPosition ? { latitude: byPhone.lastPosition.latitude, longitude: byPhone.lastPosition.longitude } : null;
+}
+
+/** A map region that holds every point with some room around it (react-native-maps). */
+export function regionFor(points: { latitude: number; longitude: number }[], minDelta = 0.05): { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number } | null {
+  if (!points.length) return null;
+  const lats = points.map((p) => p.latitude);
+  const lons = points.map((p) => p.longitude);
+  const [s, n, w, e] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
+  return { latitude: (s + n) / 2, longitude: (w + e) / 2, latitudeDelta: Math.max(minDelta, (n - s) * 1.6), longitudeDelta: Math.max(minDelta, (e - w) * 1.6) };
+}
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const endOfMonth = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
@@ -327,7 +390,7 @@ export function loadPill(l: DriverLoad, current: boolean, now = Date.now()): { m
   if ((l.status === "invited" || l.status === "tracking") && !current) return { meaning: "starts_later", label: "Starts later", detail: null };
   if (l.paused) return { meaning: "location_off", label: "Sharing paused", detail: null };
   if (l.stale) return l.byPhone ? { meaning: "location_off", label: "No location", detail: null } : { meaning: "no_signal", label: "No signal", detail: null };
-  if (l.eta?.late) return { meaning: "late", label: "Late", detail: null };
+  if (l.eta?.late || (!l.eta && minutesPastAppointment(l, nextStopOf(l), now) !== null)) return { meaning: "late", label: "Late", detail: null };
   if (l.status === "at_pickup") return { meaning: "at_pickup", label: "At pickup", detail: null };
   if (l.status === "at_delivery") return { meaning: "at_delivery", label: "At delivery", detail: null };
   const pos = l.lastPosition;
@@ -338,6 +401,12 @@ export function loadPill(l: DriverLoad, current: boolean, now = Date.now()): { m
   }
   if (l.status === "tracking" || l.status === "invited") return { meaning: "to_pickup", label: "To pickup", detail: null };
   return { meaning: "in_transit", label: "In transit", detail: null };
+}
+
+/** The stop the load is heading to, with its kind and appointment (for "late" without an ETA). */
+function nextStopOf(l: DriverLoad): { kind: "pickup" | "delivery"; appointmentAt: string | null } | null {
+  const s = driverStop(l);
+  return s ? { kind: s.kind, appointmentAt: s.appointmentAt ?? null } : null;
 }
 
 /** "25 min" / "1 h 20 min" late, rounded to 5 minutes. */
@@ -357,13 +426,48 @@ export function stopClock(p: Place, iso: string, now = Date.now()): string {
   return stopTime(place(p), iso, "12h", sameDay(p, Date.parse(iso), now));
 }
 
-/** "ETA 1:05 PM" and whether that's on time ("On time" / "About 25 min late"); null without an estimate. */
-export function etaWords(l: DriverLoad, stop: Place | null, now = Date.now()): { eta: string; verdict: string | null; late: boolean } | null {
-  if (!l.eta || !stop) return null;
+/** Arrived at this stop already (the load is at it, or past it). */
+function arrivedAt(l: DriverLoad, kind: "pickup" | "delivery"): boolean {
+  // Heading to a stop in the middle: arrived only while the load is at a stop.
+  if (l.intermediateStops?.[(l.stopIndex ?? 0) - 1]) return l.status === "at_pickup" || l.status === "at_delivery" || l.status === "delivered";
+  return kind === "pickup" ? l.status !== "invited" && l.status !== "tracking" : l.status === "at_delivery" || l.status === "delivered";
+}
+
+/**
+ * Minutes late against the stop's appointment when the appointment has passed and the driver
+ * isn't there yet (no ETA needed); null otherwise.
+ */
+export function minutesPastAppointment(l: DriverLoad, stop: { kind: "pickup" | "delivery"; appointmentAt: string | null } | null, now = Date.now()): number | null {
+  if (!stop?.appointmentAt || l.status === "delivered" || arrivedAt(l, stop.kind)) return null;
+  const by = Math.round((now - Date.parse(stop.appointmentAt)) / 60_000);
+  return by > LATE_GRACE_MINUTES ? by : null;
+}
+
+/**
+ * "ETA 1:05 PM" and whether that's on time ("On time" / "About 25 min late"). Without an
+ * estimate, a passed appointment the driver hasn't reached still says late (eta null). Null when
+ * there's nothing to say.
+ */
+export function etaWords(l: DriverLoad, stop: (Place & { kind?: "pickup" | "delivery"; appointmentAt?: string | null }) | null, now = Date.now()): { eta: string | null; verdict: string | null; late: boolean } | null {
+  if (!stop) return null;
+  if (!l.eta) {
+    const past = stop.kind ? minutesPastAppointment(l, { kind: stop.kind, appointmentAt: stop.appointmentAt ?? null }, now) : null;
+    return past === null ? null : { eta: null, verdict: lateWords(past), late: true };
+  }
   const eta = `ETA ${stopClock(stop, l.eta.at, now)}`;
   const by = l.eta.lateByMinutes;
   if (by === null) return { eta, verdict: null, late: false };
   return l.eta.late || by > LATE_GRACE_MINUTES ? { eta, verdict: lateWords(by), late: true } : { eta, verdict: "On time", late: false };
+}
+
+/** One line for the next stop: "Appointment 4:00 AM EST · ETA 5:10 AM EST · About 1 h 10 min late". */
+export function arrivalLine(l: DriverLoad, stop: (Place & { kind?: "pickup" | "delivery"; appointmentAt?: string | null }) | null, now = Date.now()): { text: string; verdict: string | null; late: boolean } | null {
+  if (!stop) return null;
+  const appt = stop.appointmentAt ? `Appointment ${stopClock(stop, stop.appointmentAt, now)}` : null;
+  const e = etaWords(l, stop, now);
+  const text = [appt, e?.eta].filter(Boolean).join(" · ");
+  if (!text && !e?.verdict) return null;
+  return { text, verdict: e?.verdict ?? null, late: e?.late ?? false };
 }
 
 /** "Delivered 2:14 PM" and on time or late against the delivery appointment. */
@@ -390,7 +494,7 @@ export function upNextLine(l: DriverLoad, now = Date.now()): string {
 /** The first line under a load's reference: "Maple Leaf Foods · from Dhillon Transport". */
 export function fromLine(l: DriverLoad): string {
   const shipper = l.pickup.name?.trim() || null;
-  const from = l.from ? `from ${l.from.name}` : null;
+  const from = l.from ? `from ${shortCompany(l.from.name)}` : null;
   return [shipper, from].filter(Boolean).join(" · ");
 }
 
