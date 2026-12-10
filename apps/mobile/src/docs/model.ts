@@ -1,0 +1,210 @@
+/**
+ * Documents in the owner app (O4B driver documents, M9B vehicle documents, F4 load documents).
+ * Pure: words, pills and grouping only. The screens and the API calls live next to this file.
+ */
+import { expiryLabel } from "../driver/model";
+import type { Tone } from "../loads/model";
+
+export interface Pill {
+  label: string;
+  tone: Tone;
+}
+
+/** A file the company keeps with an expiry date (driver or vehicle paperwork). */
+export interface ExpiringDoc {
+  id: string;
+  title: string;
+  expiresOn: string | null;
+  createdAt?: string | null;
+}
+
+/** Driver paperwork kinds, as the website names them. */
+export const DRIVER_DOC_LABEL: Record<string, string> = {
+  licence: "Driver's licence",
+  license: "Driver's licence",
+  medical: "Medical card",
+  contract: "Contract / hire papers",
+  id: "ID / work permit",
+  insurance: "Insurance",
+  other: "Other"
+};
+
+/** Vehicle paperwork categories, as the website stores them ("Inspection" reads as "Safety inspection"). */
+export const VEHICLE_DOC_LABEL: Record<string, string> = {
+  Registration: "Registration",
+  Insurance: "Insurance",
+  Inspection: "Safety inspection",
+  Permit: "Permit",
+  Other: "Other"
+};
+
+/** The expiry pill: Expired, Expires in N days (30 days or less), Valid until Mon YYYY, or No expiry. */
+export function expiryPill(expiresOn: string | null, now = new Date()): Pill {
+  if (!expiresOn) return { label: "No expiry", tone: "neutral" };
+  const e = expiryLabel(expiresOn, now);
+  return { label: e.tone === "good" ? e.label.replace("Valid · until", "Valid until") : e.label, tone: e.tone };
+}
+
+function days(expiresOn: string, now: Date): number {
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((Date.parse(`${expiresOn}T00:00:00Z`) - today) / 86_400_000);
+}
+
+/** How many have run out and how many run out within 30 days. */
+export function expiryCounts(docs: Pick<ExpiringDoc, "expiresOn">[], now = new Date()): { expired: number; soon: number } {
+  let expired = 0;
+  let soon = 0;
+  for (const d of docs) {
+    if (!d.expiresOn) continue;
+    const n = days(d.expiresOn, now);
+    if (n < 0) expired++;
+    else if (n <= 30) soon++;
+  }
+  return { expired, soon };
+}
+
+/** The one pill for a "Documents · 5" row: expired beats expiring soon; nothing due means no pill. */
+export function attentionPill(docs: Pick<ExpiringDoc, "expiresOn">[], now = new Date()): Pill | null {
+  const { expired, soon } = expiryCounts(docs, now);
+  if (expired) return { label: `${expired} expired`, tone: "bad" };
+  if (soon) return { label: `${soon} ${soon === 1 ? "expires" : "expire"} soon`, tone: "warn" };
+  return null;
+}
+
+/** Expired first, then the soonest to expire, then no expiry; the newest upload first within each. */
+export function sortByUrgency<T extends ExpiringDoc>(docs: T[]): T[] {
+  const rank = (d: T) => (d.expiresOn ? Date.parse(`${d.expiresOn}T00:00:00Z`) : Number.POSITIVE_INFINITY);
+  return [...docs].sort((a, b) => rank(a) - rank(b) || (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+}
+
+/** "Uploaded Aug 4, 2026" in the company's time zone, or null when the server didn't say. */
+export function uploadedText(createdAt: string | null | undefined, timeZone?: string): string | null {
+  if (!createdAt) return null;
+  const t = new Date(createdAt);
+  if (Number.isNaN(t.getTime())) return null;
+  return `Uploaded ${t.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", ...(timeZone ? { timeZone } : {}) })}`;
+}
+
+/** The second line of a vehicle document: its category (when the title doesn't say it) and the upload date. */
+export function vehicleDocSub(doc: { title: string; category: string; createdAt?: string | null }, timeZone?: string): string {
+  const category = VEHICLE_DOC_LABEL[doc.category] ?? doc.category;
+  const parts = [category.toLowerCase() === doc.title.trim().toLowerCase() ? null : category, uploadedText(doc.createdAt, timeZone)];
+  return parts.filter(Boolean).join(" · ") || category;
+}
+
+/* ---------- Load documents (F4) ---------- */
+
+export interface LoadDocFile {
+  id: string;
+  itemKey: string;
+  at: string;
+  by: "driver" | "team";
+  byName: string | null;
+  contentType: string;
+  stop?: string;
+  label?: string;
+  includeInPacket?: boolean;
+}
+
+export interface LoadPaperworkLike {
+  items: { key: string; stop: "pickup" | "delivery"; label: string; kind: "doc" | "photo"; mode: "off" | "optional" | "required"; docs: LoadDocFile[]; missing: boolean }[];
+  other: LoadDocFile[];
+  office?: LoadDocFile[];
+  fuelReceipts?: LoadDocFile[];
+}
+
+export interface LoadDocRow {
+  key: string;
+  label: string;
+  /** The file to open, or null for an item nothing was sent for yet. */
+  docId: string | null;
+  photo: boolean;
+  at: string | null;
+  by: string | null;
+  pill: Pill | null;
+  /** Company documents only: the "In packet" info chip. */
+  inPacket: boolean;
+}
+
+export interface LoadDocGroup {
+  key: "pickup" | "delivery" | "company" | "fuel";
+  title: string;
+  note: string | null;
+  rows: LoadDocRow[];
+}
+
+const who = (d: LoadDocFile) => (d.by === "driver" ? `From ${d.byName ?? "the driver"} in the app` : `Added by ${d.byName ?? "your team"}`);
+
+/** Pickup, delivery, company documents (and fuel receipts), each row with its file or what is still to come. */
+export function loadDocumentGroups(pw: LoadPaperworkLike): LoadDocGroup[] {
+  const stopRows = (stop: "pickup" | "delivery"): LoadDocRow[] => {
+    const rows: LoadDocRow[] = [];
+    for (const item of pw.items.filter((i) => i.stop === stop && (i.mode !== "off" || i.docs.length > 0))) {
+      if (!item.docs.length) {
+        rows.push({
+          key: item.key,
+          label: item.label,
+          docId: null,
+          photo: item.kind === "photo",
+          at: null,
+          by: null,
+          pill: item.mode === "required" ? (item.missing ? { label: "Missing", tone: "bad" } : { label: "To come", tone: "warn" }) : { label: "Optional", tone: "neutral" },
+          inPacket: false
+        });
+        continue;
+      }
+      item.docs.forEach((d, i) =>
+        rows.push({
+          key: d.id,
+          label: item.docs.length > 1 ? `${item.label} (${i + 1})` : item.label,
+          docId: d.id,
+          photo: item.kind === "photo" || d.contentType.startsWith("image/"),
+          at: d.at,
+          by: who(d),
+          pill: { label: "Received", tone: "good" },
+          inPacket: false
+        })
+      );
+    }
+    for (const d of pw.other.filter((o) => (o.stop ?? (o.itemKey.startsWith("pickup") ? "pickup" : "delivery")) === stop)) {
+      rows.push({ key: d.id, label: "Other document", docId: d.id, photo: d.contentType.startsWith("image/"), at: d.at, by: who(d), pill: { label: "Received", tone: "good" }, inPacket: false });
+    }
+    return rows;
+  };
+  const groups: LoadDocGroup[] = [
+    { key: "pickup", title: "Pickup", note: null, rows: stopRows("pickup") },
+    { key: "delivery", title: "Delivery", note: null, rows: stopRows("delivery") }
+  ];
+  if (pw.office?.length) {
+    groups.push({
+      key: "company",
+      title: "Company documents",
+      note: "Only your team sees company documents. Drivers never do.",
+      rows: pw.office.map((d) => ({ key: d.id, label: d.label ?? "Company document", docId: d.id, photo: d.contentType.startsWith("image/"), at: d.at, by: who(d), pill: null, inPacket: d.includeInPacket === true }))
+    });
+  }
+  if (pw.fuelReceipts?.length) {
+    groups.push({
+      key: "fuel",
+      title: "Fuel receipts · Carrier only",
+      note: "Fuel receipts stay out of the shipment packet.",
+      rows: pw.fuelReceipts.map((d, i) => ({ key: d.id, label: `Receipt ${i + 1}`, docId: d.id, photo: d.contentType.startsWith("image/"), at: d.at, by: who(d), pill: null, inPacket: false }))
+    });
+  }
+  return groups.filter((g) => g.rows.length > 0);
+}
+
+/** How many files a load has (shipment paperwork and company documents; fuel receipts too). */
+export function loadFileCount(pw: LoadPaperworkLike): number {
+  return pw.items.reduce((n, i) => n + i.docs.length, 0) + pw.other.length + (pw.office?.length ?? 0) + (pw.fuelReceipts?.length ?? 0);
+}
+
+/** The pill next to "Documents · N" on a load: what still needs attention, missing first. */
+export function loadAttentionPill(pw: LoadPaperworkLike): Pill | null {
+  const required = pw.items.filter((i) => i.mode === "required" && i.docs.length === 0);
+  const short = (label: string) => /\(([^)]+)\)/.exec(label)?.[1] ?? label.split(" / ").pop() ?? label;
+  const missing = required.filter((i) => i.missing);
+  if (missing.length) return { label: `${missing.map((i) => short(i.label)).join(", ")} missing`, tone: "bad" };
+  if (required.length) return { label: `${required.map((i) => short(i.label)).join(", ")} to come`, tone: "warn" };
+  return null;
+}

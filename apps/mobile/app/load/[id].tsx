@@ -3,7 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { formatLoadDistance } from "@rio-gps/core/loads";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { ActionSheetIOS, Alert, Linking, Platform, RefreshControl, ScrollView, Share, Text, View } from "react-native";
 import { Banner, Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
 import { PressableScale } from "@/components/motion";
@@ -17,6 +17,8 @@ import { StopLine, ToneChip, toneColors } from "@/loads/parts";
 import { useRole } from "@/loads/RoleProvider";
 import { hoursMinutes } from "@/driver/model";
 import { usePolled } from "@/loads/useLoads";
+import { loadAttentionPill, loadDocumentGroups, loadFileCount } from "@/docs/model";
+import { DocRow, DocumentsEntry, docStyles, useOpenDocument } from "@/docs/parts";
 import { useAddress } from "@/map/useAddress";
 import { colors, ink, radius, space, themed, type } from "@/theme";
 
@@ -37,6 +39,9 @@ export default function LoadScreen() {
   const paper = usePolled(() => loadsApi.paperwork(id), [id]);
   const [pulling, setPulling] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const scroll = useRef<ScrollView>(null);
+  const docsY = useRef(0);
+  const { opening, open } = useOpenDocument("loads", id);
   const l = load.data;
   const addr = useAddress(l?.lastPosition?.latitude, l?.lastPosition?.longitude);
 
@@ -137,6 +142,9 @@ export default function LoadScreen() {
   };
 
   const miles = formatLoadDistance(l.distance, units?.system ?? "imperial");
+  const groups = paper.data ? loadDocumentGroups(paper.data) : [];
+  const fileCount = paper.data ? loadFileCount(paper.data) : 0;
+  const docsPill = paper.data ? loadAttentionPill(paper.data) : null;
   return (
     <View style={styles.wrap}>
       <Stack.Screen
@@ -157,7 +165,7 @@ export default function LoadScreen() {
               )
         }}
       />
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}>
         {load.error ? <Banner text={`Showing the last update. ${load.error}`} /> : null}
         <View style={styles.map}>
           {LoadMap ? (
@@ -210,6 +218,8 @@ export default function LoadScreen() {
           )}
         </Card>
 
+        {paper.data ? <DocumentsEntry count={fileCount} pill={docsPill} onPress={() => scroll.current?.scrollTo({ y: Math.max(0, docsY.current - space.md), animated: true })} /> : null}
+
         <Card style={styles.card}>
           <Person icon="person" title={l.driverName ?? "No driver yet"} sub={l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} · truck tracker` : "Driver's phone"} phone={l.driverPhone} onCall={call} />
           {broker && l.carrierName ? (
@@ -240,35 +250,47 @@ export default function LoadScreen() {
           </>
         ) : null}
 
-        {paper.data?.fuelReceipts?.length ? (
-          <>
-            <SectionLabel text="Fuel receipts · Carrier only" />
-            <Card style={styles.card}>
-              {paper.data.fuelReceipts.map((d, i) => <View key={d.id} style={styles.row}>
-                <Ionicons name="receipt-outline" size={20} color={ink(colors.success)} />
-                <Text style={[styles.body, styles.flex]}>Receipt {i + 1} · {time(d.at, timeZone)}</Text>
-              </View>)}
-              <Text style={type.caption}>Open receipts on the web. They stay out of the shipment packet.</Text>
-            </Card>
-          </>
-        ) : null}
-        <SectionLabel text="Paperwork" />
-        <Card style={styles.card}>
+        <View onLayout={(e) => (docsY.current = e.nativeEvent.layout.y)} style={styles.docs}>
+          <SectionLabel text="Load documents" />
           {paper.data ? (
-            paper.data.items.filter((i) => i.mode !== "off").map((i) => (
-              <View key={i.key} style={styles.row}>
-                <Ionicons name={i.docs.length ? "checkmark-circle" : i.missing ? "alert-circle" : "ellipse-outline"} size={20} color={i.docs.length ? ink(colors.success) : i.missing ? ink(colors.danger) : colors.mutedForeground} />
-                <Text style={[styles.body, styles.flex]} numberOfLines={1}>{i.label}</Text>
-                <Text style={type.caption}>{i.docs.length ? `${i.docs.length} · ${time(i.docs[i.docs.length - 1]!.at, timeZone)}` : i.mode === "required" ? (i.missing ? "Missing" : "Required") : "Optional"}</Text>
+            <>
+              <View style={docStyles.summary}>
+                {docsPill ? <ToneChip label={docsPill.label} tone={docsPill.tone} /> : null}
+                <Text style={docStyles.note}>{`${fileCount} file${fileCount === 1 ? "" : "s"}${paper.data.packet.sentAt ? ` · packet sent ${time(paper.data.packet.sentAt, timeZone)}` : " · packet not sent yet"}`}</Text>
               </View>
-            ))
+              {groups.map((g) => (
+                <View key={g.key} style={styles.docs}>
+                  <SectionLabel text={g.key === "pickup" ? `Pickup · ${stopName(l.pickup)}` : g.key === "delivery" ? `Delivery · ${stopName(l.delivery)}` : g.title} />
+                  <Card style={docStyles.card}>
+                    {g.rows.map((r, i) => (
+                      <DocRow
+                        key={r.key}
+                        first={i === 0}
+                        icon={r.photo ? "image-outline" : "document-text-outline"}
+                        title={r.label}
+                        sub={r.at ? `${r.by} · ${time(r.at, timeZone)}` : r.pill?.label === "Optional" ? "Nothing sent yet" : "The driver sends it from the app"}
+                        pill={r.pill}
+                        info={r.inPacket ? "In packet" : null}
+                        opening={opening === r.docId}
+                        onView={r.docId ? () => void open(r.docId!) : null}
+                      />
+                    ))}
+                  </Card>
+                  {g.note ? <Text style={docStyles.note}>{g.note}</Text> : null}
+                </View>
+              ))}
+              {groups.length === 0 ? <Text style={docStyles.note}>No paperwork is asked for on this load.</Text> : null}
+            </>
           ) : (
-            <Text style={type.small}>{paper.error ?? "Loading…"}</Text>
+            <Card style={styles.card}>
+              <Text style={type.small}>{paper.error ?? "Loading…"}</Text>
+            </Card>
           )}
-          {write && paper.data && paper.data.items.some((i) => i.docs.length) ? (
+          {write && paper.data && fileCount > 0 ? (
             <Button variant="outline" title={paper.data.packet.sentAt ? "Email packet again" : "Email packet"} icon="mail-outline" loading={busy === "packet"} onPress={() => void emailPacket()} />
           ) : null}
-        </Card>
+          <Text style={docStyles.note}>{`View only in the app. To add a file or change what goes into the packet, use the website: Loads › ${l.reference} › Paperwork.`}</Text>
+        </View>
 
         {!ended && write ? <Button title={l.hasShipperLink ? "Share live link again" : "Share live link with customer"} icon="link-outline" loading={busy === "share"} onPress={() => void share()} /> : null}
         {!ended && write ? <Text style={styles.hint}>Your customer sees the truck, the stops and the ETA, without signing in. Driver name and phone stay hidden.</Text> : null}
@@ -321,5 +343,6 @@ const styles = themed(() => ({
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   call: { flexDirection: "row", alignItems: "center", gap: 5, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   callText: { fontSize: 13, fontWeight: "700", color: colors.foreground },
-  hint: { ...type.caption, textAlign: "center", paddingHorizontal: space.md }
+  hint: { ...type.caption, textAlign: "center", paddingHorizontal: space.md },
+  docs: { gap: space.md }
 }));

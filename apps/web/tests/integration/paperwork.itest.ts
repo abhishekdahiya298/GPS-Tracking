@@ -11,7 +11,7 @@ import { POST as createPOST } from "@/app/api/loads/route";
 import { POST as statusPOST } from "@/app/api/loads/[id]/status/route";
 import { GET as pwGET, PUT as pwPUT } from "@/app/api/loads/[id]/paperwork/route";
 import { POST as docPOST } from "@/app/api/loads/[id]/documents/route";
-import { DELETE as docDELETE, GET as docGET, PATCH as docPATCH } from "@/app/api/loads/[id]/documents/[docId]/route";
+import { DELETE as docDELETE, GET as docGET, PATCH as docPATCH, POST as docTicketPOST } from "@/app/api/loads/[id]/documents/[docId]/route";
 import { GET as packetGET, POST as packetPOST } from "@/app/api/loads/[id]/packet/route";
 import { GET as settingsGET, PUT as settingsPUT } from "@/app/api/organization/paperwork/route";
 import { GET as driverPwGET, POST as driverPwPOST } from "@/app/api/driver-app/loads/[id]/paperwork/route";
@@ -110,6 +110,16 @@ describe("load paperwork", () => {
     expect(ok.status).toBe(200);
     expect(Buffer.from(await ok.arrayBuffer()).equals(PNG)).toBe(true);
     expect((await docGET(req("GET", "", "other"), { params: Promise.resolve({ id: loadId, docId: doc.id }) })).status).toBe(404);
+    // The phone app opens it in its in-app browser with a short ticket (no session header there).
+    const dp = { params: Promise.resolve({ id: loadId, docId: doc.id }) };
+    expect((await docTicketPOST(req("POST", "", "other"), dp)).status).toBe(404);
+    const t = await docTicketPOST(req("POST", "", "dispatch"), dp);
+    expect(t.status).toBe(200);
+    const { ticket } = (await t.json()) as { ticket: string };
+    const viaTicket = await docGET(new Request(`${BASE}/api/loads/${loadId}/documents/${doc.id}?ticket=${ticket}`), dp);
+    expect(viaTicket.status).toBe(200);
+    expect(Buffer.from(await viaTicket.arrayBuffer()).equals(PNG)).toBe(true);
+    expect((await docGET(new Request(`${BASE}/x?ticket=${ticket}`), { params: Promise.resolve({ id: loadId, docId: "00000000-0000-4000-8000-000000000000" }) })).status).toBe(404);
   });
 
   it("the driver sends a scan from the app for their own load only", async () => {

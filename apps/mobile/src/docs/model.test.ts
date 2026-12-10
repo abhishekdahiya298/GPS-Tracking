@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { attentionPill, expiryCounts, expiryPill, loadAttentionPill, loadDocumentGroups, loadFileCount, sortByUrgency, uploadedText, vehicleDocSub, type LoadPaperworkLike } from "./model";
+
+const now = new Date("2026-12-10T12:00:00Z");
+
+describe("expiry pills", () => {
+  it("says Expired, Expires in N days, Valid until, or No expiry", () => {
+    expect(expiryPill("2026-12-01", now)).toEqual({ label: "Expired", tone: "bad" });
+    expect(expiryPill("2026-12-22", now)).toEqual({ label: "Expires in 12 days", tone: "warn" });
+    expect(expiryPill("2026-12-11", now)).toEqual({ label: "Expires in 1 day", tone: "warn" });
+    expect(expiryPill("2027-08-31", now)).toEqual({ label: "Valid until Aug 2027", tone: "good" });
+    expect(expiryPill(null, now)).toEqual({ label: "No expiry", tone: "neutral" });
+  });
+
+  it("counts what is due and picks one pill for the Documents row", () => {
+    const docs = [{ expiresOn: "2026-12-01" }, { expiresOn: "2026-12-20" }, { expiresOn: "2026-12-30" }, { expiresOn: null }, { expiresOn: "2028-01-01" }];
+    expect(expiryCounts(docs, now)).toEqual({ expired: 1, soon: 2 });
+    expect(attentionPill(docs, now)).toEqual({ label: "1 expired", tone: "bad" });
+    expect(attentionPill(docs.slice(1), now)).toEqual({ label: "2 expire soon", tone: "warn" });
+    expect(attentionPill(docs.slice(2), now)).toEqual({ label: "1 expires soon", tone: "warn" });
+    expect(attentionPill(docs.slice(3), now)).toBeNull();
+    expect(attentionPill([], now)).toBeNull();
+  });
+
+  it("lists expired and soonest first, then no expiry, newest upload first", () => {
+    const docs = [
+      { id: "none-old", title: "a", expiresOn: null, createdAt: "2025-01-01T00:00:00Z" },
+      { id: "late", title: "b", expiresOn: "2028-01-01" },
+      { id: "none-new", title: "c", expiresOn: null, createdAt: "2026-01-01T00:00:00Z" },
+      { id: "expired", title: "d", expiresOn: "2026-11-01" }
+    ];
+    expect(sortByUrgency(docs).map((d) => d.id)).toEqual(["expired", "late", "none-new", "none-old"]);
+  });
+});
+
+describe("vehicle document lines", () => {
+  it("shows the category only when the title doesn't, and the upload date", () => {
+    expect(uploadedText("2026-08-04T15:00:00Z", "America/Toronto")).toBe("Uploaded Aug 4, 2026");
+    expect(uploadedText(null)).toBeNull();
+    expect(uploadedText("nope")).toBeNull();
+    expect(vehicleDocSub({ title: "IFTA permit", category: "Permit", createdAt: "2026-01-02T15:00:00Z" }, "America/Toronto")).toBe("Permit · Uploaded Jan 2, 2026");
+    expect(vehicleDocSub({ title: "Insurance", category: "Insurance", createdAt: "2026-06-01T15:00:00Z" }, "America/Toronto")).toBe("Uploaded Jun 1, 2026");
+    expect(vehicleDocSub({ title: "Annual check", category: "Inspection" })).toBe("Safety inspection");
+  });
+});
+
+describe("load documents", () => {
+  const doc = (id: string, extra: Partial<LoadPaperworkLike["other"][number]> = {}) => ({ id, itemKey: "x", at: "2026-12-10T14:41:00Z", by: "driver" as const, byName: "Harjit", contentType: "image/jpeg", ...extra });
+  const pw: LoadPaperworkLike = {
+    items: [
+      { key: "pickup_bol", stop: "pickup", label: "Bill of lading (BOL)", kind: "doc", mode: "required", docs: [doc("bol", { contentType: "application/pdf" })], missing: false },
+      { key: "pickup_seal", stop: "pickup", label: "Seal photo", kind: "photo", mode: "optional", docs: [], missing: false },
+      { key: "pickup_other", stop: "pickup", label: "Other document", kind: "doc", mode: "off", docs: [], missing: false },
+      { key: "delivery_pod", stop: "delivery", label: "Signed BOL / POD", kind: "doc", mode: "required", docs: [], missing: false },
+      { key: "delivery_docs", stop: "delivery", label: "Delivery documents", kind: "doc", mode: "optional", docs: [doc("d1"), doc("d2")], missing: false }
+    ],
+    other: [doc("old", { stop: "delivery", itemKey: "delivery_lumper" })],
+    office: [doc("rc", { by: "team", byName: "Priya", label: "Rate confirmation", includeInPacket: true, contentType: "application/pdf" }), doc("inv", { by: "team", byName: null, label: "Invoice" })],
+    fuelReceipts: [doc("fuel")]
+  };
+
+  it("groups pickup, delivery, company documents and fuel receipts with View for each file", () => {
+    const g = loadDocumentGroups(pw);
+    expect(g.map((x) => x.key)).toEqual(["pickup", "delivery", "company", "fuel"]);
+    expect(g[0]!.rows.map((r) => [r.label, r.docId, r.pill?.label])).toEqual([
+      ["Bill of lading (BOL)", "bol", "Received"],
+      ["Seal photo", null, "Optional"]
+    ]);
+    expect(g[0]!.rows[0]!.by).toBe("From Harjit in the app");
+    expect(g[1]!.rows.map((r) => [r.label, r.docId, r.pill?.label])).toEqual([
+      ["Signed BOL / POD", null, "To come"],
+      ["Delivery documents (1)", "d1", "Received"],
+      ["Delivery documents (2)", "d2", "Received"],
+      ["Other document", "old", "Received"]
+    ]);
+    expect(g[2]!.rows.map((r) => [r.label, r.inPacket, r.by])).toEqual([
+      ["Rate confirmation", true, "Added by Priya"],
+      ["Invoice", false, "Added by your team"]
+    ]);
+    expect(g[3]!.rows[0]!.label).toBe("Receipt 1");
+    expect(loadFileCount(pw)).toBe(7);
+  });
+
+  it("says what is still to come or missing, missing first", () => {
+    expect(loadAttentionPill(pw)).toEqual({ label: "POD to come", tone: "warn" });
+    const late = { ...pw, items: pw.items.map((i) => (i.key === "delivery_pod" ? { ...i, missing: true } : i)) };
+    expect(loadAttentionPill(late)).toEqual({ label: "POD missing", tone: "bad" });
+    const done = { ...pw, items: pw.items.filter((i) => i.key !== "delivery_pod") };
+    expect(loadAttentionPill(done)).toBeNull();
+    expect(loadDocumentGroups({ items: [], other: [] })).toEqual([]);
+  });
+});

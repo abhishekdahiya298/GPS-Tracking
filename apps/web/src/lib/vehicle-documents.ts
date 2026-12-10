@@ -9,7 +9,7 @@ import { NotFoundError, ValidationError } from "./errors";
 const documents = schema.vehicleDocuments;
 const fields = {
   id: documents.id, category: documents.category, title: documents.title,
-  contentType: documents.contentType, expiresOn: documents.expiresOn
+  contentType: documents.contentType, expiresOn: documents.expiresOn, createdAt: documents.createdAt
 };
 const uuid = z.string().uuid();
 export const VehicleDocumentInput = z.object({
