@@ -194,7 +194,8 @@ describe("driver: Today, the load, every stop", () => {
     const r = await driver.api.post<{ loads: DriverLoad[] }>(`driver-app/loads/${loadId}`, { action: "accept" });
     expect(r.loads.find((l) => l.id === loadId)?.status).toBe("tracking");
     const e = await expectApiError(driver.api.post(`driver-app/loads/${loadId}`, { action: "decline" }));
-    expect(e.status).toBe(400);
+    // Answering a load that's already answered is a conflict (E-08), with a plain message.
+    expect(e.status).toBe(409);
   });
 
   it("drive to and arrive at the first pickup", async () => {
