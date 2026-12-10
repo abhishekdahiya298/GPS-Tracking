@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type APIRequestContext } from "@playwright/test";
-import { stopClockText, stopWhen, stopZone } from "@rio-gps/core/stop-time";
+import { stopClockText, stopDocTime, stopWhen, stopZone } from "@rio-gps/core/stop-time";
 import { e2eDir } from "./base-url";
 import { apiFor, contextFor, expect, finding, driverToken, freshenMatrixPositions, matrix, matrixSeed } from "./matrix/helpers";
 
@@ -237,9 +237,10 @@ test.describe("Packet PDF and email", () => {
     const file = path.join(e2eDir("matrix"), "packet-L5.pdf");
     writeFileSync(file, await r.body());
     const text = execFileSync("pdftotext", ["-layout", file, "-"]).toString().replace(/\s+/g, " ")
-      // The PDF font has no middle dot: the packet prints "Wed, Dec 9 - 3:18 AM PST".
+      // The packet prints the separator as " - ": "Wed, Dec 9, 2026 - 8:11 AM PST".
       .replace(/ - /g, " · ");
-    for (const s of [d.pickup, ...(d.intermediateStops ?? []), d.delivery]) if (s.appointmentAt) expect(text, `${s.name}`).toContain(stopText(s, s.appointmentAt).full);
+    // Documents read later print the full date with the year in the stop's zone (E-05).
+    for (const s of [d.pickup, ...(d.intermediateStops ?? []), d.delivery]) if (s.appointmentAt) expect(text, `${s.name}`).toContain(stopDocTime(s, s.appointmentAt));
   });
 
   // eslint-disable-next-line no-empty-pattern -- Playwright needs the fixtures object
