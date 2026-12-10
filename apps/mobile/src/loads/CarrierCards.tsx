@@ -131,7 +131,7 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
             <>
               <Text style={[styles.loadText, styles.muted]} numberOfLines={1}>No load</Text>
               {canWrite ? (
-                <Pressable onPress={() => onNewLoad(d.id)} style={({ pressed }) => [styles.smallBtn, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`New load for ${d.name}`}>
+                <Pressable onPress={() => onNewLoad(d.id)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }} style={({ pressed }) => [styles.smallBtn, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`New load for ${d.name}`}>
                   <Ionicons name="add" size={16} color={colors.primary} />
                   <Text style={styles.smallBtnText}>New load</Text>
                 </Pressable>
