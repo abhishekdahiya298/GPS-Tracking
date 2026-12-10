@@ -18,16 +18,50 @@ export type DriverLinkRow = {
 
 const time = (d: Date | null) => (d ? d.getTime() : 0);
 
+/** A driver row as a sign-in candidate: its link, truck and the newest open load it carries. */
+export type SessionCandidate = DriverLinkRow & {
+  /** When the newest open (accepted, not delivered) load on this company's truck or phone started; null for none. */
+  openLoadAt: Date | null;
+  createdAt: Date;
+};
+
+const byOldest = <T extends SessionCandidate>(a: T, b: T) => time(a.appLinkAt ?? a.createdAt) - time(b.appLinkAt ?? b.createdAt) || time(a.createdAt) - time(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const byNewest = (pick: (r: SessionCandidate) => Date | null) => <T extends SessionCandidate>(a: T, b: T) => time(pick(b)) - time(pick(a)) || byOldest(a, b);
+
 /**
- * The row a sign-in should belong to. A sign-in on the driver's own account (link "self") moves to
- * a company the driver accepted, the most recent first, the same way a fresh sign-in picks a
- * company before the own account. Any other sign-in stays where it is. Returns null to stay.
+ * Which company row a driver's sign-in belongs to (header company, "Call dispatch", units). The
+ * same answer every time for the same work, never "the row edited last":
+ * 1. an accepted company with an open load for the driver (the newest load first);
+ * 2. an accepted company that assigned the driver a truck (the newest assignment first);
+ * 3. the only accepted company;
+ * 4. the driver's own account (independent driver row, link "self");
+ * 5. the company the driver accepted first;
+ * 6. the oldest pending request (so the driver can answer it).
+ * Declined and left companies never get the sign-in. Null when there is no row at all.
  */
-export function sessionHomeRow<T extends DriverLinkRow>(current: Pick<DriverLinkRow, "id" | "appLink">, rows: T[]): T | null {
+export function chooseSessionRow<T extends SessionCandidate>(rows: T[]): T | null {
+  const active = rows.filter((r) => r.appLink === "active");
+  const withLoad = active.filter((r) => r.openLoadAt).sort(byNewest((r) => r.openLoadAt));
+  if (withLoad.length) return withLoad[0]!;
+  const withTruck = active.filter((r) => r.vehicleId).sort(byNewest((r) => r.assignedAt));
+  if (withTruck.length) return withTruck[0]!;
+  if (active.length === 1) return active[0]!;
+  const self = rows.filter((r) => r.appLink === "self").sort(byOldest);
+  if (self.length) return self[0]!;
+  if (active.length) return [...active].sort(byOldest)[0]!;
+  const pending = rows.filter((r) => r.appLink === "pending").sort(byOldest);
+  return pending[0] ?? null;
+}
+
+/**
+ * The row a sign-in should move to. Only a sign-in on the driver's own account (link "self")
+ * moves: to the company `chooseSessionRow` would pick for a fresh sign-in, when that is an accepted
+ * company. Any other sign-in stays where it is. Returns null to stay.
+ */
+export function sessionHomeRow<T extends SessionCandidate>(current: Pick<DriverLinkRow, "id" | "appLink">, rows: T[]): T | null {
   if (current.appLink !== "self") return null;
-  const accepted = rows.filter((r) => r.appLink === "active" && r.id !== current.id);
-  if (!accepted.length) return null;
-  return accepted.reduce((best, r) => (time(r.appLinkAt) > time(best.appLinkAt) ? r : best));
+  const pick = chooseSessionRow(rows);
+  return pick && pick.id !== current.id && pick.appLink === "active" ? pick : null;
 }
 
 /**

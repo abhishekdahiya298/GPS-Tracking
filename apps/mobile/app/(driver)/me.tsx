@@ -107,23 +107,26 @@ export default function DriverAccount() {
                 title={d.title}
                 detail={e.label}
                 onPress={() =>
-                  Alert.alert(d.title, e.label, [
-                    { text: "Close", style: "cancel" },
-                    {
-                      text: "Remove",
-                      style: "destructive",
-                      onPress: () =>
-                        void driver
-                          .removeDocument(d.id)
-                          .then(() => setDocs((x) => (x ?? []).filter((y) => y.id !== d.id)))
-                          .catch((err: unknown) => Alert.alert("Not removed", err instanceof Error ? err.message : "Try again."))
-                    }
-                  ])
+                  d.addedByDriver === false
+                    ? Alert.alert(d.title, `${e.label}\nAdded by your company. Ask them to change it.`, [{ text: "Close", style: "cancel" }])
+                    : Alert.alert(d.title, e.label, [
+                        { text: "Close", style: "cancel" },
+                        { text: "Replace", onPress: () => router.push({ pathname: "/driver/document", params: { id: d.id, kind: d.kind, expiresOn: d.expiresOn ?? "" } }) },
+                        {
+                          text: "Remove",
+                          style: "destructive",
+                          onPress: () =>
+                            void driver
+                              .removeDocument(d.id)
+                              .then(() => setDocs((x) => (x ?? []).filter((y) => y.id !== d.id)))
+                              .catch((err: unknown) => Alert.alert("Not removed", err instanceof Error ? err.message : "Try again."))
+                        }
+                      ])
                 }
               />
             );
           })}
-          <Row icon="add-circle-outline" color="#c2410c" soft="#fff3e6" title="Add a document" detail={docs && docs.length ? "Licence, medical card, ID…" : "Your company sees them. Reminders 30 days before expiry."} onPress={() => router.push("/driver/document")} />
+          <Row icon="add-circle-outline" color="#c2410c" soft="#fff3e6" title="Add a document" detail={docs && docs.length ? "Licence, medical card, ID…" : "Every company you work with sees them. Reminders 30 days before expiry."} onPress={() => router.push("/driver/document")} />
         </Group>
 
         <Text style={ds.section}>MY RECORD</Text>

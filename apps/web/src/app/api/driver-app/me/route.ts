@@ -21,8 +21,8 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const auth = await authenticateDriver(request);
-    await updateDriverProfile(auth, parseOrThrow(ProfileSchema, await readJson(request)));
-    return NextResponse.json(await driverMe(auth), { headers: NO_STORE });
+    const now = await updateDriverProfile(auth, parseOrThrow(ProfileSchema, await readJson(request)));
+    return NextResponse.json(await driverMe(now), { headers: NO_STORE });
   } catch (err) {
     return errorResponse(err, { route: "driver_app.me_update" });
   }

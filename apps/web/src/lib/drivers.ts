@@ -16,6 +16,7 @@ import { offlineThresholdSeconds } from "./env";
 import { DEFAULT_MAX_FIX_AGE_SECONDS, DRIVING_KPH, NO_SIGNAL_SECONDS, isSilent } from "@rio-gps/core/freshness";
 import { DRIVER_FRESH_MS, DRIVER_MOVING_KPH } from "@rio-gps/core/driver-status";
 import { vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { optionalDateOnly } from "./date-input";
 
 /**
  * Drivers and the vehicle each one drives now. One driver per vehicle at a time:
@@ -58,13 +59,7 @@ export const DriverInputSchema = z.object({
     .nullable()
     .optional(),
   licenseNumber: optionalText(60),
-  licenseExpiresOn: z
-    .string()
-    .trim()
-    .transform((s) => (s === "" ? null : s))
-    .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-05-31").nullable())
-    .nullable()
-    .optional(),
+  licenseExpiresOn: optionalDateOnly().nullable().optional(),
   vehicleId: z
     .string()
     .transform((s) => (s === "" ? null : s))

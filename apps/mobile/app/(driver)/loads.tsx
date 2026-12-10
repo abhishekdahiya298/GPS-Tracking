@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { CountSegmented } from "@/components/chips";
 import { DoneLoadRow, OpenLoadCard } from "@/driver/cards";
 import { useDriverData } from "@/driver/DriverData";
@@ -51,16 +51,29 @@ export default function Loads() {
           value={tab}
           onChange={setTab}
           options={[
-            { value: "open", label: "Open", count: open.length, tone: "brand", meaning: "open" },
-            { value: "done", label: "Done", count: doneCount, tone: "good", meaning: "done" }
+            // No numbers until the list has come: "Open 0" while loading reads as "no loads".
+            { value: "open", label: "Open", count: data.loads ? open.length : undefined, tone: "brand", meaning: "open" },
+            { value: "done", label: "Done", count: data.loads ? doneCount : undefined, tone: "good", meaning: "done" }
           ]}
         />
-        {data.loadsError && !data.loads ? <Text style={styles.note}>Can&apos;t load your loads right now. Pull down to try again.</Text> : null}
+        {data.loadsError && !data.loads ? (
+          <View style={styles.errorBox} accessibilityLiveRegion="polite">
+            <Text style={styles.note}>Can&apos;t load your loads right now. Check your connection.</Text>
+            <Pressable onPress={() => void data.refresh()} style={({ pressed }) => [styles.retry, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel="Try loading your loads again">
+              <Ionicons name="refresh" size={18} color={colors.primary} />
+              <Text style={styles.retryText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : !data.loads ? (
+          <View style={styles.empty} accessibilityLabel="Loading your loads">
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : null}
 
         {tab === "open" ? (
           <>
             {open.map((l) => (
-              <OpenLoadCard key={l.id} load={l} current={l.id === now?.id} vehicleName={state.me.vehicle?.name ?? null} onShare={(x, action) => data.answerLoad(x.id, action)} />
+              <OpenLoadCard key={l.id} load={l} current={l.id === now?.id} myVehicle={state.me.vehicle ?? null} onShare={(x, action) => data.answerLoad(x.id, action)} />
             ))}
             {data.loads && open.length === 0 ? (
               <View style={styles.empty}>
@@ -98,7 +111,10 @@ export default function Loads() {
 }
 
 const styles = themed(() => ({
-  note: { fontSize: 13, color: colors.danger },
+  note: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.danger },
+  errorBox: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  retry: { minHeight: 44, minWidth: 44, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
+  retryText: { fontSize: 14, fontWeight: "700", color: colors.primary },
   group: { gap: space.sm },
   empty: { alignItems: "center", gap: space.sm, padding: space.xl },
   emptyText: { fontSize: 14, lineHeight: 20, textAlign: "center", color: colors.mutedForeground },

@@ -83,7 +83,8 @@ describe("stop times", () => {
       { type: "arrived_pickup", at: `${day}T14:02:00Z`, actorName: null, latitude: null, longitude: null },
       { type: "departed_pickup", at: `${day}T14:48:00Z`, actorName: null, latitude: null, longitude: null }
     ];
-    expect(stopTimes(ev, "pickup", "UTC")).toBe("Arrived 2:02 PM · Left 2:48 PM");
+    expect(stopTimes(ev, "pickup", "UTC")).toBe("Arrived 2:02 PM · Left 2:48 PM UTC");
+    expect(stopTimes(ev, "pickup", "America/Toronto")).toMatch(/^Arrived (\w{3} )?9:02 AM · Left (\w{3} )?9:48 AM E[SD]T$/);
     expect(stopTimes(ev, "delivery", "UTC")).toBeNull();
   });
 });

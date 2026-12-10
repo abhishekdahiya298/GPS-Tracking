@@ -123,6 +123,8 @@ describe("when", () => {
     expect(inWhen(load({ updatedAt: "2026-11-01T00:00:00Z" }), "today", NOW, tz)).toBe(true);
     expect(inWhen(load({ status: "delivered", updatedAt: "2026-12-09T20:00:00Z" }), "today", NOW, tz)).toBe(false);
     expect(inWhen(load({ status: "delivered", updatedAt: "2026-12-09T20:00:00Z" }), "week", NOW, tz)).toBe(true);
+    // The delivered time wins over a later edit.
+    expect(inWhen(load({ status: "delivered", endedAt: "2026-12-09T20:00:00Z", updatedAt: "2026-12-10T16:00:00Z" }), "today", NOW, tz)).toBe(false);
   });
 });
 
@@ -141,6 +143,12 @@ describe("loadLine", () => {
     expect(loadLine(load({ status: "invited" })).text).toBe("Not started");
     expect(loadLine(load({ status: "invited", pickup: { ...stop("x"), appointmentAt: "2026-12-11T13:00:00Z" } })).text).toMatch(/^Pickup .*8:00/);
     expect(loadLine(load({ status: "delivered" })).text).toMatch(/^Delivered 11:00 AM/);
+  });
+  it("delivered loads say late or on time against the delivery appointment", () => {
+    const delivery = { ...stop("x"), appointmentAt: "2026-12-10T14:00:00Z" };
+    expect(loadLine(load({ status: "delivered", endedAt: "2026-12-10T15:30:00Z", delivery, delivered: { late: true, lateByMinutes: 90 } })).after).toEqual({ label: "1 h 30 min late", tone: "bad" });
+    expect(loadLine(load({ status: "delivered", endedAt: "2026-12-10T14:05:00Z", delivery, delivered: { late: false, lateByMinutes: 5 } })).after).toEqual({ label: "On time", tone: "good" });
+    expect(loadLine(load({ status: "delivered", delivered: null })).after).toBeNull();
   });
 });
 

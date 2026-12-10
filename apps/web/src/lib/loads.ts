@@ -8,6 +8,7 @@ import {
   LOAD_RADIUS_MAX_M,
   LOAD_RADIUS_MIN_M,
   LOAD_STATUSES,
+  deliveryPunctuality,
   estimateLoadEta,
   etaPositionFresh,
   isLoadEnded,
@@ -195,6 +196,10 @@ export interface LoadSummaryDto {
   /** Tracking, but no position for 30 minutes. */
   stale: boolean;
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
+  /** When it was delivered, cancelled or declined (lists show this as the delivered time, like the detail). */
+  endedAt: string | null;
+  /** Delivered loads: on time or late against the delivery appointment (LATE_GRACE_MINUTES); null without one. */
+  delivered: { late: boolean; lateByMinutes: number } | null;
   /** The town at the last position, from our own list (no outside lookup): "8 km W of Woodstock, ON". */
   near: NearTown | null;
   hasShipperLink: boolean;
@@ -217,7 +222,6 @@ export interface LoadDetailDto extends LoadSummaryDto {
   notes: string | null;
   inviteSentAt: string | null;
   acceptedAt: string | null;
-  endedAt: string | null;
   createdByName: string | null;
   events: LoadEventDto[];
   /** [lon, lat, epoch ms], oldest first. */
@@ -269,6 +273,8 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     // Counted from acceptance until the first position arrives.
     stale: isLoadTracking(r.status) && r.sharingStoppedAt === null && isLoadPositionStale(r.lastPositionAt ?? r.acceptedAt ?? r.createdAt, now),
     eta: eta ? { target: eta.target, at: eta.eta.toISOString(), distanceM: eta.distanceM, lateByMinutes: eta.lateByMinutes, late: eta.late } : null,
+    endedAt: r.endedAt?.toISOString() ?? null,
+    delivered: deliveryPunctuality(r.status, r.endedAt, r.deliveryAppointmentAt),
     near: last ? nearestTown(last.latitude, last.longitude) : null,
     hasShipperLink: r.shipperTokenHash !== null,
     createdAt: r.createdAt.toISOString(),

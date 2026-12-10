@@ -121,6 +121,19 @@ export const ETA_AVERAGE_KPH = 80;
 /** Arriving up to this many minutes after the appointment is still "on time". */
 export const LATE_GRACE_MINUTES = 15;
 
+/**
+ * Was a delivered load on time? Compares when it was delivered (loads.ended_at) with the delivery
+ * appointment, with the same grace as the ETA. Null when it isn't delivered or had no appointment.
+ */
+export function deliveryPunctuality(status: string, endedAt: Date | string | null | undefined, appointmentAt: Date | string | null | undefined): { late: boolean; lateByMinutes: number } | null {
+  if (status !== "delivered" || !endedAt || !appointmentAt) return null;
+  const ended = new Date(endedAt).getTime();
+  const appt = new Date(appointmentAt).getTime();
+  if (!Number.isFinite(ended) || !Number.isFinite(appt)) return null;
+  const lateByMinutes = Math.round((ended - appt) / 60_000);
+  return { late: lateByMinutes > LATE_GRACE_MINUTES, lateByMinutes };
+}
+
 export interface LoadEta {
   /** Which stop the estimate is for. */
   target: "pickup" | "delivery";

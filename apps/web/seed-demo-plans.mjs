@@ -220,6 +220,18 @@ function dailyStats(pts, moves) {
   return out;
 }
 
+/**
+ * A demo driver's number at company `idx`: the first company keeps the listed numbers; every other
+ * company gets its own, still +1 NPA 555-01xx (test numbers: the app fills in the code), so one
+ * number is a driver at one demo company only. Skips the numbers kept for hand testing.
+ */
+const RESERVED_SUFFIXES = new Set(["90", "98", "99", ...DRIVERS.map((d) => d.phone.slice(-2))]);
+const SUFFIX_POOL = Array.from({ length: 100 }, (_, i) => String(i).padStart(2, "0")).filter((x) => !RESERVED_SUFFIXES.has(x));
+function demoDriverPhone(base, idx, k) {
+  if (idx === 0) return base;
+  return `${base.slice(0, -2)}${SUFFIX_POOL[((idx - 1) * DRIVERS.length + k) % SUFFIX_POOL.length]}`;
+}
+
 // ---------- one company ----------
 async function buildCompany(tx, plan, idx, hash, monthStart) {
   const locked = new Set(plan.locked_features ?? []);
@@ -300,9 +312,13 @@ async function buildCompany(tx, plan, idx, hash, monthStart) {
   if (gps && !has("gps_trackers")) report.notes.push("GPS trackers are not in this plan: trucks show where the driver's phone is.");
   else if (gps && nT < nV) report.notes.push(`Only ${nT} tracker(s) allowed: ${nV - nT} vehicle(s) have no tracker.`);
 
-  // Drivers (+ driver-app phones when a truck has no tracker)
+  // Drivers (+ driver-app phones when a truck has no tracker). Each company gets its own demo
+  // numbers (all in the 555-01xx test range), so a demo driver signs in to one company only.
+  // Broker companies (no fleet) have no drivers of their own: their loads go to outside drivers.
   const nD = Math.min(L.drivers ?? DRIVERS.length, DRIVERS.length);
-  const drivers = DRIVERS.slice(0, nD).map((d) => ({ ...d, id: randomUUID() }));
+  const people = DRIVERS.slice(0, nD).map((d, k) => ({ ...d, phone: demoDriverPhone(d.phone, idx, k), id: randomUUID() }));
+  const drivers = gps ? people : [];
+  if (people.length) report.notes.push(`Driver app numbers (code fills in by itself): ${people.filter((d) => !d.inactive).map((d) => `${d.name} ${d.phone}`).join(", ")}${gps ? "" : " (outside drivers of this broker)"}`);
   const vById = Object.fromEntries(vehicles.map((v) => [v.key, v]));
   if (drivers.length) {
     await insert(tx, "drivers", drivers.map((d) => {
@@ -449,7 +465,7 @@ async function buildCompany(tx, plan, idx, hash, monthStart) {
     const max = L.loadsPerMonth;
     const thisMonth = LOADS.slice(0, max === undefined ? LOADS.length : Math.max(0, max - 1));
     const prev = [3, 7, 11].map((k, j) => ({ ...LOADS[k], st: "delivered", prevMonth: j }));
-    const activeDrivers = drivers.filter((d) => !d.inactive);
+    const activeDrivers = people.filter((d) => !d.inactive);
     const loadRows = [];
     const events = [];
     const pings = [];
@@ -483,6 +499,8 @@ async function buildCompany(tx, plan, idx, hash, monthStart) {
       const carrier = gps ? orgName : CARRIERS[(t.drv ?? 0) % CARRIERS.length];
       loadRows.push({
         id, organization_id: orgId, reference: t.ref, status: t.st, carrier_name: carrier, driver_name: drv?.name ?? "Sam Patel", driver_phone: drv?.phone ?? "+14165550190",
+        // Under way: past the pickup, heading to stop 1 (the delivery), as tracking sets it (advanceRoute).
+        stop_index: ["in_transit", "at_delivery", "delivered"].includes(t.st) ? 1 : 0,
         tracking_mode: mode, vehicle_id: tv ? tv.vehicleId : null, notes: t.st === "invited" ? "Driver gets a text with the tracking link." : null,
         pickup_name: t.pu.name, pickup_address: t.pu.address, pickup_lat: t.pu.pos[0], pickup_lon: t.pu.pos[1], pickup_appointment_at: h(t.puAt),
         delivery_name: t.de.name, delivery_address: t.de.address, delivery_lat: t.de.pos[0], delivery_lon: t.de.pos[1], delivery_appointment_at: h(t.deAt),

@@ -12,7 +12,7 @@ import { stopTime, stopZone } from "@rio-gps/core/stop-time";
 import { startOfLocalDay, toWallTime } from "@rio-gps/core/timezones";
 import type { ChipTone, Meaning } from "../components/chipMeaning";
 import { durationText } from "../trips/model";
-import { isEnded, stopTown, time, type LoadStop, type LoadSummary } from "./model";
+import { deliveredAt, deliveredVerdict, isEnded, stopTown, time, type LoadStop, type LoadSummary } from "./model";
 
 /* ---------- Filter chips (B1) ---------- */
 
@@ -73,10 +73,10 @@ export function windowStart(when: LoadWindow, timeZone: string, now = new Date()
   return startOfLocalDay(day, timeZone);
 }
 
-/** Active loads always; finished ones when their pickup time (else when made) is in the window. */
-export function inWindow(l: Pick<LoadSummary, "status" | "pickup" | "createdAt">, since: Date | null): boolean {
+/** Active loads always; finished ones when they were delivered (ended) in the window, like the carrier list. */
+export function inWindow(l: Pick<LoadSummary, "status" | "endedAt" | "updatedAt">, since: Date | null): boolean {
   if (!since || !isEnded(l.status)) return true;
-  return Date.parse(l.pickup.appointmentAt ?? l.createdAt) >= since.getTime();
+  return Date.parse(deliveredAt(l)) >= since.getTime();
 }
 
 const matches = (l: LoadSummary, q: string): boolean => {
@@ -132,8 +132,8 @@ export function progressText(l: LoadSummary, now = Date.now(), long = false): { 
   const stop = `Stop ${p.stopNumber} of ${p.stopCount}`;
   const nowD = new Date(now);
   if (l.status === "delivered") {
-    const at = l.updatedAt;
-    return { text: `Delivered ${dayTime(at, l.delivery, nowD)}`, after: l.delivery.appointmentAt ? (Date.parse(at) <= Date.parse(l.delivery.appointmentAt) + 15 * 60_000 ? { label: "On time", tone: "good" } : null) : null };
+    const v = deliveredVerdict(l);
+    return { text: `Delivered ${dayTime(deliveredAt(l), l.delivery, nowD)}`, after: !v ? null : v.late ? { label: `About ${durationText(Math.round(v.lateByMinutes))} late`, tone: "bad" } : { label: "On time", tone: "good" } };
   }
   if (l.status === "cancelled") return { text: "Cancelled", after: null };
   if (l.status === "declined") return { text: "The driver declined", after: null };

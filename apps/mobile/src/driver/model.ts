@@ -1,6 +1,8 @@
 import { formatLoadDistance, LATE_GRACE_MINUTES, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
 import { loadProgress, progressLine, wholeDistance, type LoadProgressInput } from "@rio-gps/core/load-progress";
 import { stopTime, stopZone } from "@rio-gps/core/stop-time";
+import { addDays } from "@rio-gps/core/timezones";
+import { isDateOnly } from "@rio-gps/core/dates";
 /**
  * Driver mode, plain TypeScript (unit-tested): what the phone sends and how it is shown.
  * Location is shared all the time while the driver is signed in. There is no duty switch.
@@ -77,14 +79,16 @@ export interface DriverLoad {
   pickup: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null };
   delivery: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null };
   deliveredAt: string | null;
-  /** The company the load came from (older servers leave it out). */
-  from?: { id: string; name: string; phone?: string | null };
+  /** The company the load came from (older servers leave it out); broker: a loads-only company. */
+  from?: { id: string; name: string; phone?: string | null; broker?: boolean };
   /** own: from a company the driver works for; outside: accepted from someone else (they see this load only). */
   kind?: "own" | "outside";
   /** The phone tracks this load (not a truck's tracker). */
   byPhone?: boolean;
   /** The truck that carries it (older servers leave it out). */
   vehicleId?: string | null;
+  /** That truck as the load's company names it (older servers leave it out). */
+  vehicle?: { id: string; name: string } | null;
   /** The driver stopped sharing for this load. */
   paused?: boolean;
   /** The number to give at the shipper (older servers leave it out). */
@@ -111,10 +115,15 @@ export function loadMiles(l: { distance?: LoadDistance; units?: "imperial" | "me
   return formatLoadDistance(l.distance, l.units ?? "imperial");
 }
 
-/** Miles (or km) still to go from the phone's last fix to the delivery: straight line × road factor, "about". */
-export function milesLeft(l: Pick<DriverLoad, "intermediateStops" | "stopIndex"> & { delivery: { lat: number; lon: number }; units?: "imperial" | "metric" }, at: { latitude: number; longitude: number } | null): string | null {
+/**
+ * Miles (or km) still to go from the phone's last fix to the delivery: straight line × road factor,
+ * "about". Before pickup the way goes through the pickup first, then every extra stop.
+ */
+export function milesLeft(l: Pick<DriverLoad, "intermediateStops" | "stopIndex"> & { status?: string; pickup?: { lat: number; lon: number }; delivery: { lat: number; lon: number }; units?: "imperial" | "metric" }, at: { latitude: number; longitude: number } | null): string | null {
   if (!at) return null;
-  const d = loadDistance(null, at, { latitude: l.delivery.lat, longitude: l.delivery.lon }, l.intermediateStops?.slice(Math.max(0, (l.stopIndex ?? 0) - 1)));
+  const beforePickup = l.pickup && (l.status === "invited" || l.status === "tracking" || l.status === "at_pickup");
+  const middle = beforePickup ? [{ latitude: l.pickup!.lat, longitude: l.pickup!.lon }, ...(l.intermediateStops ?? [])] : (l.intermediateStops?.slice(Math.max(0, (l.stopIndex ?? 0) - 1)) ?? []);
+  const d = loadDistance(null, at, { latitude: l.delivery.lat, longitude: l.delivery.lon }, middle);
   return formatLoadDistance(d, l.units ?? "imperial");
 }
 
@@ -277,8 +286,9 @@ export function parseExpiry(raw: string): string | null {
   if (!s) return null;
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
   if (m) {
-    const d = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!));
-    return d.getUTCMonth() === +m[2]! - 1 ? d.toISOString().slice(0, 10) : null;
+    // The server's rule (packages/core dates): a real calendar date, or nothing.
+    const iso = `${m[1]}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}`;
+    return isDateOnly(iso) ? iso : null;
   }
   m = /^(\d{1,2})\s*[/.-]\s*(\d{2}|\d{4})$/.exec(s);
   if (m && +m[1]! >= 1 && +m[1]! <= 12) return endOfMonth(m[2]!.length === 2 ? 2000 + +m[2]! : +m[2]!, +m[1]!);
@@ -498,23 +508,36 @@ export function fromLine(l: DriverLoad): string {
   return [shipper, from].filter(Boolean).join(" · ");
 }
 
-/** Loads the driver finished, newest first, by the phone's day: "Yesterday · Wed, Dec 9". */
+/**
+ * Loads the driver finished, newest first, by day: "Yesterday · Wed, Dec 9". The day is the
+ * delivery stop's day in its own zone, the same zone as the delivered time on the row, so a Halifax
+ * delivery seen from Vancouver sits under the day its time says.
+ */
 export function doneByDay(loads: DriverLoad[], now = new Date()): { title: string; loads: DriverLoad[] }[] {
   const done = loads.filter((l) => l.status === "delivered").sort((a, b) => Date.parse(b.deliveredAt ?? "") - Date.parse(a.deliveredAt ?? ""));
-  const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-  const today = key(now);
-  const yesterday = key(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
   const groups: { key: string; title: string; loads: DriverLoad[] }[] = [];
   for (const l of done) {
     const d = l.deliveredAt ? new Date(l.deliveredAt) : null;
-    const k = d ? key(d) : "unknown";
+    const zone = stopZone(place(l.delivery));
+    const dayKey = (x: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(x);
+    const k = d ? dayKey(d) : "unknown";
     let g = groups.find((x) => x.key === k);
     if (!g) {
-      const day = d ? d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "Earlier";
-      g = { key: k, title: k === today ? `Today · ${day}` : k === yesterday ? `Yesterday · ${day}` : day, loads: [] };
+      const today = dayKey(now);
+      const day = d ? d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: zone }) : "Earlier";
+      g = { key: k, title: k === today ? `Today · ${day}` : k === addDays(today, -1) ? `Yesterday · ${day}` : day, loads: [] };
       groups.push(g);
     }
     g.loads.push(l);
   }
   return groups.map(({ title, loads: list }) => ({ title, loads: list }));
+}
+
+/**
+ * The truck on a load card: the load's own truck. Older servers don't send it: then the driver's
+ * truck only when the load is on that very truck, never another company's.
+ */
+export function loadTruckName(l: Pick<DriverLoad, "vehicle" | "vehicleId">, mine: { id: string; name: string } | null): string | null {
+  if (l.vehicle) return l.vehicle.name;
+  return mine && l.vehicleId && l.vehicleId === mine.id ? mine.name : null;
 }

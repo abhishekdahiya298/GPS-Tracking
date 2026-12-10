@@ -52,16 +52,18 @@ describe("time window", () => {
     expect(windowStart("today", TZ, new Date(NOW))?.toISOString()).toBe("2026-12-10T05:00:00.000Z");
     expect(windowStart("any", TZ, new Date(NOW))).toBeNull();
   });
-  it("always keeps active loads; finished ones by pickup time, else when made", () => {
+  it("always keeps active loads; finished ones by when they were delivered (as the carrier list)", () => {
     const since = new Date("2026-12-07T05:00:00Z");
     expect(inWindow(load({ createdAt: "2026-11-01T00:00:00Z" }), since)).toBe(true);
-    expect(inWindow(load({ status: "delivered", createdAt: "2026-11-01T00:00:00Z" }), since)).toBe(false);
-    expect(inWindow(load({ status: "delivered", createdAt: "2026-11-01T00:00:00Z", pickup: stop("x, Brampton, ON", null, "2026-12-08T14:00:00Z") }), since)).toBe(true);
+    expect(inWindow(load({ status: "delivered", endedAt: "2026-12-06T20:00:00Z", updatedAt: "2026-12-08T00:00:00Z" }), since)).toBe(false);
+    expect(inWindow(load({ status: "delivered", endedAt: "2026-12-08T14:00:00Z" }), since)).toBe(true);
+    // Older servers without endedAt: the last change.
+    expect(inWindow(load({ status: "delivered", updatedAt: "2026-12-01T00:00:00Z" }), since)).toBe(false);
   });
   it("filters, searches, counts in scope and sorts on the road first", () => {
     const a = load({ id: "a", status: "invited", eta: null, lastPosition: null });
     const b = load({ id: "b" });
-    const c = load({ id: "c", status: "delivered", createdAt: "2026-10-01T00:00:00Z" });
+    const c = load({ id: "c", status: "delivered", createdAt: "2026-10-01T00:00:00Z", endedAt: "2026-10-02T00:00:00Z" });
     const r = brokerList([a, b, c], { filter: "all", q: "", since: new Date("2026-12-07T05:00:00Z") });
     expect(r.rows.map((l) => l.id)).toEqual(["b", "a"]);
     expect(r.counts.done).toBe(0);
@@ -93,8 +95,13 @@ describe("card lines", () => {
     const r = progressText(load({ status: "invited", eta: null, pickup: stop("x, Milton, ON", null, "2026-12-10T23:00:00Z") }), NOW, true);
     expect(r).toEqual({ text: "Pickup Dec 10, 6:00 PM EST", after: { label: "Starts in 4 h", tone: "quiet" } });
   });
-  it("delivered", () => {
+  it("delivered: the delivered time and on time or late against the appointment", () => {
     expect(progressText(load({ status: "delivered", updatedAt: "2026-12-10T16:40:00Z" }), NOW).text).toBe("Delivered today 11:40 AM");
+    const appt = stop("x, Kitchener, ON", null, "2026-12-10T15:00:00Z");
+    expect(progressText(load({ status: "delivered", endedAt: "2026-12-10T16:00:00Z", updatedAt: "2026-12-10T18:00:00Z", delivery: appt, delivered: { late: true, lateByMinutes: 60 } }), NOW)).toEqual({ text: "Delivered today 11:00 AM", after: { label: "About 1 h late", tone: "bad" } });
+    expect(progressText(load({ status: "delivered", endedAt: "2026-12-10T15:10:00Z", delivery: appt, delivered: { late: false, lateByMinutes: 10 } }), NOW).after).toEqual({ label: "On time", tone: "good" });
+    // Older servers: worked out here with the same grace.
+    expect(progressText(load({ status: "delivered", endedAt: "2026-12-10T15:40:00Z", delivery: appt }), NOW).after?.tone).toBe("bad");
   });
   it("bar colour", () => {
     expect(progressTone(load())).toBe("brand");

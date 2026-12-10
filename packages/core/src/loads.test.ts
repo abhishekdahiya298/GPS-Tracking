@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceRoute, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, isLoadPositionStale, nextLoadStatus, reachedExtraStops, type LoadStop } from "./loads.js";
+import { advanceRoute, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, isLoadPositionStale, nextLoadStatus, reachedExtraStops, type LoadStop } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -143,5 +143,19 @@ describe("reachedExtraStops", () => {
   });
   it("unknown position keeps every extra stop", () => {
     expect(reachedExtraStops("in_transit", undefined, 2)).toBe(2);
+  });
+});
+
+describe("deliveryPunctuality", () => {
+  const appt = "2026-12-01T15:00:00Z";
+  it("on time within the grace, late after it", () => {
+    expect(deliveryPunctuality("delivered", "2026-12-01T15:15:00Z", appt)).toEqual({ late: false, lateByMinutes: 15 });
+    expect(deliveryPunctuality("delivered", "2026-12-01T14:00:00Z", appt)).toEqual({ late: false, lateByMinutes: -60 });
+    expect(deliveryPunctuality("delivered", "2026-12-01T15:16:00Z", appt)).toEqual({ late: true, lateByMinutes: 16 });
+  });
+  it("nothing to say without delivery or appointment", () => {
+    expect(deliveryPunctuality("in_transit", "2026-12-01T15:16:00Z", appt)).toBeNull();
+    expect(deliveryPunctuality("delivered", null, appt)).toBeNull();
+    expect(deliveryPunctuality("delivered", "2026-12-01T15:16:00Z", null)).toBeNull();
   });
 });

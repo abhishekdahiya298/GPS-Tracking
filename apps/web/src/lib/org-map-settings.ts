@@ -1,4 +1,5 @@
 import { mapAccess, orgMapSettingsOf, overCap, type MapAccess, type OrgMapSettings } from "@rio-gps/core/map-packages";
+import { isDateOnly } from "@rio-gps/core/dates";
 import type { MapItem, MapProvider } from "@rio-gps/core/map-usage";
 import { getDb, schema } from "@rio-gps/db";
 import { eq } from "drizzle-orm";
@@ -28,7 +29,7 @@ export const OrgMapSettingsInput = z.object({
   truckRouting: z.enum(["inherit", "on", "off"]),
   freeUntil: z
     .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-03-31")
+    .refine(isDateOnly, "Use a date like 2027-03-31")
     .nullish()
     .transform((v) => v ?? null),
   monthlyCaps: z.record(z.string(), z.coerce.number().int().min(0).max(100_000_000)).default({}),

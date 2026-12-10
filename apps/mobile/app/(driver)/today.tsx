@@ -80,7 +80,8 @@ export default function Today() {
             {greeting()}, {first}
           </Text>
           <Text style={ds.sub}>
-            {new Date().toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })} · {open.length ? `${open.length} load${open.length === 1 ? "" : "s"}` : "no loads yet"}
+            {new Date().toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
+            {data.loads ? ` · ${open.length ? `${open.length} load${open.length === 1 ? "" : "s"}` : "no loads yet"}` : ""}
           </Text>
         </View>
 
@@ -126,6 +127,15 @@ export default function Today() {
           openDocuments={() => router.push("/driver/truck-documents")}
         />
 
+        {!data.loads && data.loadsError ? (
+          <LoadsError onRetry={data.refresh} />
+        ) : !data.loads ? (
+          <View style={styles.loading} accessibilityLabel="Loading your loads">
+            <ActivityIndicator color={colors.primary} />
+            <Text style={styles.emptyText}>Loading your loads…</Text>
+          </View>
+        ) : null}
+
         {now ? (
           <>
             <Text style={ds.h2} accessibilityRole="header">Your load now</Text>
@@ -157,6 +167,34 @@ export default function Today() {
           </Group>
         ) : null}
       </ScrollView>
+    </View>
+  );
+}
+
+
+/** The first load list didn't come (no signal, server busy): say so with a Retry, never a blank Today. */
+function LoadsError({ onRetry }: { onRetry: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <View style={styles.empty} accessibilityLiveRegion="polite">
+      <View style={styles.emptyIcon}>
+        <Ionicons name="cloud-offline-outline" size={24} color={colors.danger} />
+      </View>
+      <Text style={styles.emptyTitle}>Can&apos;t load your loads</Text>
+      <Text style={styles.emptyText}>Check your connection. Your location still goes to your company when the app can reach it.</Text>
+      <Pressable
+        onPress={async () => {
+          setBusy(true);
+          await onRetry().finally(() => setBusy(false));
+        }}
+        disabled={busy}
+        style={({ pressed }) => [styles.retry, pressed && { opacity: 0.75 }]}
+        accessibilityRole="button"
+        accessibilityLabel="Try loading your loads again"
+      >
+        {busy ? <ActivityIndicator color="#ffffff" /> : <Ionicons name="refresh" size={18} color="#ffffff" />}
+        <Text style={styles.greenText}>Retry</Text>
+      </Pressable>
     </View>
   );
 }
@@ -374,5 +412,7 @@ const styles = themed(() => ({
   empty: { alignItems: "center", gap: 8, padding: 18, borderRadius: 16, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
   emptyIcon: { width: 48, height: 48, borderRadius: 14, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground },
-  emptyText: { fontSize: 13, lineHeight: 18, textAlign: "center", color: colors.mutedForeground, maxWidth: 290 }
+  emptyText: { fontSize: 13, lineHeight: 18, textAlign: "center", color: colors.mutedForeground, maxWidth: 290 },
+  loading: { alignItems: "center", gap: 8, padding: 18 },
+  retry: { minHeight: 44, paddingHorizontal: 20, borderRadius: 12, backgroundColor: colors.primary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }
 }));

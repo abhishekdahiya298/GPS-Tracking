@@ -52,7 +52,7 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
         </span>
         <span className="min-w-0 flex-1">
           <h2 className="m-0 text-base font-semibold">Driver documents</h2>
-          <span className="block text-xs text-muted-foreground">Licence, medical card, contract and other hire papers. Only your company sees these.</span>
+          <span className="block text-xs text-muted-foreground">Licence, medical card, contract and other hire papers. Only your company sees the ones you add; the driver&apos;s own from the app are shared with each company they work for.</span>
         </span>
         {canWrite && (
           <Button size="sm" onClick={() => setAdding(true)}>
@@ -83,13 +83,14 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
               <DocumentRow
                 key={doc.id}
                 title={doc.title}
-                meta={`${DRIVER_DOC_LABEL[doc.kind]} · ${img ? "Photo" : "PDF"} · ${fileSize(doc.bytes)} · added ${t.date(doc.createdAt)}`}
+                meta={`${DRIVER_DOC_LABEL[doc.kind]} · ${img ? "Photo" : "PDF"} · ${fileSize(doc.bytes)} · added ${doc.addedByDriver ? "by the driver " : ""}${t.date(doc.createdAt)}`}
                 expiresOn={doc.expiresOn}
                 thumbnail={img ? `${base}/${doc.id}` : null}
                 viewHref={`${base}/${doc.id}`}
                 downloadHref={`${base}/${doc.id}?download=1`}
                 onRemove={
-                  canWrite
+                  // The driver's own documents (added in the app) are theirs to change.
+                  canWrite && !doc.shared
                     ? async () => {
                         try {
                           await api(`${base}/${doc.id}`, { method: "DELETE" });

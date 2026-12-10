@@ -116,6 +116,9 @@ export async function checkDriverPassword(login: string, password: string, ip: s
   return a.phone;
 }
 
+/** "+19055550142" → "(•••) •••-0142". */
+export const maskPhone = (phone: string) => `(•••) •••-${phone.replace(/\D/g, "").slice(-4)}`;
+
 const maskEmail = (e: string) => {
   const [u, d] = e.split("@");
   return `${u!.slice(0, 1)}${"•".repeat(Math.max(2, Math.min(6, u!.length - 1)))}@${d}`;
@@ -127,9 +130,13 @@ const maskEmail = (e: string) => {
  */
 export async function startDriverPasswordReset(login: string, ip: string | null): Promise<{ via: "email"; sentTo: string } | { via: "code"; phone: string | null }> {
   await assertRateLimit("driver-pw-reset", ip ?? "unknown", 10, 3600, "Too many tries. Try again later.");
+  const byEmail = login.includes("@");
   const a = await findDriverAccount(login);
-  if (!a) return { via: "code", phone: login.includes("@") ? null : normalizePhone(login) };
-  if (!a.email || !isEmailEnabled()) return { via: "code", phone: a.phone };
+  // A number comes back only as typed (normalised); for an email, only its last digits, so nobody
+  // learns a driver's mobile number from their email without signing in.
+  const codePhone = (phone: string | null) => (byEmail ? (phone ? maskPhone(phone) : null) : normalizePhone(login));
+  if (!a) return { via: "code", phone: codePhone(null) };
+  if (!a.email || !isEmailEnabled()) return { via: "code", phone: codePhone(a.phone) };
   await assertRateLimit("driver-pw-reset-acct", a.id, 3, 3600, "We already sent a reset link. Check your email, or try again in an hour.");
   const token = randomBytes(32).toString("base64url");
   await getDb().update(schema.driverAccounts).set({ resetTokenHash: sha(token), resetExpiresAt: new Date(Date.now() + RESET_MS), updatedAt: new Date() }).where(eq(schema.driverAccounts.id, a.id));
@@ -144,7 +151,7 @@ export async function startDriverPasswordReset(login: string, ip: string | null)
     });
   } catch (err) {
     logger.error("driver_password.reset_email_failed", {}, err);
-    return { via: "code", phone: a.phone };
+    return { via: "code", phone: codePhone(a.phone) };
   }
   return { via: "email", sentTo: maskEmail(a.email) };
 }

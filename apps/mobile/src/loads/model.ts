@@ -1,6 +1,7 @@
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
-import type { LoadDistance } from "@rio-gps/core/loads";
+import { deliveryPunctuality, type LoadDistance } from "@rio-gps/core/loads";
 import { driverStatus, sinceText } from "@rio-gps/core/driver-status";
+import { zoneAbbr } from "@rio-gps/core/timezones";
 import { durationText } from "../trips/model";
 /**
  * Loads for owners and brokers (web /api/loads): the shapes the server sends, and the plain words
@@ -47,8 +48,21 @@ export interface LoadSummary {
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
   hasShipperLink: boolean;
   paperwork?: { requiredDone: number; requiredCount: number; missing: number; docs: number };
+  /** When it was delivered (or cancelled); older servers leave it out of lists. */
+  endedAt?: string | null;
+  /** Delivered: on time or late against the delivery appointment (server, LATE_GRACE_MINUTES); null without one. */
+  delivered?: { late: boolean; lateByMinutes: number } | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** When a finished load was delivered: the server's endedAt (older servers: the last change). */
+export const deliveredAt = (l: Pick<LoadSummary, "endedAt" | "updatedAt">): string => l.endedAt ?? l.updatedAt;
+
+/** On time or late for a delivered load (null: not delivered, or no delivery appointment). */
+export function deliveredVerdict(l: Pick<LoadSummary, "status" | "endedAt" | "updatedAt" | "delivered" | "delivery">): { late: boolean; lateByMinutes: number } | null {
+  if (l.delivered !== undefined) return l.status === "delivered" ? l.delivered : null;
+  return deliveryPunctuality(l.status, deliveredAt(l), l.delivery.appointmentAt);
 }
 
 export interface LoadEvent {
@@ -213,12 +227,18 @@ const EVENT_WORDS: Record<string, string> = {
 };
 export const eventText = (type: string): string => EVENT_WORDS[type] ?? type.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/** "Arrived 9:02 · Left 9:48" for one stop, from the timeline. */
+/**
+ * "Arrived 9:02 AM · Left 9:48 AM EST" for one stop, from the timeline, in the stop's zone (named,
+ * like the "Appt … EST" next to it).
+ */
 export function stopTimes(events: LoadEvent[], stop: "pickup" | "delivery", tz?: string): string | null {
   const arrived = events.find((e) => e.type === `arrived_${stop}`);
   const left = events.find((e) => e.type === `departed_${stop}`);
   const parts = [arrived ? `Arrived ${time(arrived.at, tz)}` : null, left ? `Left ${time(left.at, tz)}` : null].filter(Boolean);
-  return parts.length ? parts.join(" · ") : null;
+  if (!parts.length) return null;
+  const at = (left ?? arrived)!.at;
+  const zone = tz ? zoneAbbr(tz, new Date(at)) : "";
+  return `${parts.join(" · ")}${zone ? ` ${zone}` : ""}`;
 }
 
 /** Driver list rows on the owner app (web /api/drivers). */

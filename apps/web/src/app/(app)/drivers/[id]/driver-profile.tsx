@@ -72,7 +72,7 @@ export function DriverProfile({
   const in30 = record.loads.filter((l) => Date.parse(l.createdAt) >= since(30) && l.status !== "cancelled");
   const delivered30 = in30.filter((l) => l.status === "delivered");
   const withAppt = delivered30.filter((l) => l.delivery.appointmentAt);
-  const onTime = withAppt.filter((l) => !(l.eta?.late ?? false)).length;
+  const onTime = withAppt.filter((l) => !(l.delivered?.late ?? false)).length;
   const loadedMi = delivered30.reduce((a, l) => a + progress(l).total, 0);
   const missing = record.loads.filter((l) => l.status === "delivered" && (l.paperwork?.missing ?? 0) > 0);
   const history = useMemo(() => record.loads.filter((l) => range === 0 || Date.parse(l.createdAt) >= since(range)), [record.loads, range]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -479,8 +479,8 @@ function LoadHistory({ loads, total, range, setRange, onExport, onAll, onPaperwo
                   <td className="whitespace-nowrap px-2 py-2.5 text-ui font-semibold">
                     {!ENDED.includes(l.status) && l.eta ? (
                       <span className={l.eta.late ? "text-danger" : "text-success"}>ETA {stopTime(etaStop(l), l.eta.at, t.timeFormat, true)}</span>
-                    ) : delivered && l.delivery.appointmentAt ? (
-                      l.eta?.late ? (
+                    ) : delivered && l.delivered ? (
+                      l.delivered.late ? (
                         <span className="text-danger">Late</span>
                       ) : (
                         <span className="text-success">On time</span>

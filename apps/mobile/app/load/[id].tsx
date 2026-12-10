@@ -317,7 +317,7 @@ function Person({ icon, title, phone, onCall, children }: { icon: "person" | "bu
         <View style={[styles.row, styles.wrapRow]}>{children}</View>
       </View>
       {phone ? (
-        <PressableScale onPress={() => onCall(phone)} style={styles.call} accessibilityRole="button" accessibilityLabel={`Call ${title}`}>
+        <PressableScale onPress={() => onCall(phone)} hitSlop={{ top: 4, bottom: 4 }} style={styles.call} accessibilityRole="button" accessibilityLabel={`Call ${title}`}>
           <Ionicons name="call-outline" size={16} color={colors.foreground} />
           <Text style={styles.callText}>Call</Text>
         </PressableScale>

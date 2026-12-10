@@ -180,7 +180,7 @@ export default function PaperworkScreen() {
                     <ActivityIndicator color={colors.primary} />
                   ) : (
                     <View style={styles.actions}>
-                      <PressableScale onPress={() => void capture(i, i.kind === "doc" ? "scan" : "camera")} style={styles.primary} accessibilityRole="button" accessibilityLabel={`${i.kind === "doc" ? "Scan" : "Take a photo of"} ${i.label}`}>
+                      <PressableScale onPress={() => void capture(i, i.kind === "doc" ? "scan" : "camera")} hitSlop={{ top: 3, bottom: 3 }} style={styles.primary} accessibilityRole="button" accessibilityLabel={`${i.kind === "doc" ? "Scan" : "Take a photo of"} ${i.label}`}>
                         <Ionicons name={i.kind === "doc" ? "scan-outline" : "camera"} size={16} color="#fff" />
                         <Text style={styles.primaryText}>{done ? "Add" : i.kind === "doc" ? "Scan" : "Photo"}</Text>
                       </PressableScale>

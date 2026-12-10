@@ -21,7 +21,8 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `driver-status.ts` | One status per driver on the map (driving, stopped, no signal, location off, signed out, waiting) and "2 h" durations |
 | `gps.ts`, `geo.ts`, `units.ts` | Position normalisation helpers, distances, unit conversion |
 | `load-progress.ts` | Load progress bar maths shared by web and app: done/left distance, percent, stop dot positions, "Stop 2 of 4 · 228 of 541 km done" in company units |
-| `loads.ts` | Load status machine and ETA (`estimateLoadEta`; since PR #87 also `etaPositionFresh`: no ETA if the ping is > 12 h old or > 6,000 km away) |
+| `loads.ts` | Load status machine and ETA (`estimateLoadEta`; since PR #87 also `etaPositionFresh`: no ETA if the ping is > 12 h old or > 6,000 km away); `deliveryPunctuality` (delivered on time or late vs the delivery appointment) |
+| `dates.ts` | `isDateOnly` / `parseDateOnly`: real calendar dates typed as YYYY-MM-DD (licence and document expiry, renewals), shared by API and app |
 | `alerts.ts` | Alert rule evaluation helpers |
 | `phone.ts` | Canada/US +1 phone rules shared by server, web and app: `checkPhone`, `toE164`, `formatNational`, `displayPhone`, `countryOfAreaCode` (the web's `lib/phone.ts` `normalizePhone` wraps it) |
 | `timezones.ts` | Effective zone, DST-safe day ranges, curated Canada/US abbreviations |

@@ -16,7 +16,7 @@ import { MEANINGS } from "@/components/chipMeaning";
 import { LoadProgress } from "@/loads/LoadProgress";
 import { colors, elevation, ink, radius, space, themed } from "@/theme";
 import { navigateTo } from "./DriverData";
-import { arrivalLine, cityOf, deliveredWords, driverStop, fromLine, loadMiles, loadPill, placeName, progressInput, progressText, routeTitle, shortCompany, stopOfText, upNextLine, type DriverLoad } from "./model";
+import { arrivalLine, cityOf, deliveredWords, driverStop, fromLine, loadMiles, loadPill, loadTruckName, placeName, progressInput, progressText, routeTitle, shortCompany, stopOfText, upNextLine, type DriverLoad } from "./model";
 
 const openLoad = (l: DriverLoad) => router.push({ pathname: "/driver/load", params: { id: l.id } });
 const openPaperwork = (l: DriverLoad) => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference } });
@@ -136,7 +136,7 @@ export const UpNextRow = memo(function UpNextRow({ load: l }: { load: DriverLoad
 });
 
 /** D9 open load: compact card with progress, the next stop line, chips; outside loads say who sees you. */
-export const OpenLoadCard = memo(function OpenLoadCard({ load: l, current, vehicleName, onShare }: { load: DriverLoad; current: boolean; vehicleName: string | null; onShare: (l: DriverLoad, action: "stop" | "resume") => Promise<void> }) {
+export const OpenLoadCard = memo(function OpenLoadCard({ load: l, current, myVehicle, onShare }: { load: DriverLoad; current: boolean; /** The driver's truck on Today (only named on loads that are on it). */ myVehicle: { id: string; name: string } | null; onShare: (l: DriverLoad, action: "stop" | "resume") => Promise<void> }) {
   const pill = loadPill(l, current);
   const tone = MEANINGS[pill.meaning].tone;
   const next = driverStop(l);
@@ -161,7 +161,7 @@ export const OpenLoadCard = memo(function OpenLoadCard({ load: l, current, vehic
         </View>
         <Text style={styles.route} numberOfLines={1}>{routeTitle(l)}</Text>
         <Text style={styles.small} numberOfLines={1}>
-          {[`From ${shortCompany(who)}${outside ? " (broker)" : ""}`, !outside && !l.byPhone ? vehicleName : null].filter(Boolean).join(" · ")}
+          {[`From ${shortCompany(who)}${l.from?.broker ? " (broker)" : ""}`, !outside && !l.byPhone ? loadTruckName(l, myVehicle) : null].filter(Boolean).join(" · ")}
         </Text>
         <LoadProgress load={progressInput(l)} system={l.units ?? "imperial"} text={null} />
         {nextLine ? <Text style={styles.small}>{nextLine}</Text> : null}

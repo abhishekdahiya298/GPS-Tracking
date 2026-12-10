@@ -1,4 +1,4 @@
-import { RENEWAL_TYPES, renewalStatus, type RenewalStatus, type RenewalType, type TenantContext } from "@rio-gps/core";
+import { isDateOnly, RENEWAL_TYPES, renewalStatus, type RenewalStatus, type RenewalType, type TenantContext } from "@rio-gps/core";
 import { canonicalTimeZone, dateFormatter } from "@rio-gps/core/timezones";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
@@ -19,8 +19,7 @@ type Row = typeof schema.renewalReminders.$inferSelect;
 
 const Day = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-31")
-  .refine((d) => !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d, "Not a real date")
+  .refine(isDateOnly, "Use a date like 2026-12-31")
   .refine((d) => d >= "2000-01-01" && d <= "2100-12-31", "Date out of range");
 const fields = {
   vehicleId: z.string().uuid().nullable().default(null),

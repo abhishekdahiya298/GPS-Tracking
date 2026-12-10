@@ -5,7 +5,7 @@
  */
 import { etaStop, stopTime } from "@rio-gps/core/stop-time";
 import { loadMeaning, type ChipTone, type Meaning } from "../components/chipMeaning";
-import { agoText, driverState, isEnded, licenceDays, type DriverItem, type LoadSummary } from "./model";
+import { agoText, deliveredAt, deliveredVerdict, driverState, isEnded, licenceDays, type DriverItem, type LoadSummary } from "./model";
 import { durationText } from "../trips/model";
 
 /* ---------- Drivers (F3) ---------- */
@@ -158,9 +158,10 @@ export function whenStart(when: When, now: number, timeZone: string): number {
   return midnight - (Number(get("day")) - 1) * dayMs;
 }
 
-export function inWhen(l: Pick<LoadSummary, "status" | "updatedAt" | "createdAt">, when: When, now: number, timeZone: string): boolean {
+/** Active loads always; finished ones when they were delivered (ended) in the window, like the broker list. */
+export function inWhen(l: Pick<LoadSummary, "status" | "updatedAt" | "createdAt" | "endedAt">, when: When, now: number, timeZone: string): boolean {
   if (when === "any" || !isEnded(l.status)) return true;
-  return new Date(l.updatedAt).getTime() >= whenStart(when, now, timeZone);
+  return new Date(deliveredAt(l)).getTime() >= whenStart(when, now, timeZone);
 }
 
 /**
@@ -172,8 +173,9 @@ export function loadLine(l: LoadSummary): { text: string; after: { label: string
   const index = l.status === "delivered" ? count - 1 : typeof l.stopIndex === "number" ? Math.min(count - 1, Math.max(0, l.stopIndex)) : l.status === "in_transit" || l.status === "at_delivery" ? count - 1 : 0;
   const stop = `Stop ${index + 1} of ${count}`;
   if (l.status === "delivered") {
-    const on = l.eta?.late ? null : { label: "On time", tone: "good" as const };
-    return { text: `Delivered ${stopTime(l.delivery, l.updatedAt, "12h", true)}`, after: on };
+    const v = deliveredVerdict(l);
+    const after = !v ? null : v.late ? { label: `${durationText(Math.round(v.lateByMinutes))} late`, tone: "bad" as const } : { label: "On time", tone: "good" as const };
+    return { text: `Delivered ${stopTime(l.delivery, deliveredAt(l), "12h", true)}`, after };
   }
   if (l.status === "cancelled" || l.status === "declined") return { text: l.status === "cancelled" ? "Cancelled" : "Declined", after: null };
   if (l.status === "invited") {

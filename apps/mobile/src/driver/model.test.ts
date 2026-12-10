@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, type DriverLoad } from "./model";
+import { loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -200,17 +200,35 @@ describe("Today and Loads cards (D4, D9)", () => {
   });
 
   it("groups Done loads by day, newest first", () => {
-    const now = new Date(2026, 11, 10, 12);
-    const at = (d: number, h: number) => new Date(2026, 11, d, h).toISOString();
+    // Noon in Toronto on Dec 10; deliveries in Toronto (base stops are in Ontario).
+    const now = new Date("2026-12-10T17:00:00Z");
     const loads = [
-      { ...base, id: "a", status: "delivered", deliveredAt: at(7, 11) },
-      { ...base, id: "b", status: "delivered", deliveredAt: at(9, 14) },
-      { ...base, id: "c", status: "delivered", deliveredAt: at(9, 18) },
+      { ...base, id: "a", status: "delivered", deliveredAt: "2026-12-07T16:00:00Z" },
+      { ...base, id: "b", status: "delivered", deliveredAt: "2026-12-09T19:00:00Z" },
+      { ...base, id: "c", status: "delivered", deliveredAt: "2026-12-09T23:00:00Z" },
       { ...base, id: "d" }
     ];
     const g = doneByDay(loads, now);
     expect(g.map((x) => x.title)).toEqual(["Yesterday · Wed, Dec 9", "Mon, Dec 7"]);
     expect(g[0]!.loads.map((l) => l.id)).toEqual(["c", "b"]);
+  });
+
+  it("puts a delivery under its stop's day, like its time (not the phone's day)", () => {
+    // 11:30 PM Dec 9 in Vancouver = 3:30 AM Dec 10 in Halifax: a Halifax delivery is "Today".
+    const halifax = { name: "Halifax DC", address: "Halifax, NS", lat: 44.65, lon: -63.57, appointmentAt: null };
+    const now = new Date("2026-12-10T12:00:00Z");
+    const g = doneByDay([{ ...base, id: "h", status: "delivered", delivery: halifax, deliveredAt: "2026-12-10T07:30:00Z" }], now);
+    expect(g[0]!.title).toBe("Today · Thu, Dec 10");
+    expect(deliveredWords({ ...base, id: "h", status: "delivered", delivery: halifax, deliveredAt: "2026-12-10T07:30:00Z" }).when).toMatch(/3:30 AM AST/);
+  });
+
+  it("measures what is left through the pickup before pickup", () => {
+    const l = { ...base, status: "tracking", intermediateStops: [], stopIndex: 0, units: "metric" as const, pickup: { name: null, address: "x", lat: 44, lon: -79, appointmentAt: null }, delivery: { name: null, address: "y", lat: 45, lon: -79, appointmentAt: null } };
+    const here = { latitude: 43, longitude: -79 };
+    // Pickup behind the driver: 43 → 42 → 45 is 4° of latitude (≈ 445 km × 1.3); after pickup 43 → 45.
+    const behind = { ...l, pickup: { ...l.pickup, lat: 42 } };
+    expect(milesLeft(behind, here)).toBe("about 578 km");
+    expect(milesLeft({ ...behind, status: "in_transit" }, here)).toBe("about 289 km");
   });
 });
 
@@ -308,5 +326,15 @@ describe("sign-up and map helpers", () => {
     expect(r.longitude).toBe(-78);
     expect(r.latitudeDelta).toBeGreaterThan(2);
     expect(regionFor([{ latitude: 43, longitude: -80 }])!.latitudeDelta).toBe(0.05);
+  });
+});
+
+describe("load card truck", () => {
+  it("names the load's own truck, never the sign-in company's on another company's load", () => {
+    const mine = { id: "t1", name: "Truck 101" };
+    expect(loadTruckName({ vehicle: { id: "t9", name: "Unit 9" }, vehicleId: "t9" }, mine)).toBe("Unit 9");
+    expect(loadTruckName({ vehicleId: "t9" }, mine)).toBeNull();
+    expect(loadTruckName({ vehicleId: "t1" }, mine)).toBe("Truck 101");
+    expect(loadTruckName({ vehicleId: null }, mine)).toBeNull();
   });
 });

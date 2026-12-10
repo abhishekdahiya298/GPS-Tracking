@@ -21,8 +21,11 @@ export default function DriverReports() {
   const [stats, setStats] = useState<DriverStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  // Drivers in North America think in miles.
-  const [miles, setMiles] = useState(true);
+  // The company's units (rule 9); the driver can flip them by tapping the distance. Until the
+  // first answer (and on older servers, which don't say), miles.
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const miles = choice ?? (stats?.units ? stats.units === "imperial" : true);
+  const setMiles = (f: (m: boolean) => boolean) => setChoice(f(miles));
 
   const load = useCallback(async () => {
     try {
@@ -57,7 +60,7 @@ export default function DriverReports() {
     >
       <View style={styles.seg} accessibilityRole="tablist">
         {RANGES.map((r) => (
-          <Pressable key={r.value} onPress={() => setRange(r.value)} style={[styles.segBtn, range === r.value && styles.segOn]} accessibilityRole="tab" accessibilityState={{ selected: range === r.value }}>
+          <Pressable key={r.value} onPress={() => setRange(r.value)} hitSlop={{ top: 3, bottom: 3 }} style={[styles.segBtn, range === r.value && styles.segOn]} accessibilityRole="tab" accessibilityState={{ selected: range === r.value }}>
             <Text style={[styles.segText, range === r.value && styles.segTextOn]}>{r.label}</Text>
           </Pressable>
         ))}

@@ -154,6 +154,8 @@ export function CountSegmented<T extends string>({ options, value, onChange, lab
               onChange(o.value);
             }}
             style={[styles.segmentItem, on && [styles.segmentOn, { backgroundColor: solid }]]}
+            // The item is 34 high inside the 44 high bar: the touch area covers the whole bar (44 pt).
+            hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
             accessibilityLabel={o.count === undefined ? o.label : `${o.label}, ${o.count}`}
