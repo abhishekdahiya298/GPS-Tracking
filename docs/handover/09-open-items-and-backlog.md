@@ -2,6 +2,12 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Android: sharing did not come back after the app was killed · 2026-12-11 (PR open; store build only)
+- Found on the Android emulator while recording the Play declaration video: after the app is swiped away or force-stopped, opening it again did not restart background sharing. Expo still reports the location task as registered, so `startTracking` returned early; the foreground service and its "Sharing location with …" notice were gone and nothing was sent while the app was closed.
+- Fix: core-free helper `sharingStartAction` in `apps/mobile/src/driver/model.ts`; on Android the first start of each app run restarts a registered task (queue of unsent points kept). iOS unchanged.
+- Verify on a phone after the store build: sign in as a driver, swipe the app away, reopen → the "Sharing location" notification is back and the web map gets new points with the app closed.
+- Note: on an emulator the "Allow notifications" step never shows Android's prompt because `registerDriverPush` skips non-devices (`Device.isDevice`); real phones are asked.
+
 ## Edge-case bugs fixed · 2026-12-11 (PR open on fix/matrix-bugs; web deploy with migration 0058, then a store build for the app part)
 All 16 bugs from `apps/web/tests/edge-cases/bugs-edge.md` are fixed and their `it.fails` marks removed (status table there). Integration tests `apps/web/tests/integration/edge-case-fixes.itest.ts`.
 - **E-12** `POST /api/drivers/:id/app-signout` checks the driver belongs to the company (404 otherwise, nothing written); every `driver_app_status` update is scoped by organization.

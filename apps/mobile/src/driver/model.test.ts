@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, type DriverLoad } from "./model";
+import { driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -387,5 +387,19 @@ describe("load card truck", () => {
     expect(loadTruckName({ vehicleId: "t9" }, mine)).toBeNull();
     expect(loadTruckName({ vehicleId: "t1" }, mine)).toBe("Truck 101");
     expect(loadTruckName({ vehicleId: null }, mine)).toBeNull();
+  });
+});
+
+describe("sharingStartAction", () => {
+  it("starts when the task is not registered", () => {
+    expect(sharingStartAction(false, false, "android")).toBe("start");
+    expect(sharingStartAction(false, true, "ios")).toBe("start");
+  });
+  it("restarts a registered task once per app run on Android (the service may have been killed)", () => {
+    expect(sharingStartAction(true, false, "android")).toBe("restart");
+    expect(sharingStartAction(true, true, "android")).toBe("keep");
+  });
+  it("keeps a registered task on iOS", () => {
+    expect(sharingStartAction(true, false, "ios")).toBe("keep");
   });
 });
