@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/config";
 import { Ionicons } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
@@ -36,6 +37,40 @@ export default function PaperworkScreen() {
     } finally {
       setOpening(null);
     }
+  }
+  /** Opens a document the driver (or their team driver) sent, with a 90-second ticket. */
+  async function viewSent(docId: string) {
+    if (opening) return;
+    setOpening(docId);
+    try {
+      const ticket = await driver.paperworkTicket(id, docId);
+      await WebBrowser.openBrowserAsync(`${API_BASE_URL}/api/v1/driver-app/loads/${encodeURIComponent(id)}/paperwork/${encodeURIComponent(docId)}?ticket=${encodeURIComponent(ticket)}`);
+    } catch {
+      Alert.alert("Couldn't open it", "Pull down to refresh and try again.");
+    } finally {
+      setOpening(null);
+    }
+  }
+  /** Takes back a document the driver sent (a wrong or blurry photo); the server refuses after delivery. */
+  function removeSent(label: string, docId: string) {
+    Alert.alert(`Remove this ${label.toLowerCase()}?`, "Your company no longer sees it. You can send a new one.", [
+      { text: "Back", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          setOpening(docId);
+          try {
+            await driver.removePaperwork(id, docId);
+            await load();
+          } catch (e) {
+            Alert.alert("Couldn't remove it", e instanceof ApiError ? e.message : "Try again.");
+          } finally {
+            setOpening(null);
+          }
+        }
+      }
+    ]);
   }
   const [waiting, setWaiting] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -190,6 +225,22 @@ export default function PaperworkScreen() {
                     </View>
                   )}
                 </View>
+                {/* What was sent for this item: open it, or take back your own before delivery. */}
+                {(i.files ?? []).map((f, k) => (
+                  <View key={f.id} style={styles.sent}>
+                    <Ionicons name={f.contentType === "application/pdf" ? "document-text-outline" : "image-outline"} size={18} color={colors.mutedForeground} />
+                    <Text style={[styles.state, { flex: 1, color: colors.foreground }]} numberOfLines={1}>{`${f.contentType === "application/pdf" ? "PDF" : "Photo"} ${k + 1} · ${new Date(f.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${f.mine ? "" : " · team driver"}`}</Text>
+                    {opening === f.id ? <ActivityIndicator color={colors.primary} /> : null}
+                    <Pressable onPress={() => void viewSent(f.id)} disabled={!!opening} style={styles.sentBtn} accessibilityRole="button" accessibilityLabel={`View ${i.label} ${k + 1}`}>
+                      <Text style={styles.sentView}>View</Text>
+                    </Pressable>
+                    {f.mine ? (
+                      <Pressable onPress={() => removeSent(i.label, f.id)} disabled={!!opening} style={styles.sentBtn} accessibilityRole="button" accessibilityLabel={`Remove ${i.label} ${k + 1}`}>
+                        <Text style={[styles.sentView, { color: colors.danger }]}>Remove</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ))}
               </FadeInUp>
             );
           })}
@@ -238,5 +289,8 @@ const styles = themed(() => ({
   primary: { flexDirection: "row", alignItems: "center", gap: 5, height: 38, paddingHorizontal: 13, borderRadius: 12, backgroundColor: colors.primary },
   primaryText: { color: "#fff", fontSize: 14, fontWeight: "700" },
   more: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.muted },
+  sent: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44, marginTop: 4, marginLeft: space.lg, paddingLeft: space.md, paddingRight: space.xs, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  sentBtn: { minHeight: 44, paddingHorizontal: space.sm, justifyContent: "center" },
+  sentView: { fontSize: 14, fontWeight: "700", color: colors.primary },
   fine: { fontSize: 12, color: colors.mutedForeground, textAlign: "center", marginTop: space.md }
 }));

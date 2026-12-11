@@ -180,6 +180,10 @@ export const driver = {
     return driverApi.upload<DriverMe>("driver-app/me/photo", form);
   },
   removePhoto: () => driverApi.delete<DriverMe>("driver-app/me/photo"),
+  /** A 90-second ticket to open one sent document in the in-app browser. */
+  paperworkTicket: (loadId: string, docId: string) => driverApi.post<{ ticket: string }>(`driver-app/loads/${loadId}/paperwork/${docId}`, {}).then((r) => r.ticket),
+  /** Take back a document you sent (before delivery). */
+  removePaperwork: (loadId: string, docId: string) => driverApi.delete<{ ok: true }>(`driver-app/loads/${loadId}/paperwork/${docId}`),
   uploadPaperwork: (loadId: string, f: PaperworkUpload) => {
     const form = new FormData();
     form.append("itemKey", f.itemKey);
@@ -236,6 +240,8 @@ export interface PaperworkLine {
   missing: boolean;
   count: number;
   last: string | null;
+  /** What drivers sent for this item (servers since 3.1): to open, and to take back your own before delivery. */
+  files?: { id: string; at: string; contentType: string; mine: boolean }[];
 }
 export interface LoadPaperwork {
   fuel?: { count: number; last: string | null; receipts?: { id: string; at: string; contentType: string }[] };
