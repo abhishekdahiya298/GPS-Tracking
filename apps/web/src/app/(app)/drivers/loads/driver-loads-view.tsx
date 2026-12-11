@@ -8,8 +8,10 @@ import { appointmentWords } from "@rio-gps/core/appointments";
  * paperwork. Every action opens as a popup on this screen (quick view, change driver, paperwork,
  * share link, edit, cancel) and closing it leaves the list exactly where it was.
  */
-import { CalendarClock, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
+import { AlarmClock, Archive, CalendarClock, MapPinned, Truck, XCircle, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
 import Link from "next/link";
+import { toast } from "@/components/ui/toaster";
+import { api, errorMessage } from "@/lib/client/api";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { loadsCsv } from "@/lib/load-csv";
@@ -44,12 +46,18 @@ const noDriver = needsDriver;
 
 const CHIPS: { k: Chip; label: string; icon: LucideIcon; color: string }[] = [
   { k: "all", label: "All loads", icon: Layers, color: "#133a8f" },
-  { k: "road", label: "On the road", icon: Navigation, color: "#15803d" },
+  { k: "heading", label: "Heading to pickup", icon: Navigation, color: "#0369a1" },
   { k: "pickup", label: "At pickup", icon: PackageOpen, color: "#c2410c" },
+  { k: "transit", label: "In transit", icon: Truck, color: "#15803d" },
+  { k: "atdelivery", label: "At delivery", icon: MapPinned, color: "#6d28d9" },
+  { k: "road", label: "On the road", icon: Navigation, color: "#15803d" },
+  { k: "late", label: "Late", icon: AlarmClock, color: "#b91c1c" },
   { k: "nodriver", label: "Needs a driver", icon: UserX, color: "#b91c1c" },
   { k: "later", label: "Starts later", icon: CalendarClock, color: "#64748b" },
   { k: "delivered", label: "Delivered", icon: PackageCheck, color: "#15803d" },
-  { k: "paperwork", label: "Paperwork missing", icon: FileWarning, color: "#b91c1c" }
+  { k: "cancelled", label: "Cancelled", icon: XCircle, color: "#64748b" },
+  { k: "paperwork", label: "Paperwork missing", icon: FileWarning, color: "#b91c1c" },
+  { k: "archived", label: "Archived", icon: Archive, color: "#64748b" }
 ];
 
 const STATUS_PILL: Record<string, string> = {
@@ -79,6 +87,16 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
   const [creating, setCreating] = useState(false);
   const [newFor, setNewFor] = useState<NewLoadDriverPick | null>(null);
   const refresh = () => router.refresh();
+  /** Archive a finished load (off the lists, under Archived, everything kept) or bring it back. */
+  async function archive(l: LoadSummaryDto, on: boolean) {
+    try {
+      await api(`/api/loads/${l.id}/status`, { method: "POST", json: { action: on ? "archive" : "restore" } });
+      toast.success(on ? `Load ${l.reference} archived. Find it under Archived.` : `Load ${l.reference} is back on the list.`);
+      refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
   const rows = data.items;
   const picked = rows.filter((l) => checked.has(l.id));
   const { counts, onRoad, needDriver } = data;
@@ -378,6 +396,11 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
                               <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(l.reference)}>
                                 <Copy aria-hidden="true" /> Copy load number
                               </DropdownMenuItem>
+                              {canWrite && ended && (
+                                <DropdownMenuItem onSelect={() => void archive(l, !l.archivedAt)}>
+                                  <Archive aria-hidden="true" /> <MenuText title={l.archivedAt ? "Bring back to the list" : "Archive"} sub={l.archivedAt ? "Shows under All loads again" : "Off your lists; paperwork kept"} />
+                                </DropdownMenuItem>
+                              )}
                               {canWrite && !ended && (
                                 <>
                                   <DropdownMenuSeparator />
@@ -491,8 +514,11 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
           </div>
           <Select aria-label="Sort loads" className="w-auto" value={sort} onChange={(e) => set({ sort: e.target.value === "soonest" ? null : e.target.value })}>
             <option value="soonest">Sort: Soonest first</option>
-            <option value="late">Sort: Latest first</option>
+            <option value="late">Sort: Most late first</option>
             <option value="ref">Sort: Load number</option>
+            <option value="newest">Sort: Newest first</option>
+            <option value="pickup">Sort: Pickup time</option>
+            <option value="delivery">Sort: Delivery time</option>
           </Select>
             </>
           }

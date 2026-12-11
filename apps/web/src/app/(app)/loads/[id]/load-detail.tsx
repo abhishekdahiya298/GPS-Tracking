@@ -7,7 +7,8 @@ import type { TimeFormat } from "@rio-gps/core/timezones";
 import { CancelLoadDialog } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
 import { formatLoadDistance, isLoadEnded } from "@rio-gps/core/loads";
-import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Hash, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, XCircle } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, CalendarClock, CheckCircle2, Clock, Hash, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, XCircle } from "lucide-react";
+import { EndedLoadDialog } from "./ended-load-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { LoadMap } from "@/components/app/load-map";
@@ -78,6 +79,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
   const u = useUnits();
   const [load, setLoad] = useState(initial);
   const [confirm, setConfirm] = useState<"delivered" | "cancel" | "delete" | "driver-link" | null>(null);
+  const [editingEnded, setEditingEnded] = useState(false);
   const [dialog, setDialog] = useState<LinkDialog>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<DetailTab>("overview");
@@ -150,11 +152,27 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
     }
   }
 
+  async function archive(on: boolean) {
+    try {
+      await api(`/api/loads/${load.id}/status`, { method: "POST", json: { action: on ? "archive" : "restore" } });
+      toast.success(on ? `Load ${load.reference} archived. It's under Archived on the Loads list; its paperwork is kept.` : `Load ${load.reference} is back on the Loads list.`);
+      void refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
   const actions = canWrite && (
     <>
       {!ended && (
         <Button onClick={() => setEditing(true)}>
           <Pencil aria-hidden="true" /> Edit load
+        </Button>
+      )}
+      {/* A finished load: its details can still be corrected; the trip stays as it happened. */}
+      {ended && (
+        <Button variant="secondary" onClick={() => setEditingEnded(true)}>
+          <Pencil aria-hidden="true" /> Edit details
         </Button>
       )}
       {!ended && load.trackingMode === "phone" && (
@@ -189,10 +207,20 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
               <Link2 className="size-4" aria-hidden="true" /> Turn off shipper link
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem destructive onSelect={() => setConfirm("delete")}>
-            <Trash2 className="size-4" aria-hidden="true" /> Delete load
-          </DropdownMenuItem>
+          {ended && (
+            <DropdownMenuItem onSelect={() => void archive(!load.archivedAt)}>
+              {load.archivedAt ? <ArchiveRestore className="size-4" aria-hidden="true" /> : <Archive className="size-4" aria-hidden="true" />} {load.archivedAt ? "Bring back to the list" : "Archive"}
+            </DropdownMenuItem>
+          )}
+          {/* Only a load that never started can be removed for good; one that ran is archived (it stays in the plan's count). */}
+          {load.canDelete !== false && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem destructive onSelect={() => setConfirm("delete")}>
+                <Trash2 className="size-4" aria-hidden="true" /> Delete load
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </>
@@ -344,6 +372,18 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
           onClose={() => setEditing(false)}
           onCreated={() => {
             setEditing(false);
+            void refresh();
+          }}
+        />
+      )}
+
+      {editingEnded && (
+        <EndedLoadDialog
+          load={load}
+          broker={Boolean(load.carrierName) || !load.vehicle}
+          onClose={() => setEditingEnded(false)}
+          onSaved={() => {
+            setEditingEnded(false);
             void refresh();
           }}
         />

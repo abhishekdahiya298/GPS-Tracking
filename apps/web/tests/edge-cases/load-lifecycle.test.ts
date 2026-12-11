@@ -176,7 +176,7 @@ describe("missed pickup, then on time", () => {
 });
 
 describe("cancel after pickup", () => {
-  it("a cancelled load can't be edited, can't be delivered by the app, keeps its reason", async () => {
+  it("a cancelled load keeps its trip locked, can't be delivered by the app, keeps its reason", async () => {
     await freshTruck(T701, SEED.vehicles.t701.id);
     const r = await api(admin, "POST", "/api/loads", { reference: `EDGE-CX-${uniq()}`, pickup: stop(LA), delivery: stop(NEWARK), trackingMode: "vehicle", vehicleId: SEED.vehicles.t701.id, sendInvite: false });
     await trackerPing(T701, LA.latitude, LA.longitude, Date.now() - 120_000);
@@ -185,7 +185,9 @@ describe("cancel after pickup", () => {
     expect(c.status).toBe(200);
     expect(c.body.status).toBe("cancelled");
     expect(c.body.cancelReason).toBe("Shipper cancelled, freight back to dock");
-    expect((await api(admin, "PATCH", `/api/loads/${r.body.id}`, { notes: "x" })).status).toBe(400);
+    // Its details can still be corrected (v3.1); the trip itself (driver, stops, truck) cannot.
+    expect((await api(admin, "PATCH", `/api/loads/${r.body.id}`, { notes: "x" })).status).toBe(200);
+    expect((await api(admin, "PATCH", `/api/loads/${r.body.id}`, { driverName: "Someone" })).status).toBe(400);
     expect((await api(admin, "POST", `/api/loads/${r.body.id}/status`, { action: "delivered" })).status).toBe(400);
     // A later position doesn't bring it back.
     await trackerPing(T701, NEWARK.latitude, NEWARK.longitude, Date.now() - 10_000);
