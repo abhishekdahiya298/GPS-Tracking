@@ -1,3 +1,4 @@
+import { latinDigits } from "@rio-gps/core/digits";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -10,7 +11,7 @@ import { Button, ErrorNote, Field } from "@/components/ui";
 import { colors, space, themed } from "@/theme";
 
 /** Sign-in v2: one screen for everyone. A mobile number signs a driver in; an email tries the company account, then a driver account with that email. */
-const looksLikePhone = (s: string) => !s.includes("@") && s.replace(/\D/g, "").length >= 10;
+const looksLikePhone = (s: string) => !s.includes("@") && latinDigits(s).replace(/\D/g, "").length >= 10;
 export default function LoginScreen() {
   const router = useRouter();
   const { signIn, verifyCode } = useSession();

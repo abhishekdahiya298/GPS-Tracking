@@ -146,7 +146,12 @@ describe("load paperwork", () => {
     const auth = { authorization: `Bearer ${phone.token}` };
     const dp = (docId: string, load = id) => ({ params: Promise.resolve({ id: load, docId }) });
     // A second, wrong photo to take back.
-    expect((await driverPwPOST(upload("/x", auth, { itemKey: "delivery_pod", method: "camera" }, PNG, "blurry.png"), p(id))).status).toBe(201);
+    const sentNow = await driverPwPOST(upload("/x", auth, { itemKey: "delivery_pod", method: "camera" }, PNG, "blurry.png"), p(id));
+    expect(sentNow.status).toBe(201);
+    // The answer to an upload already lists what was sent, so the app shows View and Remove at once.
+    const afterUpload = (await sentNow.json()) as { items: { key: string; files: { id: string; mine: boolean }[] }[] };
+    expect(afterUpload.items.find((i) => i.key === "delivery_pod")!.files).toHaveLength(2);
+    expect(afterUpload.items.find((i) => i.key === "delivery_pod")!.files.every((f) => f.mine)).toBe(true);
     const docs = await getDb().select().from(schema.loadDocuments).where(and(eq(schema.loadDocuments.loadId, id), isNull(schema.loadDocuments.deletedAt)));
     expect(docs).toHaveLength(2);
     const wrong = docs.find((d) => d.fileName === "blurry.png")!;

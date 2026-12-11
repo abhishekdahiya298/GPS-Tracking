@@ -83,7 +83,8 @@ export default function VehicleDocuments() {
             </Card>
           </>
         )}
-        <Text style={docStyles.note}>{`Registration, insurance and permits are added on the website: Vehicles › ${label} › Vehicle paperwork. Drivers on this vehicle can open them.`}</Text>
+        {/* With no documents the empty note above already says where they are added. */}
+        {list && list.length > 0 ? <Text style={docStyles.note}>{`Registration, insurance and permits are added on the website: Vehicles › ${label} › Vehicle paperwork. Drivers on this vehicle can open them.`}</Text> : null}
         {unavailable ? null : <ServiceRecords side="owner" vehicleId={id} canAdd={can("vehicles.update")} canRemoveAny={can("vehicles.update")} refreshKey={seen} onAdd={() => router.push({ pathname: "/vehicle-service/[id]", params: { id, name: label } })} />}
       </ScrollView>
     </View>

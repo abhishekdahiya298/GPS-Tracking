@@ -125,6 +125,7 @@ export function StopFields({ kind, name, numberLabel, value, onChange, near }: {
     <>
       <PlaceField label="Address" a11yLabel={`${name} address`} value={value.place} onChange={(place) => onChange({ place })} near={near} />
       <BigSwitch
+        small
         label={`${name}: appointment or no appointment`}
         value={fcfs ? "fcfs" : "appt"}
         onChange={(v) => onChange(v === "fcfs" ? { fcfs: true } : { fcfs: false, until: null })}

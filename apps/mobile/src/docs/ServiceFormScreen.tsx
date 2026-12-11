@@ -2,6 +2,7 @@
  * Add a repair or service (N6b owner app, N7b driver app): what was done, when, what it cost,
  * where, the odometer, a note, and the invoice or receipt (scan, photo or file; optional).
  */
+import { latinDigits } from "@rio-gps/core/digits";
 import { SERVICE_KINDS, SERVICE_KIND_WORDS, type ServiceKind } from "@rio-gps/core/vehicle-service";
 import { toWallTime } from "@rio-gps/core/timezones";
 import { Ionicons } from "@expo/vector-icons";
@@ -46,7 +47,17 @@ export function ServiceFormScreen({ side, vehicleId, vehicleName, timeZone }: { 
 
   return (
     <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
-      <Stack.Screen options={{ title: `Add to ${vehicleName}` }} />
+      <Stack.Screen
+        options={{
+          title: `Add to ${vehicleName}`,
+          // Same as New load and Edit load: a form that slides up always has a Cancel in the corner.
+          headerLeft: () => (
+            <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel">
+              <Text style={styles.cancel}>Cancel</Text>
+            </Pressable>
+          )
+        }}
+      />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Pressable onPress={() => setKindOpen(true)} style={styles.pick} accessibilityRole="button" accessibilityLabel={`What kind: ${kindLabel(form.kind)}. Change`}>
           <Ionicons name="construct-outline" size={18} color={colors.mutedForeground} />
@@ -57,10 +68,10 @@ export function ServiceFormScreen({ side, vehicleId, vehicleName, timeZone }: { 
           <Ionicons name="chevron-down" size={18} color={colors.mutedForeground} />
         </Pressable>
         <Field label="What was done" value={form.title} onChangeText={(title) => set({ title })} placeholder="Brake chamber replaced" maxLength={100} />
-        <Field label="Date (YYYY-MM-DD)" value={form.servicedOn} onChangeText={(servicedOn) => set({ servicedOn })} placeholder={today} keyboardType="numbers-and-punctuation" maxLength={10} icon="calendar-outline" />
+        <Field label="Date (YYYY-MM-DD)" value={form.servicedOn} onChangeText={(servicedOn) => set({ servicedOn: latinDigits(servicedOn) })} placeholder={today} keyboardType="numbers-and-punctuation" maxLength={10} icon="calendar-outline" />
         <View style={styles.pair}>
           <View style={styles.flex}>
-            <Field label="Cost (optional)" value={form.cost} onChangeText={(cost) => set({ cost })} placeholder="1240.50" keyboardType="decimal-pad" maxLength={12} icon="cash-outline" />
+            <Field label="Cost (optional)" value={form.cost} onChangeText={(cost) => set({ cost: latinDigits(cost) })} placeholder="1240.50" keyboardType="decimal-pad" maxLength={12} icon="cash-outline" />
           </View>
           <View style={styles.currency}>
             <Text style={styles.pickLabel}>Currency</Text>
@@ -68,7 +79,7 @@ export function ServiceFormScreen({ side, vehicleId, vehicleName, timeZone }: { 
           </View>
         </View>
         <Field label="Shop or vendor (optional)" value={form.vendor} onChangeText={(vendor) => set({ vendor })} placeholder="Where it was done" maxLength={100} icon="business-outline" />
-        <Field label="Odometer in km (optional)" value={form.odometer} onChangeText={(odometer) => set({ odometer })} placeholder="412300" keyboardType="number-pad" maxLength={7} icon="speedometer-outline" />
+        <Field label="Odometer in km (optional)" value={form.odometer} onChangeText={(odometer) => set({ odometer: latinDigits(odometer) })} placeholder="412300" keyboardType="number-pad" maxLength={7} icon="speedometer-outline" />
         <Field label="Note (optional)" value={form.note} onChangeText={(note) => set({ note })} placeholder="Anything to remember" multiline maxLength={500} />
         {file ? (
           <View style={styles.file}>
@@ -95,6 +106,7 @@ const styles = themed(() => ({
   wrap: { flex: 1, backgroundColor: colors.canvas },
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl * 2 },
   flex: { flex: 1, minWidth: 0 },
+  cancel: { fontSize: 15, color: colors.foreground, fontWeight: "600", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, overflow: "hidden", backgroundColor: colors.muted },
   pair: { flexDirection: "row", gap: space.md, alignItems: "flex-end" },
   currency: { width: 132, gap: 6 },
   pick: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 56, paddingHorizontal: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.background },

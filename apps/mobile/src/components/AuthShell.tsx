@@ -4,6 +4,7 @@
  * driver photo on driver screens, the truck for fleets and brokers), then one white card that
  * overlaps the banner. Fits small phones and the keyboard. Entrances animate on the native driver.
  */
+import { latinDigits } from "@rio-gps/core/digits";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -301,7 +302,7 @@ export function CodeBoxes({ value, onChange, tone = FLEET_TONE, autoFocus }: { v
       <TextInput
         ref={input}
         value={value}
-        onChangeText={(v) => onChange(v.replace(/\D/g, "").slice(0, 6))}
+        onChangeText={(v) => onChange(latinDigits(v).replace(/\D/g, "").slice(0, 6))}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         autoComplete="one-time-code"

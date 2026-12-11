@@ -24,7 +24,13 @@ Owner's request of 2026-12-11; app screens approved on the mobile canvas page "6
 - App live map: Vehicles | Drivers switch, driver pins, small card that slides up (canvas N11 / N12). App Vehicles filter sheet (N5b); cleaner app load and driver cards with Team / FCFS tags (N1, N1b, N10).
 - Extra stops: the FCFS switch is on the first pickup and final delivery in the web dialog; extra stops keep it when set from the app.
 - Load packet PDF and customer tracking page: say "No appointment (FCFS)" with the open hours.
-- Check the new app screens on a phone or simulator, then store build 3.1.0 (owner).
+- Store build 3.1.0 (owner). Must include the simulator fixes below.
+
+**iPhone simulator check (2026-12-11, local demo data, owner account and driver account):** loads list chips and sorts, New load (FCFS, team driver), finished-load edit, archive, company document upload, vehicle service records (owner and driver, with a receipt photo), driver photo, driver paperwork view and remove all work. Not walked through on the simulator: creating a load to the end, the map tab, a broker account. Found and fixed (`fix/mobile-v31-simulator-findings`):
+- **File picker never opened on iPhone** from the new "where is the file" sheet (company document, service receipt, driver photo): the camera / photos / Files screen was asked for while the sheet was still closing. `FileSourceSheet` now waits for the sheet to go.
+- **Numbers typed on a Hindi, Punjabi or Arabic keyboard were refused or dropped** (service cost "Enter the cost as an amount"; the mobile number field stayed empty). New core `latinDigits`, used by `parseServiceCost`, the phone rules (`checkPhone`, `nationalDigits`, `formatNational`), code boxes, date and odometer fields, and the server's odometer check.
+- **Just-sent driver paperwork had no View / Remove until the screen was reopened**: the upload answer (`POST /api/driver-app/loads/:id/paperwork`) now lists the files like GET.
+- "Appointment | No appointment (FCFS)" switch wrapped onto two uneven lines: one centred line (`BigSwitch small`). Add-a-repair form got its Cancel button. The vehicle documents page said the same sentence twice when empty.
 
 ## UI rules bugs fixed (dialogs fit 1366×768, dark mode contrast, copy) · 2026-12-11 (PR open on release/2026-12-11; web deploy only)
 Fixes U-1 to U-7 from the UI rules suite (`apps/web/e2e/ui-rules.spec.ts`, root CLAUDE.md rule 9); its `KNOWN` list is now empty, so every customer group (Fleet / Broker × Org Admin / Dispatcher / Viewer × light / dark) and the console pass.

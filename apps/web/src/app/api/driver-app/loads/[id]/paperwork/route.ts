@@ -84,7 +84,9 @@ export async function POST(request: Request, { params }: Params) {
       driverId: auth.driverId
     });
     const pw = await loadPaperwork(organizationId, id, auth.driverId);
-    return NextResponse.json(driverView(pw, canAddFuelReceipt), { status: 201, headers: NO_STORE });
+    // With the files, like GET: the app shows this answer straight away, and the driver must see
+    // (and be able to open or take back) what they have just sent without pulling to refresh.
+    return NextResponse.json(driverView(pw, canAddFuelReceipt, await driverSentDocs(organizationId, id, auth.driverId)), { status: 201, headers: NO_STORE });
   } catch (err) {
     return errorResponse(err, { route: "driver_app.paperwork_upload" });
   }
