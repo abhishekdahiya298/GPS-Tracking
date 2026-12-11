@@ -599,7 +599,7 @@ async function syncPhoneAssignment(organizationId: string, phoneDeviceId: string
 // ---------- what the driver app shows ----------
 
 export interface DriverMeDto {
-  driver: { id: string; name: string; phone: string | null; email: string | null; licenseNumber: string | null; licenseExpiresOn: string | null };
+  driver: { id: string; name: string; phone: string | null; email: string | null; licenseNumber: string | null; licenseExpiresOn: string | null; /** Set when the driver has a picture (GET /driver-app/me/photo?v=). */ photoVersion?: number | null };
   /** This company's link to the driver: pending until the driver accepts. */
   link: "pending" | "active" | "declined" | "left" | "self";
   /** Companies waiting for the driver to accept. */
@@ -663,7 +663,7 @@ export async function driverMe(signIn: DriverAuth): Promise<DriverMeDto> {
   const auth = await settleDriverSession(signIn);
   const db = getDb();
   const [r] = await db
-    .select({ id: schema.drivers.id, name: schema.drivers.name, phone: schema.drivers.phone, email: schema.drivers.email, lic: schema.drivers.licenseNumber, licExp: schema.drivers.licenseExpiresOn, link: schema.drivers.appLink, orgId: schema.organizations.id, orgName: schema.organizations.name, orgPhone: schema.organizations.contactPhone })
+    .select({ id: schema.drivers.id, name: schema.drivers.name, phone: schema.drivers.phone, email: schema.drivers.email, lic: schema.drivers.licenseNumber, licExp: schema.drivers.licenseExpiresOn, photoKey: schema.drivers.photoKey, photoAt: schema.drivers.photoUpdatedAt, link: schema.drivers.appLink, orgId: schema.organizations.id, orgName: schema.organizations.name, orgPhone: schema.organizations.contactPhone })
     .from(schema.drivers)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.drivers.organizationId))
     .where(and(eq(schema.drivers.id, auth.driverId), eq(schema.drivers.organizationId, auth.organizationId)));
@@ -683,7 +683,7 @@ export async function driverMe(signIn: DriverAuth): Promise<DriverMeDto> {
   // An independent driver (no company yet) belongs to a hidden home: show RIO GPS, not that name.
   const self = r.link === "self";
   return {
-    driver: { id: r.id, name: r.name, phone: r.phone, email: r.email, licenseNumber: r.lic, licenseExpiresOn: r.licExp ? String(r.licExp).slice(0, 10) : null },
+    driver: { id: r.id, name: r.name, phone: r.phone, email: r.email, licenseNumber: r.lic, licenseExpiresOn: r.licExp ? String(r.licExp).slice(0, 10) : null, photoVersion: r.photoKey && r.photoAt ? r.photoAt.getTime() : null },
     link: r.link as DriverMeDto["link"],
     pendingRequests,
     companiesSharing,

@@ -97,6 +97,8 @@ export interface DriverRow {
   licenseNumber: string | null;
   licenseExpiresOn: string | null;
   status: "active" | "inactive";
+  /** Set when the driver has a picture: its version, for GET /api/drivers/{id}/photo?v={photoVersion}. */
+  photoVersion: number | null;
   notes: string | null;
   assignedAt: string | null;
   vehicle: {
@@ -291,6 +293,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
         licenseNumber: (r.license_number as string | null) ?? null,
         licenseExpiresOn: r.license_expires_on ? String(r.license_expires_on).slice(0, 10) : null,
         status: r.status as "active" | "inactive",
+        photoVersion: r.photo_key && r.photo_updated_at ? new Date(r.photo_updated_at as string).getTime() : null,
         notes: (r.notes as string | null) ?? null,
         assignedAt: r.assigned_at ? new Date(r.assigned_at as string).toISOString() : null,
         link: { state: (r.app_link as DriverRow["link"]["state"]) ?? "active", at: r.app_link_at ? new Date(r.app_link_at as string).toISOString() : null },

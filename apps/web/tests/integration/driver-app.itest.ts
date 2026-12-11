@@ -29,6 +29,9 @@ import { GET as ownerServiceGET, POST as ownerServicePOST } from "@/app/api/vehi
 import { DELETE as ownerServiceDELETE, GET as ownerServiceFileGET } from "@/app/api/vehicles/[id]/service-records/[recordId]/route";
 import { GET as driverServiceGET, POST as driverServicePOST } from "@/app/api/driver-app/vehicles/[id]/service-records/route";
 import { DELETE as driverServiceDELETE, GET as driverServiceFileGET, POST as driverServiceTicket } from "@/app/api/driver-app/vehicles/[id]/service-records/[recordId]/route";
+import { DELETE as photoDELETE, GET as photoGET, POST as photoPOST } from "@/app/api/driver-app/me/photo/route";
+import { GET as companyPhotoGET } from "@/app/api/drivers/[id]/photo/route";
+import { GET as driverGET } from "@/app/api/drivers/[id]/route";
 import { GET as listTruckAssignments } from "@/app/api/driver-app/vehicle-documents/route";
 import { GET as listTruckDocuments } from "@/app/api/driver-app/vehicles/[id]/documents/route";
 import { GET as viewTruckDocument, POST as ticketTruckDocument } from "@/app/api/driver-app/vehicles/[id]/documents/[docId]/route";
@@ -211,6 +214,35 @@ describe("driver app", () => {
       await db.update(schema.drivers).set({ vehicleId, appLink: driver!.appLink }).where(eq(schema.drivers.id, driverId));
       await db.update(schema.subscriptions).set({ planId: sub!.planId, planName: sub!.planName }).where(eq(schema.subscriptions.id, sub!.id));
     }
+  });
+
+  it("the driver sets their picture; their company sees it, another company does not; the driver removes it", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+    const send = (bytes: Uint8Array<ArrayBuffer>, type: string) => {
+      const f = new FormData();
+      f.set("file", new Blob([bytes], { type }), "me");
+      return photoPOST(new Request(`${BASE}/x`, { method: "POST", headers: { authorization: `Bearer ${token}`, "x-forwarded-for": "198.51.100.7" }, body: f }));
+    };
+    expect((await photoGET(app("GET", "/api/driver-app/me/photo"))).status).toBe(404);
+    expect((await send(new TextEncoder().encode("%PDF-1.4 not a photo") as Uint8Array<ArrayBuffer>, "application/pdf")).status).toBe(400);
+    const set = await send(png as Uint8Array<ArrayBuffer>, "image/png");
+    expect(set.status).toBe(201);
+    const me = (await set.json()) as { driver: { photoVersion: number | null } };
+    expect(me.driver.photoVersion).toBeGreaterThan(0);
+    const own = await photoGET(app("GET", "/api/driver-app/me/photo"));
+    expect(own.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await own.arrayBuffer())).toEqual(png);
+    // The company: on the driver row, and the file itself.
+    const row = (await (await driverGET(web("GET", `/api/drivers/${driverId}`), params(driverId))).json()) as { driver: { photoVersion: number | null } };
+    expect(row.driver.photoVersion).toBe(me.driver.photoVersion);
+    expect((await companyPhotoGET(web("GET", `/api/drivers/${driverId}/photo`), params(driverId))).status).toBe(200);
+    // Someone else's driver id, or no sign-in: nothing.
+    expect((await companyPhotoGET(web("GET", "/x"), params("00000000-0000-4000-8000-000000000000"))).status).toBe(404);
+    expect((await companyPhotoGET(new Request(`${BASE}/x`), params(driverId))).status).toBe(401);
+    // Replacing keeps one file; removing clears it for the company too.
+    expect((await send(png as Uint8Array<ArrayBuffer>, "image/png")).status).toBe(201);
+    expect((await photoDELETE(app("DELETE", "/api/driver-app/me/photo"))).status).toBe(200);
+    expect((await companyPhotoGET(web("GET", "/x"), params(driverId))).status).toBe(404);
   });
 
   it("vehicle paperwork accepts iPhone photos (HEIC/HEIF) like the file picker says, and refuses other files plainly", async () => {
