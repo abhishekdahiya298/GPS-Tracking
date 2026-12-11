@@ -1,3 +1,4 @@
+import { latinDigits } from "@rio-gps/core/digits";
 import { driverCanDeleteServiceRecord, parseServiceCost, SERVICE_KINDS, serviceTotals } from "@rio-gps/core/vehicle-service";
 import { getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, isNull } from "drizzle-orm";
@@ -30,6 +31,7 @@ export const ServiceRecordInput = z.object({
     .trim()
     .max(9)
     .optional()
+    .transform((v) => (v ? latinDigits(v) : v))
     .refine((v) => !v || /^\d{1,7}$/.test(v), "Enter the odometer as a whole number"),
   note: z.string().trim().max(500).optional()
 });

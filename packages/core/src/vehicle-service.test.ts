@@ -16,6 +16,11 @@ describe("driverCanDeleteServiceRecord", () => {
 });
 
 describe("service cost", () => {
+  it("reads an amount typed on a Hindi, Punjabi or Arabic keyboard", () => {
+    expect(parseServiceCost("१२०")).toBe(12000);
+    expect(parseServiceCost("੧,੨੪੦.੫")).toBe(124050);
+    expect(parseServiceCost("١٢٤٠٫٥٠")).toBe(124050);
+  });
   it("formats cents", () => {
     expect(formatServiceCost(124050)).toBe("$1,240.50");
     expect(formatServiceCost(8000)).toBe("$80.00");

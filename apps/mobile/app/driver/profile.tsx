@@ -1,3 +1,4 @@
+import { latinDigits } from "@rio-gps/core/digits";
 import { useRouter } from "expo-router";
 import { displayPhone } from "@rio-gps/core/phone";
 import { useState } from "react";
@@ -48,7 +49,7 @@ export default function EditProfile() {
         <Field label="Your name" icon="person-outline" value={form.name} onChangeText={(v) => set("name", v)} autoComplete="name" textContentType="name" />
         <Field label="Email (for sign-in codes)" icon="mail-outline" value={form.email} onChangeText={(v) => set("email", v)} autoComplete="email" keyboardType="email-address" autoCapitalize="none" textContentType="emailAddress" />
         <Field label="Driver's licence number" icon="card-outline" value={form.licenseNumber} onChangeText={(v) => set("licenseNumber", v)} autoCapitalize="characters" />
-        <Field label="Licence expires (YYYY-MM-DD)" icon="calendar-outline" value={form.licenseExpiresOn} onChangeText={(v) => set("licenseExpiresOn", v)} keyboardType="numbers-and-punctuation" placeholder="2027-05-31" />
+        <Field label="Licence expires (YYYY-MM-DD)" icon="calendar-outline" value={form.licenseExpiresOn} onChangeText={(v) => set("licenseExpiresOn", latinDigits(v))} keyboardType="numbers-and-punctuation" placeholder="2027-05-31" />
         <View style={styles.readonly}>
           <Text style={styles.roLabel}>Mobile number</Text>
           <Text style={styles.roValue}>{me.driver.phone ? displayPhone(me.driver.phone) : "Not set"}</Text>

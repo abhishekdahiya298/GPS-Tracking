@@ -3,6 +3,7 @@
  * One set of rules for the server, the website and the app, so a number is checked the same
  * way everywhere: as it's typed, on Save, and again on the server.
  */
+import { latinDigits } from "./digits.js";
 
 export type PhoneCountry = "CA" | "US";
 
@@ -31,6 +32,7 @@ export type PhoneCheck =
 
 /** Just the ten national digits, or what there is of them so far (a leading +1 / 1 is dropped). */
 export function nationalDigits(raw: string): string {
+  raw = latinDigits(raw);
   let d = raw.replace(/\D/g, "");
   if ((raw.trim().startsWith("+") || d.length === 11) && d.startsWith("1")) d = d.slice(1);
   return d.slice(0, 10);
@@ -49,7 +51,8 @@ export function countryOfAreaCode(area: string): PhoneCountry | null {
  * country is still accepted and `country` in the answer says which one it is.
  */
 export function checkPhone(raw: string): PhoneCheck {
-  const s = raw.trim();
+  // A Hindi, Punjabi or Arabic keyboard types its own digits: read them as 0-9 first.
+  const s = latinDigits(raw).trim();
   if (!s) return { ok: false, error: "Enter a mobile number.", incomplete: true };
   if (/[a-z]/i.test(s.replace(/\s*(ext|x)\.?\s*\d+$/i, ""))) return { ok: false, error: "Use digits only, like (416) 555-0142." };
   if (s.startsWith("+") && !s.replace(/\D/g, "").startsWith("1")) return { ok: false, error: "RIO GPS works with Canada and US numbers (+1) for now." };
@@ -70,7 +73,7 @@ export function checkPhone(raw: string): PhoneCheck {
 
 /** (416) 555-0142, building up as digits are typed. */
 export function formatNational(digits: string): string {
-  const d = digits.replace(/\D/g, "").slice(0, 10);
+  const d = latinDigits(digits).replace(/\D/g, "").slice(0, 10);
   if (d.length <= 3) return d.length ? `(${d}` : "";
   if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
   return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;

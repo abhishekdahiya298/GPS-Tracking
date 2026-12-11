@@ -3,9 +3,12 @@
  * what was captured (the first file), ready to upload. Used wherever the app adds a document.
  */
 import { useState } from "react";
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
 import { camera, files, photos, scan, type Captured } from "../driver/capture";
 import { OptionSheet, type SheetOption } from "./OptionSheet";
+
+/** How long the option sheet takes to slide away before another screen can open over the app. */
+const SHEET_CLOSE_MS = Platform.OS === "ios" ? 500 : 150;
 
 type Source = "scan" | "camera" | "photos" | "files";
 
@@ -22,6 +25,10 @@ export function FileSourceSheet({ visible, title, note, onClose, onFile, only }:
     if (busy) return;
     setBusy(true);
     try {
+      // The sheet closes as the row is tapped. iPhone cannot open the camera, the photo library or
+      // Files while that sheet is still sliding away: the picker never shows and nothing happens.
+      // So wait until the sheet has gone before opening it.
+      await new Promise((done) => setTimeout(done, SHEET_CLOSE_MS));
       const got = source === "scan" ? await scan() : source === "camera" ? await camera() : source === "photos" ? await photos() : await files();
       if (got[0]) onFile(got[0]);
     } catch (e) {

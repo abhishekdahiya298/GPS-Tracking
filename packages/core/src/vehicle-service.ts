@@ -7,6 +7,7 @@
  * the road; the company can remove any of them, the driver only their own and only for a day,
  * so a wrong photo can be fixed but the company's history is not rewritten later.
  */
+import { latinDigits } from "./digits.js";
 export const SERVICE_KINDS = ["repair", "service", "tires", "inspection", "fuel", "tow", "other"] as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[number];
 
@@ -37,9 +38,9 @@ export function formatServiceCost(costCents: number | null | undefined): string 
   return `${costCents < 0 ? "-" : ""}$${whole}.${cents}`;
 }
 
-/** Cents from what a person typed ("1,240.5", "$80", "80.00"); null when empty; NaN when not an amount. */
+/** Cents from what a person typed ("1,240.5", "$80", "80.00", "१२०"); null when empty; NaN when not an amount. */
 export function parseServiceCost(text: string | null | undefined): number | null {
-  const t = (text ?? "").replace(/[$,\s]/g, "");
+  const t = latinDigits(text ?? "").replace(/[$,\s]/g, "");
   if (!t) return null;
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(t)) return Number.NaN;
   return Math.round(Number(t) * 100);

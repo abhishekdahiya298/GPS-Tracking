@@ -1,3 +1,4 @@
+import { latinDigits } from "@rio-gps/core/digits";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ApiError } from "@/api";
@@ -8,7 +9,7 @@ import { PopIn } from "@/components/motion";
 import { ErrorNote, Field } from "@/components/ui";
 import { driver } from "@/driver/api";
 
-const looksLikePhone = (s: string) => !s.includes("@") && s.replace(/\D/g, "").length >= 10;
+const looksLikePhone = (s: string) => !s.includes("@") && latinDigits(s).replace(/\D/g, "").length >= 10;
 
 /**
  * Forgot password (sign-in v2), one screen for everyone. A driver account with an email gets a
