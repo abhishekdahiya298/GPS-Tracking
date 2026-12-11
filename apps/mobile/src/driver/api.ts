@@ -105,8 +105,8 @@ export interface LoadRequest {
   from: { id: string; name: string; phone: string | null };
   intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
   stopIndex?: number;
-  pickup: { timeZone?: string; name: string | null; address: string; appointmentAt: string | null };
-  delivery: { timeZone?: string; name: string | null; address: string; appointmentAt: string | null };
+  pickup: { timeZone?: string; name: string | null; address: string; appointmentAt: string | null; fcfs?: boolean; windowEndAt?: string | null };
+  delivery: { timeZone?: string; name: string | null; address: string; appointmentAt: string | null; fcfs?: boolean; windowEndAt?: string | null };
   notes: string | null;
   askedAt: string;
   pickupNumber?: string | null;

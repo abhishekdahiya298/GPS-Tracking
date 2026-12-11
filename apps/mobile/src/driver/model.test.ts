@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, type DriverLoad } from "./model";
+import { stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -401,5 +401,21 @@ describe("sharingStartAction", () => {
   });
   it("keeps a registered task on iOS", () => {
     expect(sharingStartAction(true, false, "ios")).toBe("keep");
+  });
+});
+
+describe("no appointment (FCFS) stops in the driver app", () => {
+  const stop = { name: "Acme DC", address: "100 Front St W, Toronto, ON", lat: 43.6453, lon: -79.3806 };
+  const now = Date.parse("2026-12-09T17:00:00Z");
+  it("says the open hours, not an appointment", () => {
+    expect(stopExpectsText({ ...stop, appointmentAt: "2026-12-11T12:00:00Z", fcfs: true, windowEndAt: "2026-12-11T20:00:00Z" }, now)).toBe("No appointment (FCFS) · Fri, Dec 11 · open 7:00 AM – 3:00 PM EST");
+    expect(stopExpectsText({ ...stop, appointmentAt: null, fcfs: true }, now)).toBe("No appointment (FCFS)");
+    expect(stopExpectsText({ ...stop, appointmentAt: "2026-12-11T12:00:00Z" }, now)).toMatch(/^Appointment Fri, Dec 11 · 7:00 AM EST/);
+    expect(stopExpectsText({ ...stop, appointmentAt: null }, now)).toBeNull();
+  });
+  it("is late only after the place closes; never with no closing time", () => {
+    expect(stopDeadlineAt({ appointmentAt: "2026-12-11T12:00:00Z" })).toBe("2026-12-11T12:00:00Z");
+    expect(stopDeadlineAt({ appointmentAt: "2026-12-11T12:00:00Z", fcfs: true, windowEndAt: "2026-12-11T20:00:00Z" })).toBe("2026-12-11T20:00:00Z");
+    expect(stopDeadlineAt({ appointmentAt: "2026-12-11T12:00:00Z", fcfs: true })).toBeNull();
   });
 });
