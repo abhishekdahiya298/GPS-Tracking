@@ -130,12 +130,14 @@ function Screens() {
         <Stack.Screen name="driver-detail/[id]" options={{ ...pushed, title: "Driver" }} />
         <Stack.Screen name="driver-docs/[id]" options={{ ...pushed, title: "Driver documents" }} />
         <Stack.Screen name="vehicle-docs/[id]" options={{ ...pushed, title: "Documents" }} />
+        <Stack.Screen name="vehicle-service/[id]" options={{ ...pushed, title: "Add a repair or service", presentation: "modal" }} />
       </Stack.Protected>
       <Stack.Protected guard={driverIn && setupDone}>
         <Stack.Screen name="(driver)" />
         <Stack.Screen name="driver/request" options={{ presentation: "modal" }} />
         <Stack.Screen name="driver/record" options={{ ...pushed, title: "Companies" }} />
         <Stack.Screen name="driver/truck-documents" options={{ ...pushed, title: "Truck documents" }} />
+        <Stack.Screen name="driver/truck-service" options={{ ...pushed, title: "Add a repair or service", presentation: "modal" }} />
         <Stack.Screen name="driver/paperwork" options={{ ...pushed, title: "Paperwork" }} />
         <Stack.Screen name="driver/load" options={{ ...pushed, title: "Load" }} />
         <Stack.Screen name="driver/deliver" options={{ ...pushed, title: "Delivery" }} />

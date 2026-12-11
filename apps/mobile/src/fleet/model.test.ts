@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { compassPoint, coordsText, countByFilter, displayName, fleetState, freshnessLine, hasStaleFix, selectDevices, sheetFacts, sheetHeadline, statusLine, timeAgo, vehicleFacts, type FleetDevice } from "./model";
+import { compassPoint, coordsText, countByFilter, displayName, fleetState, freshnessLine, hasStaleFix, selectDevices, sheetFacts, sheetHeadline, statusLine, timeAgo, untrackedVehicles, vehicleFacts, type FleetDevice } from "./model";
 
 const NOW = Date.parse("2026-10-09T12:00:00Z");
 const ago = (s: number) => new Date(NOW - s * 1000).toISOString();
@@ -203,4 +203,24 @@ it("follows the website: a driving truck silent 15 min is No signal; a parked fi
   const parked = { connectivity: "online" as const, lastSeenAt: ago(10), location: loc(0, 180), vehicle: truck };
   expect(fleetState(parked, now)).toBe("stopped");
   expect(hasStaleFix(parked, now)).toBe(false);
+});
+
+describe("vehicles with no tracker", () => {
+  const dev = (vehicleId: string) => ({ deviceId: `d-${vehicleId}`, model: null, name: null, deviceStatus: "active", vehicle: { id: vehicleId, name: "x", licensePlate: null, type: "truck" }, connectivity: "online" as const, lastSeenAt: null, location: null });
+  const list = [
+    { id: "1", name: "Truck 10", licensePlate: "ABC 123", type: "truck", devices: [{ id: "t1" }] },
+    { id: "2", name: "Truck 9", licensePlate: null, type: "truck", devices: [] },
+    { id: "3", name: "Trailer 2", licensePlate: "TRL 2", type: "trailer" },
+    { id: "4", name: "Truck 11", licensePlate: null, type: "truck", devices: [] },
+    { id: "5", name: "Old truck", licensePlate: null, type: "truck", devices: [], status: "inactive" }
+  ];
+  it("lists the vehicles with no tracker and nothing on the map, A to Z", () => {
+    expect(untrackedVehicles(list, []).map((v) => v.name)).toEqual(["Trailer 2", "Truck 9", "Truck 11"]);
+  });
+  it("leaves out a vehicle followed by its driver's phone", () => {
+    expect(untrackedVehicles(list, [dev("4")]).map((v) => v.id)).toEqual(["3", "2"]);
+  });
+  it("searches by name or plate", () => {
+    expect(untrackedVehicles(list, [], "trl").map((v) => v.id)).toEqual(["3"]);
+  });
 });
