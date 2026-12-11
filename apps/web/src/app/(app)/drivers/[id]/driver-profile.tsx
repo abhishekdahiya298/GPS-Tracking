@@ -98,7 +98,7 @@ export function DriverProfile({
       {/* Header card */}
       <Card className="mb-4 flex flex-wrap items-center gap-4 p-5">
         <span className="relative">
-          <DriverAvatar name={d.name} className="size-16 text-xl" />
+          <DriverAvatar name={d.name} photo={{ id: d.id, version: d.photoVersion }} className="size-16 text-xl" />
           <span className="absolute bottom-0.5 right-0.5 size-4 rounded-full border-[3px] border-background" style={{ background: driving ? "#15803d" : app.color }} />
         </span>
         <div className="min-w-0 flex-1">

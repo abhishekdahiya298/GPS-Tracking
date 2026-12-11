@@ -69,8 +69,9 @@ export function DocumentRow({
   meta?: ReactNode;
   /** Local day key "YYYY-MM-DD". */
   expiresOn?: string | null;
-  viewHref: string;
-  downloadHref: string;
+  /** Left out for a record with no file (a service record without a receipt): no View / Download. */
+  viewHref?: string;
+  downloadHref?: string;
   /** Image URL for photos; PDFs show a file icon. */
   thumbnail?: string | null;
   /** Controls between the text and the actions (e.g. "In packet" switch). */
@@ -83,14 +84,20 @@ export function DocumentRow({
   const [confirming, setConfirming] = useState(false);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-background px-3 py-2.5">
-      <a href={viewHref} target="_blank" rel="noreferrer" tabIndex={-1} aria-hidden="true" className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-primary-soft text-primary">
-        {thumbnail ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />
-        ) : (
+      {viewHref ? (
+        <a href={viewHref} target="_blank" rel="noreferrer" tabIndex={-1} aria-hidden="true" className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-primary-soft text-primary">
+          {thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />
+          ) : (
+            <FileText className="size-5" />
+          )}
+        </a>
+      ) : (
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
           <FileText className="size-5" />
-        )}
-      </a>
+        </span>
+      )}
       <div className="grid min-w-0 flex-1 basis-32 gap-0.5">
         <b className="truncate text-sm font-semibold" title={title}>
           {title}
@@ -104,12 +111,16 @@ export function DocumentRow({
       </div>
       {extra}
       <span className="ml-auto flex shrink-0 items-center gap-0.5">
-        <Action label={`View ${title}`} href={viewHref}>
-          <Eye aria-hidden="true" />
-        </Action>
-        <Action label={`Download ${title}`} href={downloadHref} download>
-          <Download aria-hidden="true" />
-        </Action>
+        {viewHref && (
+          <Action label={`View ${title}`} href={viewHref}>
+            <Eye aria-hidden="true" />
+          </Action>
+        )}
+        {downloadHref && (
+          <Action label={`Download ${title}`} href={downloadHref} download>
+            <Download aria-hidden="true" />
+          </Action>
+        )}
         {onRemove && (
           <Action label={`Remove ${title}`} danger disabled={busy} onClick={() => setConfirming(true)}>
             <Trash2 aria-hidden="true" />

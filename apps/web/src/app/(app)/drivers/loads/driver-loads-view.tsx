@@ -164,6 +164,14 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
               )}
             </span>
           )}
+          {/* Team load and no-appointment stops, as on the app's load cards. */}
+          {(l.coDriverPhone || l.pickup.fcfs || l.delivery.fcfs || l.archivedAt) && (
+            <span className="mt-0.5 flex flex-wrap gap-1">
+              {l.coDriverPhone && <span className="rounded-full bg-primary-soft px-1.5 py-px text-2xs font-semibold text-primary" title={`Team load with ${l.coDriverName ?? "a second driver"}`}>Team</span>}
+              {(l.pickup.fcfs || l.delivery.fcfs) && <span className="rounded-full bg-muted px-1.5 py-px text-2xs font-semibold text-foreground" title="No appointment: first come, first served">FCFS</span>}
+              {l.archivedAt && <span className="rounded-full bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">Archived</span>}
+            </span>
+          )}
         </div>
       )
     },
@@ -198,6 +206,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
               {broker && l.carrierName && <span className="text-2xs font-semibold text-muted-foreground [overflow-wrap:anywhere]">{l.carrierName}</span>}
               <b className="text-ui [overflow-wrap:anywhere]">{name}</b>
               {l.driverPhone && l.driverPhone !== name && <span className="text-2xs tabular-nums text-muted-foreground">{l.driverPhone}</span>}
+              {l.coDriverPhone && <span className="text-2xs text-muted-foreground [overflow-wrap:anywhere]">+ {l.coDriverName ?? l.coDriverPhone} (team)</span>}
               <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                 {l.trackingMode === "vehicle" ? <Cpu className="size-3 shrink-0" aria-hidden="true" /> : <Smartphone className="size-3 shrink-0" aria-hidden="true" />}
                 <span className="[overflow-wrap:anywhere]">{l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} tracker` : "Driver's phone"}</span>
