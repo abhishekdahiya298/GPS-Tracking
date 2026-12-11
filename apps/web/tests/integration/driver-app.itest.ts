@@ -25,6 +25,10 @@ import { POST as phoneVerifyPOST } from "@/app/api/driver-app/phone/verify/route
 import { POST as accountDeletePOST } from "@/app/api/driver-app/account/delete/route";
 
 import { POST as uploadVehicleDocument } from "@/app/api/vehicles/[id]/documents/route";
+import { GET as ownerServiceGET, POST as ownerServicePOST } from "@/app/api/vehicles/[id]/service-records/route";
+import { DELETE as ownerServiceDELETE, GET as ownerServiceFileGET } from "@/app/api/vehicles/[id]/service-records/[recordId]/route";
+import { GET as driverServiceGET, POST as driverServicePOST } from "@/app/api/driver-app/vehicles/[id]/service-records/route";
+import { DELETE as driverServiceDELETE, GET as driverServiceFileGET, POST as driverServiceTicket } from "@/app/api/driver-app/vehicles/[id]/service-records/[recordId]/route";
 import { GET as listTruckAssignments } from "@/app/api/driver-app/vehicle-documents/route";
 import { GET as listTruckDocuments } from "@/app/api/driver-app/vehicles/[id]/documents/route";
 import { GET as viewTruckDocument, POST as ticketTruckDocument } from "@/app/api/driver-app/vehicles/[id]/documents/[docId]/route";
@@ -141,6 +145,68 @@ describe("driver app", () => {
       await db.update(schema.drivers).set({ vehicleId: null }).where(eq(schema.drivers.id, driverId));
       expect((await get()).status).toBe(404);
       expect((await view()).status).toBe(404);
+    } finally {
+      await db.update(schema.drivers).set({ vehicleId, appLink: driver!.appLink }).where(eq(schema.drivers.id, driverId));
+      await db.update(schema.subscriptions).set({ planId: sub!.planId, planName: sub!.planName }).where(eq(schema.subscriptions.id, sub!.id));
+    }
+  });
+
+  it("service and repair records: the driver adds from the road, the company sees costs and removes any; a driver only their own for a day", async () => {
+    const db = getDb();
+    const [sub] = await db.select().from(schema.subscriptions).where(and(eq(schema.subscriptions.organizationId, orgId), isNull(schema.subscriptions.endedAt)));
+    const carrier = (await listPlans()).find(plan => plan.name === "RIO Fleet")!;
+    const [driver] = await db.select().from(schema.drivers).where(eq(schema.drivers.id, driverId));
+    await db.update(schema.subscriptions).set({ planId: carrier.id, planName: carrier.name }).where(eq(schema.subscriptions.id, sub!.id));
+    await db.update(schema.drivers).set({ appLink: "active" }).where(eq(schema.drivers.id, driverId));
+    type Rec = { id: string; title: string; costCents: number | null; hasFile: boolean; addedBy: { kind: string; name: string | null }; canDelete?: boolean };
+    const form = (fields: Record<string, string>, file = true) => {
+      const f = new FormData();
+      for (const [k, v] of Object.entries(fields)) f.set(k, v);
+      if (file) f.set("file", new Blob(["%PDF-1.4 invoice"], { type: "application/pdf" }), "invoice.pdf");
+      return f;
+    };
+    const asDriver = (method: string, body?: FormData) => new Request(`${BASE}/x`, { method, headers: { authorization: `Bearer ${token}`, "x-forwarded-for": "198.51.100.7" }, body });
+    const asOwner = (method: string, body?: FormData) => new Request(`${BASE}/x`, { method, headers: { origin: BASE, cookie }, body });
+    const rec = (recordId: string) => ({ params: Promise.resolve({ id: vehicleId, recordId }) });
+    try {
+      // The driver adds a repair with its receipt.
+      const added = await driverServicePOST(asDriver("POST", form({ kind: "repair", title: "Brake chamber replaced", servicedOn: "2026-12-10", cost: "1,240.50", vendor: "401 Truck Repair", odometerKm: "412300" })), params(vehicleId));
+      expect(added.status).toBe(201);
+      const mine = ((await added.json()) as { records: Rec[]; totals: Record<string, number> });
+      expect(mine.records).toMatchObject([{ title: "Brake chamber replaced", costCents: 124050, hasFile: true, addedBy: { kind: "driver", name: "Priya Nair" }, canDelete: true }]);
+      expect(mine.totals).toEqual({ CAD: 124050 });
+      // Plain refusals: a wrong amount, a wrong date, a file that is not a photo or PDF.
+      expect((await driverServicePOST(asDriver("POST", form({ title: "Oil", servicedOn: "2026-12-10", cost: "abc" }, false)), params(vehicleId))).status).toBe(400);
+      expect((await driverServicePOST(asDriver("POST", form({ title: "Oil", servicedOn: "2026-02-30" }, false)), params(vehicleId))).status).toBe(400);
+      const bad = form({ title: "Oil", servicedOn: "2026-12-10" }, false);
+      bad.set("file", new Blob(["hello"], { type: "text/plain" }), "x.txt");
+      expect((await driverServicePOST(asDriver("POST", bad), params(vehicleId))).status).toBe(400);
+      // The company adds one without a file, sees both with the total, and opens the driver's receipt.
+      expect((await ownerServicePOST(asOwner("POST", form({ kind: "service", title: "Oil change", servicedOn: "2026-12-01", cost: "380", currency: "CAD" }, false)), params(vehicleId))).status).toBe(201);
+      const all = (await (await ownerServiceGET(asOwner("GET"), params(vehicleId))).json()) as { records: Rec[]; totals: Record<string, number> };
+      expect(all.records.map((r) => r.title)).toEqual(["Brake chamber replaced", "Oil change"]);
+      expect(all.totals).toEqual({ CAD: 162050 });
+      const [byDriver, byTeam] = all.records as [Rec, Rec];
+      expect(await (await ownerServiceFileGET(asOwner("GET"), rec(byDriver.id))).text()).toBe("%PDF-1.4 invoice");
+      expect((await ownerServiceFileGET(asOwner("GET"), rec(byTeam.id))).status).toBe(404);
+      // The driver opens their receipt with a ticket, sees the company's record but can't remove it.
+      const { ticket } = (await (await driverServiceTicket(asDriver("POST"), rec(byDriver.id))).json()) as { ticket: string };
+      expect(await (await driverServiceFileGET(new Request(`${BASE}/x?ticket=${ticket}`), rec(byDriver.id))).text()).toBe("%PDF-1.4 invoice");
+      const seen = (await (await driverServiceGET(asDriver("GET"), params(vehicleId))).json()) as { records: Rec[] };
+      expect(seen.records.find((r) => r.id === byTeam.id)).toMatchObject({ canDelete: false });
+      expect((await driverServiceDELETE(asDriver("DELETE"), rec(byTeam.id))).status).toBe(400);
+      // After a day the driver's own record is the company's history.
+      await db.update(schema.vehicleServiceRecords).set({ createdAt: new Date(Date.now() - 25 * 3_600_000) }).where(eq(schema.vehicleServiceRecords.id, byDriver.id));
+      expect((await driverServiceDELETE(asDriver("DELETE"), rec(byDriver.id))).status).toBe(400);
+      await db.update(schema.vehicleServiceRecords).set({ createdAt: new Date() }).where(eq(schema.vehicleServiceRecords.id, byDriver.id));
+      expect((await driverServiceDELETE(asDriver("DELETE"), rec(byDriver.id))).status).toBe(200);
+      // The company removes any record.
+      expect((await ownerServiceDELETE(asOwner("DELETE"), rec(byTeam.id))).status).toBe(200);
+      expect(((await (await ownerServiceGET(asOwner("GET"), params(vehicleId))).json()) as { records: Rec[] }).records).toEqual([]);
+      // Not this driver's truck any more: nothing to see or add.
+      await db.update(schema.drivers).set({ vehicleId: null }).where(eq(schema.drivers.id, driverId));
+      expect((await driverServiceGET(asDriver("GET"), params(vehicleId))).status).toBe(404);
+      expect((await driverServicePOST(asDriver("POST", form({ title: "Tire", servicedOn: "2026-12-10" }, false)), params(vehicleId))).status).toBe(404);
     } finally {
       await db.update(schema.drivers).set({ vehicleId, appLink: driver!.appLink }).where(eq(schema.drivers.id, driverId));
       await db.update(schema.subscriptions).set({ planId: sub!.planId, planName: sub!.planName }).where(eq(schema.subscriptions.id, sub!.id));
