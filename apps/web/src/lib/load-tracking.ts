@@ -1,4 +1,5 @@
 import { estimateLoadEta, etaPositionFresh, isLoadEnded, isLoadTracking, LOAD_STALE_MINUTES, advanceRoute, orderedStops, type LoadEventType, type LoadStatus } from "@rio-gps/core/loads";
+import { deadlineStops, deliveryDeadline, pickupDeadline } from "./load-deadlines";
 import { appointmentStatus, shouldAlertAppointment, stopAtIndex, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { stopZone } from "@rio-gps/core/stop-time";
 import type { LoadAlertType } from "@rio-gps/core";
@@ -215,8 +216,8 @@ export async function updateLoadsForDevicePosition(device: { id: string; organiz
 const LOAD_CHECK_LOCK_KEY = 72_610_026;
 
 /** The next stop's appointment when it is late or missed and worth an alert (core shouldAlertAppointment), else null. */
-export function lateAppointment(r: Pick<LoadRow, "status" | "stopIndex" | "intermediateStops" | "pickupAppointmentAt" | "deliveryAppointmentAt">, etaAt: Date | null, now: Date): AppointmentStatus | null {
-  const a = appointmentStatus({ status: r.status, stopIndex: r.stopIndex, pickup: { appointmentAt: r.pickupAppointmentAt }, delivery: { appointmentAt: r.deliveryAppointmentAt }, intermediateStops: r.intermediateStops, eta: etaAt ? { at: etaAt } : null }, now);
+export function lateAppointment(r: Pick<LoadRow, "status" | "stopIndex" | "intermediateStops" | "pickupAppointmentAt" | "deliveryAppointmentAt"> & Partial<Pick<LoadRow, "pickupFcfs" | "pickupWindowEndAt" | "deliveryFcfs" | "deliveryWindowEndAt">>, etaAt: Date | null, now: Date): AppointmentStatus | null {
+  const a = appointmentStatus({ status: r.status, stopIndex: r.stopIndex, pickup: { appointmentAt: pickupDeadline(r) }, delivery: { appointmentAt: deliveryDeadline(r) }, intermediateStops: deadlineStops(r.intermediateStops), eta: etaAt ? { at: etaAt } : null }, now);
   return shouldAlertAppointment(a) ? a : null;
 }
 
@@ -274,9 +275,9 @@ export async function runLoadChecks(now = new Date()): Promise<number> {
               r.status,
               { latitude: r.lastLat, longitude: r.lastLon },
               r.lastPositionAt,
-              { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt },
-              { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt },
-              r.intermediateStops[r.stopIndex - 1]
+              { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: pickupDeadline(r) },
+              { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: deliveryDeadline(r) },
+              deadlineStops(r.intermediateStops)[r.stopIndex - 1]
             )
           : null;
       const appt = lateAppointment(r, raw ? raw.eta : null, now);

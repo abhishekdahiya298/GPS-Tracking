@@ -213,15 +213,36 @@ describe("loads: driver tracking end to end (driver app)", () => {
     const [row] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, id));
     expect(row!.endedAt).not.toBeNull();
     // Ended loads cannot be edited.
-    expect((await loadPATCH(req("PATCH", `/api/loads/${id}`, "dispatch", { notes: "x" }), p(id))).status).toBe(400);
+    // A finished load: its details can still be corrected, the record of the trip cannot.
+    expect((await loadPATCH(req("PATCH", `/api/loads/${id}`, "dispatch", { notes: "x" }), p(id))).status).toBe(200);
+    expect((await loadPATCH(req("PATCH", `/api/loads/${id}`, "dispatch", { driverName: "Other" }), p(id))).status).toBe(400);
   });
 
-  it("the ended filter lists it; deleting removes positions and timeline", async () => {
-    const ended = (await (await listGET(req("GET", "/api/loads?filter=ended", "dispatch"))).json()) as { loads: { id: string }[] };
-    expect(ended.loads.map((l) => l.id)).toContain(id);
-    expect((await loadDELETE(req("DELETE", `/api/loads/${id}`, "dispatch"), p(id))).status).toBe(200);
+  it("the ended filter lists it; a load that ran is archived, not deleted", async () => {
+    const list = async () => ((await (await listGET(req("GET", "/api/loads?filter=ended", "dispatch"))).json()) as { loads: { id: string; canDelete?: boolean }[] }).loads;
+    expect((await list()).find((l) => l.id === id)).toMatchObject({ canDelete: false });
+    // It ran (accepted, positions): the company's history stays.
+    const del = await loadDELETE(req("DELETE", `/api/loads/${id}`, "dispatch"), p(id));
+    expect(del.status).toBe(409);
+    expect(((await del.json()) as { error: { message: string } }).error.message).toMatch(/archive/i);
     const [{ n }] = (await getDb().execute(sql`select count(*)::int as n from load_pings where load_id = ${id}`)) as unknown as [{ n: number }];
-    expect(n).toBe(0);
+    expect(n).toBeGreaterThan(0);
+    // Archived: off the everyday lists, still readable, and it comes back.
+    expect((await statusPOST(req("POST", `/api/loads/${id}/status`, "viewer", { action: "archive" }), p(id))).status).toBe(403);
+    const archived = await statusPOST(req("POST", `/api/loads/${id}/status`, "dispatch", { action: "archive" }), p(id));
+    expect(archived.status).toBe(200);
+    expect(((await archived.json()) as { archivedAt: string | null }).archivedAt).not.toBeNull();
+    expect((await list()).map((l) => l.id)).not.toContain(id);
+    expect((await loadGET(req("GET", `/api/loads/${id}`, "dispatch"), p(id))).status).toBe(200);
+    expect((await statusPOST(req("POST", `/api/loads/${id}/status`, "dispatch", { action: "restore" }), p(id))).status).toBe(200);
+    expect((await list()).map((l) => l.id)).toContain(id);
+  });
+
+  it("a load that never started can be deleted for good; an active load can't be archived", async () => {
+    const { json } = await create("dispatch", newLoad({ reference: "L-DEL-1" }));
+    expect((await statusPOST(req("POST", `/api/loads/${json.id}/status`, "dispatch", { action: "archive" }), p(json.id))).status).toBe(409);
+    expect((await loadDELETE(req("DELETE", `/api/loads/${json.id}`, "dispatch"), p(json.id))).status).toBe(200);
+    expect((await loadGET(req("GET", `/api/loads/${json.id}`, "dispatch"), p(json.id))).status).toBe(404);
   });
 });
 
@@ -375,4 +396,62 @@ it("tracks mixed stops in order and only ends after the last delivery", async ()
   expect(await ping(second, 5)).toBe("at_pickup");
   expect(await ping(DELIVERY, 6)).toBe("at_delivery");
   expect(await ping({ ...DELIVERY, ...north(DELIVERY, 2000) }, 7)).toBe("delivered");
+});
+
+describe("loads: no appointment (FCFS), team drivers, Today / This week", () => {
+  const hours = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+  type Dto = { id: string; late: boolean; pickup: { fcfs?: boolean; windowEndAt?: string | null; appointmentAt: string | null }; coDriverName?: string | null; coDriverPhone?: string | null; canDelete?: boolean };
+  const get = async (id: string) => (await (await loadGET(req("GET", `/api/loads/${id}`, "dispatch"), p(id))).json()) as Dto;
+
+  it("an appointment that passed is late; an FCFS stop is not late while the place is open", async () => {
+    const appt = await create("dispatch", newLoad({ reference: "L-APPT", pickup: { ...PICKUP, appointmentAt: hours(-2) } }));
+    expect((await get(appt.json.id)).late).toBe(true);
+    const fcfs = await create("dispatch", newLoad({ reference: "L-FCFS", pickup: { ...PICKUP, appointmentAt: hours(-2), fcfs: true, windowEndAt: hours(4) } }));
+    expect(fcfs.res.status).toBe(201);
+    const dto = await get(fcfs.json.id);
+    expect(dto.late).toBe(false);
+    expect(dto.pickup).toMatchObject({ fcfs: true });
+    expect(dto.pickup.windowEndAt).not.toBeNull();
+    // No closing time given: never late.
+    const open = await create("dispatch", newLoad({ reference: "L-FCFS-OPEN", pickup: { ...PICKUP, appointmentAt: hours(-30), fcfs: true } }));
+    expect((await get(open.json.id)).late).toBe(false);
+    // Back to an appointment: the window is dropped and the passed time counts again.
+    const back = await loadPATCH(req("PATCH", `/api/loads/${fcfs.json.id}`, "dispatch", { pickup: { ...PICKUP, appointmentAt: hours(-2), fcfs: false } }), p(fcfs.json.id));
+    expect(back.status).toBe(200);
+    expect(await get(fcfs.json.id)).toMatchObject({ late: true, pickup: { fcfs: false, windowEndAt: null } });
+  });
+
+  it("refuses open hours that end before they start", async () => {
+    const bad = await create("dispatch", newLoad({ reference: "L-FCFS-BAD", pickup: { ...PICKUP, appointmentAt: hours(5), fcfs: true, windowEndAt: hours(2) } }));
+    expect(bad.res.status).toBe(400);
+  });
+
+  it("a team load has a second driver: a different person, changed or removed by an edit", async () => {
+    const same = await create("dispatch", newLoad({ reference: "L-TEAM-X", coDriverName: "Sam Again", coDriverPhone: "(416) 555-0123" }));
+    expect(same.res.status).toBe(400);
+    const team = await create("dispatch", newLoad({ reference: "L-TEAM", coDriverName: "Manpreet Kaur", coDriverPhone: "(416) 555-0177" }));
+    expect(team.res.status).toBe(201);
+    expect(await get(team.json.id)).toMatchObject({ coDriverName: "Manpreet Kaur", coDriverPhone: "+14165550177" });
+    // Either driver's phone feeds the load once it is under way; both are the load's drivers.
+    const [row] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, team.json.id));
+    expect([row!.driverPhone, row!.coDriverPhone]).toEqual(["+14165550123", "+14165550177"]);
+    const off = await loadPATCH(req("PATCH", `/api/loads/${team.json.id}`, "dispatch", { coDriverPhone: null }), p(team.json.id));
+    expect(off.status).toBe(200);
+    expect(await get(team.json.id)).toMatchObject({ coDriverName: null, coDriverPhone: null });
+    // Another company can't read or change it.
+    expect((await loadPATCH(req("PATCH", `/api/loads/${team.json.id}`, "bob", { coDriverPhone: "(416) 555-0199" }), p(team.json.id))).status).toBe(404);
+  });
+
+  it("Today holds today's work only; next week's pickup waits for its week", async () => {
+    const { listLoadsPage, parseLoadListQuery } = await import("@/lib/load-list");
+    const [org] = await getDb().select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.slug, "broker-a"));
+    const soon = await create("dispatch", newLoad({ reference: "L-WIN-NOW", pickup: { ...PICKUP, appointmentAt: hours(-0.02) } }));
+    const far = await create("dispatch", newLoad({ reference: "L-WIN-FAR", pickup: { ...PICKUP, appointmentAt: hours(24 * 9) } }));
+    const refs = async (when: string) => (await listLoadsPage(org!.id, parseLoadListQuery({ when, pageSize: "100" }), "America/Toronto")).items.map((l) => l.id);
+    const today = await refs("today");
+    expect(today).toContain(soon.json.id);
+    expect(today).not.toContain(far.json.id);
+    expect(await refs("week")).not.toContain(far.json.id);
+    expect(await refs("any")).toContain(far.json.id);
+  });
 });

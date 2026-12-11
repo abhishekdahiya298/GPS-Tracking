@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { IntermediateStop } from "@rio-gps/core/loads";
-import { draftsFrom, finalTitle, mainStopPatch, firstPickupTitle, isUnderWay, moveStop, newStop, openOf, popDelivery, reachedText, removeStop, routeOrder, stopTitles, stopsComplete, stopsPayload } from "./stops";
+import { draftsFrom, fcfsFields, fcfsProblem, finalTitle, mainStopPatch, firstPickupTitle, isUnderWay, moveStop, newStop, openOf, popDelivery, reachedText, removeStop, routeOrder, stopTitles, stopsComplete, stopsPayload } from "./stops";
+import { NO_TEAM, teamPayload } from "./team";
 
 const stop = (kind: "pickup" | "delivery", n: number, over: Partial<IntermediateStop> = {}): IntermediateStop => ({
   kind,
@@ -135,5 +136,39 @@ describe("mainStopPatch", () => {
     const p = mainStopPatch({ place: { ...place, address: "9 King St, Guelph, ON", latitude: 43.55 }, at: null, number: "" }, orig);
     expect(p).toMatchObject({ address: "9 King St, Guelph, ON", appointmentAt: null });
     expect(p && "radiusM" in p).toBe(false);
+  });
+});
+
+describe("no appointment (FCFS) and team driver", () => {
+  const place = { name: "Acme DC", address: "100 Front St W, Toronto, ON", latitude: 43.6453, longitude: -79.3806, timeZone: null };
+  const orig = { latitude: 43.6453, longitude: -79.3806, address: "100 Front St W, Toronto, ON", appointmentAt: "2026-12-11T12:00:00.000Z", radiusM: 800 };
+  const at = new Date("2026-12-11T12:00:00Z");
+  it("an appointment clears any window; FCFS sends its closing time", () => {
+    expect(fcfsFields({ fcfs: false, until: new Date("2026-12-11T20:00:00Z") })).toEqual({ fcfs: false, windowEndAt: null });
+    expect(fcfsFields({ fcfs: true, until: new Date("2026-12-11T20:00:00Z") })).toEqual({ fcfs: true, windowEndAt: "2026-12-11T20:00:00.000Z" });
+    expect(fcfsFields({})).toEqual({ fcfs: false, windowEndAt: null });
+  });
+  it("nothing changed sends nothing; switching to FCFS sends the stop and keeps its radius", () => {
+    expect(mainStopPatch({ place, at, number: "" }, orig)).toBeNull();
+    expect(mainStopPatch({ place, at, number: "", fcfs: true, until: new Date("2026-12-11T20:00:00Z") }, orig)).toMatchObject({ fcfs: true, windowEndAt: "2026-12-11T20:00:00.000Z", radiusM: 800, appointmentAt: "2026-12-11T12:00:00.000Z" });
+    expect(mainStopPatch({ place, at, number: "", fcfs: true, until: null }, { ...orig, fcfs: true, windowEndAt: null })).toBeNull();
+  });
+  it("a chosen time zone alone is a change", () => {
+    expect(mainStopPatch({ place: { ...place, timeZone: "America/Chicago" }, at, number: "" }, orig)).toMatchObject({ timeZone: "America/Chicago" });
+  });
+  it("says in plain words when the open hours are wrong", () => {
+    expect(fcfsProblem({ fcfs: true, at, until: new Date("2026-12-11T20:00:00Z") })).toBeNull();
+    expect(fcfsProblem({ fcfs: true, at, until: new Date("2026-12-11T11:00:00Z") })).toMatch(/after/);
+    expect(fcfsProblem({ fcfs: true, at: null, until: new Date("2026-12-11T11:00:00Z") })).toMatch(/opens/);
+    expect(fcfsProblem({ fcfs: false, at, until: new Date("2026-12-11T11:00:00Z") })).toBeNull();
+  });
+  it("extra stops carry the switch to the server", () => {
+    const rows = [{ ...newStop(1, "delivery", { place, at, number: "", fcfs: true, until: new Date("2026-12-11T20:00:00Z") }) }];
+    expect(stopsPayload(rows)[0]).toMatchObject({ fcfs: true, windowEndAt: "2026-12-11T20:00:00.000Z" });
+  });
+  it("the second driver: none, a real number, or a wrong one", () => {
+    expect(teamPayload(NO_TEAM)).toEqual({ coDriverName: null, coDriverPhone: null });
+    expect(teamPayload({ name: " Manpreet ", phone: "(416) 555-0177" })).toEqual({ coDriverName: "Manpreet", coDriverPhone: "+14165550177" });
+    expect(teamPayload({ name: null, phone: "12" })).toBe("bad");
   });
 });

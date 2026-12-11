@@ -20,8 +20,13 @@ export interface StopPlace {
 /** The first pickup or the final delivery as the form holds it. */
 export interface MainStop {
   place: StopPlace | null;
+  /** The appointment, or for a "no appointment (FCFS)" stop when the place opens. */
   at: Date | null;
   number: string;
+  /** No appointment (first come, first served). Left out on stops made before 3.1: an appointment. */
+  fcfs?: boolean;
+  /** FCFS only: when the place closes. */
+  until?: Date | null;
 }
 
 export interface StopDraft extends MainStop {
@@ -48,6 +53,8 @@ export function draftsFrom(stops: readonly IntermediateStop[], status?: LoadStat
     place: { name: s.name ?? null, address: s.address, latitude: s.latitude, longitude: s.longitude, timeZone: s.timeZone ?? null },
     at: s.appointmentAt ? new Date(s.appointmentAt) : null,
     number: s.number ?? "",
+    fcfs: s.fcfs === true,
+    until: s.fcfs && s.windowEndAt ? new Date(s.windowEndAt) : null,
     radiusM: s.radiusM,
     fixed: i < reached,
     ...(i < reached ? { routeIndex: i + 1 } : {})
@@ -83,6 +90,8 @@ export const newStop = (id: number, kind: StopKind, from?: MainStop): StopDraft 
   place: from?.place ?? null,
   at: from?.at ?? null,
   number: from?.number ?? "",
+  fcfs: from?.fcfs ?? false,
+  until: from?.until ?? null,
   radiusM: LOAD_RADIUS_DEFAULT_M,
   fixed: false
 });
@@ -94,7 +103,7 @@ export const newStop = (id: number, kind: StopKind, from?: MainStop): StopDraft 
 export function popDelivery(rows: readonly StopDraft[]): { rows: StopDraft[]; final: MainStop } | null {
   const last = openOf(rows, "delivery").at(-1);
   if (!last) return null;
-  return { rows: rows.filter((r) => r.id !== last.id), final: { place: last.place, at: last.at, number: last.number } };
+  return { rows: rows.filter((r) => r.id !== last.id), final: { place: last.place, at: last.at, number: last.number, fcfs: last.fcfs ?? false, until: last.until ?? null } };
 }
 
 /** "Pickup 2", "Delivery 1"… for each extra stop, numbered in route order (the first pickup is Pickup 1). */
@@ -124,8 +133,20 @@ export function stopsPayload(rows: readonly StopDraft[]): (IntermediateStop & { 
     kind: r.kind,
     radiusM: r.radiusM,
     appointmentAt: r.at?.toISOString() ?? null,
-    number: r.number.trim() || null
+    number: r.number.trim() || null,
+    ...fcfsFields(r)
   }));
+}
+
+/** What the server stores for the switch: FCFS with its closing time, or an appointment (window cleared). */
+export const fcfsFields = (m: Pick<MainStop, "fcfs" | "until">): { fcfs: boolean; windowEndAt: string | null } => ({ fcfs: m.fcfs === true, windowEndAt: m.fcfs ? m.until?.toISOString() ?? null : null });
+
+/** Plain words when the open hours are wrong (the server's rule, said before sending); null = fine. */
+export function fcfsProblem(m: Pick<MainStop, "fcfs" | "until" | "at">): string | null {
+  if (!m.fcfs || !m.until) return null;
+  if (!m.at) return "Choose when the place opens, or clear the closing time.";
+  if (m.until.getTime() <= m.at.getTime()) return "The closing time must be after the opening time.";
+  return null;
 }
 
 /** Every stop has an address. */
@@ -153,11 +174,13 @@ export function reachedText(kind: StopKind, routeIndex: number, events: readonly
  */
 export function mainStopPatch(
   m: MainStop,
-  orig: { latitude: number; longitude: number; address: string; appointmentAt: string | null; radiusM?: number }
-): (StopPlace & { timeZone: string | null; appointmentAt: string | null; radiusM?: number }) | null {
+  orig: { latitude: number; longitude: number; address: string; appointmentAt: string | null; radiusM?: number; timeZone?: string | null; fcfs?: boolean; windowEndAt?: string | null }
+): (StopPlace & { timeZone: string | null; appointmentAt: string | null; radiusM?: number; fcfs: boolean; windowEndAt: string | null }) | null {
   if (!m.place) return null;
   const samePlace = m.place.latitude === orig.latitude && m.place.longitude === orig.longitude && m.place.address === orig.address;
   const at = m.at?.toISOString() ?? null;
-  if (samePlace && at === orig.appointmentAt) return null;
-  return { ...m.place, timeZone: m.place.timeZone ?? null, appointmentAt: at, ...(samePlace && orig.radiusM ? { radiusM: orig.radiusM } : {}) };
+  const f = fcfsFields(m);
+  const sameZone = (m.place.timeZone ?? null) === (orig.timeZone ?? null);
+  if (samePlace && sameZone && at === orig.appointmentAt && f.fcfs === (orig.fcfs === true) && f.windowEndAt === (orig.fcfs ? orig.windowEndAt ?? null : null)) return null;
+  return { ...m.place, timeZone: m.place.timeZone ?? null, appointmentAt: at, ...f, ...(samePlace && orig.radiusM ? { radiusM: orig.radiusM } : {}) };
 }

@@ -37,7 +37,9 @@ export const LOAD_EVENT_TYPES = [
   "updated",
   "paperwork_added",
   "paperwork_reminder",
-  "packet_sent"
+  "packet_sent",
+  "archived",
+  "restored"
 ] as const;
 export type LoadEventType = (typeof LOAD_EVENT_TYPES)[number];
 
@@ -381,6 +383,9 @@ export interface IntermediateStop extends LoadStop {
   number?: string | null;
   /** Time zone chosen for this stop; absent = from the address (stopZone). */
   timeZone?: string | null;
+  /** No appointment (first come, first served): appointmentAt is when the place opens, windowEndAt when it closes. */
+  fcfs?: boolean;
+  windowEndAt?: string | null;
 }
 
 export function orderedStops<T>(pickup: T, middle: readonly (T & { kind: StopKind })[] | undefined, delivery: T) {
@@ -473,4 +478,67 @@ export function phoneLoadTurn(loads: readonly PhoneQueueLoad[]): { now: Set<stri
     .sort((a, b) => Number(b.status === "tracking") - Number(a.status === "tracking") || (ms(a.pickupAppointmentAt) ?? ms(a.createdAt)!) - (ms(b.pickupAppointmentAt) ?? ms(b.createdAt)!) || ms(a.createdAt)! - ms(b.createdAt)! || a.id.localeCompare(b.id));
   if (!underWay.length && waiting[0]) now.add(waiting[0].id);
   return { now, later: new Set(waiting.filter((l) => !now.has(l.id)).map((l) => l.id)) };
+}
+
+/**
+ * A stop with no appointment (first come, first served): the place takes trucks in arrival
+ * order while it is open. `appointmentAt` is then when it opens and `windowEndAt` when it closes.
+ */
+export interface StopTiming {
+  appointmentAt: Date | string | null | undefined;
+  fcfs?: boolean | null;
+  windowEndAt?: Date | string | null;
+}
+
+/**
+ * The time a stop is late against: the appointment, or for a first come, first served stop the
+ * end of its open hours. Null = nothing to be late for (no time given, or FCFS with no closing
+ * time), so the load is never shown as late for that stop.
+ */
+export function stopDeadline(s: StopTiming): Date | null {
+  const d = (v: Date | string | null | undefined) => (v == null ? null : typeof v === "string" ? new Date(v) : v);
+  return s.fcfs ? d(s.windowEndAt) : d(s.appointmentAt);
+}
+
+/** An FCFS window must end after it opens, on the same or the next day (a typo guard). */
+export function fcfsWindowProblem(s: StopTiming): string | null {
+  if (!s.fcfs || s.windowEndAt == null) return null;
+  const open = s.appointmentAt == null ? null : new Date(s.appointmentAt).getTime();
+  const close = new Date(s.windowEndAt).getTime();
+  if (open == null) return "Enter when the place opens, or leave both times empty";
+  if (close <= open) return "The closing time must be after the opening time";
+  if (close - open > 48 * 3_600_000) return "The open hours can be at most 2 days";
+  return null;
+}
+
+/** A team load has two equal drivers; both phones are the load's drivers. */
+export function loadDriverPhones(l: { driverPhone: string | null; coDriverPhone?: string | null }): string[] {
+  return [l.driverPhone, l.coDriverPhone ?? null].filter((p): p is string => !!p);
+}
+export const isLoadDriverPhone = (l: { driverPhone: string | null; coDriverPhone?: string | null }, phone: string | null | undefined) => !!phone && loadDriverPhones(l).includes(phone);
+
+/**
+ * What can still be changed on a finished load (delivered, cancelled, declined): its details and
+ * paperwork. Stops, times, the driver and the truck are the record of what happened and stay locked.
+ */
+export const ENDED_LOAD_EDITABLE = ["reference", "customerName", "carrierName", "pickupNumber", "deliveryNumber", "notes"] as const;
+export type EndedLoadField = (typeof ENDED_LOAD_EDITABLE)[number];
+
+/** The fields of a patch that a finished load refuses (empty = the patch is allowed). */
+export function endedLoadLockedFields(patch: Record<string, unknown>): string[] {
+  const ok = new Set<string>([...ENDED_LOAD_EDITABLE, "version"]);
+  return Object.keys(patch).filter((k) => patch[k] !== undefined && !ok.has(k));
+}
+
+/** Only finished loads can be archived (an active load belongs on the list). */
+export const canArchiveLoad = (l: { status: LoadStatus }) => isLoadEnded(l.status);
+
+/**
+ * A load can be deleted for good only if it never started: nobody accepted it and no position
+ * was recorded. A load that ran is part of the company's history (and of the plan's count), so
+ * it is archived instead.
+ */
+export function canDeleteLoad(l: { status: LoadStatus; acceptedAt: Date | string | null; hasPosition: boolean }): boolean {
+  if (l.acceptedAt || l.hasPosition) return false;
+  return l.status === "invited" || l.status === "cancelled" || l.status === "declined";
 }

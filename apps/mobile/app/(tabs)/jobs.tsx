@@ -12,9 +12,10 @@ import { loadsApi } from "@/loads/api";
 import { type DriverItem, type LoadSummary } from "@/loads/model";
 import { CountSegmented, FilterChipRow } from "@/components/chips";
 import { CarrierLoadCard, DriverCard, SearchWithWhen } from "@/loads/CarrierCards";
-import { driverChips, filterCarrierLoads, filterDrivers, inWhen, loadChips, type CarrierLoadFilter, type DriverFilter, type When } from "@/loads/carrierModel";
+import { driverChips, filterCarrierLoads, filterDrivers, inWhen, loadChips, sortCarrierLoads, type CarrierLoadFilter, type DriverFilter, type LoadSort, type When } from "@/loads/carrierModel";
+import { SortButton } from "@/loads/SortButton";
 import { BrokerLoadCard } from "@/loads/BrokerLoadCard";
-import { BROKER_FILTERS, brokerList, windowStart, type BrokerFilter, type LoadWindow } from "@/loads/brokerModel";
+import { BROKER_FILTERS, brokerList, loadsWindow, type BrokerFilter, type LoadWindow } from "@/loads/brokerModel";
 import { WhenPicker } from "@/loads/WhenPicker";
 import { Locked } from "@/loads/Locked";
 import { useRole } from "@/loads/RoleProvider";
@@ -68,6 +69,7 @@ function DriverAndLoad() {
   const [driverSearch, setDriverSearch] = useState("");
   const [loadSearch, setLoadSearch] = useState("");
   const [when, setWhen] = useState<When>("week");
+  const [sort, setSort] = useState<LoadSort>("soonest");
   useEffect(() => {
     if (params.side === "loads" || params.side === "drivers") setSide(params.side);
   }, [params.side]);
@@ -78,13 +80,15 @@ function DriverAndLoad() {
   const driverList = useMemo(() => drivers.data?.items ?? [], [drivers.data]);
   const moreDrivers = !!drivers.data && driverList.length < drivers.data.total;
   const loads = usePolled(() => loadsApi.list("all"));
+  // Archived loads are read only when their chip is open (they are off every other list).
+  const archived = usePolled(() => (loadFilter === "archived" ? loadsApi.archived() : Promise.resolve([] as LoadSummary[])), [loadFilter === "archived"]);
   const current = side === "drivers" ? drivers : loads;
-  const loadsInWindow = useMemo(() => (loads.data ?? []).filter((l) => inWhen(l, when, now, timeZone)), [loads.data, when, now, timeZone]);
+  const loadsInWindow = useMemo(() => [...(loads.data ?? []).filter((l) => inWhen(l, when, now, timeZone)), ...(archived.data ?? [])], [loads.data, archived.data, when, now, timeZone]);
   // No counts until each list has loaded: "All" with no number, never "All 0" (bug 18).
   const dChips = useMemo(() => driverChips(drivers.data ? driverList : null, now), [drivers.data, driverList, now]);
   const lChips = useMemo(() => loadChips(loads.data ? loadsInWindow : null), [loads.data, loadsInWindow]);
   const driverRows = useMemo(() => filterDrivers(driverList, driverFilter, driverSearch, now), [driverList, driverFilter, driverSearch, now]);
-  const loadRows = useMemo(() => filterCarrierLoads(loadsInWindow, loadFilter, loadSearch), [loadsInWindow, loadFilter, loadSearch]);
+  const loadRows = useMemo(() => sortCarrierLoads(filterCarrierLoads(loadsInWindow, loadFilter, loadSearch), sort), [loadsInWindow, loadFilter, loadSearch, sort]);
   const fmtSpeed = useCallback((k: number) => units.fmtSpeed(k), [units]);
   const openDriver = useCallback((id: string) => router.push({ pathname: "/driver-detail/[id]", params: { id } }), [router]);
   const openLoad = useCallback((id: string) => router.push({ pathname: "/load/[id]", params: { id } }), [router]);
@@ -93,7 +97,7 @@ function DriverAndLoad() {
 
   async function onPull() {
     setPulling(true);
-    await Promise.all([drivers.refresh(), loads.refresh()]);
+    await Promise.all([drivers.refresh(), loads.refresh(), archived.refresh()]);
     setPulling(false);
   }
 
@@ -120,6 +124,7 @@ function DriverAndLoad() {
           <FilterChipRow label="Show loads" options={lChips} value={loadFilter} onChange={setLoadFilter} />
         )}
       </View>
+      {side === "loads" ? <SortButton value={sort} onChange={setSort} /> : null}
     </ScreenHeader>
   );
 
@@ -197,18 +202,21 @@ function BrokerLoads() {
   const [filter, setFilter] = useState<BrokerFilter>("all");
   const [when, setWhen] = useState<LoadWindow>("week");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<LoadSort>("soonest");
   const [pulling, setPulling] = useState(false);
   const loads = usePolled(() => loadsApi.list("all"));
-  const all = loads.data ?? [];
-  // The week starts on Monday in the company's time zone (the website's rule); re-worked as the clock ticks.
-  const since = useMemo(() => windowStart(when, timeZone, new Date(now)), [when, timeZone, now]);
-  const { rows, counts } = useMemo(() => brokerList(all, { filter, q: search, since }), [all, filter, search, since]);
+  // Archived loads are read only when their chip is open (they are off every other list).
+  const archived = usePolled(() => (filter === "archived" ? loadsApi.archived() : Promise.resolve([] as LoadSummary[])), [filter === "archived"]);
+  const all = useMemo(() => [...(loads.data ?? []), ...(archived.data ?? [])], [loads.data, archived.data]);
+  // The week runs Monday to Sunday in the company's time zone (the website's rule); re-worked as the clock ticks.
+  const window = useMemo(() => loadsWindow(when, timeZone, new Date(now)), [when, timeZone, now]);
+  const { rows, counts } = useMemo(() => brokerList(all, { filter, q: search, window: filter === "archived" ? null : window, sort }), [all, filter, search, window, sort]);
   const open = useCallback((id: string) => router.push({ pathname: "/load/[id]", params: { id } }), [router]);
   const options = useMemo(() => BROKER_FILTERS.map((f) => ({ ...f, count: loads.data ? counts[f.key] : undefined })), [counts, loads.data]);
 
   async function onPull() {
     setPulling(true);
-    await loads.refresh();
+    await Promise.all([loads.refresh(), archived.refresh()]);
     setPulling(false);
   }
 
@@ -218,6 +226,7 @@ function BrokerLoads() {
       <View style={styles.chipRow}>
         <FilterChipRow label="Filters" options={options} value={filter} onChange={setFilter} />
       </View>
+      <SortButton value={sort} onChange={setSort} />
     </ScreenHeader>
   );
 

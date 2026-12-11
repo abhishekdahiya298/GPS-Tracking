@@ -12,7 +12,7 @@ import { useStopsLayout } from "@/lib/client/stops-layout";
  * driver panel and the vehicle page, prefilled with that driver and truck.
  */
 import { haversineMeters } from "@rio-gps/core/geo";
-import { loadDistance, LOAD_RADIUS_DEFAULT_M } from "@rio-gps/core/loads";
+import { fcfsWindowProblem, loadDistance, LOAD_RADIUS_DEFAULT_M } from "@rio-gps/core/loads";
 import { toWallTime } from "@rio-gps/core/timezones";
 import type { LoadSummaryDto } from "@/lib/loads";
 import Link from "next/link";
@@ -58,7 +58,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const first = driver.name.split(" ")[0] ?? driver.name;
   const placeOf = (s: LoadSummaryDto["pickup"]): Place => ({ name: s.name ?? "", address: s.address, latitude: s.latitude, longitude: s.longitude });
   const [reference, setReference] = useState(edit?.reference ?? "");
-  const [picking, setPicking] = useState<"pickup" | "delivery" | number | null>(null);
+  const [picking, setPicking] = useState<"pickup" | "delivery" | "pickup-close" | "delivery-close" | number | null>(null);
   const todayAt = (place: Parameters<typeof stopZone>[0]) => toWallTime(Date.now(), stopZone(place, t.timeZone)).slice(0, 10);
   const h24 = t.timeFormat === "24h";
   // Extra stops use the same time picker as the first pickup and the final delivery.
@@ -69,6 +69,16 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const [delivery, setDelivery] = useState<Place | null>(edit ? placeOf(edit.delivery) : null);
   const [pickupTz, setPickupTz] = useState<string | null>(edit?.pickup.timeZone ?? null);
   const [deliveryTz, setDeliveryTz] = useState<string | null>(edit?.delivery.timeZone ?? null);
+  // No appointment (FCFS): the time is when the place opens; `*Until` when it closes ("" = not given).
+  const [pickupFcfs, setPickupFcfs] = useState(edit?.pickup.fcfs === true);
+  const [deliveryFcfs, setDeliveryFcfs] = useState(edit?.delivery.fcfs === true);
+  const [pickupUntil, setPickupUntil] = useState(edit?.pickup.fcfs && edit.pickup.windowEndAt ? toWallTime(edit.pickup.windowEndAt, stopZone(edit.pickup, t.timeZone)) : "");
+  const [deliveryUntil, setDeliveryUntil] = useState(edit?.delivery.fcfs && edit.delivery.windowEndAt ? toWallTime(edit.delivery.windowEndAt, stopZone(edit.delivery, t.timeZone)) : "");
+  // Team load: a second, equal driver (mobile number; name optional).
+  const [coPhone, setCoPhone] = useState(edit?.coDriverPhone ?? "");
+  const [coName, setCoName] = useState(edit?.coDriverName ?? "");
+  // Shown when asked for (keeps the dialog within 1366×768) or when the load already has a second driver.
+  const [teamOpen, setTeamOpen] = useState(Boolean(edit?.coDriverPhone));
   const [pickupAt, setPickupAt] = useState(edit?.pickup.appointmentAt ? toWallTime(edit.pickup.appointmentAt, stopZone(edit.pickup, t.timeZone)) : "");
   const [deliveryAt, setDeliveryAt] = useState(edit?.delivery.appointmentAt ? toWallTime(edit.delivery.appointmentAt, stopZone(edit.delivery, t.timeZone)) : "");
   const canTracker = Boolean(driver.vehicle && driver.hasTracker);
@@ -109,10 +119,13 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     stopsCb.current?.(pickup, delivery, middle);
   }, [pickup, delivery, extra.rows]);
   const pickedStop = typeof picking === "number" ? extra.rows.find((r) => r.id === picking) : undefined;
-  const rawForTime = pickedStop ? pickedStop.place : picking === "pickup" ? pickup : delivery;
-  const tzForTime = pickedStop ? pickedStop.tz : picking === "pickup" ? pickupTz : deliveryTz;
+  // The FCFS closing time of a main stop is picked in its stop's zone, like its opening time.
+  const closing = picking === "pickup-close" || picking === "delivery-close";
+  const mainKey = picking === "pickup" || picking === "pickup-close" ? "pickup" : "delivery";
+  const rawForTime = pickedStop ? pickedStop.place : mainKey === "pickup" ? pickup : delivery;
+  const tzForTime = pickedStop ? pickedStop.tz : mainKey === "pickup" ? pickupTz : deliveryTz;
   const placeForTime = zoned(rawForTime, tzForTime);
-  const atForTime = pickedStop ? pickedStop.at : picking === "pickup" ? pickupAt : deliveryAt;
+  const atForTime = pickedStop ? pickedStop.at : picking === "pickup-close" ? pickupUntil : picking === "delivery-close" ? deliveryUntil : mainKey === "pickup" ? pickupAt : deliveryAt;
   const today = todayAt(placeForTime);
   const zone = stopAbbr(placeForTime, atForTime, t.timeZone);
 
@@ -125,7 +138,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   const missingMessage = () => newLoadMissing({ broker: Boolean(broker), editing: Boolean(edit), brokerPhone: bPhone, reference, pickup, delivery, noPhone, driverFirstName: first, extraStops: extra.rows.length });
   const missing = tried ? missingMessage() : null;
   // Any other message (server error, clock change, a stop without an address) clears when the form changes.
-  useClearOnChange([reference, pickup, delivery, pickupAt, deliveryAt, bPhone, follow, extra.incomplete, extra.invalidTime], () => setError(null));
+  useClearOnChange([reference, pickup, delivery, pickupAt, deliveryAt, pickupFcfs, deliveryFcfs, pickupUntil, deliveryUntil, coPhone, bPhone, follow, extra.incomplete, extra.invalidTime], () => setError(null));
   const shownError = missing ?? error;
 
   // One request per click: a double click (or Enter twice) while saving must not send the load twice.
@@ -144,14 +157,33 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     // The message itself is `missing` (derived from the fields, so it clears as they are filled).
     if (missingMessage() || !pickup || !delivery) return;
     const stop = (p: Place, at: string) => {
-      const tz = p === pickup ? pickupTz : deliveryTz;
-      return { name: p.name || null, address: p.address, latitude: p.latitude, longitude: p.longitude, googlePlaceId: p.googlePlaceId ?? null, radiusM: LOAD_RADIUS_DEFAULT_M, timeZone: tz, appointmentAt: at ? appointmentUtc(at, stopZone(zoned(p, tz), t.timeZone), p === pickup ? edit?.pickup.appointmentAt : edit?.delivery.appointmentAt).toISOString() : null };
+      const isPickup = p === pickup;
+      const tz = isPickup ? pickupTz : deliveryTz;
+      const zone = stopZone(zoned(p, tz), t.timeZone);
+      const fcfs = isPickup ? pickupFcfs : deliveryFcfs;
+      const until = isPickup ? pickupUntil : deliveryUntil;
+      return {
+        name: p.name || null, address: p.address, latitude: p.latitude, longitude: p.longitude, googlePlaceId: p.googlePlaceId ?? null, radiusM: LOAD_RADIUS_DEFAULT_M, timeZone: tz,
+        appointmentAt: at ? appointmentUtc(at, zone, isPickup ? edit?.pickup.appointmentAt : edit?.delivery.appointmentAt).toISOString() : null,
+        fcfs,
+        windowEndAt: fcfs && until ? appointmentUtc(until, zone).toISOString() : null
+      };
     };
+    const hours = [stop(pickup, pickupAt), stop(delivery, deliveryAt)].map((x) => fcfsWindowProblem(x)).find(Boolean);
+    if (hours) return setError(hours);
+    const co = coPhone.trim();
+    const team = edit
+      ? co !== (edit.coDriverPhone ?? "") || coName.trim() !== (edit.coDriverName ?? "")
+        ? { coDriverPhone: co || null, coDriverName: co ? coName.trim() || null : null }
+        : {}
+      : co
+        ? { coDriverPhone: co, coDriverName: coName.trim() || null }
+        : {};
     setBusy(true);
     setError(null);
     if (edit) {
       try {
-        await api(`/api/loads/${edit.id}`, { method: "PATCH", json: { customerName: customer.trim() || null, pickupNumber: pickupNumber.trim() || null, deliveryNumber: deliveryNumber.trim() || null, reference: reference.trim(), ...extra.payload(), ...(!extra.locked && { pickup: { ...stop(pickup, pickupAt), radiusM: edit.pickup.radiusM } }), delivery: { ...stop(delivery, deliveryAt), radiusM: edit.delivery.radiusM }, ...(typeof edit.version === "number" ? { version: edit.version } : {}) } });
+        await api(`/api/loads/${edit.id}`, { method: "PATCH", json: { ...team, customerName: customer.trim() || null, pickupNumber: pickupNumber.trim() || null, deliveryNumber: deliveryNumber.trim() || null, reference: reference.trim(), ...extra.payload(), ...(!extra.locked && { pickup: { ...stop(pickup, pickupAt), radiusM: edit.pickup.radiusM } }), delivery: { ...stop(delivery, deliveryAt), radiusM: edit.delivery.radiusM }, ...(typeof edit.version === "number" ? { version: edit.version } : {}) } });
         toast.success(`${reference.trim()} saved`);
         onCreated?.({ id: edit.id, reference: reference.trim() });
         onClose();
@@ -168,6 +200,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
         json: {
           reference: reference.trim(),
           ...(broker ? { driverName: bName.trim() || null, driverPhone: bPhone.trim(), carrierName: carrier.trim() || null } : { driverName: driver.name, driverPhone: driver.phone }),
+          ...team,
           trackingMode: broker ? "phone" : follow,
           customerName: customer.trim() || null,
           pickupNumber: pickupNumber.trim() || null,
@@ -224,9 +257,9 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
         <input id={`nl-${key}-no`} className={NUMBER_INPUT} value={isPickup ? pickupNumber : deliveryNumber} onChange={(e) => (isPickup ? setPickupNumber : setDeliveryNumber)(e.target.value)} maxLength={40} placeholder={isPickup ? "Pickup #" : "Delivery #"} />
         <div className={STOP_TIME_WIDE}>
           <Label htmlFor={`nl-${key}-at`} className="sr-only">
-            {isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
+            {(isPickup ? pickupFcfs : deliveryFcfs) ? `${isPickup ? "Pickup" : "Delivery"} opens` : isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
           </Label>
-          <DateTimeButton id={`nl-${key}-at`} value={at} today={todayAt(place)} h24={h24} placeholder={isPickup ? "Pickup time" : "Appointment"} onOpen={() => setPicking(key)} onClear={() => (isPickup ? setPickupAt("") : setDeliveryAt(""))} />
+          <DateTimeButton id={`nl-${key}-at`} value={at} today={todayAt(place)} h24={h24} placeholder={(isPickup ? pickupFcfs : deliveryFcfs) ? "Opens" : isPickup ? "Pickup time" : "Appointment"} onOpen={() => setPicking(key)} onClear={() => (isPickup ? setPickupAt("") : setDeliveryAt(""))} />
         </div>
       </div>
     );
@@ -318,6 +351,27 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                       Remove last delivery
                     </button>
                   )}
+                {/* No appointment (FCFS): the stop's time is when it opens; late only after it closes. */}
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-ui">
+                    {(["pickup", "delivery"] as const).map((k) => {
+                      const on = k === "pickup" ? pickupFcfs : deliveryFcfs;
+                      const until = k === "pickup" ? pickupUntil : deliveryUntil;
+                      const place = zoned(k === "pickup" ? pickup : delivery, k === "pickup" ? pickupTz : deliveryTz);
+                      return (
+                        <span key={k} className="flex items-center gap-2">
+                          <label className="flex cursor-pointer items-center gap-1.5">
+                            <input type="checkbox" className="accent-primary" checked={on} onChange={(e) => (k === "pickup" ? setPickupFcfs : setDeliveryFcfs)(e.target.checked)} />
+                            <span>
+                              {k === "pickup" ? "Pickup" : "Delivery"}: no appointment (FCFS)
+                            </span>
+                          </label>
+                          {on && (
+                            <DateTimeButton id={`nl-${k}-close`} className="w-44" value={until} today={todayAt(place)} h24={h24} placeholder="Closes (optional)" onOpen={() => setPicking(`${k}-close`)} onClear={() => (k === "pickup" ? setPickupUntil : setDeliveryUntil)("")} />
+                          )}
+                        </span>
+                      );
+                    })}
+                  </span>
                 </div>
                 {/* On the New load page the map beside the form says the distance. */}
                 {!inline && <p className="m-0 flex items-center gap-2 border-0 border-t border-dashed border-border pt-2 text-[12px]">
@@ -413,6 +467,24 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                   {follow === "phone" && !driver.hasApp && driver.phone && textBox(`${first}`, `${first} agreed to get texts about loads.`)}
                 </>
               )}
+              {/* Team load: a second driver, equal to the first (both see it in the app and send paperwork). */}
+              {teamOpen && <div className="grid items-end gap-2 sm:grid-cols-[auto_1fr_1fr]">
+                <span className="pb-2 text-ui font-medium">
+                  Team driver <span className="font-normal text-muted-foreground">(optional)</span>
+                </span>
+                <div className="grid gap-1">
+                  <Label htmlFor="nl-co-phone" className="sr-only">
+                    Second driver&apos;s mobile
+                  </Label>
+                  <PhoneInput id="nl-co-phone" name="coDriverPhone" autoComplete="off" defaultValue={edit?.coDriverPhone ?? ""} onChange={setCoPhone} placeholder="Second driver's mobile" />
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="nl-co-name" className="sr-only">
+                    Second driver&apos;s name
+                  </Label>
+                  <Input id="nl-co-name" value={coName} onChange={(e) => setCoName(e.target.value)} maxLength={80} placeholder="Second driver's name" disabled={!coPhone.trim()} />
+                </div>
+              </div>}
             </div>
             {/* The error sits above the buttons so it is never hidden. */}
             {shownError && (
@@ -428,6 +500,11 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 <span className="truncate">{edit ? `${first} sees the changes in the app.` : broker ? "The driver gets a request in the app and taps Accept." : driver.hasApp ? `Shows in ${first}'s app right away.` : follow === "vehicle" ? "Tracking starts on the truck's tracker." : `${first} doesn't have the app yet.`}</span>
               </span>
               <span className="flex-1" />
+              {!teamOpen && (
+                <button type="button" onClick={() => setTeamOpen(true)} className="h-9 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-ui font-semibold text-primary hover:underline">
+                  + Team driver
+                </button>
+              )}
               {edit && (
                 <Link href={inline ? `/loads/${edit.id}/edit?full=1` : `/loads/${edit.id}/edit`} className="text-ui font-semibold text-primary no-underline hover:underline">
                   {inline ? "All fields" : "Full page & documents"}
@@ -445,7 +522,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
           {/* Extra stops are numbered from 0, so test for null, not for a truthy value. */}
           {picking !== null && (
             <DateTimePopup
-              title={pickedStop ? `${pickedStop.kind === "pickup" ? "Pickup" : "Delivery"} appointment (${zone})` : picking === "pickup" ? `Pickup time (${zone})` : `Delivery appointment (${zone})`}
+              title={pickedStop ? `${pickedStop.kind === "pickup" ? "Pickup" : "Delivery"} appointment (${zone})` : closing ? `${mainKey === "pickup" ? "Pickup" : "Delivery"} closes (${zone})` : (mainKey === "pickup" ? pickupFcfs : deliveryFcfs) ? `${mainKey === "pickup" ? "Pickup" : "Delivery"} opens (${zone})` : picking === "pickup" ? `Pickup time (${zone})` : `Delivery appointment (${zone})`}
               value={atForTime}
               today={today}
               zone={zone}
@@ -453,14 +530,16 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 auto: stopZone(rawForTime, t.timeZone),
                 chosen: tzForTime,
                 viewer: t.timeZone,
-                onChange: (tz) => (pickedStop ? extra.setZone(pickedStop.id, tz) : picking === "pickup" ? setPickupTz(tz) : setDeliveryTz(tz))
+                onChange: (tz) => (pickedStop ? extra.setZone(pickedStop.id, tz) : mainKey === "pickup" ? setPickupTz(tz) : setDeliveryTz(tz))
               }}
               h24={h24}
               minDay={edit ? undefined : today}
-              defaultTime={(pickedStop ? pickedStop.kind : picking) === "pickup" ? "08:00" : "14:00"}
+              defaultTime={closing ? "17:00" : (pickedStop ? pickedStop.kind : mainKey) === "pickup" ? "08:00" : "14:00"}
               onCancel={() => setPicking(null)}
               onApply={(v) => {
                 if (pickedStop) extra.setTime(pickedStop.id, v);
+                else if (picking === "pickup-close") setPickupUntil(v);
+                else if (picking === "delivery-close") setDeliveryUntil(v);
                 else (picking === "pickup" ? setPickupAt : setDeliveryAt)(v);
                 setPicking(null);
               }}

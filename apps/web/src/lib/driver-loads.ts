@@ -1,7 +1,7 @@
 import { stopZone } from "@rio-gps/core/stop-time";
 import { isLoadEnded, isLoadTracking, loadDistance, type LoadDistance } from "@rio-gps/core/loads";
 import { getDb, schema } from "@rio-gps/db";
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import { DRIVERS_ORG_SLUG } from "./customer-scope";
@@ -318,7 +318,8 @@ export async function feedingLoadIds(phone: string): Promise<string[]> {
     .select({ id: schema.loads.id })
     .from(schema.loads)
     .innerJoin(schema.organizations, and(eq(schema.organizations.id, schema.loads.organizationId), eq(schema.organizations.status, "active")))
-    .where(and(eq(schema.loads.trackingMode, "phone"), eq(schema.loads.driverPhone, phone), isNotNull(schema.loads.acceptedAt), isNull(schema.loads.sharingStoppedAt), inArray(schema.loads.status, ["tracking", "at_pickup", "in_transit", "at_delivery"])));
+    // A team load is fed by either driver's phone (both drivers are equal).
+    .where(and(eq(schema.loads.trackingMode, "phone"), or(eq(schema.loads.driverPhone, phone), eq(schema.loads.coDriverPhone, phone)), isNotNull(schema.loads.acceptedAt), isNull(schema.loads.sharingStoppedAt), inArray(schema.loads.status, ["tracking", "at_pickup", "in_transit", "at_delivery"])));
   if (!rows.length) return [];
   const turn = await phoneLoadTurns([phone]);
   return rows.filter((r) => !turn.later.has(r.id)).map((r) => r.id);

@@ -1,4 +1,4 @@
-import { stopTime, etaStop, viewerTime, type StopPlace } from "@rio-gps/core/stop-time";
+import { FCFS_TAG, fcfsWindowText, stopTime, etaStop, viewerTime, type StopPlace } from "@rio-gps/core/stop-time";
 import { appointmentStatus, appointmentWords, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { deliveryPunctuality, LOAD_SIGNAL_WORDS, loadLook as coreLoadLook, loadSignalNote, type LoadDistance, type LoadLook } from "@rio-gps/core/loads";
 import { driverLastSeen, driverStatus, sinceText } from "@rio-gps/core/driver-status";
@@ -19,6 +19,9 @@ export interface LoadStop {
   appointmentAt: string | null;
   /** Chosen on the web; null = from the address. */
   timeZone?: string | null;
+  /** No appointment (first come, first served): appointmentAt is when the place opens, windowEndAt when it closes. Servers since 3.1. */
+  fcfs?: boolean;
+  windowEndAt?: string | null;
 }
 
 export interface LoadSummary {
@@ -36,6 +39,9 @@ export interface LoadSummary {
   routeDistanceM: number | null;
   driverName: string | null;
   driverPhone: string | null;
+  /** Team load: the second driver; both are equal (servers since 3.1). */
+  coDriverName?: string | null;
+  coDriverPhone?: string | null;
   trackingMode: "phone" | "vehicle";
   vehicle: { id: string; name: string } | null;
   intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
@@ -56,6 +62,10 @@ export interface LoadSummary {
   late?: boolean;
   /** A phone load waiting its turn: the driver is on another load (servers since 2026-12-10). */
   startsLater?: boolean;
+  /** Archived: off the everyday lists, under "Archived" (servers since 3.1). */
+  archivedAt?: string | null;
+  /** It never started, so it can be deleted for good; any other load is archived (servers since 3.1). */
+  canDelete?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -218,6 +228,15 @@ export function apptWhen(prefix: string, stop: StopPlace, at: string, viewerZone
   return `${prefix ? `${prefix} ` : ""}${stopTime(stop, at, "12h", false, now)}${yours ? `\n${yours}` : ""}`;
 }
 
+/**
+ * When a stop expects the truck: its appointment, or for a "no appointment (FCFS)" stop its open
+ * hours ("Fri, Dec 11 · open 7:00 AM – 3:00 PM EST"). Null when no time was given.
+ */
+export function stopExpects(prefix: string, stop: StopPlace & { appointmentAt?: string | null; fcfs?: boolean; windowEndAt?: string | null }, viewerZone?: string | null, now = Date.now()): string | null {
+  if (stop.fcfs) return `${FCFS_TAG}${stop.appointmentAt ? `\n${fcfsWindowText(stop, stop.appointmentAt, stop.windowEndAt, { now })}` : ""}`;
+  return stop.appointmentAt ? apptWhen(prefix, stop, stop.appointmentAt, viewerZone, now) : null;
+}
+
 /** Who moves it: "Arjun Singh · Truck 101", "Arjun · Maple Haul", or "No driver yet". */
 export function whoText(l: Pick<LoadSummary, "driverName" | "vehicle" | "carrierName">, broker: boolean): string {
   const parts = [l.driverName, broker ? l.carrierName : l.vehicle?.name].filter((p): p is string => !!p && p.trim().length > 0);
@@ -315,6 +334,8 @@ export interface DriverItem {
   licenseNumber: string | null;
   licenseExpiresOn: string | null;
   status: "active" | "inactive";
+  /** Set when the driver has a picture (servers since 3.1): GET drivers/{id}/photo?v={photoVersion}. */
+  photoVersion?: number | null;
   vehicle: { id: string; name: string; type: string; licensePlate: string | null; deviceId: string | null; moving: boolean; speedKph: number | null; lastSeenAt: string | null; live?: { moving: boolean; at: string } | null } | null;
   link: { state: "pending" | "active" | "declined" | "left"; at: string | null };
   /** The load the driver is on: accepted, or following the truck (servers before 2026-12-10 also sent a waiting one). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
+import { advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, canArchiveLoad, canDeleteLoad, endedLoadLockedFields, fcfsWindowProblem, isLoadDriverPhone, loadDriverPhones, stopDeadline, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -330,5 +330,53 @@ describe("reachedStopChange (reached stops are locked whole, 2026-12-11)", () =>
     expect(reachedStopChange(stored, { ...stored, number: "PO-8" })).toBe("number");
     expect(reachedStopChange(stored, { ...stored, radiusM: 500 })).toBe("radius");
     expect(reachedStopChange(stored, { ...stored, timeZone: "America/Chicago" })).toBe("timeZone");
+  });
+});
+
+describe("first come, first served stops", () => {
+  it("an appointment is its own deadline", () => {
+    expect(stopDeadline({ appointmentAt: "2026-12-11T15:00:00Z" })?.toISOString()).toBe("2026-12-11T15:00:00.000Z");
+  });
+  it("an FCFS stop is late only after the place closes", () => {
+    expect(stopDeadline({ appointmentAt: "2026-12-11T12:00:00Z", fcfs: true, windowEndAt: "2026-12-11T20:00:00Z" })?.toISOString()).toBe("2026-12-11T20:00:00.000Z");
+  });
+  it("an FCFS stop with no closing time is never late", () => {
+    expect(stopDeadline({ appointmentAt: "2026-12-11T12:00:00Z", fcfs: true })).toBeNull();
+    expect(stopDeadline({ appointmentAt: null })).toBeNull();
+  });
+  it("checks the open hours", () => {
+    expect(fcfsWindowProblem({ appointmentAt: "2026-12-11T12:00:00Z", fcfs: true, windowEndAt: "2026-12-11T20:00:00Z" })).toBeNull();
+    expect(fcfsWindowProblem({ appointmentAt: "2026-12-11T12:00:00Z", fcfs: true, windowEndAt: "2026-12-11T11:00:00Z" })).toMatch(/after/);
+    expect(fcfsWindowProblem({ appointmentAt: null, fcfs: true, windowEndAt: "2026-12-11T11:00:00Z" })).toMatch(/opens/);
+    expect(fcfsWindowProblem({ appointmentAt: "2026-12-11T12:00:00Z", fcfs: true, windowEndAt: "2026-12-15T12:00:00Z" })).toMatch(/2 days/);
+    expect(fcfsWindowProblem({ appointmentAt: "2026-12-11T12:00:00Z", fcfs: false, windowEndAt: "2026-12-11T11:00:00Z" })).toBeNull();
+  });
+});
+
+describe("team loads", () => {
+  it("both drivers are the load's drivers", () => {
+    const l = { driverPhone: "+14165550101", coDriverPhone: "+14165550102" };
+    expect(loadDriverPhones(l)).toEqual(["+14165550101", "+14165550102"]);
+    expect(isLoadDriverPhone(l, "+14165550102")).toBe(true);
+    expect(isLoadDriverPhone(l, "+14165550103")).toBe(false);
+    expect(isLoadDriverPhone({ driverPhone: null }, null)).toBe(false);
+  });
+});
+
+describe("finished loads", () => {
+  it("details can change, the record of the trip cannot", () => {
+    expect(endedLoadLockedFields({ customerName: "Metro", notes: "x", version: 3 })).toEqual([]);
+    expect(endedLoadLockedFields({ customerName: "Metro", pickup: {}, driverPhone: "+1", vehicleId: undefined })).toEqual(["pickup", "driverPhone"]);
+  });
+  it("only finished loads are archived", () => {
+    expect(canArchiveLoad({ status: "delivered" })).toBe(true);
+    expect(canArchiveLoad({ status: "in_transit" })).toBe(false);
+  });
+  it("a load is deleted only if it never started", () => {
+    expect(canDeleteLoad({ status: "invited", acceptedAt: null, hasPosition: false })).toBe(true);
+    expect(canDeleteLoad({ status: "cancelled", acceptedAt: null, hasPosition: false })).toBe(true);
+    expect(canDeleteLoad({ status: "cancelled", acceptedAt: "2026-12-01T00:00:00Z", hasPosition: false })).toBe(false);
+    expect(canDeleteLoad({ status: "delivered", acceptedAt: null, hasPosition: false })).toBe(false);
+    expect(canDeleteLoad({ status: "tracking", acceptedAt: null, hasPosition: true })).toBe(false);
   });
 });

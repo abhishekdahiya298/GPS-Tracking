@@ -2,6 +2,30 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Loads, documents and team drivers (v3.1) · 2026-12-11 (PR #205, merged and deployed 2026-12-11; app store build not made yet)
+Owner's request of 2026-12-11; app screens approved on the mobile canvas page "6 · NEW for approval". Needs a web deploy (migration 0059, additive) and then a store build 3.1.0. Feature notes: `docs/LOADS_V31.md`.
+
+**Built and tested (server + app):**
+- **No appointment (FCFS)** on any stop: `loads.pickup_fcfs` / `delivery_fcfs` + `*_window_end_at`, `fcfs` / `windowEndAt` on extra stops. Late is judged against the end of the open hours (core `stopDeadline`); no closing time = never late for that stop. App load form: Appointment | No appointment (FCFS) switch with Opens / Closes; driver app shows the open hours.
+- **Stop time zone** in the app's load form (`ZoneRow`): from the address, or chosen.
+- **Team driver**: `loads.co_driver_name` / `co_driver_phone`, both drivers equal (each sees the load in the driver app, sends paperwork, gets reminders and the late push; either phone feeds a phone-tracked load). App form: carriers pick a second driver, brokers give a name and number.
+- **Finished loads**: details stay editable (load number, customer, carrier, numbers, notes; core `ENDED_LOAD_EDITABLE`), stops / times / driver / truck locked, every change on the timeline. **Archive / restore** (`POST /api/loads/:id/status` `archive` | `restore`, `loads.archived_at`); archived loads are off every list except `?archived=1`. **Delete** only for a load that never started (core `canDeleteLoad`, 409 otherwise). The plan's month count is unchanged by either.
+- **Loads list**: one rule for web and apps in core `load-list` (chips by stage, Late, Cancelled, Archived; sorts; `loadInWindow`). Fixes Today / This week: next week's pickup is no longer in "Today"; a load delivered today that was picked up last week is.
+- **Company documents from the app**: owner and broker add a rate confirmation, carrier packet, invoice or other file on the load page (scan, photo, file). Still team-only (decision 2026-12-09).
+- **Driver app paperwork**: the driver opens what was sent and takes back their own document before delivery (`/api/driver-app/loads/:id/paperwork/:docId`).
+- **Service and repair records** (`vehicle_service_records`): cost, shop, odometer, invoice or receipt. Company adds / removes any (web API + owner app); the vehicle's driver adds from the driver app and removes their own for 24 h. Official vehicle documents stay company-only upload, driver view.
+- **Driver photo**: the driver sets it in the driver app (Account); their companies see it on driver cards and the driver page (`drivers.photo_key`, `/api/drivers/:id/photo`).
+- **Vehicles with no tracker** show on the app's Vehicles list ("No tracker" chip and grey cards) and open their documents and service records.
+- Also fixed: four app unit tests that only passed on 2026-12-10 (`loadLine` without a fixed clock).
+
+**Website (built and tested 2026-12-11):** Drivers › Loads chips by stage and the new sorts; Team / FCFS / Archived tags on list rows; New load and Edit load dialog with "no appointment (FCFS)" per main stop (Closes time) and "+ Team driver"; a finished load's "Edit details" dialog; Archive / Bring back from the list menu and the load page; Delete only for a load that never started; Service & repairs on the vehicle page (Vehicle paperwork tab); driver photos on the Drivers list and driver page. Playwright: `e2e/loads-v31.spec.ts`.
+
+**Still to do:**
+- App live map: Vehicles | Drivers switch, driver pins, small card that slides up (canvas N11 / N12). App Vehicles filter sheet (N5b); cleaner app load and driver cards with Team / FCFS tags (N1, N1b, N10).
+- Extra stops: the FCFS switch is on the first pickup and final delivery in the web dialog; extra stops keep it when set from the app.
+- Load packet PDF and customer tracking page: say "No appointment (FCFS)" with the open hours.
+- Check the new app screens on a phone or simulator, then store build 3.1.0 (owner).
+
 ## UI rules bugs fixed (dialogs fit 1366×768, dark mode contrast, copy) · 2026-12-11 (PR open on release/2026-12-11; web deploy only)
 Fixes U-1 to U-7 from the UI rules suite (`apps/web/e2e/ui-rules.spec.ts`, root CLAUDE.md rule 9); its `KNOWN` list is now empty, so every customer group (Fleet / Broker × Org Admin / Dispatcher / Viewer × light / dark) and the console pass.
 - **U-1** Load "Paperwork" dialog (Loads row menu, driver page): `PaperworkPanel dialog` layout, 1100 px wide, no inner scroller; pickup and delivery side by side with smaller tiles, an empty "Fuel receipts" box is one line, the Load packet column 380 px. The whole dialog and "Send now" fit 1366×768 for every role. The load page's Paperwork tab is unchanged.

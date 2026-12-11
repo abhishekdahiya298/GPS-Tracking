@@ -13,7 +13,7 @@ import { navigateTo, useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
 import { StatusPill } from "@/components/chips";
 import { canAddFuel } from "@/driver/cards";
-import { currentLoad, driverStop, canFinish, loadMiles, loadPill, milesLeft, placeName } from "@/driver/model";
+import { currentLoad, driverStop, canFinish, loadMiles, loadPill, milesLeft, placeName, stopExpectsText } from "@/driver/model";
 import { StopLine } from "@/loads/parts";
 import { colors, ink, radius, space, themed, type } from "@/theme";
 
@@ -116,10 +116,10 @@ export default function DriverLoad() {
               <Text style={[type.title, styles.flex]} numberOfLines={1}>{`${next.kind === "pickup" ? "Pickup" : "Delivery"} · ${placeName(next)}`}</Text>
               <StatusPill meaning={pill.meaning} label={pill.label} detail={pill.detail} />
             </View>
-            {next.appointmentAt ? (
+            {stopExpectsText(next) ? (
               <View style={styles.row}>
                 <Ionicons name="time-outline" size={16} color={colors.mutedForeground} />
-                <Text style={type.small}>{`Appointment ${stopTime(next, next.appointmentAt)}`}</Text>
+                <Text style={[type.small, { flex: 1 }]}>{stopExpectsText(next)}</Text>
               </View>
             ) : null}
             <View style={styles.row}>
@@ -148,13 +148,13 @@ export default function DriverLoad() {
 
         <Text style={type.label}>Stops</Text>
         <View style={styles.card}>
-          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${placeName(l.pickup)} · pickup`} address={l.pickup.address} when={l.pickup.appointmentAt ? `Pickup ${stopTime(l.pickup, l.pickup.appointmentAt)}` : null} chip={chipFor("pickup")} />
+          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${placeName(l.pickup)} · pickup`} address={l.pickup.address} when={stopExpectsText(l.pickup, Date.now(), "Pickup")} chip={chipFor("pickup")} />
           {l.intermediateStops?.map((s, i) => (
             <StopLine key={i} letter={String(i + 2)} color={ink(s.kind === "pickup" ? colors.success : colors.primary)}
               title={`${s.name || s.address.split(",")[0]} · ${s.kind}${s.number ? ` · #${s.number}` : ""}`} address={s.address}
-              when={s.appointmentAt ? stopTime(s, s.appointmentAt) : null} chip={null} />
+              when={s.fcfs ? stopExpectsText({ lat: s.latitude, lon: s.longitude, timeZone: s.timeZone, appointmentAt: s.appointmentAt, fcfs: true, windowEndAt: s.windowEndAt }) : s.appointmentAt ? stopTime(s, s.appointmentAt) : null} chip={null} />
           ))}
-          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${placeName(l.delivery)} · delivery${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={l.status === "delivered" && l.deliveredAt ? `Delivered ${stopTime(l.delivery, l.deliveredAt)}` : l.delivery.appointmentAt ? `Appt ${stopTime(l.delivery, l.delivery.appointmentAt)}` : null} chip={chipFor("delivery")} last />
+          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${placeName(l.delivery)} · delivery${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={l.status === "delivered" && l.deliveredAt ? `Delivered ${stopTime(l.delivery, l.deliveredAt)}` : stopExpectsText(l.delivery, Date.now(), "Appt")} chip={chipFor("delivery")} last />
         </View>
         <View style={styles.row}>
           <Ionicons name="location-outline" size={15} color={colors.mutedForeground} />

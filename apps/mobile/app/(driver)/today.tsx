@@ -1,4 +1,4 @@
-import { stopTime } from "@rio-gps/core/stop-time";
+import { FCFS_TAG, stopTime } from "@rio-gps/core/stop-time";
 import { displayPhone } from "@rio-gps/core/phone";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -10,7 +10,7 @@ import { VehiclePicture } from "@/components/kit";
 import type { DriverMe, DriverRequest, LoadAnswer, LoadRequest } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { ago, greeting, todayLoads, uniqueLoads, vehicleLine } from "@/driver/model";
+import { ago, greeting, stopExpectsText, todayLoads, uniqueLoads, vehicleLine } from "@/driver/model";
 import { NowLoadCard, UpNextRow } from "@/driver/cards";
 import { DriverHeader, driverStyles as ds, Group, LoadFacts, Row } from "@/driver/parts";
 import { typeLabel } from "@/fleet/model";
@@ -273,7 +273,7 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
           <View style={[styles.dot, { backgroundColor: "#136c35" }]} />
           <View style={styles.flex}>
             <Text style={styles.routeName} numberOfLines={1}>{r.pickup.name ?? r.pickup.address}</Text>
-            {r.pickup.appointmentAt ? <Text style={styles.routeSub}>Pickup {stopTime(r.pickup, r.pickup.appointmentAt)}</Text> : r.pickup.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.pickup.address}</Text> : null}
+            {stopExpectsText(r.pickup, Date.now(), "Pickup") ? <Text style={styles.routeSub}>{stopExpectsText(r.pickup, Date.now(), "Pickup")}</Text> : r.pickup.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.pickup.address}</Text> : null}
           </View>
         </View>
         {r.intermediateStops?.map((s, i) => (
@@ -281,7 +281,7 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
             <View style={[styles.dot, { backgroundColor: s.kind === "pickup" ? "#136c35" : "#d81e2c" }]} />
             <View style={styles.flex}>
               <Text style={styles.routeName}>{s.name ?? s.address}</Text>
-              <Text style={styles.routeSub}>{i + 2} · {s.kind}{s.appointmentAt ? " · " + stopTime(s, s.appointmentAt) : ""}</Text>
+              <Text style={styles.routeSub}>{i + 2} · {s.kind}{s.fcfs ? " · " + FCFS_TAG : s.appointmentAt ? " · " + stopTime(s, s.appointmentAt) : ""}</Text>
             </View>
           </View>
         ))}
@@ -289,7 +289,7 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
           <View style={[styles.dot, { backgroundColor: "#d81e2c" }]} />
           <View style={styles.flex}>
             <Text style={styles.routeName} numberOfLines={1}>{r.delivery.name ?? r.delivery.address}</Text>
-            {r.delivery.appointmentAt ? <Text style={styles.routeSub}>Delivery {stopTime(r.delivery, r.delivery.appointmentAt)}</Text> : r.delivery.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.delivery.address}</Text> : null}
+            {stopExpectsText(r.delivery, Date.now(), "Delivery") ? <Text style={styles.routeSub}>{stopExpectsText(r.delivery, Date.now(), "Delivery")}</Text> : r.delivery.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.delivery.address}</Text> : null}
           </View>
         </View>
       </View>

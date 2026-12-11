@@ -45,7 +45,7 @@ export const driverApi = createApiClient({
 });
 
 export interface DriverMe {
-  driver: { id: string; name: string; phone: string | null; email?: string | null; licenseNumber?: string | null; licenseExpiresOn?: string | null };
+  driver: { id: string; name: string; phone: string | null; email?: string | null; licenseNumber?: string | null; licenseExpiresOn?: string | null; /** Set when the driver has a picture (servers since 3.1). */ photoVersion?: number | null };
   /** This company's link: pending until the driver accepts (older servers leave it out). */
   link?: "pending" | "active" | "declined" | "left" | "self";
   pendingRequests?: number;
@@ -105,8 +105,8 @@ export interface LoadRequest {
   from: { id: string; name: string; phone: string | null };
   intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
   stopIndex?: number;
-  pickup: { timeZone?: string; name: string | null; address: string; appointmentAt: string | null };
-  delivery: { timeZone?: string; name: string | null; address: string; appointmentAt: string | null };
+  pickup: { timeZone?: string; name: string | null; address: string; appointmentAt: string | null; fcfs?: boolean; windowEndAt?: string | null };
+  delivery: { timeZone?: string; name: string | null; address: string; appointmentAt: string | null; fcfs?: boolean; windowEndAt?: string | null };
   notes: string | null;
   askedAt: string;
   pickupNumber?: string | null;
@@ -173,6 +173,17 @@ export const driver = {
     return `${API_BASE_URL}/api/v1/${path}?ticket=${encodeURIComponent(ticket)}`;
   },
   paperwork: (loadId: string) => driverApi.get<LoadPaperwork>(`driver-app/loads/${loadId}/paperwork`),
+  /** The driver's own picture (N9): their companies see it next to their name. */
+  setPhoto: (file: { uri: string; name: string }) => {
+    const form = new FormData();
+    form.append("file", uploadFile(file.uri), file.name);
+    return driverApi.upload<DriverMe>("driver-app/me/photo", form);
+  },
+  removePhoto: () => driverApi.delete<DriverMe>("driver-app/me/photo"),
+  /** A 90-second ticket to open one sent document in the in-app browser. */
+  paperworkTicket: (loadId: string, docId: string) => driverApi.post<{ ticket: string }>(`driver-app/loads/${loadId}/paperwork/${docId}`, {}).then((r) => r.ticket),
+  /** Take back a document you sent (before delivery). */
+  removePaperwork: (loadId: string, docId: string) => driverApi.delete<{ ok: true }>(`driver-app/loads/${loadId}/paperwork/${docId}`),
   uploadPaperwork: (loadId: string, f: PaperworkUpload) => {
     const form = new FormData();
     form.append("itemKey", f.itemKey);
@@ -229,6 +240,8 @@ export interface PaperworkLine {
   missing: boolean;
   count: number;
   last: string | null;
+  /** What drivers sent for this item (servers since 3.1): to open, and to take back your own before delivery. */
+  files?: { id: string; at: string; contentType: string; mine: boolean }[];
 }
 export interface LoadPaperwork {
   fuel?: { count: number; last: string | null; receipts?: { id: string; at: string; contentType: string }[] };

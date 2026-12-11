@@ -1,3 +1,4 @@
+import { Avatar } from "@/components/Avatar";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
@@ -72,9 +73,7 @@ export default function DriverDetail() {
       >
         <Card style={styles.card}>
           <View style={styles.row}>
-            <View style={styles.avatar}>
-              <Ionicons name="person" size={24} color={colors.primary} />
-            </View>
+            <Avatar name={d.name} size={48} photo={d.photoVersion ? { kind: "driver", driverId: d.id, version: d.photoVersion } : null} />
             <View style={[styles.flex, styles.head]}>
               <Text style={type.title} numberOfLines={1}>{d.name}</Text>
               <View style={[styles.row, styles.wrapRow]}>

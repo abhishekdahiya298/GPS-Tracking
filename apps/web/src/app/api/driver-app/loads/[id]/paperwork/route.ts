@@ -1,3 +1,4 @@
+import { driverSentDocs } from "@/lib/driver-receipts";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertSameOrigin } from "@/lib/csrf";
@@ -28,10 +29,11 @@ async function myLoad(request: Request, id: string, mode: "view" | "add") {
 
 const paperworkOpen = (l: { status: string; deliveredAt: string | null }) => l.status !== "delivered" || !l.deliveredAt || Date.now() - new Date(l.deliveredAt).getTime() <= PAPERWORK_OPEN_DAYS * 86_400_000;
 
-function driverView(pw: Awaited<ReturnType<typeof loadPaperwork>>, allowed: boolean) {
+function driverView(pw: Awaited<ReturnType<typeof loadPaperwork>>, allowed: boolean, sent: Awaited<ReturnType<typeof driverSentDocs>> = {}) {
   const docs = allowed ? pw.fuelReceipts : undefined;
   return {
-    items: pw.items.map(i => ({ key: i.key, stop: i.stop, label: i.label, kind: i.kind, mode: i.mode, due: i.due, missing: i.missing, count: i.docs.length, last: i.docs.at(-1)?.at ?? null })),
+    // `files`: what drivers sent for the item (to open, and to take back their own before delivery).
+    items: pw.items.map(i => ({ key: i.key, stop: i.stop, label: i.label, kind: i.kind, mode: i.mode, due: i.due, missing: i.missing, count: i.docs.length, last: i.docs.at(-1)?.at ?? null, files: sent[i.key] ?? [] })),
     missing: pw.missing,
     fuel: docs ? {
       count: docs.length,
@@ -47,7 +49,7 @@ export async function GET(request: Request, { params }: Params) {
     const { auth, organizationId, canAddFuelReceipt } = await myLoad(request, (await params).id, "view");
     const pw = await loadPaperwork(organizationId, (await params).id, auth.driverId);
     // The driver sees the list and their counts, not who on the team uploaded what.
-    return NextResponse.json(driverView(pw, canAddFuelReceipt), { headers: NO_STORE });
+    return NextResponse.json(driverView(pw, canAddFuelReceipt, await driverSentDocs(organizationId, (await params).id, auth.driverId)), { headers: NO_STORE });
   } catch (err) {
     return errorResponse(err, { route: "driver_app.paperwork" });
   }

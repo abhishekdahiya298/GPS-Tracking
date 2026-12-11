@@ -15,7 +15,7 @@ import { getReadyRedisPublisher } from "./redis";
  * A ticket names one file, lives 90 seconds and is tied to the sign-in that asked for it: when that
  * session ends, or the person is no longer in the company, the ticket stops working.
  */
-export type DocumentTicketScope = "driver-doc" | "vehicle-doc" | "load-doc";
+export type DocumentTicketScope = "driver-doc" | "vehicle-doc" | "vehicle-service" | "load-doc";
 const TTL_SECONDS = 90;
 const key = (ticket: string) => `owner-doc-view:${ticket}`;
 

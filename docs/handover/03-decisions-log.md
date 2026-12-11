@@ -124,3 +124,10 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 - Store submissions, legal attestations, passwords and payments are always done by the owner.
 
 - **2026-12-09 · Company documents are office-only.** A rate confirmation shows prices the driver should not see, so company documents are a separate kind of load document that is never returned to the driver app, and each one is opt-in for the load packet (default off) so nothing internal is emailed by accident.
+
+- **2026-12-11 · Team drivers are equal.** A second driver on a load sees it in the app, sends its paperwork and gets its reminders exactly like the first; there is no "lead" and "helper". The request / accept step stays with the first driver.
+- **2026-12-11 · A finished load keeps its details editable, not its trip.** After delivery or cancel: load number, customer, carrier, pickup and delivery numbers, notes and documents can change (logged on the timeline). Stops, times, driver and truck are the record of what happened and stay locked.
+- **2026-12-11 · Archive, and delete only what never ran.** A load that was accepted or has a position can't be deleted (it is the company's history and part of the plan's count): it is archived, which hides it from the everyday lists and keeps everything. A load that never started can be deleted for good. Neither changes the month's load count.
+- **2026-12-11 · "No appointment (FCFS)" is the name.** A first come, first served stop is called "No appointment (FCFS)" (tag: "FCFS · no appointment"). It is late only after its closing time; with no closing time it is never shown as late.
+- **2026-12-11 · Who adds vehicle paperwork.** Official documents (registration, insurance, inspection, permits): the company only; the vehicle's driver can open them. Service, repairs and receipts: the driver can add them from the road; the company removes any, the driver only their own and only for 24 hours.
+- **2026-12-11 · The driver's photo is the driver's.** Set and removed by the driver in the driver app; shown to every company the driver is linked with. Companies can't change it.

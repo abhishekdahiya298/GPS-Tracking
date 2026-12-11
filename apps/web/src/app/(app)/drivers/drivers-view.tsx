@@ -126,8 +126,15 @@ const initials = (n: string) =>
 const hue = (n: string) => AVATAR[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length]!;
 
 
-export function DriverAvatar({ name, className = "size-9 text-sm" }: { name: string; className?: string }) {
+/**
+ * The driver's picture (set by the driver in the app; GET /api/drivers/{id}/photo with the
+ * signed-in cookie, versioned so the browser keeps it until it changes), else their initials.
+ */
+export function DriverAvatar({ name, className = "size-9 text-sm", photo }: { name: string; className?: string; /** The driver's id and photo version, when they set a picture. */ photo?: { id: string; version: number | null | undefined } | null }) {
   const c = hue(name);
+  if (photo?.version)
+    // eslint-disable-next-line @next/next/no-img-element -- a private, cookie-authorized file; next/image can't fetch it.
+    return <img src={`/api/drivers/${photo.id}/photo?v=${photo.version}`} alt="" aria-hidden="true" loading="lazy" className={`shrink-0 rounded-full object-cover ${className}`} />;
   return (
     <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full font-semibold text-white ${className}`} style={{ background: `linear-gradient(135deg, ${c}, color-mix(in srgb, ${c} 65%, #000))` }}>
       {initials(name)}
@@ -215,7 +222,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
         cell: ({ row: { original: d } }) => (
           <div className={cn("flex min-w-0 items-center gap-3", d.status === "inactive" && "opacity-60")}>
             <span className="relative shrink-0">
-              <DriverAvatar name={d.name} className="size-8 text-xs" />
+              <DriverAvatar name={d.name} photo={{ id: d.id, version: d.photoVersion }} className="size-8 text-xs" />
               <span title={d.status === "active" ? "Active" : "Archived"} className={cn("absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-background", d.status === "active" ? "bg-success" : "bg-muted-foreground/60")} />
             </span>
             <div className="min-w-0">
@@ -605,7 +612,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
             const live = d.status === "active" && d.link.state === "active";
             return (
               <div className={cn("flex min-w-0 items-start gap-3", d.status === "inactive" && "opacity-60")}>
-                <DriverAvatar name={d.name} className="size-9 shrink-0 text-xs" />
+                <DriverAvatar name={d.name} photo={{ id: d.id, version: d.photoVersion }} className="size-9 shrink-0 text-xs" />
                 <div className="grid min-w-0 flex-1 gap-1">
                   <span className="flex min-w-0 items-center gap-2">
                     <b className="line-clamp-2 min-w-0 flex-1 break-words text-sm leading-snug">{d.name}</b>

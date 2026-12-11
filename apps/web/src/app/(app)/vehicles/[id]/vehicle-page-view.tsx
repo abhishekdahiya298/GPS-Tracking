@@ -3,6 +3,7 @@ import { ink } from "@/lib/ink";
 import { phoneLabel } from "../../_fleet/vehicle-state";
 import { isSilent } from "@rio-gps/core/freshness";
 import { VehicleDocumentsDialog, VehicleDocumentsPanel } from "./vehicle-documents-panel";
+import { VehicleServicePanel } from "./vehicle-service-panel";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { AlertTriangle, Bell, ChevronLeft, Eye, FileText, Clock, Cpu, Fuel, Gauge, History, IdCard, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Phone, Route, Share2, Tag, Timer, Truck, Wrench } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -215,7 +216,10 @@ export function VehiclePageView({
           })}
       </nav>
       {showDocuments ? (
-        <VehicleDocumentsPanel key={v.id} vehicleId={v.id} canWrite={can.update} />
+        <>
+          <VehicleDocumentsPanel key={v.id} vehicleId={v.id} canWrite={can.update} />
+          <VehicleServicePanel key={`s-${v.id}`} vehicleId={v.id} canWrite={can.update} />
+        </>
       ) : <>
 
       {/* Last 7 days */}

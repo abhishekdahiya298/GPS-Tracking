@@ -1,4 +1,4 @@
-import { Stack, useFocusEffect } from "expo-router";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
@@ -6,6 +6,7 @@ import { API_BASE_URL } from "@/config";
 import { driverApi } from "@/driver/api";
 import { expiryLabel } from "@/driver/model";
 import { driverStyles as ds } from "@/driver/parts";
+import { ServiceRecords } from "@/docs/ServiceRecords";
 import { colors, radius, space } from "@/theme";
 
 /** Expired red, expiring soon amber, otherwise the normal grey (read at render time: it follows light/dark). */
@@ -23,6 +24,9 @@ export default function TruckDocumentsScreen() {
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const router = useRouter();
+  // Read the service records again each time the screen comes back (after adding one).
+  const [seen, setSeen] = useState(0);
 
   const refresh = useCallback(async (isCurrent: () => boolean = () => true) => {
     setLoading(true);
@@ -42,6 +46,7 @@ export default function TruckDocumentsScreen() {
 
   useFocusEffect(useCallback(() => {
     let current = true;
+    setSeen((n) => n + 1);
     setAssignments(null);
     void refresh(() => current);
     return () => { current = false; };
@@ -86,6 +91,8 @@ export default function TruckDocumentsScreen() {
               {opening === doc.id ? <ActivityIndicator color={colors.primary} /> : <Text style={{ color: colors.primary, fontWeight: "700" }}>View</Text>}
             </Pressable>
           ))}
+          <Text style={ds.sub}>Registration, insurance and permits are added by your company. You can add repairs, services and receipts below.</Text>
+          <ServiceRecords side="driver" vehicleId={vehicle.id} canAdd canRemoveAny={false} refreshKey={seen} onAdd={() => router.push({ pathname: "/driver/truck-service", params: { id: vehicle.id, name: vehicle.name } })} />
         </View>
       ))}
     </ScrollView>

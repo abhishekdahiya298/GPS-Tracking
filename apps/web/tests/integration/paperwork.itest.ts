@@ -15,6 +15,7 @@ import { DELETE as docDELETE, GET as docGET, PATCH as docPATCH, POST as docTicke
 import { GET as packetGET, POST as packetPOST } from "@/app/api/loads/[id]/packet/route";
 import { GET as settingsGET, PUT as settingsPUT } from "@/app/api/organization/paperwork/route";
 import { GET as driverPwGET, POST as driverPwPOST } from "@/app/api/driver-app/loads/[id]/paperwork/route";
+import { DELETE as driverDocDELETE, GET as driverDocView, POST as driverDocTicket } from "@/app/api/driver-app/loads/[id]/paperwork/[docId]/route";
 import { GET as viewReceipt, POST as openReceipt } from "@/app/api/driver-app/loads/[id]/paperwork/receipts/[docId]/route";
 import { driverPhone } from "./driver-app-client";
 import { GET as lookupGET } from "@/app/api/drivers/lookup/route";
@@ -137,6 +138,46 @@ describe("load paperwork", () => {
     expect(row!.driverId).not.toBeNull();
     // Someone else's load: the driver can't touch it.
     expect((await driverPwPOST(upload("/x", auth, { itemKey: "pickup_bol" }, PNG), p(loadId))).status).toBe(404);
+  });
+
+  it("before delivery the driver opens what they sent and takes back a wrong photo; never a company document or another load's file", async () => {
+    const [l] = await getDb().select().from(schema.loads).where(eq(schema.loads.reference, "PW-2"));
+    const id = l!.id;
+    const auth = { authorization: `Bearer ${phone.token}` };
+    const dp = (docId: string, load = id) => ({ params: Promise.resolve({ id: load, docId }) });
+    // A second, wrong photo to take back.
+    expect((await driverPwPOST(upload("/x", auth, { itemKey: "delivery_pod", method: "camera" }, PNG, "blurry.png"), p(id))).status).toBe(201);
+    const docs = await getDb().select().from(schema.loadDocuments).where(and(eq(schema.loadDocuments.loadId, id), isNull(schema.loadDocuments.deletedAt)));
+    expect(docs).toHaveLength(2);
+    const wrong = docs.find((d) => d.fileName === "blurry.png")!;
+    // Opens with a 90-second ticket (the viewer can't send the sign-in header).
+    const { ticket } = (await (await driverDocTicket(new Request(BASE, { method: "POST", headers: auth }), dp(wrong.id))).json()) as { ticket: string };
+    const view = await driverDocView(new Request(`${BASE}/x?ticket=${ticket}`), dp(wrong.id));
+    expect(view.status).toBe(200);
+    expect(view.headers.get("content-type")).toBe("image/png");
+    // The ticket is for that file only.
+    expect((await driverDocView(new Request(`${BASE}/x?ticket=${ticket}`), dp(docs.find((d) => d.id !== wrong.id)!.id))).status).toBe(404);
+    // A company document on the same load: the driver gets nothing.
+    const [office] = await getDb().insert(schema.loadDocuments).values({ organizationId: l!.organizationId, loadId: id, itemKey: "office_rate_con", stop: "office", fileKey: "x/y/z.pdf", contentType: "application/pdf", bytes: 10 }).returning();
+    expect((await driverDocTicket(new Request(BASE, { method: "POST", headers: auth }), dp(office!.id))).status).toBe(404);
+    expect((await driverDocDELETE(new Request(BASE, { method: "DELETE", headers: auth }), dp(office!.id))).status).toBe(404);
+    await getDb().delete(schema.loadDocuments).where(eq(schema.loadDocuments.id, office!.id));
+    // Another company's load: nothing.
+    expect((await driverDocDELETE(new Request(BASE, { method: "DELETE", headers: auth }), dp(wrong.id, loadId))).status).toBe(404);
+    // Takes the wrong one back; the good one stays, and the timeline notes it.
+    expect((await driverDocDELETE(new Request(BASE, { method: "DELETE", headers: auth }), dp(wrong.id))).status).toBe(200);
+    expect(await getDb().select().from(schema.loadDocuments).where(and(eq(schema.loadDocuments.loadId, id), isNull(schema.loadDocuments.deletedAt)))).toHaveLength(1);
+    expect((await driverDocDELETE(new Request(BASE, { method: "DELETE", headers: auth }), dp(wrong.id))).status).toBe(404);
+    // After delivery the paperwork is the company's record.
+    const keep = docs.find((d) => d.id !== wrong.id)!;
+    await getDb().update(schema.loads).set({ status: "delivered", endedAt: new Date() }).where(eq(schema.loads.id, id));
+    try {
+      const late = await driverDocDELETE(new Request(BASE, { method: "DELETE", headers: auth }), dp(keep.id));
+      expect(late.status).toBe(400);
+      expect(((await late.json()) as { error: { message: string } }).error.message).toMatch(/dispatcher/);
+    } finally {
+      await getDb().update(schema.loads).set({ status: l!.status, endedAt: l!.endedAt }).where(eq(schema.loads.id, id));
+    }
   });
 
   it("the packet is one PDF with every document and goes to the company's list", async () => {

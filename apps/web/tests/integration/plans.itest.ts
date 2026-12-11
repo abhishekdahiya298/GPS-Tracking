@@ -128,8 +128,10 @@ describe("plans: counting loads fairly", () => {
     expect((await statusPOST(req("POST", `/api/loads/${b.id}/status`, "dispatch", { action: "cancel" }), p(b.id))).status).toBeLessThan(300);
     expect(await used()).toBe(1);
 
-    // Tracked, then deleted: still counted in the month it was used.
-    expect((await loadDELETE(req("DELETE", `/api/loads/${a.id}`, "dispatch"), p(a.id))).status).toBeLessThan(300);
+    // Tracked: it can't be deleted any more (409), only cancelled and archived; it stays counted in the month it was used.
+    expect((await loadDELETE(req("DELETE", `/api/loads/${a.id}`, "dispatch"), p(a.id))).status).toBe(409);
+    expect((await statusPOST(req("POST", `/api/loads/${a.id}/status`, "dispatch", { action: "cancel" }), p(a.id))).status).toBeLessThan(300);
+    expect((await statusPOST(req("POST", `/api/loads/${a.id}/status`, "dispatch", { action: "archive" }), p(a.id))).status).toBeLessThan(300);
     expect(await used()).toBe(1);
   });
 
@@ -198,7 +200,7 @@ describe("plans: trackers and switching plans", () => {
 
   it("the Loads dashboard counts active loads by stage, with the same attention rules as the Loads list", async () => {
     const d = await getLoadDashboard(brokerId, "America/Toronto", new Date());
-    // L-3 (in transit) and L-4 (heading to pickup) are active; L-1 was deleted, L-2 cancelled.
+    // L-3 (in transit) and L-4 (heading to pickup) are active; L-1 was cancelled and archived, L-2 cancelled.
     expect(d.active).toBe(2);
     expect(d.counts).toMatchObject({ inTransit: 1, toPickup: 1, waiting: 0, atDelivery: 0 });
     expect(d.delivered).toHaveLength(14);

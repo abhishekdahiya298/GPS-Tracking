@@ -1,6 +1,6 @@
 import { formatLoadDistance, LATE_GRACE_MINUTES, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
 import { loadProgress, progressLine, wholeDistance, type LoadProgressInput } from "@rio-gps/core/load-progress";
-import { stopTime, stopZone } from "@rio-gps/core/stop-time";
+import { FCFS_LABEL, fcfsWindowText, stopTime, stopZone } from "@rio-gps/core/stop-time";
 import { appointmentStatus, appointmentWords, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { addDays } from "@rio-gps/core/timezones";
 import { isDateOnly } from "@rio-gps/core/dates";
@@ -77,6 +77,23 @@ export interface DriverStop {
   lon: number;
   appointmentAt: string | null;
   timeZone?: string | null;
+  /** No appointment (first come, first served): appointmentAt is when the place opens, windowEndAt when it closes (servers since 3.1). */
+  fcfs?: boolean;
+  windowEndAt?: string | null;
+}
+
+type Timed = { appointmentAt?: string | null; fcfs?: boolean; windowEndAt?: string | null };
+/** The time a stop is late against: its appointment, or the end of the open hours of an FCFS stop (null = never late). */
+export const stopDeadlineAt = (s: Timed): string | null => (s.fcfs ? s.windowEndAt ?? null : s.appointmentAt ?? null);
+/**
+ * What the stop expects, for the driver: "Appointment Fri, Dec 11 · 7:00 AM EST", or for a stop
+ * with no appointment "No appointment (FCFS) · Fri, Dec 11 · open 7:00 AM – 3:00 PM EST". Null with no time.
+ */
+export function stopExpectsText(stop: { lat?: number | null; lon?: number | null; timeZone?: string | null } & Timed, now = Date.now(), prefix = "Appointment"): string | null {
+  // The stop's own zone: the one chosen for it, else from where it is (a request may carry only the zone).
+  const where = { lat: stop.lat ?? null, lon: stop.lon ?? null, ...(stop.timeZone ? { timeZone: stop.timeZone } : {}) };
+  if (stop.fcfs) return stop.appointmentAt ? `${FCFS_LABEL} · ${fcfsWindowText(where, stop.appointmentAt, stop.windowEndAt, { now })}` : FCFS_LABEL;
+  return stop.appointmentAt ? `${prefix} ${stopTime(where, stop.appointmentAt, "12h", false, now)}` : null;
 }
 
 export interface DriverLoad {
@@ -477,7 +494,8 @@ export function loadPill(l: DriverLoad, current: boolean, now = Date.now()): { m
 /** The stop the load is heading to, with its kind and appointment (for "late" without an ETA). */
 function nextStopOf(l: DriverLoad): { kind: "pickup" | "delivery"; appointmentAt: string | null } | null {
   const s = driverStop(l);
-  return s ? { kind: s.kind, appointmentAt: s.appointmentAt ?? null } : null;
+  // "Late" is against the stop's deadline (an FCFS stop: when the place closes).
+  return s ? { kind: s.kind, appointmentAt: stopDeadlineAt(s) } : null;
 }
 
 /** "25 min" / "1 h 20 min" late, rounded to 5 minutes. */
@@ -499,8 +517,9 @@ export function apptClock(p: Place, iso: string, now = Date.now()): string {
 
 /** The next stop's appointment as core sees it (on time, late, missed), worked out on the phone. */
 export function driverAppointment(l: DriverLoad, now = Date.now()): AppointmentStatus | null {
-  const pl = (p: Place & { appointmentAt?: string | null }) => ({ ...place(p), appointmentAt: p.appointmentAt ?? null });
-  return appointmentStatus({ status: l.status as LoadStatus, stopIndex: l.stopIndex, pickup: pl(l.pickup), delivery: pl(l.delivery), intermediateStops: l.intermediateStops, eta: l.eta }, now);
+  const pl = (p: Place & Timed) => ({ ...place(p), appointmentAt: stopDeadlineAt(p) });
+  const middle = l.intermediateStops?.map((x) => (x.fcfs ? { ...x, appointmentAt: x.windowEndAt ?? null } : x));
+  return appointmentStatus({ status: l.status as LoadStatus, stopIndex: l.stopIndex, pickup: pl(l.pickup), delivery: pl(l.delivery), intermediateStops: middle, eta: l.eta }, now);
 }
 
 /** "Missed 10:30 AM EST appt · 1 h 12 min ago" when the next stop's appointment passed unreached; else null. */
@@ -533,12 +552,12 @@ export function minutesPastAppointment(l: DriverLoad, stop: { kind: "pickup" | "
  * estimate, a passed appointment the driver hasn't reached still says late (eta null). Null when
  * there's nothing to say.
  */
-export function etaWords(l: DriverLoad, stop: (Place & { kind?: "pickup" | "delivery"; appointmentAt?: string | null }) | null, now = Date.now()): { eta: string | null; verdict: string | null; late: boolean } | null {
+export function etaWords(l: DriverLoad, stop: (Place & Timed & { kind?: "pickup" | "delivery" }) | null, now = Date.now()): { eta: string | null; verdict: string | null; late: boolean } | null {
   if (!stop) return null;
   // Passed and not reached: "Missed 10:30 AM EST appt · 1 h 12 min ago", whatever the ETA says.
   const missed = missedWords(l, now);
   if (!l.eta) {
-    const past = stop.kind ? minutesPastAppointment(l, { kind: stop.kind, appointmentAt: stop.appointmentAt ?? null }, now) : null;
+    const past = stop.kind ? minutesPastAppointment(l, { kind: stop.kind, appointmentAt: stopDeadlineAt(stop) }, now) : null;
     return past === null ? null : { eta: null, verdict: missed ?? lateWords(past), late: true };
   }
   if (missed) return { eta: `ETA ${stopClock(stop, l.eta.at, now)}`, verdict: missed, late: true };
@@ -549,9 +568,9 @@ export function etaWords(l: DriverLoad, stop: (Place & { kind?: "pickup" | "deli
 }
 
 /** One line for the next stop: "Appointment 4:00 AM EST · ETA 5:10 AM EST · About 1 h 10 min late". */
-export function arrivalLine(l: DriverLoad, stop: (Place & { kind?: "pickup" | "delivery"; appointmentAt?: string | null }) | null, now = Date.now()): { text: string; verdict: string | null; late: boolean } | null {
+export function arrivalLine(l: DriverLoad, stop: (Place & Timed & { kind?: "pickup" | "delivery" }) | null, now = Date.now()): { text: string; verdict: string | null; late: boolean } | null {
   if (!stop) return null;
-  const appt = stop.appointmentAt ? `Appointment ${apptClock(stop, stop.appointmentAt, now)}` : null;
+  const appt = stopExpectsText(stop, now);
   const e = etaWords(l, stop, now);
   const text = [appt, e?.eta].filter(Boolean).join(" · ");
   if (!text && !e?.verdict) return null;
@@ -562,8 +581,9 @@ export function arrivalLine(l: DriverLoad, stop: (Place & { kind?: "pickup" | "d
 export function deliveredWords(l: DriverLoad): { when: string; verdict: string | null; late: boolean } {
   if (!l.deliveredAt) return { when: "Delivered", verdict: null, late: false };
   const when = `Delivered ${stopClock(l.delivery, l.deliveredAt, Date.parse(l.deliveredAt))}`;
-  if (!l.delivery.appointmentAt) return { when, verdict: null, late: false };
-  const by = Math.round((Date.parse(l.deliveredAt) - Date.parse(l.delivery.appointmentAt)) / 60_000);
+  const due = stopDeadlineAt(l.delivery);
+  if (!due) return { when, verdict: null, late: false };
+  const by = Math.round((Date.parse(l.deliveredAt) - Date.parse(due)) / 60_000);
   return by > LATE_GRACE_MINUTES ? { when, verdict: lateWords(by), late: true } : { when, verdict: "On time", late: false };
 }
 
@@ -580,7 +600,8 @@ export function stopOfText(l: DriverLoad): string | null {
 export function upNextLine(l: DriverLoad, now = Date.now()): string {
   const first = l.pickup;
   const where = [loadMiles(l), placeName(first)].filter(Boolean).join(" · ");
-  return first.appointmentAt ? `${where}\nAppointment ${apptClock(first, first.appointmentAt, now)}` : where;
+  const expects = stopExpectsText(first, now);
+  return expects ? `${where}\n${expects}` : where;
 }
 
 /** The first line under a load's reference: "Maple Leaf Foods · from Dhillon Transport". */

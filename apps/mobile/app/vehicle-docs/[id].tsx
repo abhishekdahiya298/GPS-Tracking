@@ -1,5 +1,5 @@
-import { Stack, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { ApiError } from "@/api";
 import { Banner, Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
@@ -10,6 +10,8 @@ import { expiryCounts, expiryPill, sortByUrgency, vehicleDocSub } from "@/docs/m
 import { DocRow, docStyles, useOpenDocument } from "@/docs/parts";
 import { ToneChip } from "@/loads/parts";
 import { usePolled } from "@/loads/useLoads";
+import { useRole } from "@/loads/RoleProvider";
+import { ServiceRecords } from "@/docs/ServiceRecords";
 import { colors, space, themed } from "@/theme";
 
 /** M9B: a vehicle's paperwork (registration, insurance, inspection, permits). View only; adding is on the website. */
@@ -28,6 +30,11 @@ export default function VehicleDocuments() {
   }, [id]);
   const { opening, open } = useOpenDocument("vehicles", id);
   const [pulling, setPulling] = useState(false);
+  const router = useRouter();
+  const { can } = useRole();
+  // Read the service records again when coming back from the add screen.
+  const [seen, setSeen] = useState(0);
+  useFocusEffect(useCallback(() => setSeen((n) => n + 1), []));
   const label = name || "Vehicle";
   const list = docs.data ? sortByUrgency(docs.data) : null;
   const counts = list ? expiryCounts(list) : null;
@@ -37,7 +44,7 @@ export default function VehicleDocuments() {
       <Stack.Screen options={{ title: `${label} · Documents` }} />
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => (setPulling(true), await docs.refresh(), setPulling(false))} tintColor={colors.primary} colors={[colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => (setPulling(true), await docs.refresh(), setSeen((n) => n + 1), setPulling(false))} tintColor={colors.primary} colors={[colors.primary]} />}
       >
         {docs.error && list ? <Banner text={`Showing the last update. ${docs.error}`} /> : null}
         {!list ? (
@@ -76,7 +83,8 @@ export default function VehicleDocuments() {
             </Card>
           </>
         )}
-        <Text style={docStyles.note}>{`View only in the app. To add or replace a document, use the website: Vehicles › ${label} › Vehicle paperwork.`}</Text>
+        <Text style={docStyles.note}>{`Registration, insurance and permits are added on the website: Vehicles › ${label} › Vehicle paperwork. Drivers on this vehicle can open them.`}</Text>
+        {unavailable ? null : <ServiceRecords side="owner" vehicleId={id} canAdd={can("vehicles.update")} canRemoveAny={can("vehicles.update")} refreshKey={seen} onAdd={() => router.push({ pathname: "/vehicle-service/[id]", params: { id, name: label } })} />}
       </ScrollView>
     </View>
   );

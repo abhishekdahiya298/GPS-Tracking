@@ -257,3 +257,27 @@ export function typeLabel(type: string | null | undefined): string | null {
   if (!type) return null;
   return TYPE_LABEL[type] ?? type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, " ");
 }
+
+/** A vehicle as the website's Vehicles list has it (GET /vehicles): every vehicle, with or without a tracker. */
+export interface VehicleLite {
+  id: string;
+  name: string;
+  licensePlate: string | null;
+  type: string;
+  status?: string;
+  devices?: { id: string }[];
+}
+
+/**
+ * The company's vehicles that have no tracker on them and no driver's phone standing in: they
+ * are not on the map, but they are still the company's vehicles (documents, service records,
+ * loads), so the Vehicles list shows them under "No tracker". A to Z; search by name or plate.
+ */
+export function untrackedVehicles(vehicles: readonly VehicleLite[], devices: readonly FleetDevice[], search = ""): VehicleLite[] {
+  const onMap = new Set(devices.map((d) => d.vehicle?.id).filter((id): id is string => !!id));
+  const q = search.trim().toLowerCase();
+  return vehicles
+    .filter((v) => !(v.devices?.length) && !onMap.has(v.id) && v.status !== "inactive")
+    .filter((v) => !q || [v.name, v.licensePlate].some((x) => x?.toLowerCase().includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}

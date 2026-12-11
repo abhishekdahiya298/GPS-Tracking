@@ -1,8 +1,18 @@
 /** Owner and broker load calls (web /api/loads, /api/drivers, /api/plan) with the signed-in token. */
+import { File } from "expo-file-system";
 import { api, ApiError } from "../api";
 import type { PacketPart } from "@rio-gps/core/packet";
 import type { DriverItem, LoadDetail, LoadSummary } from "./model";
 import { rememberLoad, rememberLoads } from "./summaryCache";
+
+/** The company documents a load can carry (the server's OFFICE_DOCUMENT_TYPES). */
+export const OFFICE_DOCS = [
+  { value: "office_rate_con", label: "Rate confirmation" },
+  { value: "office_carrier_packet", label: "Carrier packet" },
+  { value: "office_invoice", label: "Invoice" },
+  { value: "office_other", label: "Other company document" }
+] as const;
+export type OfficeDocKey = (typeof OFFICE_DOCS)[number]["value"];
 
 export interface PlanInfo {
   planName: string;
@@ -26,6 +36,9 @@ export interface StopInput {
   radiusM?: number;
   /** null = from the address; omitted = keep the one chosen on the web. */
   timeZone?: string | null;
+  /** No appointment (first come, first served): appointmentAt is when the place opens, windowEndAt when it closes. Omitted = keep. */
+  fcfs?: boolean;
+  windowEndAt?: string | null;
 }
 
 export interface NewLoadInput {
@@ -36,6 +49,9 @@ export interface NewLoadInput {
   carrierName: string | null;
   driverName: string | null;
   driverPhone: string | null;
+  /** Team load: the second driver (both are equal). */
+  coDriverName?: string | null;
+  coDriverPhone?: string | null;
   notes: string | null;
   intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
   pickup: StopInput;
@@ -121,6 +137,8 @@ export const loadsApi = {
       rememberLoads(r.loads);
       return r.loads;
     }),
+  /** The archived loads (servers since 3.1; older servers ignore the flag, so only loads marked archived are kept). */
+  archived: () => api.get<{ loads: LoadSummary[] }>("loads", { archived: 1 }).then((r) => r.loads.filter((l) => !!l.archivedAt)),
   get: (id: string) =>
     api.get<LoadDetail>(`loads/${id}`).then((l) => {
       rememberLoad(l);
@@ -130,15 +148,32 @@ export const loadsApi = {
    * Edit load (U8): only the fields sent change. The server tells the driver's app. `version` (servers
    * since 2026-12-11): the load's version the form was opened on; a newer save in between is a 409.
    */
-  update: (id: string, patch: { version?: number; reference?: string; pickupNumber?: string | null; deliveryNumber?: string | null; customerName?: string | null; notes?: string | null; intermediateStops?: NewLoadInput["intermediateStops"]; pickup?: StopInput; delivery?: StopInput; driverName?: string | null; driverPhone?: string | null; trackingMode?: "vehicle" | "phone"; vehicleId?: string }) =>
+  update: (id: string, patch: { version?: number; coDriverName?: string | null; coDriverPhone?: string | null; carrierName?: string | null; reference?: string; pickupNumber?: string | null; deliveryNumber?: string | null; customerName?: string | null; notes?: string | null; intermediateStops?: NewLoadInput["intermediateStops"]; pickup?: StopInput; delivery?: StopInput; driverName?: string | null; driverPhone?: string | null; trackingMode?: "vehicle" | "phone"; vehicleId?: string }) =>
     api.send<unknown>(`loads/${id}`, { method: "PATCH", body: patch }).then((r) => r.data),
   create: (input: NewLoadInput) => api.post<{ id: string; driverLink: string | null; hasApp?: boolean; share?: { phone: string | null; message: string } | null }>("loads", input),
   shipperLink: (id: string) => api.post<{ shipperLink: string }>(`loads/${id}/shipper-link`),
   outcome: (id: string, action: "delivered" | "cancel") => api.post<unknown>(`loads/${id}/status`, { action }),
+  /** Archive a finished load (off the everyday lists, everything kept) or bring it back. */
+  archive: (id: string, archived: boolean) => api.post<unknown>(`loads/${id}/status`, { action: archived ? "archive" : "restore" }),
+  /** Delete for good: only a load that never started (the server refuses any other with 409). */
+  remove: (id: string) => api.send<unknown>(`loads/${id}`, { method: "DELETE" }).then((r) => r.data),
   paperwork: (id: string) => api.get<LoadPaperwork>(`loads/${id}/paperwork`),
   /** Emails the packet now (F4P): the whole packet, one stop's paperwork or chosen files, to the addresses given. */
   sendPacket: (id: string, body: { to: string[]; part: PacketPart; documentIds?: string[] }) =>
     api.post<{ sentTo: string[]; paperwork?: LoadPaperwork }>(`loads/${id}/packet`, body),
+  /**
+   * Adds a company document to a load from the app (N8): a rate confirmation, carrier packet, invoice
+   * or other file. Company documents stay with the load's team; the driver never sees them.
+   */
+  addDocument: (id: string, itemKey: OfficeDocKey, file: { uri: string; name: string; type: string }, includeInPacket = false) => {
+    const f = new File(file.uri);
+    if (!f.exists || !f.size) throw new Error("This file is no longer available. Choose it again.");
+    const form = new FormData();
+    form.append("itemKey", itemKey);
+    form.append("includeInPacket", includeInPacket ? "1" : "0");
+    form.append("file", f, file.name);
+    return api.upload<LoadPaperwork>(`loads/${id}/documents`, form);
+  },
   driverDocs: (driverId: string) => api.get<{ documents: DriverDocument[] }>(`drivers/${driverId}/documents`).then((r) => r.documents),
   /** Every active driver (up to 2,000), for pickers: the first page tells how many more to ask for at once. */
   async drivers(): Promise<DriverItem[]> {

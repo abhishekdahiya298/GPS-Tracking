@@ -97,6 +97,30 @@ export function viewerTime(p: Place | null | undefined, at: string | number | Da
   return `${sameDay ? "" : `${dayParts(viewerZone, d).label} · `}${v.time(d)} ${v.abbr(d)} your time`;
 }
 
+/** The words for a stop with no appointment; the same on the website, both apps and the packet. */
+export const FCFS_LABEL = "No appointment (FCFS)";
+export const FCFS_TAG = "FCFS · no appointment";
+
+/**
+ * The open hours of a "no appointment (FCFS)" stop, in the stop's own zone:
+ * "Fri, Dec 11 · open 7:00 AM – 3:00 PM EST", "Today · opens 7:00 AM EST" (no closing time),
+ * "Fri, Dec 11 · 7:00 AM EST – Sat, Dec 12 · 2:00 AM EST" (closes another day), or just
+ * "No appointment (FCFS)" when no time was given.
+ */
+export function fcfsWindowText(p: Place | null | undefined, openAt: string | number | Date | null | undefined, closeAt: string | number | Date | null | undefined, o: StopTimeOptions = {}, fallback?: string): string {
+  if (openAt == null || !valid(asDate(openAt))) return FCFS_LABEL;
+  const format = o.format ?? "12h";
+  const now = o.now ?? Date.now();
+  const open = asDate(openAt);
+  const day = stopDay(p, open, now, fallback);
+  if (closeAt == null || !valid(asDate(closeAt))) return `${day} · opens ${stopHour(p, open, format, fallback)}`;
+  const close = asDate(closeAt);
+  const zone = stopZone(p, fallback);
+  if (dayParts(zone, open).key !== dayParts(zone, close).key) return `${day} · ${stopHour(p, open, format, fallback)} – ${stopDay(p, close, now, fallback)} · ${stopHour(p, close, format, fallback)}`;
+  const f = dateFormatter(zone, format);
+  return `${day} · open ${f.time(open)} – ${f.time(close)} ${f.abbr(close)}`;
+}
+
 /**
  * A stop time, always in the stop's zone with its abbreviation.
  * - full (default): "Thu, Dec 10 · 10:30 AM EST" / "Today · 10:30 AM EST"

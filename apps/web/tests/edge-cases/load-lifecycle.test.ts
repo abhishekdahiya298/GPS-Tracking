@@ -146,8 +146,9 @@ describe("missed pickup, then on time", () => {
     await freshTruck(T701, SEED.vehicles.t701.id);
     const now = Date.now();
     const mark = captured().length;
+    const loadRef = `EDGE-MP-${uniq()}`;
     const r = await api(admin, "POST", "/api/loads", {
-      reference: `EDGE-MP-${uniq()}`,
+      reference: loadRef,
       pickup: stop({ ...LA, appointmentAt: new Date(now - 2 * H).toISOString() }),
       delivery: stop({ ...NEWARK, appointmentAt: new Date(now + 60 * H).toISOString() }),
       trackingMode: "vehicle",
@@ -158,7 +159,7 @@ describe("missed pickup, then on time", () => {
     const ref = r.body.id as string;
     await trackerPing(T701, 34.5, -117.5, now - 60_000); // far from the pickup
     const mails = await waitFor(async () => {
-      const m = capturedSince(mark).filter((c) => c.host === "api.resend.com" && /missed its pickup/.test(c.body.subject ?? ""));
+      const m = capturedSince(mark).filter((c) => c.host === "api.resend.com" && /missed its pickup/.test(c.body.subject ?? "") && (c.body.subject ?? "").includes(loadRef));
       return m.length >= 3 ? m : null;
     }, 100_000);
     const to = mails.flatMap((m) => m.body.to as string[]);
@@ -167,7 +168,7 @@ describe("missed pickup, then on time", () => {
     // Arrives late, then the scheduler runs again: no second "missed pickup".
     await trackerPing(T701, LA.latitude, LA.longitude, Date.now() - 30_000);
     await new Promise((res) => setTimeout(res, 70_000));
-    const again = capturedSince(mark).filter((c) => c.host === "api.resend.com" && /missed its pickup/.test(c.body.subject ?? ""));
+    const again = capturedSince(mark).filter((c) => c.host === "api.resend.com" && /missed its pickup/.test(c.body.subject ?? "") && (c.body.subject ?? "").includes(loadRef));
     expect(again.length).toBe(mails.length);
     const [row] = await sql<{ status: string }[]>`select status from loads where id = ${ref}`;
     expect(row!.status).toBe("at_pickup");
@@ -176,7 +177,7 @@ describe("missed pickup, then on time", () => {
 });
 
 describe("cancel after pickup", () => {
-  it("a cancelled load can't be edited, can't be delivered by the app, keeps its reason", async () => {
+  it("a cancelled load keeps its trip locked, can't be delivered by the app, keeps its reason", async () => {
     await freshTruck(T701, SEED.vehicles.t701.id);
     const r = await api(admin, "POST", "/api/loads", { reference: `EDGE-CX-${uniq()}`, pickup: stop(LA), delivery: stop(NEWARK), trackingMode: "vehicle", vehicleId: SEED.vehicles.t701.id, sendInvite: false });
     await trackerPing(T701, LA.latitude, LA.longitude, Date.now() - 120_000);
@@ -185,7 +186,9 @@ describe("cancel after pickup", () => {
     expect(c.status).toBe(200);
     expect(c.body.status).toBe("cancelled");
     expect(c.body.cancelReason).toBe("Shipper cancelled, freight back to dock");
-    expect((await api(admin, "PATCH", `/api/loads/${r.body.id}`, { notes: "x" })).status).toBe(400);
+    // Its details can still be corrected (v3.1); the trip itself (driver, stops, truck) cannot.
+    expect((await api(admin, "PATCH", `/api/loads/${r.body.id}`, { notes: "x" })).status).toBe(200);
+    expect((await api(admin, "PATCH", `/api/loads/${r.body.id}`, { driverName: "Someone" })).status).toBe(400);
     expect((await api(admin, "POST", `/api/loads/${r.body.id}/status`, { action: "delivered" })).status).toBe(400);
     // A later position doesn't bring it back.
     await trackerPing(T701, NEWARK.latitude, NEWARK.longitude, Date.now() - 10_000);

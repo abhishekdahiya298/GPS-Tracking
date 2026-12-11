@@ -11,6 +11,8 @@ import { driverState, type DriverItem } from "@/loads/model";
 import { currentLoad, pendingRequest } from "@/loads/carrierModel";
 import { ToneChip } from "@/loads/parts";
 import { EMPTY_STOP, StopsEditor, useStops, type MainStop } from "@/loads/ExtraStops";
+import { fcfsFields, fcfsProblem } from "@/loads/stops";
+import { NO_TEAM, TeamDriverField, teamPayload, type TeamValue } from "@/loads/TeamDriver";
 import { useRole } from "@/loads/RoleProvider";
 import { useFleet } from "@/fleet/FleetProvider";
 import { colors, radius, space, themed, type } from "@/theme";
@@ -63,6 +65,7 @@ export default function NewLoadScreen() {
   const [pickup, setPickup] = useState<MainStop>(EMPTY_STOP);
   const [delivery, setDelivery] = useState<MainStop>(EMPTY_STOP);
   const [notes, setNotes] = useState("");
+  const [team, setTeam] = useState<TeamValue>(NO_TEAM);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -106,9 +109,15 @@ export default function NewLoadScreen() {
     if (broker && !e164) return setError("Enter the driver's mobile number.");
     if (!broker && !driver) return setError("Choose a driver.");
     if (!broker && mode === "phone" && !driver?.phone) return setError(`${driver?.name ?? "This driver"} has no mobile number. Add it on the website, or follow the truck's tracker.`);
+    const hours = fcfsProblem(pickup) ?? fcfsProblem(delivery) ?? stops.rows.map(fcfsProblem).find(Boolean) ?? null;
+    if (hours) return setError(hours);
+    const second = teamPayload(team);
+    if (second === "bad") return setError("Check the second driver's mobile number.");
+    if (second.coDriverPhone && second.coDriverPhone === (broker ? e164 : driver?.phone)) return setError("The second driver must be a different person from the first driver.");
     setSaving(true);
     try {
       const r = await loadsApi.create({
+        ...second,
         reference: reference.trim(),
         customerName: customer.trim() || null,
         pickupNumber: pickup.number.trim() || null,
@@ -118,8 +127,8 @@ export default function NewLoadScreen() {
         driverPhone: broker ? e164 : driver!.phone,
         notes: notes.trim() || null,
         intermediateStops: stops.payload(),
-        pickup: { ...pickup.place, appointmentAt: pickup.at?.toISOString() ?? null },
-        delivery: { ...delivery.place, appointmentAt: delivery.at?.toISOString() ?? null },
+        pickup: { ...pickup.place, appointmentAt: pickup.at?.toISOString() ?? null, ...fcfsFields(pickup) },
+        delivery: { ...delivery.place, appointmentAt: delivery.at?.toISOString() ?? null, ...fcfsFields(delivery) },
         trackingMode: broker ? "phone" : mode,
         vehicleId: !broker && mode === "vehicle" ? driver!.vehicle!.id : null,
         // Never texted from our number: the dispatcher sends the link from their own phone.
@@ -203,6 +212,7 @@ export default function NewLoadScreen() {
           </Card>
         )}
 
+        {broker || driver ? <TeamDriverField broker={broker} value={team} onChange={setTeam} drivers={drivers} mainPhone={broker ? e164 : driver?.phone} /> : null}
         <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" />
         <Field label="Customer (optional)" value={customer} onChangeText={setCustomer} placeholder="Who the load is for" icon="business-outline" />
         <StopsEditor stops={stops} pickup={pickup} onPickup={setPickup} final={delivery} onFinal={setDelivery} />

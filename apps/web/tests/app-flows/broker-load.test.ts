@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { stopTime } from "@rio-gps/core/stop-time";
 import { loadLook } from "../../src/lib/load-meta";
 import { type LoadDetail, type LoadSummary } from "../../../mobile/src/loads/model";
-import { BROKER_FILTERS, brokerChipsOf, brokerList, countBroker, inWindow, loadMapPoint, progressText, windowStart } from "../../../mobile/src/loads/brokerModel";
+import { BROKER_FILTERS, brokerChipsOf, brokerList, countBroker, inWindow, loadMapPoint, progressText, loadsWindow } from "../../../mobile/src/loads/brokerModel";
 import { packetBody, packetFiles } from "../../../mobile/src/loads/packet";
 import { apptClock, driverStop, type DriverLoad } from "../../../mobile/src/driver/model";
 import { driverCodeSignIn, expectApiError, fileForm, fix, freeDriver, hasZoneAbbr, northOf, ownerSignIn, pdf, PNG, waitForCaptured, webSession, type AppClient } from "./helpers";
@@ -139,17 +139,17 @@ describe("broker app: list, When, filters, detail, packet, map", () => {
     // As FleetProvider: the company's zone from GET /organization.
     const tz = (await broker.api.get<{ timeZone?: string }>("organization")).timeZone ?? "America/Toronto";
     for (const when of ["today", "week", "any"] as const) {
-      const since = windowStart(when, tz);
-      const { scoped, counts } = brokerList(list, { filter: "all", q: "", since });
+      const window = loadsWindow(when, tz);
+      const { scoped, counts } = brokerList(list, { filter: "all", q: "", window });
       expect(counts.all).toBe(scoped.length);
-      for (const f of BROKER_FILTERS) expect(brokerList(list, { filter: f.key, q: "", since }).rows.length).toBe(counts[f.key]);
-      if (when !== "any") expect(scoped.every((l) => inWindow(l, since))).toBe(true);
+      for (const f of BROKER_FILTERS) expect(brokerList(list, { filter: f.key, q: "", window }).rows.length).toBe(counts[f.key]);
+      if (when !== "any") expect(scoped.every((l) => inWindow(l, window))).toBe(true);
     }
     const ours = list.filter((l) => l.reference.startsWith(`BF-${TAG}`));
     expect(ours).toHaveLength(2);
     expect(brokerChipsOf(ours.find((l) => l.id === accepted)!)).toContain("done");
     // Search by reference.
-    expect(brokerList(list, { filter: "all", q: `BF-${TAG}-A`, since: null }).rows.map((l) => l.id)).toEqual([accepted]);
+    expect(brokerList(list, { filter: "all", q: `BF-${TAG}-A`, window: null }).rows.map((l) => l.id)).toEqual([accepted]);
     // Late chip = the website's Late (A45 grouping) over the open loads.
     const open = list.filter((l) => !["delivered", "cancelled", "declined"].includes(l.status));
     expect.soft(countBroker(open).late, "broker Late chip vs web Late").toBe(open.filter((l) => loadLook(l as never) === "late").length);

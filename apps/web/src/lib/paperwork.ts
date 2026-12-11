@@ -1,6 +1,7 @@
 import type { TenantContext } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { loadDriverPhones } from "@rio-gps/core/loads";
 import { stopDocTime } from "@rio-gps/core/stop-time";
 import { dateFormatter } from "@rio-gps/core/timezones";
 import { displayPhone } from "@rio-gps/core/phone";
@@ -567,11 +568,11 @@ export async function maybeSendPacket(organizationId: string, loadId: string, tr
  */
 export async function runPaperworkReminders(now = new Date()): Promise<number> {
   const db = getDb();
-  const rows = await db.execute<{ id: string; organization_id: string; reference: string; status: string; driver_phone: string | null; paperwork: unknown; arrived_at: Date | string; reminded_at: Date | string | null }>(sql`
-    select l.id, l.organization_id, l.reference, l.status, l.driver_phone, l.paperwork, l.paperwork_reminded_at as reminded_at,
+  const rows = await db.execute<{ id: string; organization_id: string; reference: string; status: string; driver_phone: string | null; co_driver_phone: string | null; paperwork: unknown; arrived_at: Date | string; reminded_at: Date | string | null }>(sql`
+    select l.id, l.organization_id, l.reference, l.status, l.driver_phone, l.co_driver_phone, l.paperwork, l.paperwork_reminded_at as reminded_at,
            (select max(e.at) from load_events e where e.load_id = l.id and e.type in ('arrived_pickup', 'arrived_delivery')) as arrived_at
     from loads l
-    where l.status in ('at_pickup', 'in_transit', 'at_delivery', 'delivered') and l.driver_phone is not null
+    where l.status in ('at_pickup', 'in_transit', 'at_delivery', 'delivered') and (l.driver_phone is not null or l.co_driver_phone is not null)
       and coalesce(l.ended_at, now()) > now() - interval '6 hours'
       and exists (select 1 from load_events e where e.load_id = l.id and e.type in ('arrived_pickup', 'arrived_delivery') and e.at < now() - interval '15 minutes' and e.at > now() - interval '5 hours')
     limit 200`);
@@ -583,7 +584,9 @@ export async function runPaperworkReminders(now = new Date()): Promise<number> {
     const pw = await loadPaperwork(r.organization_id, r.id).catch(() => null);
     if (!pw || pw.missing === 0) continue;
     const first = pw.items.find((i) => i.missing)!;
-    const n = await notifyDriverPhone(r.driver_phone!, `Load ${r.reference}: paperwork needed`, pw.missing === 1 ? `Add the ${first.label.toLowerCase()} in RIO GPS.` : `${pw.missing} items are still missing, starting with the ${first.label.toLowerCase()}.`, { type: "paperwork", loadId: r.id });
+    let n = 0;
+    // A team load reminds both drivers.
+    for (const phone of loadDriverPhones({ driverPhone: r.driver_phone, coDriverPhone: r.co_driver_phone })) n += await notifyDriverPhone(phone, `Load ${r.reference}: paperwork needed`, pw.missing === 1 ? `Add the ${first.label.toLowerCase()} in RIO GPS.` : `${pw.missing} items are still missing, starting with the ${first.label.toLowerCase()}.`, { type: "paperwork", loadId: r.id });
     await db.update(schema.loads).set({ paperworkRemindedAt: now }).where(eq(schema.loads.id, r.id));
     await db.insert(schema.loadEvents).values({ organizationId: r.organization_id, loadId: r.id, type: "paperwork_reminder", detail: { missing: pw.missing, pushed: n > 0 } });
     sent++;
