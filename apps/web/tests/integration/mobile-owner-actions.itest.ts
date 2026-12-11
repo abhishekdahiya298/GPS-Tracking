@@ -239,14 +239,17 @@ describe("loads from the app", () => {
     expect((await packetPOST(app("POST", "/x", "viewer", { to: ["customer@example.test"] }), p(single))).status).toBe(403);
   });
 
-  it("cancels a load (status: cancel); an ended load can't be edited", async () => {
+  it("cancels a load (status: cancel); an ended load keeps its details editable, its stops and driver locked", async () => {
     const r = await statusPOST(app("POST", `/api/loads/${multi}/status`, "dispatch", { action: "cancel" }), p(multi));
     expect(r.status).toBe(200);
     const l = await json<{ status: string }>(await loadGET(app("GET", `/api/loads/${multi}`, "dispatch"), p(multi)));
     expect(l.status).toBe("cancelled");
-    const edit = await loadPATCH(app("PATCH", `/api/loads/${multi}`, "dispatch", { notes: "x" }), p(multi));
-    expect(edit.status).toBe(400);
-    expect((await json<{ error: { message: string } }>(edit)).error.message).toMatch(/ended/i);
+    const edit = await loadPATCH(app("PATCH", `/api/loads/${multi}`, "dispatch", { notes: "x", customerName: "Metro Foods" }), p(multi));
+    expect(edit.status).toBe(200);
+    expect(await json<{ notes: string; customerName: string; status: string }>(edit)).toMatchObject({ notes: "x", customerName: "Metro Foods", status: "cancelled" });
+    const locked = await loadPATCH(app("PATCH", `/api/loads/${multi}`, "dispatch", { driverName: "Someone Else" }), p(multi));
+    expect(locked.status).toBe(400);
+    expect((await json<{ error: { message: string } }>(locked)).error.message).toMatch(/ended/i);
     expect((await statusPOST(app("POST", `/api/loads/${single}/status`, "viewer", { action: "cancel" }), p(single))).status).toBe(403);
   });
 });

@@ -35,6 +35,9 @@ export const drivers = pgTable(
      */
     appLink: text("app_link").notNull().default("active"),
     appLinkAt: timestamp("app_link_at", { withTimezone: true }),
+    /** The driver's picture in the document store (never public); set by the driver in the app or by the company. */
+    photoKey: text("photo_key"),
+    photoUpdatedAt: timestamp("photo_updated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
   },

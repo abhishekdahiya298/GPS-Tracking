@@ -1,4 +1,5 @@
 import { nearestTown, type NearTown } from "./towns";
+import { deadlineStops, deliveryDeadline, pickupDeadline } from "./load-deadlines";
 import { isOrganizationActive } from "./organization-status";
 import type { UnitSystem } from "@rio-gps/core";
 import { estimateLoadEta, etaPositionFresh, isLoadTracking, type LoadStatus } from "@rio-gps/core/loads";
@@ -147,9 +148,9 @@ export async function viewAsShipper(token: string): Promise<ShipperView | null> 
         l.status,
         { latitude: l.lastLat!, longitude: l.lastLon! },
         l.lastPositionAt!,
-        { latitude: l.pickupLat, longitude: l.pickupLon, radiusM: l.pickupRadiusM, appointmentAt: l.pickupAppointmentAt },
-        { latitude: l.deliveryLat, longitude: l.deliveryLon, radiusM: l.deliveryRadiusM, appointmentAt: l.deliveryAppointmentAt },
-        l.intermediateStops[l.stopIndex - 1]
+        { latitude: l.pickupLat, longitude: l.pickupLon, radiusM: l.pickupRadiusM, appointmentAt: pickupDeadline(l) },
+        { latitude: l.deliveryLat, longitude: l.deliveryLon, radiusM: l.deliveryRadiusM, appointmentAt: deliveryDeadline(l) },
+        deadlineStops(l.intermediateStops)[l.stopIndex - 1]
       )
     : null;
   return {

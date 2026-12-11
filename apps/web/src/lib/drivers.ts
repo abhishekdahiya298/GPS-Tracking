@@ -3,7 +3,7 @@ import type { TenantContext } from "@rio-gps/core";
 import { normalizePhone, PHONE_HINT } from "./phone";
 import { notifyDriverRequest, notifyVehicleAssigned, releaseDriverFromCompany } from "./driver-links";
 import { getDb, schema } from "@rio-gps/db";
-import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import { appState, type DriverAppState } from "./driver-app";
@@ -206,7 +206,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
     no_app: sql`d.status = 'active' and d.app_link = 'active' and (s.driver_id is null or not s.signed_in)`,
     no_load: sql`d.status = 'active' and not exists (select 1 from loads l
                 where l.organization_id = d.organization_id and l.status not in ('delivered', 'cancelled', 'declined')
-                  and ((d.phone is not null and l.driver_phone = d.phone) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id)))`
+                  and ((d.phone is not null and (l.driver_phone = d.phone or l.co_driver_phone = d.phone)) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id)))`
   };
   const dir = q.direction === "desc" ? sql`desc` : sql`asc`;
   const order = {
@@ -230,7 +230,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
              exists (select 1 from driver_app_sessions x where x.driver_id = d.id and x.revoked_at is null and x.push_token is not null) as s_notify,
              (select l.id from loads l
                 where l.organization_id = d.organization_id and l.status not in ('invited', 'delivered', 'cancelled', 'declined')
-                  and ((d.phone is not null and l.driver_phone = d.phone) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id))
+                  and ((d.phone is not null and (l.driver_phone = d.phone or l.co_driver_phone = d.phone)) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id))
                 order by l.created_at desc limit 1) as l_load,
              (select json_build_object('id', l.id, 'reference', l.reference, 'sentAt', coalesce(l.invite_sent_at, l.created_at)) from loads l
                 where l.organization_id = d.organization_id and l.status = 'invited'
@@ -560,7 +560,7 @@ export async function driverRecord(organizationId: string, driverId: string, now
         .select({ l: schema.loads, vehicleName: schema.vehicles.name })
         .from(schema.loads)
         .leftJoin(schema.vehicles, eq(schema.vehicles.id, schema.loads.vehicleId))
-        .where(and(eq(schema.loads.organizationId, organizationId), eq(schema.loads.driverPhone, me.phone)))
+        .where(and(eq(schema.loads.organizationId, organizationId), or(eq(schema.loads.driverPhone, me.phone), eq(schema.loads.coDriverPhone, me.phone))))
         .orderBy(sql`${schema.loads.createdAt} desc`)
         .limit(opts.loads ?? 12)
     : [];

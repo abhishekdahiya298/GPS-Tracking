@@ -213,15 +213,36 @@ describe("loads: driver tracking end to end (driver app)", () => {
     const [row] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, id));
     expect(row!.endedAt).not.toBeNull();
     // Ended loads cannot be edited.
-    expect((await loadPATCH(req("PATCH", `/api/loads/${id}`, "dispatch", { notes: "x" }), p(id))).status).toBe(400);
+    // A finished load: its details can still be corrected, the record of the trip cannot.
+    expect((await loadPATCH(req("PATCH", `/api/loads/${id}`, "dispatch", { notes: "x" }), p(id))).status).toBe(200);
+    expect((await loadPATCH(req("PATCH", `/api/loads/${id}`, "dispatch", { driverName: "Other" }), p(id))).status).toBe(400);
   });
 
-  it("the ended filter lists it; deleting removes positions and timeline", async () => {
-    const ended = (await (await listGET(req("GET", "/api/loads?filter=ended", "dispatch"))).json()) as { loads: { id: string }[] };
-    expect(ended.loads.map((l) => l.id)).toContain(id);
-    expect((await loadDELETE(req("DELETE", `/api/loads/${id}`, "dispatch"), p(id))).status).toBe(200);
+  it("the ended filter lists it; a load that ran is archived, not deleted", async () => {
+    const list = async () => ((await (await listGET(req("GET", "/api/loads?filter=ended", "dispatch"))).json()) as { loads: { id: string; canDelete?: boolean }[] }).loads;
+    expect((await list()).find((l) => l.id === id)).toMatchObject({ canDelete: false });
+    // It ran (accepted, positions): the company's history stays.
+    const del = await loadDELETE(req("DELETE", `/api/loads/${id}`, "dispatch"), p(id));
+    expect(del.status).toBe(409);
+    expect(((await del.json()) as { error: { message: string } }).error.message).toMatch(/archive/i);
     const [{ n }] = (await getDb().execute(sql`select count(*)::int as n from load_pings where load_id = ${id}`)) as unknown as [{ n: number }];
-    expect(n).toBe(0);
+    expect(n).toBeGreaterThan(0);
+    // Archived: off the everyday lists, still readable, and it comes back.
+    expect((await statusPOST(req("POST", `/api/loads/${id}/status`, "viewer", { action: "archive" }), p(id))).status).toBe(403);
+    const archived = await statusPOST(req("POST", `/api/loads/${id}/status`, "dispatch", { action: "archive" }), p(id));
+    expect(archived.status).toBe(200);
+    expect(((await archived.json()) as { archivedAt: string | null }).archivedAt).not.toBeNull();
+    expect((await list()).map((l) => l.id)).not.toContain(id);
+    expect((await loadGET(req("GET", `/api/loads/${id}`, "dispatch"), p(id))).status).toBe(200);
+    expect((await statusPOST(req("POST", `/api/loads/${id}/status`, "dispatch", { action: "restore" }), p(id))).status).toBe(200);
+    expect((await list()).map((l) => l.id)).toContain(id);
+  });
+
+  it("a load that never started can be deleted for good; an active load can't be archived", async () => {
+    const { json } = await create("dispatch", newLoad({ reference: "L-DEL-1" }));
+    expect((await statusPOST(req("POST", `/api/loads/${json.id}/status`, "dispatch", { action: "archive" }), p(json.id))).status).toBe(409);
+    expect((await loadDELETE(req("DELETE", `/api/loads/${json.id}`, "dispatch"), p(json.id))).status).toBe(200);
+    expect((await loadGET(req("GET", `/api/loads/${json.id}`, "dispatch"), p(json.id))).status).toBe(404);
   });
 });
 

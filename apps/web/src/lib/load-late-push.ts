@@ -1,4 +1,5 @@
 import { driverLateMessage, stopAtIndex, type AppointmentStatus } from "@rio-gps/core/appointments";
+import { loadDriverPhones } from "@rio-gps/core/loads";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq } from "drizzle-orm";
 import { notifyDriverPhone } from "./driver-loads";
@@ -16,7 +17,7 @@ type LoadRow = typeof schema.loads.$inferSelect;
 export async function pushDriverLate(r: LoadRow, appt: AppointmentStatus, now = new Date()): Promise<number> {
   try {
     const db = getDb();
-    const phones = new Set<string>(r.driverPhone ? [r.driverPhone] : []);
+    const phones = new Set<string>(loadDriverPhones(r));
     if (r.trackingMode === "vehicle" && r.vehicleId) {
       const rows = await db
         .select({ phone: schema.drivers.phone })

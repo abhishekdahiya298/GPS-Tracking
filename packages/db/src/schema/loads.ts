@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, doublePrecision, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, doublePrecision, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
 import { vehicles } from "./vehicles";
@@ -45,6 +45,9 @@ export const loads = pgTable(
     driverName: text("driver_name"),
     /** E.164, e.g. +14165550123. Required for phone tracking, optional for a vehicle. */
     driverPhone: text("driver_phone"),
+    /** Team load: the second driver. Both drivers are equal: each sees the load in the app, sends paperwork, and either phone can follow it. */
+    coDriverName: text("co_driver_name"),
+    coDriverPhone: text("co_driver_phone"),
     trackingMode: loadTrackingModeEnum("tracking_mode").notNull().default("phone"),
     /** The organization's vehicle whose tracker follows this load (vehicle mode). */
     vehicleId: uuid("vehicle_id").references(() => vehicles.id, { onDelete: "set null" }),
@@ -62,6 +65,9 @@ export const loads = pgTable(
       number?: string | null;
       /** Time zone chosen for this stop; absent = from the address. */
       timeZone?: string | null;
+      /** No appointment (first come, first served): appointmentAt is when the place opens, windowEndAt when it closes. */
+      fcfs?: boolean;
+      windowEndAt?: string | null;
     }>>().notNull().default([]),
     stopIndex: integer("stop_index").notNull().default(0),
     pickupName: text("pickup_name"),
@@ -72,6 +78,9 @@ export const loads = pgTable(
     pickupAppointmentAt: timestamp("pickup_appointment_at", { withTimezone: true }),
     /** Time zone the dispatcher chose for this stop; null = from the stop's address. */
     pickupTimeZone: text("pickup_time_zone"),
+    /** No appointment (first come, first served): pickupAppointmentAt is when the place opens, pickupWindowEndAt when it closes (null = no closing time given). */
+    pickupFcfs: boolean("pickup_fcfs").notNull().default(false),
+    pickupWindowEndAt: timestamp("pickup_window_end_at", { withTimezone: true }),
 
     deliveryName: text("delivery_name"),
     deliveryAddress: text("delivery_address").notNull(),
@@ -81,6 +90,9 @@ export const loads = pgTable(
     deliveryAppointmentAt: timestamp("delivery_appointment_at", { withTimezone: true }),
     /** Time zone the dispatcher chose for this stop; null = from the stop's address. */
     deliveryTimeZone: text("delivery_time_zone"),
+    /** No appointment (first come, first served): deliveryAppointmentAt is when the place opens, deliveryWindowEndAt when it closes (null = no closing time given). */
+    deliveryFcfs: boolean("delivery_fcfs").notNull().default(false),
+    deliveryWindowEndAt: timestamp("delivery_window_end_at", { withTimezone: true }),
 
     driverTokenHash: text("driver_token_hash").notNull(),
     shipperTokenHash: text("shipper_token_hash"),
@@ -112,6 +124,8 @@ export const loads = pgTable(
     paperworkRemindedAt: timestamp("paperwork_reminded_at", { withTimezone: true }),
     staleAlertedAt: timestamp("stale_alerted_at", { withTimezone: true }),
 
+    /** Hidden from the everyday lists (ended loads only); still counted for the plan and kept with its paperwork. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
@@ -130,6 +144,10 @@ export const loads = pgTable(
     index("loads_open_driver_phone_idx")
       .on(t.organizationId, t.driverPhone)
       .where(sql`${t.status} not in ('delivered', 'cancelled', 'declined')`),
+    // The second driver's open load by phone (team loads).
+    index("loads_open_co_driver_phone_idx")
+      .on(t.organizationId, t.coDriverPhone)
+      .where(sql`${t.coDriverPhone} is not null and ${t.status} not in ('delivered', 'cancelled', 'declined')`),
     // A truck's open load (Drivers list "on PO-1", "No load" filter): skips the finished loads.
     index("loads_open_vehicle_idx")
       .on(t.organizationId, t.vehicleId)

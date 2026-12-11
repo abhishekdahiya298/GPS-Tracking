@@ -1,6 +1,7 @@
 import { phoneHealthAlerts, type NormalizedPosition, type PhoneHealth, type TenantContext } from "@rio-gps/core";
 import { appointmentStatus, etaWithAppointment, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
-import { estimateLoadEta, etaPositionFresh, isLoadPositionStale, isLoadTracking, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
+import { estimateLoadEta, etaPositionFresh, isLoadPositionStale, isLoadTracking, loadDistance, stopDeadline, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
+import { deadlineStops } from "./load-deadlines";
 import { PHONE_STALE_MS, phoneAppState } from "@rio-gps/core/driver-status";
 import { getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
@@ -255,7 +256,7 @@ async function sessionCandidates(phone: string): Promise<SessionRow[]> {
              select max(coalesce(l.accepted_at, l.created_at)) from loads l
              where l.organization_id = d.organization_id
                and l.status in ('tracking', 'at_pickup', 'in_transit', 'at_delivery')
-               and ((d.vehicle_id is not null and l.vehicle_id = d.vehicle_id) or l.driver_phone = d.phone)
+               and ((d.vehicle_id is not null and l.vehicle_id = d.vehicle_id) or l.driver_phone = d.phone or l.co_driver_phone = d.phone)
            ) end as open_load_at
     from drivers d join organizations o on o.id = d.organization_id and o.status = 'active'
     where d.phone = ${phone} and d.status = 'active' and d.app_link in ('active', 'pending', 'self')`);
@@ -850,8 +851,8 @@ export interface DriverLoadDto {
   notes: string | null;
   intermediateStops: import("@rio-gps/core/loads").IntermediateStop[];
   stopIndex: number;
-  pickup: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null; timeZone: string | null };
-  delivery: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null; timeZone: string | null };
+  pickup: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null; timeZone: string | null; /** No appointment (FCFS): appointmentAt is when the place opens, windowEndAt when it closes. */ fcfs?: boolean; windowEndAt?: string | null };
+  delivery: { name: string | null; address: string; lat: number; lon: number; appointmentAt: string | null; timeZone: string | null; /** No appointment (FCFS): appointmentAt is when the place opens, windowEndAt when it closes. */ fcfs?: boolean; windowEndAt?: string | null };
   deliveredAt: string | null;
   /** The company the load came from ("From" on the card); broker: a loads-only company (the card says "(broker)"). */
   from: { id: string; name: string; phone: string | null; broker: boolean };
@@ -888,6 +889,8 @@ export interface DriverLoadDto {
   stale: boolean;
   /** Required paperwork sent / asked for (GET /driver-app/loads only; other callers leave it out). */
   docs?: { done: number; total: number };
+  /** Team load: the other driver on this load; null when driving alone. */
+  teamWith?: { name: string | null; phone: string | null } | null;
 }
 
 /**
@@ -908,17 +911,18 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
   const trucks = linked.filter((t) => t.vehicleId).map((t) => sql`(l.organization_id = ${t.organizationId} and l.vehicle_id = ${t.vehicleId})`);
   const carriers = await carrierIds(own);
   const ownIn = own.length ? sql`l.organization_id in (${sql.join(own.map((o) => sql`${o}`), sql`, `)})` : sql`false`;
-  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; pickup_time_zone: string | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivery_time_zone: string | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric"; last_lat: number | null; last_lon: number | null; last_speed_kph: number | null; last_position_at: Date | null; accepted_at: Date | null; created_at: Date; vehicle_id: string | null; vehicle_name: string | null }>(sql`
+  const rows = await db.execute<{ id: string; reference: string; status: string; notes: string | null; intermediate_stops: import("@rio-gps/core/loads").IntermediateStop[]; stop_index: number; pickup_name: string | null; pickup_address: string; pickup_lat: number; pickup_lon: number; pickup_appointment_at: Date | null; pickup_fcfs: boolean | null; pickup_window_end_at: Date | null; delivery_fcfs: boolean | null; delivery_window_end_at: Date | null; driver_name: string | null; driver_phone: string | null; co_driver_name: string | null; co_driver_phone: string | null; pickup_time_zone: string | null; delivery_name: string | null; delivery_address: string; delivery_lat: number; delivery_lon: number; delivery_appointment_at: Date | null; delivery_time_zone: string | null; delivered_at: Date | null; org_id: string; org_name: string; org_phone: string | null; tracking_mode: string; sharing_stopped_at: Date | null; is_own: boolean; pickup_number: string | null; delivery_number: string | null; route_distance_m: number | null; unit_system: "imperial" | "metric"; last_lat: number | null; last_lon: number | null; last_speed_kph: number | null; last_position_at: Date | null; accepted_at: Date | null; created_at: Date; vehicle_id: string | null; vehicle_name: string | null }>(sql`
     select l.id, l.reference, l.status, l.notes, l.pickup_name, l.pickup_address, l.pickup_lat, l.pickup_lon, l.pickup_appointment_at, l.pickup_time_zone, l.delivery_time_zone,
            l.delivery_name, l.delivery_address, l.delivery_lat, l.delivery_lon, l.delivery_appointment_at, l.ended_at as delivered_at,
            o.id as org_id, o.name as org_name, o.contact_phone as org_phone, l.tracking_mode, l.sharing_stopped_at, ${ownIn} as is_own,
+           l.pickup_fcfs, l.pickup_window_end_at, l.delivery_fcfs, l.delivery_window_end_at, l.driver_name, l.driver_phone, l.co_driver_name, l.co_driver_phone,
            l.intermediate_stops, l.stop_index, l.pickup_number, l.delivery_number, l.route_distance_m, o.unit_system,
            l.last_lat, l.last_lon, l.last_speed_kph, l.last_position_at, l.accepted_at, l.created_at, l.vehicle_id, v.name as vehicle_name
     from loads l join organizations o on o.id = l.organization_id and o.status = 'active'
     left join vehicles v on v.id = l.vehicle_id and v.organization_id = l.organization_id
     where (
         ${trucks.length ? sql.join(trucks, sql` or `) : sql`false`}
-        or (${phone ? sql`l.driver_phone = ${phone}` : sql`false`} and (${ownIn} or (l.tracking_mode = 'phone' and l.accepted_at is not null)))
+        or (${phone ? sql`(l.driver_phone = ${phone} or l.co_driver_phone = ${phone})` : sql`false`} and (${ownIn} or (l.tracking_mode = 'phone' and l.accepted_at is not null)))
       )
       and l.status not in ('cancelled', 'declined')
       and (l.status <> 'delivered' or l.ended_at > now() - make_interval(days => ${doneDays}))
@@ -933,10 +937,12 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
     const waits = later.has(r.id) && r.tracking_mode === "phone";
     const at = r.last_position_at ? new Date(r.last_position_at) : null;
     const last = at && r.last_lat !== null && r.last_lon !== null ? { latitude: Number(r.last_lat), longitude: Number(r.last_lon), speedKph: r.last_speed_kph === null ? null : Number(r.last_speed_kph), at: at.toISOString() } : null;
-    const stop = (k: "pickup" | "delivery") => ({ latitude: Number(r[`${k}_lat`]), longitude: Number(r[`${k}_lon`]), radiusM: 0, appointmentAt: r[`${k}_appointment_at`] ? new Date(r[`${k}_appointment_at`]!) : null });
+    // Late is judged against the stop's deadline: the appointment, or the end of the open hours of a "no appointment (FCFS)" stop.
+    const stop = (k: "pickup" | "delivery") => ({ latitude: Number(r[`${k}_lat`]), longitude: Number(r[`${k}_lon`]), radiusM: 0, appointmentAt: stopDeadline({ appointmentAt: r[`${k}_appointment_at`] ? new Date(r[`${k}_appointment_at`]!) : null, fcfs: r[`${k}_fcfs`], windowEndAt: r[`${k}_window_end_at`] ? new Date(r[`${k}_window_end_at`]!) : null }) });
+    const middle = deadlineStops(r.intermediate_stops);
     // Same estimate as the company's load list (toLoadSummary): only from a fresh position, never while paused.
-    const raw = last && at && !waits && !r.sharing_stopped_at && etaPositionFresh(at, now) ? estimateLoadEta(status, last, at, stop("pickup"), stop("delivery"), r.intermediate_stops[r.stop_index - 1]) : null;
-    const appointment = appointmentStatus({ status, stopIndex: r.stop_index, pickup: stop("pickup"), delivery: stop("delivery"), intermediateStops: r.intermediate_stops, eta: raw ? { at: raw.eta } : null }, now);
+    const raw = last && at && !waits && !r.sharing_stopped_at && etaPositionFresh(at, now) ? estimateLoadEta(status, last, at, stop("pickup"), stop("delivery"), middle[r.stop_index - 1]) : null;
+    const appointment = appointmentStatus({ status, stopIndex: r.stop_index, pickup: stop("pickup"), delivery: stop("delivery"), intermediateStops: middle, eta: raw ? { at: raw.eta } : null }, now);
     const eta = etaWithAppointment(raw ? { target: raw.target, at: raw.eta.toISOString(), distanceM: raw.distanceM, lateByMinutes: raw.lateByMinutes, late: raw.late } : null, appointment);
     const since = at ?? (r.accepted_at ? new Date(r.accepted_at) : new Date(r.created_at));
     return {
@@ -947,9 +953,11 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
     canAddFuelReceipt: r.is_own && carriers.has(r.org_id) && r.status !== "invited",
     intermediateStops: r.intermediate_stops,
     stopIndex: r.stop_index,
-    pickup: { name: r.pickup_name, address: r.pickup_address, lat: Number(r.pickup_lat), lon: Number(r.pickup_lon), appointmentAt: iso(r.pickup_appointment_at), timeZone: r.pickup_time_zone },
-    delivery: { name: r.delivery_name, address: r.delivery_address, lat: Number(r.delivery_lat), lon: Number(r.delivery_lon), appointmentAt: iso(r.delivery_appointment_at), timeZone: r.delivery_time_zone },
+    pickup: { name: r.pickup_name, address: r.pickup_address, lat: Number(r.pickup_lat), lon: Number(r.pickup_lon), appointmentAt: iso(r.pickup_appointment_at), timeZone: r.pickup_time_zone, fcfs: Boolean(r.pickup_fcfs), windowEndAt: iso(r.pickup_window_end_at) },
+    delivery: { name: r.delivery_name, address: r.delivery_address, lat: Number(r.delivery_lat), lon: Number(r.delivery_lon), appointmentAt: iso(r.delivery_appointment_at), timeZone: r.delivery_time_zone, fcfs: Boolean(r.delivery_fcfs), windowEndAt: iso(r.delivery_window_end_at) },
     deliveredAt: iso(r.delivered_at),
+    // Team load: the other driver on it (both are equal), so each sees who they drive with.
+    teamWith: phone && r.co_driver_phone ? (r.co_driver_phone === phone ? { name: r.driver_name, phone: r.driver_phone } : { name: r.co_driver_name, phone: r.co_driver_phone }) : null,
     from: { id: r.org_id, name: r.org_name, phone: r.org_phone, broker: brokers.has(r.org_id) },
     kind: r.is_own ? "own" : "outside",
     byPhone: r.tracking_mode === "phone",

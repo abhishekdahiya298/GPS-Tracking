@@ -12,6 +12,10 @@ import {
   estimateLoadEta,
   etaPositionFresh,
   isLoadEnded,
+  canArchiveLoad,
+  canDeleteLoad,
+  endedLoadLockedFields,
+  fcfsWindowProblem,
   isLoadTracking,
   loadDistance,
   loadSignal,
@@ -60,6 +64,7 @@ const INVITES_PER_LOAD_PER_HOUR = 5;
 const TRAIL_LIMIT = 2_000;
 
 export { normalizePhone } from "./phone";
+import { deadlineStops, deliveryDeadline, pickupDeadline } from "./load-deadlines";
 
 const PhoneSchema = z
   .string()
@@ -98,6 +103,13 @@ const StopSchema = z.object({
     .datetime({ offset: true })
     .nullish()
     .transform((v) => (v ? new Date(v) : null)),
+  /** No appointment (first come, first served): appointmentAt is when the place opens, windowEndAt when it closes. */
+  fcfs: z.boolean().optional(),
+  windowEndAt: z
+    .string()
+    .datetime({ offset: true })
+    .nullish()
+    .transform((v) => (v ? new Date(v) : null)),
   /** Time zone chosen for the stop; omitted = keep, null = from the address. */
   timeZone: z
     .string()
@@ -118,6 +130,9 @@ const LoadFields = z.object({
   deliveryNumber: optionalText(40),
   driverName: optionalText(80),
   driverPhone: PhoneSchema.nullish().transform((v) => v ?? null),
+  /** Team load: the second driver (both drivers are equal). Omitted = keep, null = no second driver. */
+  coDriverName: optionalText(80).optional(),
+  coDriverPhone: PhoneSchema.nullish().optional(),
   notes: optionalText(1_000),
   intermediateStops: z.array(StopSchema.extend({ kind: z.enum(["pickup", "delivery"]), /** Pickup # or delivery # for this stop. */ number: optionalText(40) })).max(48).optional(),
   pickup: StopSchema,
@@ -166,7 +181,7 @@ export const LoadPatchSchema = LoadFields.extend({
 /** The 409 for a save from a form opened before someone else's save (bugs-edge E-10). */
 export const STALE_LOAD_MESSAGE = "Someone else changed this load — reload to see their changes";
 
-export const LoadActionSchema = z.object({ action: z.enum(["delivered", "cancel"]), reason: z.string().trim().max(300).nullish() });
+export const LoadActionSchema = z.object({ action: z.enum(["delivered", "cancel", "archive", "restore"]), reason: z.string().trim().max(300).nullish() });
 
 export const LOAD_LIST_FILTERS = ["active", "ended", "all"] as const;
 
@@ -179,6 +194,9 @@ export interface LoadStopDto {
   appointmentAt: string | null;
   /** Chosen for this stop; null = from the address (stopZone). */
   timeZone?: string | null;
+  /** No appointment (first come, first served): appointmentAt is when the place opens, windowEndAt when it closes. */
+  fcfs?: boolean;
+  windowEndAt?: string | null;
 }
 
 export interface LoadSummaryDto {
@@ -197,6 +215,9 @@ export interface LoadSummaryDto {
   routeDistanceM: number | null;
   driverName: string | null;
   driverPhone: string | null;
+  /** Team load: the second driver (both drivers are equal). */
+  coDriverName?: string | null;
+  coDriverPhone?: string | null;
   trackingMode: "phone" | "vehicle";
   vehicle: { id: string; name: string } | null;
   intermediateStops: import("@rio-gps/core/loads").IntermediateStop[];
@@ -224,6 +245,10 @@ export interface LoadSummaryDto {
   startsLater?: boolean;
   /** When it was delivered, cancelled or declined (lists show this as the delivered time, like the detail). */
   endedAt: string | null;
+  /** Set when the load was archived: it left the everyday lists (only under "Archived"). */
+  archivedAt?: string | null;
+  /** Never started (nobody accepted, no position): it can be deleted for good; any other load is archived instead. */
+  canDelete?: boolean;
   /** Delivered loads: on time or late against the delivery appointment (LATE_GRACE_MINUTES), judged at the arrival at the delivery; null without one. */
   delivered: { late: boolean; lateByMinutes: number } | null;
   /** When it arrived at the final delivery (the position's time), when known (bugs-edge E-04). */
@@ -268,7 +293,9 @@ const stopDto = (r: LoadRow, k: "pickup" | "delivery"): LoadStopDto => ({
   longitude: r[`${k}Lon`],
   radiusM: r[`${k}RadiusM`],
   appointmentAt: r[`${k}AppointmentAt`]?.toISOString() ?? null,
-  timeZone: r[`${k}TimeZone`] ?? null
+  timeZone: r[`${k}TimeZone`] ?? null,
+  fcfs: r[`${k}Fcfs`] ?? false,
+  windowEndAt: r[`${k}WindowEndAt`]?.toISOString() ?? null
 });
 
 /** The driver's phone for a phone-tracked load, as the Drivers list sees it (loadPhoneSignals). */
@@ -296,10 +323,12 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
   );
   const pos = signal.position;
   const last = pos ? { latitude: pos.latitude, longitude: pos.longitude, accuracyM: pos.accuracyM, speedKph: pos.speedKph, at: pos.at.toISOString() } : null;
-  const pickup = { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt };
-  const delivery = { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt };
-  const raw = last && pos && !r.sharingStoppedAt && etaPositionFresh(pos.at, now) ? estimateLoadEta(r.status, last, pos.at, pickup, delivery, r.intermediateStops[r.stopIndex - 1]) : null;
-  const appointment = appointmentStatus({ status: r.status, stopIndex: r.stopIndex, pickup, delivery, intermediateStops: r.intermediateStops, eta: raw ? { at: raw.eta } : null }, now);
+  // Late is judged against each stop's deadline: the appointment, or the end of the open hours of a "no appointment (FCFS)" stop.
+  const pickup = { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: pickupDeadline(r) };
+  const delivery = { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: deliveryDeadline(r) };
+  const middle = deadlineStops(r.intermediateStops);
+  const raw = last && pos && !r.sharingStoppedAt && etaPositionFresh(pos.at, now) ? estimateLoadEta(r.status, last, pos.at, pickup, delivery, middle[r.stopIndex - 1]) : null;
+  const appointment = appointmentStatus({ status: r.status, stopIndex: r.stopIndex, pickup, delivery, intermediateStops: middle, eta: raw ? { at: raw.eta } : null }, now);
   const eta = etaWithAppointment(raw ? { target: raw.target, at: raw.eta.toISOString(), distanceM: raw.distanceM, lateByMinutes: raw.lateByMinutes, late: raw.late } : null, appointment);
   return {
     id: r.id,
@@ -315,6 +344,8 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     routeDistanceM: r.intermediateStops.length ? null : r.routeDistanceM ?? null,
     driverName: r.driverName,
     driverPhone: r.driverPhone,
+    coDriverName: r.coDriverName ?? null,
+    coDriverPhone: r.coDriverPhone ?? null,
     trackingMode: r.trackingMode,
     vehicle: r.vehicleId ? { id: r.vehicleId, name: vehicleName ?? "Vehicle" } : null,
     intermediateStops: r.intermediateStops,
@@ -328,7 +359,9 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     appointment,
     late: Boolean(eta?.late) || isAppointmentLate(appointment),
     endedAt: r.endedAt?.toISOString() ?? null,
-    delivered: deliveryPunctuality(r.status, r.endedAt, r.deliveryAppointmentAt, r.deliveryArrivedAt),
+    archivedAt: r.archivedAt?.toISOString() ?? null,
+    canDelete: canDeleteLoad({ status: r.status, acceptedAt: r.acceptedAt, hasPosition: r.lastPositionAt !== null }),
+    delivered: deliveryPunctuality(r.status, r.endedAt, deliveryDeadline(r), r.deliveryArrivedAt),
     deliveryArrivedAt: r.deliveryArrivedAt?.toISOString() ?? null,
     version: r.version,
     near: last ? nearestTown(last.latitude, last.longitude) : null,
@@ -340,7 +373,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
 
 const ENDED: LoadStatus[] = ["delivered", "cancelled", "declined"];
 
-export async function listLoads(organizationId: string, opts: { filter?: (typeof LOAD_LIST_FILTERS)[number]; q?: string; /** Finished loads must be from this time on (pickup time, else when made); active loads always count. */ endedSince?: Date; limit?: number } = {}, now = new Date()): Promise<LoadSummaryDto[]> {
+export async function listLoads(organizationId: string, opts: { filter?: (typeof LOAD_LIST_FILTERS)[number]; q?: string; /** Finished loads must have ended from this time on (older rows: pickup time, else when made); active loads always count. */ endedSince?: Date; /** "include": also the archived loads (default: left out). */ archived?: "include"; limit?: number } = {}, now = new Date()): Promise<LoadSummaryDto[]> {
   const l = schema.loads;
   const q = opts.q?.trim().slice(0, 80);
   const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
@@ -351,8 +384,10 @@ export async function listLoads(organizationId: string, opts: { filter?: (typeof
     .where(
       and(
         eq(l.organizationId, organizationId),
+        // Archived loads left the everyday lists; only the Loads page (its "Archived" chip) asks for them.
+        opts.archived === "include" ? undefined : isNull(l.archivedAt),
         opts.filter === "ended" ? inArray(l.status, ENDED) : opts.filter === "all" ? undefined : notInArray(l.status, ENDED),
-        opts.endedSince ? or(notInArray(l.status, ENDED), sql`coalesce(${l.pickupAppointmentAt}, ${l.createdAt}) >= ${opts.endedSince.toISOString()}::timestamptz`) : undefined,
+        opts.endedSince ? or(notInArray(l.status, ENDED), sql`coalesce(${l.endedAt}, ${l.pickupAppointmentAt}, ${l.createdAt}) >= ${opts.endedSince.toISOString()}::timestamptz`) : undefined,
         like ? or(ilike(l.reference, like), ilike(l.driverName, like), ilike(l.carrierName, like), ilike(l.customerName, like), sql`exists (select 1 from jsonb_array_elements(${l.intermediateStops}) x where x->>'address' ilike ${like} or x->>'name' ilike ${like})`, ilike(l.pickupAddress, like), ilike(l.deliveryAddress, like), ilike(l.driverPhone, like), ilike(schema.vehicles.name, like)) : undefined
       )
     )
@@ -493,10 +528,11 @@ export async function getLoad(organizationId: string, id: string, now = new Date
 
 /** A load stop as an address-book entry. */
 function storedStops(stops: NonNullable<LoadInput["intermediateStops"]>) {
-  return stops.map(({ kind, name, address, latitude, longitude, radiusM, appointmentAt, number, timeZone }) => ({
+  return stops.map(({ kind, name, address, latitude, longitude, radiusM, appointmentAt, number, timeZone, fcfs, windowEndAt }) => ({
     kind, name: name ?? null, address, latitude, longitude, radiusM, appointmentAt: appointmentAt?.toISOString() ?? null,
     ...(number ? { number } : {}),
-    ...(timeZone ? { timeZone } : {})
+    ...(timeZone ? { timeZone } : {}),
+    ...(fcfs ? { fcfs: true, windowEndAt: windowEndAt?.toISOString() ?? null } : {})
   }));
 }
 
@@ -509,6 +545,8 @@ const stopColumns = (k: "pickup" | "delivery", s: z.infer<typeof StopSchema>) =>
   [`${k}Lon`]: s.longitude,
   [`${k}RadiusM`]: s.radiusM,
   [`${k}AppointmentAt`]: s.appointmentAt,
+  // Sent by forms that know the switch; older forms leave it out and keep what is stored.
+  ...(s.fcfs !== undefined ? { [`${k}Fcfs`]: s.fcfs, [`${k}WindowEndAt`]: s.fcfs ? s.windowEndAt ?? null : null } : {}),
   ...(s.timeZone !== undefined ? { [`${k}TimeZone`]: s.timeZone } : {})
 });
 
@@ -589,6 +627,12 @@ async function vehicleForLoad(organizationId: string, vehicleId: string) {
 export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Meta, now = new Date()): Promise<CreatedLoad> {
   // Fail fast; checked again under the lock in the insert's transaction (bugs-edge E-11).
   await assertCanAdd(ctx.organizationId, "loadsPerMonth");
+  for (const st of [input.pickup, input.delivery, ...(input.intermediateStops ?? [])]) {
+    const problem = fcfsWindowProblem(st);
+    if (problem) throw new ValidationError(problem);
+  }
+  if (input.coDriverPhone && input.coDriverPhone === input.driverPhone) throw new ValidationError("The second driver must be a different person from the first driver");
+  if (input.coDriverPhone && !input.driverPhone && input.trackingMode === "phone") throw new ValidationError("Add the first driver before a second driver");
   const token = newToken();
   const byVehicle = input.trackingMode === "vehicle";
   if (byVehicle && !contextHasModule(ctx, "gps")) throw new ValidationError("Tracking a load with your own vehicle needs a GPS plan. Use the driver's phone instead.");
@@ -613,6 +657,8 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
           deliveryNumber: input.deliveryNumber,
           driverName: input.driverName,
           driverPhone: input.driverPhone,
+          coDriverName: input.coDriverPhone ? input.coDriverName ?? null : null,
+          coDriverPhone: input.coDriverPhone ?? null,
           trackingMode: input.trackingMode,
           vehicleId: byVehicle ? input.vehicleId : null,
           ...(byVehicle ? { status: "tracking" as const, acceptedAt: now } : {}),
@@ -643,6 +689,7 @@ export async function createLoad(ctx: TenantContext, input: LoadInput, meta: Met
   // A vehicle-tracked load starts tracking at once, so it counts now (a phone load counts when the driver accepts).
   if (byVehicle) await recordBillableLoad(getDb(), { organizationId: ctx.organizationId, id, reference: input.reference }, now);
   await writeAudit({ action: "load.created", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { reference: input.reference, ...(willText ? { driverTextConsent: true } : {}) }, ...meta });
+  if (input.coDriverPhone) await notifyDriverPhone(input.coDriverPhone, `Team load ${input.reference}`, `You drive this load with ${input.driverName ?? "another driver"}. Open RIO GPS to see it.`, { type: "load", loadId: id }).catch(() => 0);
   if (byVehicle) {
     await notifyTruckLoad(ctx.organizationId, { reference: input.reference, vehicleId: input.vehicleId ?? null, driverPhone: input.driverPhone, pickup: input.pickup.name ?? input.pickup.address, delivery: input.delivery.name ?? input.delivery.address });
     return { id, driverLink: null, sms: null, share: null };
@@ -699,9 +746,17 @@ async function sendToDriverApp(ctx: TenantContext, row: { id: string; reference:
 
 export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<typeof LoadPatchSchema>, meta: Meta, now = new Date()): Promise<void> {
   const row = await loadRow(ctx.organizationId, id);
-  if (isLoadEnded(row.status)) throw new ValidationError("This load has ended and can no longer be changed");
   // Optimistic concurrency (bugs-edge E-10): a form opened on an older version can't silently undo a newer save.
   if (patch.version !== undefined && patch.version !== row.version) throw new ConflictError(STALE_LOAD_MESSAGE);
+  if (isLoadEnded(row.status)) return updateEndedLoad(ctx, row, patch, meta, now);
+  for (const st of [patch.pickup, patch.delivery, ...(patch.intermediateStops ?? [])]) {
+    const problem = st ? fcfsWindowProblem(st) : null;
+    if (problem) throw new ValidationError(problem);
+  }
+  const coPhone = patch.coDriverPhone !== undefined ? patch.coDriverPhone : row.coDriverPhone;
+  const mainPhone = patch.driverPhone !== undefined ? patch.driverPhone : row.driverPhone;
+  if (coPhone && coPhone === mainPhone) throw new ValidationError("The second driver must be a different person from the first driver");
+  if (coPhone && !mainPhone && (patch.trackingMode ?? row.trackingMode) === "phone") throw new ValidationError("Add the first driver before a second driver");
   // After pickup the trip is under way: the pickup stays as it happened (a new shipment is a new load).
   if (patch.pickup && (row.stopIndex > 0 || row.status === "in_transit" || row.status === "at_delivery")) throw new ValidationError("The pickup can't be changed after the load was picked up. Create a new load for a new shipment.");
   const mode = patch.trackingMode ?? row.trackingMode;
@@ -730,6 +785,9 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   if (newDriver) Object.assign(set, { acceptedAt: null, sharingStoppedAt: null, ...(row.status === "tracking" ? { status: "invited" } : {}) });
   if (patch.vehicleId !== undefined) set.vehicleId = patch.vehicleId;
   for (const k of ["reference", "carrierName", "customerName", "pickupNumber", "deliveryNumber", "driverName", "driverPhone", "notes"] as const) if (patch[k] !== undefined) set[k] = patch[k];
+  // Team load: set, change or remove the second driver (no phone = no second driver).
+  if (patch.coDriverPhone !== undefined) Object.assign(set, { coDriverPhone: patch.coDriverPhone ?? null, ...(patch.coDriverPhone ? {} : { coDriverName: null }) });
+  if (patch.coDriverName !== undefined && (patch.coDriverPhone ?? row.coDriverPhone) && patch.coDriverPhone !== null) set.coDriverName = patch.coDriverName;
   if (patch.intermediateStops) {
     // Under way: stops already reached stay as they were, in front; the ones still ahead can change.
     const reached = reachedExtraStops(row.status, row.stopIndex, row.intermediateStops.length);
@@ -761,6 +819,9 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
   await addEvent(ctx.organizationId, id, "updated", ctx.userId, now, { fields });
   await writeAudit({ action: "load.updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { fields }, ...meta });
   if (newDriver) await sendToDriverApp(ctx, { id, reference: patch.reference ?? row.reference, driverPhone: (patch.driverPhone ?? row.driverPhone)!, driverName: patch.driverName ?? row.driverName }, false);
+  // A second driver added or changed: the load is in their app, tell them.
+  if (patch.coDriverPhone && patch.coDriverPhone !== row.coDriverPhone)
+    await notifyDriverPhone(patch.coDriverPhone, `Team load ${patch.reference ?? row.reference}`, `You drive this load with ${patch.driverName ?? row.driverName ?? "another driver"}. Open RIO GPS to see it.`, { type: "load", loadId: id }).catch(() => 0);
   // A truck load given to another truck or driver: tell the new one.
   const truckChanged = mode === "vehicle" && ((patch.vehicleId !== undefined && patch.vehicleId !== row.vehicleId) || (patch.driverPhone != null && patch.driverPhone !== row.driverPhone) || switching);
   // Same driver, new stops, times or numbers: tell their app (they already have the load).
@@ -770,6 +831,33 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
     await notifyDriverPhone(phoneNow, `Load ${patch.reference ?? row.reference} changed`, "Open RIO GPS to see the new stops, times or numbers.", { type: "load", loadId: id });
   if (truckChanged)
     await notifyTruckLoad(ctx.organizationId, { reference: patch.reference ?? row.reference, vehicleId: patch.vehicleId !== undefined ? patch.vehicleId : row.vehicleId, driverPhone: patch.driverPhone !== undefined ? patch.driverPhone : row.driverPhone, pickup: patch.pickup ? (patch.pickup.name ?? patch.pickup.address) : (row.pickupName ?? row.pickupAddress), delivery: patch.delivery ? (patch.delivery.name ?? patch.delivery.address) : (row.deliveryName ?? row.deliveryAddress) });
+}
+
+/**
+ * A finished load (delivered, cancelled, declined) keeps its details editable: load number,
+ * customer, carrier, pickup and delivery numbers, notes (core ENDED_LOAD_EDITABLE). Its stops,
+ * times, driver and truck are the record of what happened and stay locked. Every change is on
+ * the load's timeline and in the audit log; the driver is not notified.
+ */
+async function updateEndedLoad(ctx: TenantContext, row: LoadRow, patch: z.infer<typeof LoadPatchSchema>, meta: Meta, now: Date): Promise<void> {
+  const locked = endedLoadLockedFields(patch);
+  if (locked.length) throw new ValidationError("This load has ended. Its stops, times, driver and truck can no longer change; the load number, customer, carrier, numbers, notes and documents can.");
+  const set: Record<string, unknown> = { updatedAt: now, version: row.version + 1 };
+  for (const k of ["reference", "carrierName", "customerName", "pickupNumber", "deliveryNumber", "notes"] as const) if (patch[k] !== undefined) set[k] = patch[k];
+  try {
+    const changed = await getDb()
+      .update(schema.loads)
+      .set(set)
+      .where(and(eq(schema.loads.id, row.id), eq(schema.loads.organizationId, ctx.organizationId), eq(schema.loads.version, row.version)))
+      .returning({ id: schema.loads.id });
+    if (!changed.length) throw new ConflictError(STALE_LOAD_MESSAGE);
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new ConflictError(`Load ${patch.reference} already exists`);
+    throw err;
+  }
+  const fields = Object.keys(patch).filter((k) => k !== "version" && patch[k as keyof typeof patch] !== undefined);
+  await addEvent(ctx.organizationId, row.id, "updated", ctx.userId, now, { fields, afterEnd: true });
+  await writeAudit({ action: "load.updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: row.id, metadata: { fields, afterEnd: true, status: row.status }, ...meta });
 }
 
 /** Why the conditional update matched nothing: the load moved on (positions), or someone else saved first (E-10). */
@@ -793,7 +881,7 @@ export async function reissueDriverLink(ctx: TenantContext, id: string, opts: { 
 }
 
 /** Ends a load by hand. Tracking stops; the driver link stops accepting positions. */
-export async function setLoadOutcome(ctx: TenantContext, id: string, action: z.infer<typeof LoadActionSchema>["action"], meta: Meta, now = new Date(), reason?: string | null): Promise<void> {
+export async function setLoadOutcome(ctx: TenantContext, id: string, action: "delivered" | "cancel", meta: Meta, now = new Date(), reason?: string | null): Promise<void> {
   const row = await loadRow(ctx.organizationId, id);
   if (isLoadEnded(row.status)) throw new ValidationError("This load has already ended");
   const status: LoadStatus = action === "delivered" ? "delivered" : "cancelled";
@@ -808,13 +896,35 @@ export async function setLoadOutcome(ctx: TenantContext, id: string, action: z.i
   await writeAudit({ action: `load.${status}`, actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, ...meta });
 }
 
-/** Deletes the load with all its positions and timeline. */
+/**
+ * Deletes the load for good, only when it never started (core canDeleteLoad: nobody accepted it,
+ * no position was recorded). A load that ran is the company's history and part of the plan's
+ * count: it is archived instead. The month's load count is kept either way (billable_loads).
+ */
 export async function deleteLoad(ctx: TenantContext, id: string, meta: Meta): Promise<void> {
   const row = await loadRow(ctx.organizationId, id);
+  if (!canDeleteLoad({ status: row.status, acceptedAt: row.acceptedAt, hasPosition: row.lastPositionAt !== null }))
+    throw new ConflictError(isLoadEnded(row.status) ? "This load already ran, so it can't be deleted. Archive it to take it off your lists." : "This load has started, so it can't be deleted. Cancel it first, then archive it.");
   await getDb()
     .delete(schema.loads)
     .where(and(eq(schema.loads.id, id), eq(schema.loads.organizationId, ctx.organizationId)));
   await writeAudit({ action: "load.deleted", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { reference: row.reference }, ...meta });
+}
+
+/**
+ * Archives a finished load (off the everyday lists, under "Archived", everything kept) or brings
+ * it back. It still counts for the plan: archiving never frees a load from the month's count.
+ */
+export async function setLoadArchived(ctx: TenantContext, id: string, archived: boolean, meta: Meta, now = new Date()): Promise<void> {
+  const row = await loadRow(ctx.organizationId, id);
+  if (archived && !canArchiveLoad(row)) throw new ConflictError("Only a delivered or cancelled load can be archived");
+  if (archived === (row.archivedAt !== null)) return;
+  await getDb()
+    .update(schema.loads)
+    .set({ archivedAt: archived ? now : null, updatedAt: now })
+    .where(and(eq(schema.loads.id, id), eq(schema.loads.organizationId, ctx.organizationId)));
+  await addEvent(ctx.organizationId, id, archived ? "archived" : "restored", ctx.userId, now);
+  await writeAudit({ action: archived ? "load.archived" : "load.restored", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { reference: row.reference }, ...meta });
 }
 
 /** A new shipper link (replacing any earlier one). Returned once. */
