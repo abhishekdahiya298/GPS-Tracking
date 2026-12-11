@@ -18,7 +18,7 @@ const base = {
   pageSize: z.coerce
     .number()
     .int()
-    .refine((n) => (PAGE_SIZES as readonly number[]).includes(n), "pageSize must be 10, 25, 50 or 100")
+    .refine((n) => (PAGE_SIZES as readonly number[]).includes(n), "Show 10, 25, 50 or 100 rows per page.")
     .default(25),
   search: z.string().trim().max(100).default(""),
   direction: z.enum(["asc", "desc"]).default("asc")
@@ -194,12 +194,15 @@ export async function listVehiclesPage(organizationId: string, q: VehicleListQue
     speed: sql`coalesce(speed_kph, -1) ${dir}`,
     lastSeen: sql`last_seen_at ${dir} nulls last`
   }[q.sort];
-  const rows = await db.execute<Record<string, unknown>>(sql`
+  // The page and the chip counts in parallel (two round trips at once, not one after the other).
+  const [rows, countRows] = await Promise.all([
+    db.execute<Record<string, unknown>>(sql`
     with f as (${inner})
     select *, count(*) over() as total from f where ${stateFilter}
     order by ${order}, lower(name) asc, id asc
-    limit ${q.pageSize} offset ${(q.page - 1) * q.pageSize}`);
-  const countRows = await db.execute<{ state: VehicleState; n: number }>(sql`with f as (${inner}) select state, count(*)::int as n from f group by state`);
+    limit ${q.pageSize} offset ${(q.page - 1) * q.pageSize}`),
+    db.execute<{ state: VehicleState; n: number }>(sql`with f as (${inner}) select state, count(*)::int as n from f group by state`)
+  ]);
   const counts: Page<VehicleRow, VehicleState>["counts"] = { all: 0 };
   for (const c of countRows) {
     counts[c.state] = c.n;

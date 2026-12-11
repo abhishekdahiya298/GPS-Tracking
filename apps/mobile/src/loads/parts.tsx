@@ -1,4 +1,5 @@
 /** Pieces shared by the owner and broker load screens: chips, load cards, stop lines, tiles. */
+import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { Ionicons } from "@expo/vector-icons";
 import { memo } from "react";
 import { Text, View } from "react-native";
@@ -60,7 +61,7 @@ export const LoadCard = memo(function LoadCard({ load, broker, onPress, now }: {
   const { timeZone } = useFleet();
   const eta = etaText(load, timeZone);
   const addr = useAddress(load.lastPosition?.latitude, load.lastPosition?.longitude);
-  const where = load.lastPosition ? `${addr?.label ?? "Last update"} · ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : "No position yet";
+  const where = load.lastPosition ? `${addr?.label ?? NO_PLACE_TEXT} · ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : load.stale ? "No position yet" : "Waiting for first location";
   return (
     <PressableScale onPress={() => onPress(load.id)} style={[styles.card, { backgroundColor: w.bg, borderColor: w.border }]} accessibilityRole="button" accessibilityLabel={`Load ${load.reference}, ${st.label}`}>
       <View style={[styles.edge, { backgroundColor: c.fg }]} />
@@ -95,7 +96,7 @@ export const LoadCard = memo(function LoadCard({ load, broker, onPress, now }: {
         <View style={[styles.warn, { backgroundColor: c.bg }]}>
           <Ionicons name={load.stale ? "location-outline" : "alert-circle-outline"} size={15} color={c.fg} />
           <Text style={[styles.warnText, { color: c.fg }]} numberOfLines={1}>
-            {load.stale && load.lastPosition ? `${st.label} · last seen ${agoText(load.lastPosition.at, now)}` : st.label}
+            {`${st.label}${st.note ? ` · ${st.note}` : ""}${load.stale && load.lastPosition ? ` · last seen ${agoText(load.lastPosition.at, now)}` : ""}`}
           </Text>
         </View>
       ) : null}
@@ -162,14 +163,14 @@ const styles = themed(() => ({
 }));
 
 /** The big two-way switch from the owner's reference (Drivers | Load): the chosen side fills blue. */
-export function BigSwitch<T extends string>({ options, value, onChange, label }: { options: ReadonlyArray<{ value: T; label: string }>; value: T; onChange: (v: T) => void; label: string }) {
+export function BigSwitch<T extends string>({ options, value, onChange, label, small }: { options: ReadonlyArray<{ value: T; label: string }>; value: T; onChange: (v: T) => void; label: string; /** Longer words inside a card ("No appointment (FCFS)"): smaller text that always stays on one centred line. */ small?: boolean }) {
   return (
     <View style={sw.wrap} accessibilityRole="tablist" accessibilityLabel={label}>
       {options.map((o) => {
         const on = o.value === value;
         return (
           <PressableScale key={o.value} onPress={() => onChange(o.value)} outerStyle={styles.flex} style={[sw.side, on && sw.on]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-            <Text style={[sw.text, on && sw.textOn]}>{o.label}</Text>
+            <Text style={[sw.text, small && sw.textSmall, on && sw.textOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{o.label}</Text>
           </PressableScale>
         );
       })}
@@ -209,9 +210,10 @@ export function PlainRow({ icon, title, rest, sub, chip, chipBelow, onPress, lab
 
 const sw = themed(() => ({
   wrap: { flexDirection: "row", backgroundColor: colors.background, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, padding: 4, gap: 4 },
-  side: { height: 48, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
+  side: { height: 48, borderRadius: radius.lg, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   on: { backgroundColor: colors.primary },
-  text: { fontSize: 17, fontWeight: "500", color: colors.foreground },
+  text: { fontSize: 17, fontWeight: "500", color: colors.foreground, textAlign: "center" },
+  textSmall: { fontSize: 14 },
   textOn: { color: colors.primaryForeground, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: size.row + 10, paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: colors.background, borderRadius: radius.xl + 2, borderWidth: 1, borderColor: colors.border },
   rule: { width: 1, alignSelf: "stretch", backgroundColor: colors.border, marginVertical: 4 },

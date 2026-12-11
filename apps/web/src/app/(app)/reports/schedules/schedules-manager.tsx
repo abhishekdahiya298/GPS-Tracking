@@ -251,8 +251,9 @@ function NewScheduleDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent title="New report email" description="Sent automatically; the first one covers the next full period.">
-        <form method="post" onSubmit={submit} className="grid gap-4" id="new-schedule">
+      {/* Wide, with vehicles and recipients side by side: fits 1366×768 without scrolling (rule 9). */}
+      <DialogContent size="lg" title="New report email" description="Sent automatically; the first one covers the next full period.">
+        <form method="post" onSubmit={submit} className="grid gap-3" id="new-schedule">
           <Field id="rs-name" label="Name" required>
             <Input id="rs-name" name="name" required maxLength={120} defaultValue={freq === "daily" ? "Daily fleet summary" : "Weekly fleet summary"} key={freq} />
           </Field>
@@ -283,18 +284,21 @@ function NewScheduleDialog({
                 ))}
               </Select>
             </Field>
-            <Field id="rs-tz" label="Time zone" description="The hour and the day/week boundaries are in this zone.">
+            <Field id="rs-tz" label="Time zone" description="For the hour and the day/week.">
               <TimeZoneSelect id="rs-tz" required value={tz} onChange={(e) => setTz(e.target.value)} />
             </Field>
           </div>
 
-          <fieldset className="m-0 grid gap-2 border-0 p-0">
+          {/* Recipients get the wider column (names and emails on one line) and room for a team without
+              scrolling at 1366×768 (rule 9, bugs-matrix V-1). */}
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+          <fieldset className="m-0 grid min-w-0 content-start gap-2 border-0 p-0">
             <legend className="mb-1 text-sm font-medium">Vehicles</legend>
             <CheckLabel>
               <Checkbox checked={allDevices} onChange={(e) => setAllDevices(e.target.checked)} /> All vehicles (including ones added later)
             </CheckLabel>
             {!allDevices && (
-              <div className="grid max-h-40 gap-1.5 overflow-auto rounded-md border border-border p-2">
+              <div className="grid max-h-28 gap-1.5 overflow-auto rounded-md border border-border p-2">
                 {devices.map((d) => (
                   <CheckLabel key={d.id}>
                     <Checkbox name="device" value={d.id} /> {d.label}
@@ -304,16 +308,18 @@ function NewScheduleDialog({
             )}
           </fieldset>
 
-          <fieldset className="m-0 grid gap-1.5 border-0 p-0">
+          <fieldset className="m-0 grid min-w-0 content-start gap-1.5 border-0 p-0">
             <legend className="mb-1 text-sm font-medium">Recipients</legend>
-            <div className="grid max-h-40 gap-1.5 overflow-auto rounded-md border border-border p-2">
+            <div className="grid max-h-48 gap-1.5 overflow-auto rounded-md border border-border p-2">
               {members.map((m) => (
-                <CheckLabel key={m.id}>
-                  <Checkbox name="recipient" value={m.id} defaultChecked={m.id === myUserId} /> {m.label}
+                // One line per person (name first; the full address is in the tooltip), so no row is cut in half (U-7).
+                <CheckLabel key={m.id} className="min-w-0" title={m.label}>
+                  <Checkbox name="recipient" value={m.id} defaultChecked={m.id === myUserId} className="shrink-0" /> <span className="min-w-0 truncate">{m.label}</span>
                 </CheckLabel>
               ))}
             </div>
           </fieldset>
+          </div>
 
           <CheckLabel>
             <Checkbox name="attachCsv" defaultChecked /> <Mail className="size-4 text-muted-foreground" aria-hidden="true" /> Attach a CSV of every trip

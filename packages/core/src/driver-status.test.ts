@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverStatus, noSignalReason, sinceText } from "./driver-status.js";
+import { agoText, driverLastSeen, driverStatus, noSignalReason, phoneAppState, sinceText } from "./driver-status.js";
 
 const NOW = Date.parse("2026-12-08T12:00:00Z");
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -72,5 +72,35 @@ describe("noSignalReason", () => {
     const r = noSignalReason({ ...base, platform: "android", lastSpeedKph: 0 });
     expect(r.reason).toBe("App stopped on the phone");
     expect(r.action).toContain("Unrestricted");
+  });
+});
+
+describe("phoneAppState", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  const row = (o: Partial<{ signedIn: boolean | null; permission: string | null; locationEnabled: boolean | null; lastReportAt: Date | null }> = {}) => ({ signedIn: true, permission: "always", locationEnabled: true, lastReportAt: new Date(now - 60_000), ...o });
+  it("reads the phone's last report", () => {
+    expect(phoneAppState(null, now)).toBe("no_app");
+    expect(phoneAppState(row({ signedIn: false }), now)).toBe("signed_out");
+    expect(phoneAppState(row({ permission: "off" }), now)).toBe("location_off");
+    expect(phoneAppState(row({ locationEnabled: false }), now)).toBe("location_off");
+    expect(phoneAppState(row({ lastReportAt: new Date(now - 31 * 60_000) }), now)).toBe("stale");
+    expect(phoneAppState(row({ lastReportAt: new Date(now - 31 * 60_000) }), now, 60 * 60_000)).toBe("sharing");
+    expect(phoneAppState(row(), now)).toBe("sharing");
+  });
+});
+
+describe("driverLastSeen", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+  it("says when location off / no signal drivers were last seen, like the load card", () => {
+    expect(driverLastSeen({ key: "location_off", since: ago(1) }, ago(47), now)).toBe("last seen 47 min ago");
+    expect(driverLastSeen({ key: "no_signal", since: ago(259) }, null, now)).toBe("last seen 4 h ago");
+    expect(driverLastSeen({ key: "driving", since: ago(1) }, ago(1), now)).toBeNull();
+    expect(driverLastSeen({ key: "location_off", since: null }, null, now)).toBeNull();
+  });
+  it("agoText", () => {
+    expect(agoText(ago(0), now)).toBe("just now");
+    expect(agoText(ago(3 * 24 * 60), now)).toBe("3 d ago");
+    expect(agoText(null, now)).toBeNull();
   });
 });

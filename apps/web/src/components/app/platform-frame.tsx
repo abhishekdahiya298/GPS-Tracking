@@ -29,6 +29,7 @@ export async function PlatformFrame({ user, viewAsName, children }: { user: Auth
       timeZone={time.timeZone}
       timeFormat={time.timeFormat}
       navTheme={prefs?.navTheme ?? null}
+      renderedAt={Date.now()}
     >
       {children}
     </AppShell>

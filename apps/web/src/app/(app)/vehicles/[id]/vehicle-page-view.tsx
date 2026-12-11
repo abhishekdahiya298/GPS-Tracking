@@ -3,6 +3,7 @@ import { ink } from "@/lib/ink";
 import { phoneLabel } from "../../_fleet/vehicle-state";
 import { isSilent } from "@rio-gps/core/freshness";
 import { VehicleDocumentsDialog, VehicleDocumentsPanel } from "./vehicle-documents-panel";
+import { VehicleServicePanel } from "./vehicle-service-panel";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { AlertTriangle, Bell, ChevronLeft, Eye, FileText, Clock, Cpu, Fuel, Gauge, History, IdCard, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Phone, Route, Share2, Tag, Timer, Truck, Wrench } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -15,7 +16,7 @@ import type { ItemDto } from "@/lib/maintenance";
 import type { VehicleDetail, VehicleWeek } from "@/lib/fleet-list";
 import type { LoadSummaryDto } from "@/lib/loads";
 import type { TripDto } from "@/lib/reports";
-import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import { alertMeta } from "@/lib/alert-meta";
 import { cn } from "@/lib/cn";
 import { deviceDisplayName } from "@/lib/device-name";
@@ -82,7 +83,7 @@ function InfoTile({ label, value, icon: Icon, mono }: { label: string; value: Re
       </span>
       <span className="grid min-w-0 leading-tight">
         <span className="text-2xs text-muted-foreground">{label}</span>
-        <b className={cn("truncate text-ui text-foreground", mono && "font-mono tracking-wide")}>{value}</b>
+        <b className={cn("text-ui text-foreground [overflow-wrap:anywhere]", mono && "font-mono tracking-wide")}>{value}</b>
       </span>
     </div>
   );
@@ -215,7 +216,10 @@ export function VehiclePageView({
           })}
       </nav>
       {showDocuments ? (
-        <VehicleDocumentsPanel key={v.id} vehicleId={v.id} canWrite={can.update} />
+        <>
+          <VehicleDocumentsPanel key={v.id} vehicleId={v.id} canWrite={can.update} />
+          <VehicleServicePanel key={`s-${v.id}`} vehicleId={v.id} canWrite={can.update} />
+        </>
       ) : <>
 
       {/* Last 7 days */}
@@ -285,7 +289,7 @@ export function VehiclePageView({
                 <span className="flex items-center gap-1.5">
                   <span className="text-xs text-muted-foreground">On load</span>
                   <b className="text-primary">{driverLoad.reference}</b>
-                  <span className="rounded-full bg-background px-1.5 text-2xs font-semibold text-primary">{LOAD_STATUS_META[driverLoad.status]?.label}</span>
+                  <span className="rounded-full bg-background px-1.5 text-2xs font-semibold text-primary">{loadStatusLabel(driverLoad)}</span>
                 </span>
                 <span className="flex min-w-0 items-center gap-1 text-xs">
                   <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />

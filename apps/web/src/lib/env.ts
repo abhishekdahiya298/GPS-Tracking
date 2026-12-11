@@ -88,6 +88,12 @@ const ServerEnvSchema = z.object({
    */
   RIO_SMS_INVITES: z.enum(["0", "1"]).optional(),
   /**
+   * "1" makes the demo driver numbers (+1 xxx 555-01xx) get their sign-in code back in the API
+   * answer. On by default outside production; in production only when set to "1" (the platform's
+   * "Test driver numbers" list keeps working either way, e.g. for store review).
+   */
+  RIO_DEMO_DRIVER_CODES: z.enum(["0", "1"]).optional().or(z.literal("").transform(() => undefined)),
+  /**
    * Hologram (the SIM carrier), read-only: SIM status, plan and which tracker each SIM is in are
    * synced into the SIM cards page every 6 hours. Optional; without a key the page is kept by hand.
    */

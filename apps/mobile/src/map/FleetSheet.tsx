@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlatList, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Chip, EmptyState, SearchBox } from "@/components/kit";
+import { useFleet } from "@/fleet/FleetProvider";
 import { FILTERS, STATE_META, countByFilter, selectDevices, type FleetDevice, type FleetFilter } from "@/fleet/model";
 import { ROW_HEIGHT, VehicleRow } from "@/fleet/VehicleRow";
 import { colors, radius, space, themed, type } from "@/theme";
@@ -32,7 +33,10 @@ export function FleetSheet({
   onClose: () => void;
 }) {
   const [search, setSearch] = useState("");
+  const { loading } = useFleet();
+  // No numbers until the fleet has loaded (never "All 0").
   const counts = useMemo(() => countByFilter(devices), [devices]);
+  const noCounts = loading && devices.length === 0;
   const rows = useMemo(() => selectDevices(devices, filter, search), [devices, filter, search]);
   const close = () => {
     setSearch("");
@@ -43,7 +47,7 @@ export function FleetSheet({
     <Modal visible={visible} animationType="slide" presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"} onRequestClose={close}>
       <SafeAreaView style={styles.wrap} edges={Platform.OS === "ios" ? ["bottom"] : ["top", "bottom"]}>
         <View style={styles.head}>
-          <Text style={styles.title}>{devices.length === 1 ? "1 vehicle" : `${devices.length} vehicles`}</Text>
+          <Text style={styles.title}>{counts.all === 1 ? "1 vehicle" : `${counts.all} vehicles`}</Text>
           {/* Map / List: the list is open, so Map closes it and shows the same vehicles on the map. */}
           <View style={styles.toggle} accessibilityRole="tablist">
             <Pressable onPress={close} style={styles.toggleItem} accessibilityRole="tab" accessibilityState={{ selected: false }} accessibilityLabel="Map view">
@@ -60,7 +64,7 @@ export function FleetSheet({
         <View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
             {FILTERS.map((f) => (
-              <Chip key={f.key} label={f.label} count={counts[f.key]} selected={f.key === filter} dot={f.key === "all" ? undefined : STATE_META[f.key].color} glyph={f.key} onPress={() => onFilter(f.key)} />
+              <Chip key={f.key} label={f.label} count={noCounts ? undefined : counts[f.key]} selected={f.key === filter} dot={f.key === "all" ? undefined : STATE_META[f.key].color} glyph={f.key} onPress={() => onFilter(f.key)} />
             ))}
           </ScrollView>
         </View>

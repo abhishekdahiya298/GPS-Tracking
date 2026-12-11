@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { test, expect, type Browser, type BrowserContext, type Page, type TestInfo, type Locator } from "@playwright/test";
+import { BASE_URL, e2eDir } from "./base-url";
 
 /**
  * LOADS area: list, filters, New load popup (multi-stop), load page, edit, share links,
@@ -60,7 +61,8 @@ function watch(page: Page, info: TestInfo) {
 
 /* ---------- sessions ---------- */
 // Sessions are cached on disk so a failed test (new worker) does not sign in again.
-const authFile = (email: string) => `/tmp/agent-loads/auth-${email.replace(/[^a-z0-9]/gi, "_")}.json`;
+const LOADS_OUT = e2eDir("loads");
+const authFile = (email: string) => `${LOADS_OUT}/auth-${email.replace(/[^a-z0-9]/gi, "_")}.json`;
 async function signIn(browser: Browser, email: string): Promise<{ ctx: BrowserContext; page: Page }> {
   const fresh = existsSync(authFile(email)) && Date.now() - statSync(authFile(email)).mtimeMs < 50 * 60_000;
   const saved = fresh ? authFile(email) : undefined;
@@ -155,7 +157,7 @@ async function apiLoad(page: Page, suffix: string) {
   const reference = ref(suffix);
   const stop = (name: string, lat: number, lon: number) => ({ name, address: `${name}, Ontario`, latitude: lat, longitude: lon, radiusM: 300 });
   const res = await page.request.post("/api/loads", {
-    headers: { Origin: "http://localhost:3000" },
+    headers: { Origin: BASE_URL },
     data: {
       reference, driverName: "Priya Nair", driverPhone: "+14165550101", trackingMode: "phone", sendInvite: false,
       pickup: stop("ZZ Pickup One", 43.6453, -79.3806),
@@ -244,7 +246,8 @@ test.describe("list", () => {
     }
     // Select a row -> bulk toolbar, then Clear
     await page.getByRole("button", { name: "Select", exact: true }).click();
-    await page.getByRole("checkbox", { name: "Select PO-4461" }).check();
+    // Any row will do: test runs add loads, so a fixed load may be on a later page.
+    await page.getByRole("checkbox", { name: /^Select (?!all)/ }).first().check();
     await expect(page.getByRole("toolbar", { name: "Selected loads" })).toBeVisible();
     await expect(page.getByRole("toolbar").getByRole("button", { name: /Assign driver/ })).toBeVisible();
     await expect(page.getByRole("toolbar").getByRole("button", { name: /Share link/ })).toBeVisible();
@@ -586,6 +589,55 @@ test.describe("load page", () => {
     await s.done();
   });
 
+  // Regression (2026-12-10): "Add delivery" in the Edit load popup left the whole page blank for
+  // 10–20 s in Chrome (DOM fine, nothing painted or hit-testable). Cause: CSS container queries on
+  // the Stops box. Each click must keep the popup on screen and its new row visible at once.
+  test("Edit load popup: Add delivery / Add pickup keep the page painted (blank page regression)", async ({ browser }, info) => {
+    const s = await session(browser, FREE("admin"), info);
+    const { page } = s;
+    const load = await apiLoad(page, "BLANK");
+
+    /** The popup is drawn and hit-testable: the point over its title hits the popup, and the screen is not one flat colour. */
+    const expectPainted = async (dlg: Locator) => {
+      await expect
+        .poll(() => dlg.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 30);
+          return Boolean(hit && el.contains(hit));
+        }), { timeout: 1_000, intervals: [100] })
+        .toBe(true);
+      // A blank frame (only the page background) is a ~5 KB PNG; the real popup is far bigger.
+      expect((await page.screenshot()).length).toBeGreaterThan(20_000);
+    };
+    const addStops = async (dlg: Locator) => {
+      await expect(dlg).toBeVisible();
+      // The Stops box must not be a CSS size container (the cause of the blank page).
+      expect(await dlg.locator("section[aria-label=Stops]").evaluate((el) => getComputedStyle(el).containerType)).toBe("normal");
+      await expect(dlg.locator("section[aria-label=Stops]")).toHaveAttribute("data-stops", "wide");
+      await dlg.getByRole("button", { name: "Add delivery" }).click();
+      await expect(dlg.getByRole("combobox", { name: "Delivery 4", exact: true })).toBeVisible({ timeout: 1_000 });
+      await expectPainted(dlg);
+      await dlg.getByRole("button", { name: "Add pickup" }).click();
+      await expect(dlg.getByRole("combobox", { name: "Pickup 3 address", exact: true })).toBeVisible({ timeout: 1_000 });
+      await expectPainted(dlg);
+      await dlg.getByRole("button", { name: "Cancel" }).click();
+      await expect(dlg).toBeHidden();
+    };
+
+    // From the load page (MapLibre map behind the popup)
+    await page.goto(`/loads/${load.id}`);
+    await expect(page.getByRole("heading", { name: `Load ${load.ref}` })).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Edit load", exact: true }).click();
+    await addStops(page.getByRole("dialog", { name: new RegExp(`Edit load ${load.ref}`) }));
+
+    // From the list's row menu
+    await gotoList(page);
+    await openRowMenu(page, load.ref);
+    await page.getByRole("menuitem", { name: /^Edit load/ }).click();
+    await addStops(page.getByRole("dialog", { name: new RegExp(`Edit load ${load.ref}`) }));
+    await s.done();
+  });
+
   test("Edit load page (compact) and ?full=1: forms, company documents card, save", async ({ browser }, info) => {
     const s = await session(browser, FREE("admin"), info);
     const { page } = s;
@@ -732,7 +784,7 @@ test.describe("roles", () => {
     expect(items).not.toMatch(/Edit load|Cancel load|Change driver/);
     await page.keyboard.press("Escape");
     // Server: create is refused
-    const res = await page.request.post("/api/loads", { headers: { Origin: "http://localhost:3000" }, data: { reference: ref("VIEWER"), driverName: "X", driverPhone: "+14165550100", trackingMode: "phone", pickup: { address: "a", latitude: 43.6, longitude: -79.3 }, delivery: { address: "b", latitude: 43.7, longitude: -79.4 } } });
+    const res = await page.request.post("/api/loads", { headers: { Origin: BASE_URL }, data: { reference: ref("VIEWER"), driverName: "X", driverPhone: "+14165550100", trackingMode: "phone", pickup: { address: "a", latitude: 43.6, longitude: -79.3 }, delivery: { address: "b", latitude: 43.7, longitude: -79.4 } } });
     console.log("[info] viewer POST /api/loads ->", res.status());
     expect([401, 403]).toContain(res.status());
     // Page redirects
@@ -749,9 +801,9 @@ test.describe("roles", () => {
     await page.goto(`/loads/${id}/edit`);
     await expect(page).toHaveURL(new RegExp(`/loads/${id}$`));
     // PATCH/DELETE refused
-    const p = await page.request.patch(`/api/loads/${id}`, { headers: { Origin: "http://localhost:3000" }, data: { reference: "HACK" } });
+    const p = await page.request.patch(`/api/loads/${id}`, { headers: { Origin: BASE_URL }, data: { reference: "HACK" } });
     expect([401, 403]).toContain(p.status());
-    const d = await page.request.delete(`/api/loads/${id}`, { headers: { Origin: "http://localhost:3000" } });
+    const d = await page.request.delete(`/api/loads/${id}`, { headers: { Origin: BASE_URL } });
     expect([401, 403]).toContain(d.status());
     await s.done();
   });

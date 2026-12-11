@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { ApiError } from "@/api";
@@ -18,12 +18,18 @@ const KINDS: { key: DriverDocKind; label: string }[] = [
 ];
 const ORANGE = "#c2410c";
 
-/** Add a document (U5): what it is, a scan or a file, and when it expires. Your company sees it. */
+/**
+ * Add a document (U5): what it is, a scan or a file, and when it expires. Every company the driver
+ * accepted sees it. With ?id= it replaces a document the driver added: a new scan (optional) and a
+ * new expiry.
+ */
 export default function AddDocument() {
   const router = useRouter();
-  const [kind, setKind] = useState<DriverDocKind>("licence");
+  const p = useLocalSearchParams<{ id?: string; kind?: string; expiresOn?: string }>();
+  const replacing = Boolean(p.id);
+  const [kind, setKind] = useState<DriverDocKind>(KINDS.some((k) => k.key === p.kind) ? (p.kind as DriverDocKind) : "licence");
   const [file, setFile] = useState<Captured | null>(null);
-  const [expires, setExpires] = useState("");
+  const [expires, setExpires] = useState(p.expiresOn ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,13 +44,14 @@ export default function AddDocument() {
   };
 
   async function save() {
-    if (!file) return setError("Scan the document or pick a file first.");
+    if (!file && !replacing) return setError("Scan the document or pick a file first.");
     const exp = expires.trim() ? parseExpiry(expires) : null;
     if (expires.trim() && !exp) return setError("Write the expiry like May 2027 or 2027-05-31.");
     setBusy(true);
     setError(null);
     try {
-      await driver.addDocument({ kind, expiresOn: exp, uri: file.uri, name: file.name, type: file.type });
+      if (replacing) await driver.replaceDocument(p.id!, { kind, expiresOn: exp, uri: file?.uri ?? null });
+      else if (file) await driver.addDocument({ kind, expiresOn: exp, uri: file.uri, name: file.name, type: file.type });
       router.back();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't save. Try again when you have signal.");
@@ -55,13 +62,22 @@ export default function AddDocument() {
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: "Add a document" }} />
+      <Stack.Screen
+        options={{
+          title: replacing ? "Replace document" : "Add a document",
+          headerLeft: () => (
+            <Pressable onPress={() => router.back()} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel">
+              <Text style={styles.cancel}>Cancel</Text>
+            </Pressable>
+          )
+        }}
+      />
       <Text style={type.label}>What is it?</Text>
       <View style={styles.chips} accessibilityRole="radiogroup">
         {KINDS.map((k) => {
           const on = k.key === kind;
           return (
-            <Pressable key={k.key} onPress={() => setKind(k.key)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+            <Pressable key={k.key} onPress={() => setKind(k.key)} hitSlop={{ top: 3, bottom: 3 }} style={[styles.chip, on && styles.chipOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
               <Text style={[styles.chipText, on && styles.chipTextOn]}>{k.label}</Text>
             </Pressable>
           );
@@ -73,7 +89,7 @@ export default function AddDocument() {
           <Text style={[styles.flex, type.rowTitle]} numberOfLines={2}>
             {file.type === "application/pdf" ? file.name : "Scan ready"}
           </Text>
-          <Pressable onPress={() => setFile(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove the file">
+          <Pressable onPress={() => setFile(null)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Remove the file">
             <Ionicons name="close-circle" size={24} color={colors.mutedForeground} />
           </Pressable>
         </View>
@@ -90,14 +106,15 @@ export default function AddDocument() {
         </View>
       )}
       <Field label="Expires on (optional)" icon="calendar-outline" value={expires} onChangeText={setExpires} placeholder="May 2027" autoCapitalize="words" />
-      <Text style={type.caption}>We remind you and your company 30 days before it expires.</Text>
+      <Text style={type.caption}>{replacing ? "Leave the file out to change only the expiry. " : ""}Every company you work with sees it. We remind you and them 30 days before it expires.</Text>
       {error ? <ErrorNote text={error} /> : null}
-      <Button title="Save document" icon="checkmark" loading={busy} onPress={() => void save()} />
+      <Button title={replacing ? "Save changes" : "Save document"} icon="checkmark" loading={busy} onPress={() => void save()} />
     </ScrollView>
   );
 }
 
 const styles = themed(() => ({
+  cancel: { fontSize: 16, fontWeight: "600", color: colors.primary },
   wrap: { flex: 1, backgroundColor: colors.canvas },
   content: { padding: space.lg, gap: space.md },
   flex: { flex: 1 },

@@ -1,21 +1,22 @@
-import { planMenuOf } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { sharingTargets, type DriverAuth } from "./driver-app";
-import { deleteDocument, getDocument, putDocument, sniffType } from "./document-store";
+import { deleteDocument, DOCUMENT_TYPES, getDocument, putDocument, sniffType } from "./document-store";
 import { NotFoundError, ValidationError } from "./errors";
+import { isCarrierPlan } from "./fuel-receipts";
+import { dateOnly } from "./date-input";
 
 const documents = schema.vehicleDocuments;
 const fields = {
   id: documents.id, category: documents.category, title: documents.title,
-  contentType: documents.contentType, expiresOn: documents.expiresOn
+  contentType: documents.contentType, expiresOn: documents.expiresOn, createdAt: documents.createdAt
 };
 const uuid = z.string().uuid();
 export const VehicleDocumentInput = z.object({
   category: z.enum(["Registration", "Insurance", "Inspection", "Permit", "Other"]),
   title: z.string().trim().min(1).max(100),
-  expiresOn: z.union([z.string().date(), z.literal("")]).optional()
+  expiresOn: z.union([dateOnly(), z.literal("")]).optional()
 });
 
 export async function vehiclePaperworkOrganizations(ids: string[]) {
@@ -24,10 +25,7 @@ export async function vehiclePaperworkOrganizations(ids: string[]) {
   const rows = await getDb().select({ id: s.organizationId, options: schema.plans.options, modules: s.modules })
     .from(s).innerJoin(schema.plans, eq(s.planId, schema.plans.id))
     .where(and(inArray(s.organizationId, ids), isNull(s.endedAt)));
-  return new Set(rows.filter(row => {
-    const menu = planMenuOf(row.options);
-    return menu === "carrier" || (menu === "full" && Array.isArray(row.modules) && row.modules.includes("gps"));
-  }).map(row => row.id));
+  return new Set(rows.filter(row => isCarrierPlan(row.options as never, row.modules)).map(row => row.id));
 }
 
 export async function requireCarrierVehicle(organizationId: string, vehicleId: string) {
@@ -68,8 +66,9 @@ export function listVehicleDocuments(organizationId: string, vehicleId: string) 
 
 export async function addVehicleDocument(organizationId: string, vehicleId: string, input: z.infer<typeof VehicleDocumentInput>, data: Buffer) {
   const contentType = sniffType(data);
-  if (!contentType || !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(contentType)) {
-    throw new ValidationError("Choose a PDF, JPEG, PNG or WebP file.");
+  // Same types as driver and load paperwork, including iPhone photos (HEIC/HEIF).
+  if (!contentType || !DOCUMENT_TYPES.includes(contentType)) {
+    throw new ValidationError("Choose a PDF or a photo (JPG, PNG, WebP or HEIC).");
   }
   const fileKey = await putDocument(organizationId, vehicleId, contentType, data);
   try {

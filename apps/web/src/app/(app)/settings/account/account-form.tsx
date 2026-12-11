@@ -26,6 +26,7 @@ import {
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { authClient } from "@/lib/client/auth-client";
+import { isWrongCurrentPassword } from "@/lib/client/auth-form-checks";
 import { AppearanceCard } from "./appearance-card";
 import { MapIconsCard } from "./map-icons-card";
 import { MenuStyleCard } from "./menu-style-card";
@@ -46,7 +47,10 @@ export function AccountForm({
   orgDefaults,
   twoStep,
   theme,
+  platformAdmin = false
 }: {
+  /** A platform admin's own account: removed by another platform admin, never from here. */
+  platformAdmin?: boolean;
   name: string;
   email: string;
   prefs: Prefs;
@@ -55,6 +59,7 @@ export function AccountForm({
   orgDefaults: { timeZone: string; timeFormat: TimeFormat };
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [currentError, setCurrentError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -68,6 +73,7 @@ export function AccountForm({
     }
     setBusy(true);
     setError(null);
+    setCurrentError(null);
     const { error: err } = await authClient.changePassword({
       currentPassword: String(f.get("currentPassword") ?? ""),
       newPassword: next,
@@ -75,11 +81,15 @@ export function AccountForm({
     });
     setBusy(false);
     if (err) {
-      setError(
-        err.status === 429
-          ? "Too many attempts. Try again in a minute."
-          : err.message || "Could not change the password.",
-      );
+      const wrongCurrent = isWrongCurrentPassword(err);
+      if (wrongCurrent) setCurrentError("Your current password is wrong.");
+      else
+        setError(
+          err.status === 429
+            ? "Too many attempts. Try again in a minute."
+            : "Could not change the password. Try again.",
+        );
+      if (wrongCurrent) (form.elements.namedItem("currentPassword") as HTMLInputElement | null)?.focus();
       return;
     }
     form.reset();
@@ -166,12 +176,14 @@ export function AccountForm({
               onSubmit={onSubmit}
               className="grid gap-4 p-4 pt-0"
             >
-              <Field id="acc-cur" label="Current password" required>
+              <Field id="acc-cur" label="Current password" required error={currentError}>
                 <PasswordInput
                   id="acc-cur"
                   name="currentPassword"
                   autoComplete="current-password"
                   required
+                  aria-invalid={currentError ? true : undefined}
+                  onInput={() => setCurrentError(null)}
                 />
               </Field>
               <Field
@@ -214,7 +226,7 @@ export function AccountForm({
               </>
             )
           },
-          { id: "delete", title: "Delete account", summary: "Remove your sign-in", icon: Trash2, tone: "danger", content: <DeleteAccountCard /> }
+          ...(platformAdmin ? [] : [{ id: "delete", title: "Delete account", summary: "Remove your sign-in", icon: Trash2, tone: "danger" as const, content: <DeleteAccountCard /> }])
         ]}
       />
     </>

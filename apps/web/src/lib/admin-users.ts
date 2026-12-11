@@ -18,7 +18,7 @@ export const CreateUserInputSchema = z.object({
   organizationSlug: z.string().trim().min(1).optional(),
   role: z.enum(ORG_ROLES).default("VIEWER"),
   superAdmin: z.boolean().default(false)
-}).refine((v) => v.superAdmin || v.organizationSlug, { message: "required for a normal user", path: ["organizationSlug"] });
+}).refine((v) => v.superAdmin || v.organizationSlug, { message: "Choose the company for a normal user.", path: ["organizationSlug"] });
 export type CreateUserInput = z.input<typeof CreateUserInputSchema>;
 
 export interface CreateUserResult {

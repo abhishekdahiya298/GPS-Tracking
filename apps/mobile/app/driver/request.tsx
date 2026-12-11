@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { displayPhone } from "@rio-gps/core/phone";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -52,7 +53,7 @@ export default function LocationRequest() {
         )}
       </View>
       <Group>
-        {me.company.phone ? <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title={`Call ${me.company.name}`} detail={me.company.phone} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} /> : null}
+        {me.company.phone ? <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title={`Call ${me.company.name}`} detail={displayPhone(me.company.phone)} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} /> : null}
         <Row icon="home-outline" color="#1d4ed8" soft="#dbe4f8" title="Back to Today" onPress={() => router.replace("/today")} />
       </Group>
       <Text style={styles.fine}>Dispatch can ask at most once every 15 minutes. You always see when location is shared.</Text>

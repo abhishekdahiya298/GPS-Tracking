@@ -37,7 +37,9 @@ export const LOAD_EVENT_TYPES = [
   "updated",
   "paperwork_added",
   "paperwork_reminder",
-  "packet_sent"
+  "packet_sent",
+  "archived",
+  "restored"
 ] as const;
 export type LoadEventType = (typeof LOAD_EVENT_TYPES)[number];
 
@@ -53,6 +55,42 @@ export function reachedExtraStops(status: LoadStatus, stopIndex: number | null |
   if (stopIndex === null || stopIndex === undefined) return extraCount;
   const atStop = status === "at_pickup" || status === "at_delivery" ? 1 : 0;
   return Math.max(0, Math.min(extraCount, stopIndex - 1 + atStop));
+}
+
+/** A stop as stored on a load or as an edit sends it (reachedStopChange). */
+export interface LockedStop {
+  kind?: string;
+  name?: string | null;
+  address: string;
+  latitude: number;
+  longitude: number;
+  radiusM?: number | null;
+  appointmentAt?: string | Date | null;
+  number?: string | null;
+  timeZone?: string | null;
+}
+
+/**
+ * What an edit changes on a stop the load already reached, or null when it sends the stop as it
+ * was. Reached stops are locked whole (2026-12-11): kind, place, name, address, appointment (a new
+ * one would rewrite the on-time / late verdict after the fact), its number, radius and zone.
+ * Forms send times to the minute and empty text as null, so those compare loosely; a zone left
+ * out (older app builds) means "keep".
+ */
+export function reachedStopChange(stored: LockedStop, sent: LockedStop): "kind" | "place" | "name" | "address" | "appointment" | "number" | "radius" | "timeZone" | null {
+  const text = (v: string | null | undefined) => (v ?? "").trim().replace(/\s+/g, " ");
+  const ms = (v: string | Date | null | undefined) => (v == null || v === "" ? null : new Date(v).getTime());
+  if ((stored.kind ?? null) !== (sent.kind ?? null)) return "kind";
+  if (Math.abs(stored.latitude - sent.latitude) >= 1e-6 || Math.abs(stored.longitude - sent.longitude) >= 1e-6) return "place";
+  if (text(stored.name) !== text(sent.name)) return "name";
+  if (text(stored.address) !== text(sent.address)) return "address";
+  const a = ms(stored.appointmentAt);
+  const b = ms(sent.appointmentAt);
+  if ((a === null) !== (b === null) || (a !== null && b !== null && Math.abs(a - b) >= 60_000)) return "appointment";
+  if (text(stored.number) !== text(sent.number)) return "number";
+  if (sent.radiusM != null && stored.radiusM != null && stored.radiusM !== sent.radiusM) return "radius";
+  if (sent.timeZone !== undefined && (stored.timeZone ?? null) !== (sent.timeZone ?? null)) return "timeZone";
+  return null;
 }
 
 export const LOAD_RADIUS_MIN_M = 100;
@@ -121,6 +159,27 @@ export const ETA_AVERAGE_KPH = 80;
 /** Arriving up to this many minutes after the appointment is still "on time". */
 export const LATE_GRACE_MINUTES = 15;
 
+/**
+ * Was a delivered load on time? Compares when it arrived at the final delivery (loads.delivery_arrived_at;
+ * when it was delivered, loads.ended_at, if no arrival was recorded) with the delivery appointment,
+ * with the same grace as the ETA. Null when it isn't delivered or had no appointment.
+ */
+export function deliveryPunctuality(
+  status: string,
+  endedAt: Date | string | null | undefined,
+  appointmentAt: Date | string | null | undefined,
+  /** When it arrived at the final delivery (geofence entry, the position's time). Judged here when known (bugs-edge E-04): unloading time doesn't make a load late. */
+  arrivedAt?: Date | string | null
+): { late: boolean; lateByMinutes: number } | null {
+  const at = arrivedAt ?? endedAt;
+  if (status !== "delivered" || !at || !appointmentAt) return null;
+  const ended = new Date(at).getTime();
+  const appt = new Date(appointmentAt).getTime();
+  if (!Number.isFinite(ended) || !Number.isFinite(appt)) return null;
+  const lateByMinutes = Math.round((ended - appt) / 60_000);
+  return { late: lateByMinutes > LATE_GRACE_MINUTES, lateByMinutes };
+}
+
 export interface LoadEta {
   /** Which stop the estimate is for. */
   target: "pickup" | "delivery";
@@ -176,6 +235,119 @@ export function isLoadPositionStale(lastPositionAt: Date | null, now: Date): boo
   return lastPositionAt === null || now.getTime() - lastPositionAt.getTime() > LOAD_STALE_MINUTES * 60_000;
 }
 
+/** A phone clock a little off still counts (same slack as the driver's position feed). */
+const PHONE_CLOCK_SLACK_MS = 2 * 60_000;
+
+export interface LoadSignalInput<P extends { at: Date }> {
+  status: LoadStatus;
+  trackingMode: "phone" | "vehicle";
+  /** The driver paused sharing for this load. */
+  sharingStopped: boolean;
+  /** The load's own last position (what the feed applied to it). */
+  lastPosition: P | null;
+  /** Since when positions are expected: accepted, else created. */
+  startedAt: Date;
+  /**
+   * The driver's phone as the Drivers list sees it (phone-tracked loads only): its app state
+   * (core phoneAppState) and newest position. Undefined/null when the driver is not one of the
+   * company's drivers (then only the load's own positions count).
+   */
+  phone?: { appState: "sharing" | "stale" | "location_off" | "signed_out" | "no_app"; position: P | null } | null;
+}
+
+export interface LoadSignal<P> {
+  /** Tracking, not paused, and nothing heard: "Location off" (phone) / "No signal" (truck). */
+  stale: boolean;
+  /** The newest position for the load (the phone's when it is newer than the load's own). */
+  position: P | null;
+}
+
+/**
+ * Heading to pickup, not paused, not stale and no position yet: "Waiting for first location"
+ * (never "Location off": the driver may have signed in seconds ago). Later stages were reached by
+ * positions, so they always have one. Clients work it out from the summary.
+ */
+export function awaitingFirstLocation(l: { status: LoadStatus | string; startsLater?: boolean; stale: boolean; sharingStopped: boolean; hasPosition: boolean }): boolean {
+  return l.status === "tracking" && !l.startsLater && !l.stale && !l.sharingStopped && !l.hasPosition;
+}
+
+/** Dashboard grouping (web A45 and both apps): one rule for tiles, ring, map chips, pills and chips. */
+export type LoadLook = "on_time" | "late" | "off" | "waiting";
+
+export interface LoadLookInput {
+  status: LoadStatus | string;
+  /** A phone load waiting its turn (phoneLoadTurn): reads like a load not started yet. */
+  startsLater?: boolean;
+  stale: boolean;
+  sharingStopped: boolean;
+  hasPosition: boolean;
+  /** The ETA is past the next appointment, or that appointment passed unreached. */
+  late: boolean;
+  /** The next stop's appointment passed unreached (appointmentStatus state "missed"). */
+  missed: boolean;
+}
+
+/**
+ * One rule for web loadLook, the owner app's pill and the broker app's chips (2026-12-11):
+ * - a missed appointment is Late, even before the driver accepts;
+ * - not started (invited / starts later) is Waiting;
+ * - Late (ETA or appointment) wins over Location off / No signal / paused: the location problem is
+ *   then a second line (loadSignalNote), so the Late counts agree everywhere;
+ * - no position yet and not stale: Waiting (for the first location), not off.
+ */
+export function loadLook(l: LoadLookInput): LoadLook {
+  if (l.missed) return "late";
+  if (l.status === "invited" || l.startsLater) return "waiting";
+  if (l.late) return "late";
+  if (l.stale || l.sharingStopped) return "off";
+  if (!l.hasPosition) return awaitingFirstLocation(l) ? "waiting" : "off";
+  return "on_time";
+}
+
+/** The location side of a load, said on its own (a second line under a Late pill). */
+export type LoadSignalNote = "paused" | "location_off" | "no_signal" | "first_location";
+
+export const LOAD_SIGNAL_WORDS: Record<LoadSignalNote, string> = {
+  paused: "Sharing stopped",
+  location_off: "Location off",
+  no_signal: "No signal",
+  first_location: "Waiting for first location"
+};
+
+export function loadSignalNote(l: Omit<LoadLookInput, "late" | "missed"> & { trackingMode: "phone" | "vehicle" }): LoadSignalNote | null {
+  if (!isLoadTracking(l.status as LoadStatus) || l.startsLater) return null;
+  if (l.sharingStopped) return "paused";
+  if (l.stale) return l.trackingMode === "vehicle" ? "no_signal" : "location_off";
+  if (awaitingFirstLocation(l)) return "first_location";
+  return null;
+}
+
+/**
+ * One rule for "is this load's location off", so the driver card and the load card agree
+ * (2026-12-10, Priya Nair: Drivers said "Driving · 60 mph", the load said "Location off").
+ *
+ * - Only a load being tracked and not paused can be stale.
+ * - Truck loads (and phone loads whose driver we can't see): no position for LOAD_STALE_MINUTES.
+ * - Phone loads with the driver's phone known: the phone's own state decides, the same one the
+ *   driver card uses (driverStatus). A phone that checks in with location on is not "location off"
+ *   (it may be parked, saving battery: the driver card says "Stopped"); a phone that has location
+ *   off, stopped checking in or signed out is, whatever the last position. The phone's newest
+ *   position since the load started also counts as the load's position.
+ */
+export function loadSignal<P extends { at: Date }>(i: LoadSignalInput<P>, now: Date): LoadSignal<P> {
+  if (!isLoadTracking(i.status) || i.sharingStopped) return { stale: false, position: i.lastPosition };
+  let position = i.lastPosition;
+  const phone = i.trackingMode === "phone" ? i.phone ?? null : null;
+  const p = phone?.position ?? null;
+  if (p && p.at.getTime() >= i.startedAt.getTime() - PHONE_CLOCK_SLACK_MS && p.at.getTime() <= now.getTime() + PHONE_CLOCK_SLACK_MS && (!position || p.at > position.at)) position = p;
+  // Signed in, location not refused, but nothing heard since the load started (no position for the
+  // load, none from the phone since then): waiting for the first location, like the driver's own
+  // app (stale only LOAD_STALE_MINUTES after the start), never "Location off" at once (2026-12-11).
+  if (phone && phone.appState === "stale" && !position) return { stale: isLoadPositionStale(i.startedAt, now), position };
+  if (phone && phone.appState !== "no_app") return { stale: phone.appState !== "sharing", position };
+  return { stale: isLoadPositionStale(position?.at ?? i.startedAt, now), position };
+}
+
 export interface LoadDistance {
   /** Pickup → delivery, metres. */
   meters: number;
@@ -211,6 +383,9 @@ export interface IntermediateStop extends LoadStop {
   number?: string | null;
   /** Time zone chosen for this stop; absent = from the address (stopZone). */
   timeZone?: string | null;
+  /** No appointment (first come, first served): appointmentAt is when the place opens, windowEndAt when it closes. */
+  fcfs?: boolean;
+  windowEndAt?: string | null;
 }
 
 export function orderedStops<T>(pickup: T, middle: readonly (T & { kind: StopKind })[] | undefined, delivery: T) {
@@ -242,4 +417,128 @@ export function advanceRoute(status: LoadStatus, index: number, pos: LoadPositio
     events.push(target.kind === "pickup" ? "arrived_pickup" : "arrived_delivery");
   }
   return { status, index, events };
+}
+
+/**
+ * What a driver is busy with, for pickers like Change driver (web and app), with the Drivers
+ * list's rule: a load the driver accepted (or that follows the truck) and has not ended is theirs
+ * ("on PO-4462"); a load still waiting for their yes is only a request ("Request sent · PO-4462").
+ * `request` is the Drivers list's pending request; an "invited" `load` (older servers, the map's
+ * open load) counts as one too.
+ */
+export function driverWork(load: { reference: string; status: LoadStatus } | null | undefined, request?: { reference: string } | null): { state: "free" | "on_load" | "request"; text: string } {
+  if (load && !isLoadEnded(load.status) && load.status !== "invited") return { state: "on_load", text: `on ${load.reference}` };
+  const pending = request ?? (load && load.status === "invited" ? load : null);
+  if (pending) return { state: "request", text: `Request sent · ${pending.reference}` };
+  return { state: "free", text: "free now" };
+}
+
+/* ---------- whose turn: one phone, several loads (bugs-matrix W-7) ---------- */
+
+/** Statuses where a load is under way: past "heading to pickup". */
+export const LOAD_UNDER_WAY_STATUSES: readonly LoadStatus[] = ["at_pickup", "in_transit", "at_delivery"];
+
+/** One of the open loads that name the same driver phone (any company, phone- or truck-tracked). */
+export interface PhoneQueueLoad {
+  id: string;
+  status: LoadStatus;
+  trackingMode: "phone" | "vehicle";
+  /**
+   * The driver has it: accepted in the app, or sent by a company the driver works for (those need
+   * no answer). A request still waiting for an answer is not the driver's yet.
+   */
+  taken: boolean;
+  pickupAppointmentAt: Date | string | null;
+  createdAt: Date | string;
+}
+
+const ms = (v: Date | string | null) => (v === null ? null : new Date(v).getTime());
+
+/**
+ * Which of one driver's phone loads the phone tracks now. Opening the driver app used to start
+ * every load sent to the driver, even one for next March, and the owner then saw "32 h late to
+ * pickup" worked out from where the driver was on another load (2026-12-10).
+ *
+ * - A phone load under way (at pickup, in transit, at delivery) is tracked.
+ * - Otherwise, when the driver has nothing under way (no phone load and no truck load naming this
+ *   phone), the one load the driver takes next: one already started (or accepted) first, then the
+ *   soonest pickup appointment (else when it was made), like the driver app's Today ("Your load now").
+ * - Every other taken load waits its turn: "Starts later", no position, no ETA, never late from a
+ *   position collected for another load.
+ *
+ * Returns the ids of the loads that track now; `later` lists the taken ones that wait.
+ */
+export function phoneLoadTurn(loads: readonly PhoneQueueLoad[]): { now: Set<string>; later: Set<string> } {
+  const open = loads.filter((l) => !isLoadEnded(l.status));
+  const underWay = open.filter((l) => LOAD_UNDER_WAY_STATUSES.includes(l.status));
+  const now = new Set(underWay.filter((l) => l.trackingMode === "phone").map((l) => l.id));
+  const waiting = open
+    .filter((l) => l.trackingMode === "phone" && l.taken && (l.status === "invited" || l.status === "tracking"))
+    // One the driver already started (or accepted) goes before one that hasn't started.
+    .sort((a, b) => Number(b.status === "tracking") - Number(a.status === "tracking") || (ms(a.pickupAppointmentAt) ?? ms(a.createdAt)!) - (ms(b.pickupAppointmentAt) ?? ms(b.createdAt)!) || ms(a.createdAt)! - ms(b.createdAt)! || a.id.localeCompare(b.id));
+  if (!underWay.length && waiting[0]) now.add(waiting[0].id);
+  return { now, later: new Set(waiting.filter((l) => !now.has(l.id)).map((l) => l.id)) };
+}
+
+/**
+ * A stop with no appointment (first come, first served): the place takes trucks in arrival
+ * order while it is open. `appointmentAt` is then when it opens and `windowEndAt` when it closes.
+ */
+export interface StopTiming {
+  appointmentAt: Date | string | null | undefined;
+  fcfs?: boolean | null;
+  windowEndAt?: Date | string | null;
+}
+
+/**
+ * The time a stop is late against: the appointment, or for a first come, first served stop the
+ * end of its open hours. Null = nothing to be late for (no time given, or FCFS with no closing
+ * time), so the load is never shown as late for that stop.
+ */
+export function stopDeadline(s: StopTiming): Date | null {
+  const d = (v: Date | string | null | undefined) => (v == null ? null : typeof v === "string" ? new Date(v) : v);
+  return s.fcfs ? d(s.windowEndAt) : d(s.appointmentAt);
+}
+
+/** An FCFS window must end after it opens, on the same or the next day (a typo guard). */
+export function fcfsWindowProblem(s: StopTiming): string | null {
+  if (!s.fcfs || s.windowEndAt == null) return null;
+  const open = s.appointmentAt == null ? null : new Date(s.appointmentAt).getTime();
+  const close = new Date(s.windowEndAt).getTime();
+  if (open == null) return "Enter when the place opens, or leave both times empty";
+  if (close <= open) return "The closing time must be after the opening time";
+  if (close - open > 48 * 3_600_000) return "The open hours can be at most 2 days";
+  return null;
+}
+
+/** A team load has two equal drivers; both phones are the load's drivers. */
+export function loadDriverPhones(l: { driverPhone: string | null; coDriverPhone?: string | null }): string[] {
+  return [l.driverPhone, l.coDriverPhone ?? null].filter((p): p is string => !!p);
+}
+export const isLoadDriverPhone = (l: { driverPhone: string | null; coDriverPhone?: string | null }, phone: string | null | undefined) => !!phone && loadDriverPhones(l).includes(phone);
+
+/**
+ * What can still be changed on a finished load (delivered, cancelled, declined): its details and
+ * paperwork. Stops, times, the driver and the truck are the record of what happened and stay locked.
+ */
+export const ENDED_LOAD_EDITABLE = ["reference", "customerName", "carrierName", "pickupNumber", "deliveryNumber", "notes"] as const;
+export type EndedLoadField = (typeof ENDED_LOAD_EDITABLE)[number];
+
+/** The fields of a patch that a finished load refuses (empty = the patch is allowed). */
+export function endedLoadLockedFields(patch: Record<string, unknown>): string[] {
+  const ok = new Set<string>([...ENDED_LOAD_EDITABLE, "version"]);
+  return Object.keys(patch).filter((k) => patch[k] !== undefined && !ok.has(k));
+}
+
+/** Only finished loads can be archived (an active load belongs on the list). */
+export const canArchiveLoad = (l: { status: LoadStatus }) => isLoadEnded(l.status);
+
+/**
+ * A load can be deleted for good only if it never started: nobody accepted it and no position
+ * was recorded. A load that ran is part of the company's history (and of the plan's count), so
+ * it is archived instead.
+ */
+export function canDeleteLoad(l: { status: LoadStatus; acceptedAt: Date | string | null; hasPosition: boolean }): boolean {
+  if (l.acceptedAt || l.hasPosition) return false;
+  return l.status === "invited" || l.status === "cancelled" || l.status === "declined";
 }

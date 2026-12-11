@@ -29,8 +29,10 @@
     "./timezones": "./src/timezones.ts",
     "./renewals": "./src/renewals.ts",
     "./stop-time": "./src/stop-time.ts",
+    "./appointments": "./src/appointments.ts",
     "./driver-status": "./src/driver-status.ts",
     "./loads": "./src/loads.ts",
+    "./packet": "./src/packet.ts",
     "./app-version": "./src/app-version.ts",
     "./freshness": "./src/freshness.ts",
     "./vehicle-status": "./src/vehicle-status.ts",
@@ -40,6 +42,14 @@
     "./phone": "./src/phone.ts",
     "./map-usage": "./src/map-usage.ts",
     "./map-packages": "./src/map-packages.ts",
-    "./truck": "./src/truck.ts"
+    "./truck": "./src/truck.ts",
+    "./load-progress": "./src/load-progress.ts",
+    "./load-list": "./src/load-list.ts",
+    "./vehicle-service": "./src/vehicle-service.ts",
+    "./digits": "./src/digits.ts",
+    "./dates": "./src/dates.ts",
+    "./place-text": "./src/place-text.ts",
+    "./sort": "./src/sort.ts",
+    "./csv": "./src/csv.ts"
   }
 }

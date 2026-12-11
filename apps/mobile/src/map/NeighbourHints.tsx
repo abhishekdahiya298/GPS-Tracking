@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { Animated, Image, PanResponder, Text, View } from "react-native";
+import { useMemo } from "react";
+import { Image, Text, View } from "react-native";
 import { PressableScale } from "@/components/motion";
 import { displayName, fleetState, STATE_META, type FleetDevice } from "@/fleet/model";
 import { haptic } from "@/haptics";
@@ -93,48 +93,6 @@ export function EdgeChips({
         );
       })}
     </>
-  );
-}
-
-/**
- * Wraps the open vehicle's header: swipe it left for the next vehicle, right for the previous one.
- * The header follows the finger, then slides out and the new one comes in from the other side.
- */
-export function SwipeToStep({ children, onStep, enabled, keyId }: { children: ReactNode; onStep: (by: -1 | 1) => void; enabled: boolean; keyId: string }) {
-  const x = useRef(new Animated.Value(0)).current;
-  const from = useRef<0 | -1 | 1>(0);
-  useEffect(() => {
-    if (from.current === 0) return;
-    x.setValue(from.current * 60);
-    from.current = 0;
-    Animated.spring(x, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 2 }).start();
-  }, [keyId, x]);
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => enabled && Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-        onPanResponderMove: (_, g) => x.setValue(g.dx * 0.9),
-        onPanResponderRelease: (_, g) => {
-          const by: 0 | -1 | 1 = g.dx < -60 || g.vx < -0.6 ? 1 : g.dx > 60 || g.vx > 0.6 ? -1 : 0;
-          if (by === 0) {
-            Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
-            return;
-          }
-          haptic.tap();
-          Animated.timing(x, { toValue: by === 1 ? -160 : 160, duration: 120, useNativeDriver: true }).start(() => {
-            from.current = by === 1 ? 1 : -1;
-            onStep(by);
-          });
-        },
-        onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start()
-      }),
-    [enabled, onStep, x]
-  );
-  const opacity = x.interpolate({ inputRange: [-160, 0, 160], outputRange: [0.3, 1, 0.3] });
-  return (
-    <Animated.View {...pan.panHandlers} style={{ transform: [{ translateX: x }], opacity }}>
-      {children}
-    </Animated.View>
   );
 }
 

@@ -24,7 +24,7 @@ import type { AlertListQuery, AlertPage } from "@/lib/alerts-list";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import { placeText, useAddressState } from "@/lib/use-address";
-import { alertMapHref, describeAlert, SEVERITY, SEVERITY_COLOR, TYPE_LABEL } from "./alert-meta";
+import { alertMapHref, describeAlert, SEEN_COPY, SEVERITY, SEVERITY_COLOR, TYPE_LABEL } from "./alert-meta";
 import { RulesPanel } from "./rules-panel";
 
 const TYPE_ICON: Record<string, typeof Gauge> = { speeding: Gauge, device_offline: WifiOff, geofence_enter: LogIn, geofence_exit: LogOut, ignition_on: Power, ignition_off: Power };
@@ -66,7 +66,8 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
   // Live: new alerts arrive on the authenticated stream. On an unfiltered first page the list refreshes
   // itself; otherwise a "new alerts" button appears so the user's view doesn't jump.
   useEffect(() => {
-    const es = new EventSource("/api/locations/stream");
+    // Alerts only: plans without the live map (brokers) are allowed this stream too (no 403).
+    const es = new EventSource("/api/locations/stream?only=alerts");
     es.addEventListener("alert", (ev) => {
       const a = JSON.parse((ev as MessageEvent).data) as AlertEventDto;
       toast.warning(describeAlert(a, u), { description: a.ruleName });
@@ -80,7 +81,7 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
     setBusy(true);
     try {
       await api("/api/alerts/acknowledge", { method: "POST", json: ids === "all" ? { all: true } : { ids } });
-      toast.success(ids === "all" ? "All alerts acknowledged." : "Alert acknowledged.");
+      toast.success(ids === "all" ? SEEN_COPY.done : SEEN_COPY.doneOne);
       if (detail && (ids === "all" || ids.includes(detail.id))) setDetail({ ...detail, acknowledgedAt: new Date().toISOString() });
       refresh();
     } catch (err) {
@@ -122,12 +123,12 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
     <>
       <PageHeader
         title="Alerts"
-        description={data.counts.unack > 0 ? `${data.counts.unack} new since you last looked` : "Speeding, zone, offline and load alerts for your fleet, and the rules that create them."}
+        description={data.counts.unack > 0 ? SEEN_COPY.newCount(data.counts.unack) : "Speeding, zone, offline and load alerts for your fleet, and the rules that create them."}
         actions={
           <>
             {canWrite && data.counts.unack > 0 && (
               <Button variant="secondary" loading={busy} onClick={() => ack("all")}>
-                <CheckCheck /> Mark all as seen
+                <CheckCheck /> {SEEN_COPY.button}
               </Button>
             )}
             {canWrite && (
@@ -271,7 +272,7 @@ function AlertRow({ e, title, timeLabel, canMap, canWrite, busy, onOpen, onAck }
               {TYPE_LABEL[e.type] ?? kindTile.label}
             </span>
           )}
-          {unread && <span className="inline-flex h-5 items-center rounded-full bg-danger px-2 text-2xs font-semibold text-white">New</span>}
+          {unread && <span className="inline-flex h-5 items-center rounded-full bg-danger px-2 text-2xs font-semibold text-danger-foreground">New</span>}
         </span>
         <span className={cn("mt-1 block text-sm leading-snug", unread ? "font-semibold" : "font-medium")}>{title}</span>
         <span className="mt-0.5 block truncate text-xs text-muted-foreground">

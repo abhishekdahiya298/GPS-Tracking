@@ -1,4 +1,8 @@
-/** The broker's Map tab (B2): every open load where it is, counts on top, the chosen load's card below. */
+/**
+ * The broker's Map tab (B2): every open load where it is, counts on top, and the chosen load's
+ * compact card below (the same card as the Loads list: progress, "Stop x of y · ETA · On time",
+ * where it is now) with Call driver.
+ */
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { useRouter } from "expo-router";
 import { lazy, Suspense, useMemo, useState } from "react";
@@ -11,7 +15,8 @@ import { useNow } from "../fleet/FleetProvider";
 import { colors, elevation, radius, space, themed } from "../theme";
 import { loadsApi } from "./api";
 import { countLoads, isEnded } from "./model";
-import { LoadCard, ToneChip } from "./parts";
+import { StatusPill } from "../components/chips";
+import { BrokerLoadCard } from "./BrokerLoadCard";
 import { Locked } from "./Locked";
 import { useRole } from "./RoleProvider";
 import { usePolled } from "./useLoads";
@@ -49,10 +54,10 @@ function BrokerMapInner() {
       <View style={[styles.top, { top: insets.top + space.sm }]} pointerEvents="box-none">
         {loads.data ? (
           <View style={styles.counts}>
-            <ToneChip label={`On time ${counts.onTime}`} tone="good" />
-            <ToneChip label={`Late ${counts.late}`} tone="bad" />
-            <ToneChip label={`No signal ${counts.off}`} tone="bad" />
-            <ToneChip label={`Not started ${counts.waiting}`} tone="warn" />
+            <StatusPill label={`On time ${counts.onTime}`} meaning="on_time" />
+            <StatusPill label={`Late ${counts.late}`} meaning="late" />
+            <StatusPill label={`Location off ${counts.off}`} meaning="location_off" />
+            <StatusPill label={`Not started ${counts.waiting}`} meaning="starts_later" />
           </View>
         ) : (
           <Text style={styles.none}>{loads.error ? "Couldn't reach RIO GPS. Trying again shortly." : "Finding your loads…"}</Text>
@@ -61,7 +66,7 @@ function BrokerMapInner() {
       </View>
       {chosen ? (
         <View style={styles.bottom}>
-          <LoadCard load={chosen} broker now={now} onPress={(id) => router.push({ pathname: "/load/[id]", params: { id } })} />
+          <BrokerLoadCard load={chosen} now={now} floating onPress={(id) => router.push({ pathname: "/load/[id]", params: { id } })} />
           {chosen.driverPhone ? <Button variant="outline" title="Call driver" icon="call-outline" onPress={() => void Linking.openURL(`tel:${chosen.driverPhone}`)} /> : null}
         </View>
       ) : null}

@@ -1,0 +1,4 @@
+CREATE INDEX "device_assignments_open_vehicle_idx" ON "device_assignments" USING btree ("vehicle_id") WHERE "device_assignments"."unassigned_at" is null;--> statement-breakpoint
+CREATE INDEX "drivers_phone_device_idx" ON "drivers" USING btree ("phone_device_id") WHERE "drivers"."phone_device_id" is not null;--> statement-breakpoint
+CREATE INDEX "gps_devices_org_idx" ON "gps_devices" USING btree ("organization_id");--> statement-breakpoint
+CREATE INDEX "loads_open_vehicle_idx" ON "loads" USING btree ("organization_id","vehicle_id") WHERE "loads"."status" not in ('delivered', 'cancelled', 'declined');

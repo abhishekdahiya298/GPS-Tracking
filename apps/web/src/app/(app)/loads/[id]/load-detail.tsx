@@ -1,10 +1,14 @@
 "use client";
 import { ink } from "@/lib/ink";
-import { stopTime, etaStop } from "@rio-gps/core/stop-time";
+import { stopTime, etaStop, viewerTime } from "@rio-gps/core/stop-time";
+import { StopWhen } from "@/components/app/stop-when";
+import { stopAtIndex } from "@rio-gps/core/appointments";
+import type { TimeFormat } from "@rio-gps/core/timezones";
 import { CancelLoadDialog } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
 import { formatLoadDistance, isLoadEnded } from "@rio-gps/core/loads";
-import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Hash, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, XCircle } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, CalendarClock, CheckCircle2, Clock, Hash, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, XCircle } from "lucide-react";
+import { EndedLoadDialog } from "./ended-load-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { LoadMap } from "@/components/app/load-map";
@@ -33,6 +37,8 @@ type DetailTab = "overview" | "paperwork" | "timeline";
 function StopCard({ title, color, stop, arrivedAt, departedAt, number, numberLabel = "Pickup #" }: { title: string; color: string; stop: LoadStopDto; arrivedAt?: string; departedAt?: string; /** Pickup number for this stop. */ number?: string | null; numberLabel?: string }) {
   const t = useTime();
   const name = shortPlace(stop.name, stop.address);
+  // The stop's own zone always; the viewer's clock only as a small second line (2026-12-10).
+  const yours = stop.appointmentAt ? viewerTime(stop, stop.appointmentAt, t.timeZone, t.timeFormat) : null;
   const when = [number ? `${numberLabel} ${number}` : null, stop.appointmentAt ? `Appt ${stopTime(stop, stop.appointmentAt, t.timeFormat)}` : "No appointment", arrivedAt ? `Arrived ${stopTime(stop, arrivedAt, t.timeFormat, true)}` : null, departedAt ? `Left ${stopTime(stop, departedAt, t.timeFormat, true)}` : null].filter(Boolean).join(" · ");
   return (
     <div className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-2 leading-snug">
@@ -49,10 +55,21 @@ function StopCard({ title, color, stop, arrivedAt, departedAt, number, numberLab
             {stop.address}
           </p>
         )}
-        <p className={cn("m-0 truncate text-[12px] tabular-nums", arrivedAt ? "text-success" : "text-foreground/80")}>{when}</p>
+        <p className={cn("m-0 truncate text-[12px] tabular-nums", arrivedAt ? "text-success" : "text-foreground/80")} suppressHydrationWarning>{when}</p>
+        {yours && !arrivedAt && <p className="m-0 truncate text-2xs text-muted-foreground" suppressHydrationWarning>{`Appt ${yours}`}</p>}
       </div>
     </div>
   );
+}
+
+/** Arrived / left / delivered: in that stop's own zone ("Today · 10:42 AM EST"); null for other events. */
+function eventWhen(load: LoadDetailDto, e: LoadDetailDto["events"][number], format: TimeFormat): string | null {
+  const m = /^(arrived|departed)_(pickup|delivery)$|^delivered$/.exec(e.type);
+  if (!m) return null;
+  const extra = load.intermediateStops.length;
+  const index = typeof e.stopIndex === "number" ? e.stopIndex : m[2] === "pickup" ? 0 : extra + 1;
+  const stop = stopAtIndex(load, e.type === "delivered" ? extra + 1 : index)?.stop ?? (m[2] === "pickup" ? load.pickup : load.delivery);
+  return stopTime(stop, e.at, format);
 }
 
 type LinkDialog = { kind: "driver"; link: string; sms: SmsResult | null; share: DriverShare } | { kind: "shipper"; link: string } | null;
@@ -62,6 +79,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
   const u = useUnits();
   const [load, setLoad] = useState(initial);
   const [confirm, setConfirm] = useState<"delivered" | "cancel" | "delete" | "driver-link" | null>(null);
+  const [editingEnded, setEditingEnded] = useState(false);
   const [dialog, setDialog] = useState<LinkDialog>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<DetailTab>("overview");
@@ -134,11 +152,27 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
     }
   }
 
+  async function archive(on: boolean) {
+    try {
+      await api(`/api/loads/${load.id}/status`, { method: "POST", json: { action: on ? "archive" : "restore" } });
+      toast.success(on ? `Load ${load.reference} archived. It's under Archived on the Loads list; its paperwork is kept.` : `Load ${load.reference} is back on the Loads list.`);
+      void refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
   const actions = canWrite && (
     <>
       {!ended && (
         <Button onClick={() => setEditing(true)}>
           <Pencil aria-hidden="true" /> Edit load
+        </Button>
+      )}
+      {/* A finished load: its details can still be corrected; the trip stays as it happened. */}
+      {ended && (
+        <Button variant="secondary" onClick={() => setEditingEnded(true)}>
+          <Pencil aria-hidden="true" /> Edit details
         </Button>
       )}
       {!ended && load.trackingMode === "phone" && (
@@ -173,17 +207,31 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
               <Link2 className="size-4" aria-hidden="true" /> Turn off shipper link
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem destructive onSelect={() => setConfirm("delete")}>
-            <Trash2 className="size-4" aria-hidden="true" /> Delete load
-          </DropdownMenuItem>
+          {ended && (
+            <DropdownMenuItem onSelect={() => void archive(!load.archivedAt)}>
+              {load.archivedAt ? <ArchiveRestore className="size-4" aria-hidden="true" /> : <Archive className="size-4" aria-hidden="true" />} {load.archivedAt ? "Bring back to the list" : "Archive"}
+            </DropdownMenuItem>
+          )}
+          {/* Only a load that never started can be removed for good; one that ran is archived (it stays in the plan's count). */}
+          {load.canDelete !== false && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem destructive onSelect={() => setConfirm("delete")}>
+                <Trash2 className="size-4" aria-hidden="true" /> Delete load
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </>
   );
 
-  const notice = load.status === "invited"
-    ? { tone: "info" as const, title: "Waiting for the driver to accept.", text: load.inviteSentAt ? `Sent to their app ${t.dateTime(load.inviteSentAt)}.` : "If they don't have the app yet, send them the app link." }
+  // Company clock, named: "Dec 10, 6:52 AM PST" (never an unlabelled time).
+  const sent = load.inviteSentAt ? `Sent to their app ${t.dateTime(load.inviteSentAt)} ${t.abbr(load.inviteSentAt)}.` : null;
+  const notice = load.startsLater
+    ? { tone: "info" as const, title: "Starts later.", text: `${load.driverName?.split(" ")[0] ?? "The driver"} is on another load now; tracking starts when this one is next. ${sent ?? ""}`.trim() }
+    : load.status === "invited"
+    ? { tone: "info" as const, title: "Waiting for the driver to accept.", text: sent ?? "If they don't have the app yet, send them the app link." }
     : load.sharingStopped
       ? { tone: "warning" as const, title: "The driver paused location sharing.", text: "Call them; tracking continues when they tap Resume." }
         : null;
@@ -244,7 +292,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                     [
                       ["Remaining", load.eta ? fmtDistanceM(load.eta.distanceM, u.system === "imperial") : ended ? (load.status === "delivered" ? "Delivered" : load.status === "cancelled" ? "Cancelled" : "Ended") : load.lastPosition ? "No fresh ping" : "—", Route],
                       [load.eta?.target === "pickup" ? "ETA to pickup" : "ETA", load.eta ? stopTime(etaStop(load), load.eta.at, t.timeFormat, true) : "—", Clock],
-                      ["Deliver by", load.delivery.appointmentAt ? stopTime(load.delivery, load.delivery.appointmentAt, t.timeFormat) : "No appointment", CalendarClock],
+                      ["Deliver by", load.delivery.appointmentAt ? <StopWhen key="dw" place={load.delivery} at={load.delivery.appointmentAt} /> : "No appointment", CalendarClock],
                       ["Last location", load.lastPosition ? <RelativeTime key="rt" iso={load.lastPosition.at} /> : "None yet", MapPin],
                       ["Distance", formatLoadDistance(load.distance, u.system) ?? "—", Route],
                       ["Pickup #", load.pickupNumber ?? "—", Hash]
@@ -253,7 +301,8 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                     <div key={label} className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-1.5" title={label.startsWith("ETA") && load.eta ? "An estimate from distance and average truck speed." : undefined}>
                       <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
                       <span className="min-w-0">
-                        <dd className="m-0 truncate text-ui font-semibold tabular-nums" style={label.startsWith("ETA") && load.eta?.late ? { color: "#b91c1c" } : undefined}>
+                        {/* Wraps instead of cutting off ("Dec 12, 4:22 PM EST" in a half-width tile at 1366). */}
+                        <dd className={cn("m-0 text-ui font-semibold leading-tight tabular-nums [overflow-wrap:anywhere]", label.startsWith("ETA") && load.eta?.late && "text-danger")}>
                           {value}
                         </dd>
                         <dt className="truncate text-2xs text-muted-foreground">{label}</dt>
@@ -289,7 +338,8 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                     </a>
                   )}
                 </div>
-                {load.endedAt && <p className="m-0 text-xs text-muted-foreground">Ended {t.dateTime(load.endedAt)}</p>}
+                {/* Delivered: in the delivery's own zone, like "Arrived …" above; otherwise the company clock, named (bugs-matrix W-4). */}
+                {load.endedAt && <p className="m-0 text-xs text-muted-foreground" suppressHydrationWarning>Ended {load.status === "delivered" ? stopTime(load.delivery, load.endedAt, t.timeFormat) : `${t.dateTime(load.endedAt)} ${t.abbr(load.endedAt)}`}</p>}
                 {load.status === "cancelled" && load.cancelReason && <p className="m-0 rounded-lg bg-muted px-2.5 py-1.5 text-ui">Cancelled: {load.cancelReason}</p>}
                 {load.notes && (
                   <p className="m-0 line-clamp-3 whitespace-pre-wrap text-ui text-muted-foreground" title={load.notes}>
@@ -307,7 +357,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                       {LOAD_EVENT_LABEL[e.type] ?? e.type}
                       {e.actorName && <span className="font-normal text-muted-foreground"> · {e.actorName}</span>}
                     </span>
-                    <span className="text-xs tabular-nums text-muted-foreground">{t.dateTime(e.at)}</span>
+                    <span className="text-xs tabular-nums text-muted-foreground" suppressHydrationWarning>{eventWhen(load, e, t.timeFormat) ?? `${t.dateTime(e.at)} ${t.abbr(e.at)}`}</span>
                   </li>
                 ))}
               </ol>
@@ -322,6 +372,18 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
           onClose={() => setEditing(false)}
           onCreated={() => {
             setEditing(false);
+            void refresh();
+          }}
+        />
+      )}
+
+      {editingEnded && (
+        <EndedLoadDialog
+          load={load}
+          broker={Boolean(load.carrierName) || !load.vehicle}
+          onClose={() => setEditingEnded(false)}
+          onSaved={() => {
+            setEditingEnded(false);
             void refresh();
           }}
         />

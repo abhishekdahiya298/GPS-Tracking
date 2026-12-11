@@ -1,4 +1,5 @@
 "use client";
+import { useSingleFlight } from "@/lib/client/single-flight";
 import { DateTimeField } from "@/components/app/date-field";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { AddDeliveryButton, useStops } from "./intermediate-stops";
@@ -9,6 +10,7 @@ import { StopPinMap as StopMap } from "@/components/app/stop-pin-map";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useClearOnChange } from "@/lib/client/form-errors";
 import { useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Alert } from "@/components/ui/alert";
@@ -288,9 +290,15 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
   const [driverPhone, setDriverPhone] = useState(initial?.driverPhone ?? prefill?.driverPhone ?? "");
   const [paperwork, setPaperwork] = useState<{ key: string; mode: "off" | "optional" | "required" }[]>([]);
   const [busy, setBusy] = useState(false);
+  const flight = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
   const [stopErrors, setStopErrors] = useState<{ pickup: string | null; delivery: string | null }>({ pickup: null, delivery: null });
   const [created, setCreated] = useState<{ id: string; reference: string; driverLink: string | null; sms: SmsResult | null; share: DriverShare | null; hasApp?: boolean } | null>(null);
+
+  // Messages follow the form: a fixed field clears its message (2026-12-10).
+  useClearOnChange([pickup.latitude, delivery.latitude, pickup.appointment, delivery.appointment, mode, vehicleId, sendInvite, driverConsent, extra.incomplete, extra.invalidTime], () => setError(null));
+  useClearOnChange([pickup.latitude], () => setStopErrors((e) => (e.pickup ? { ...e, pickup: null } : e)));
+  useClearOnChange([delivery.latitude], () => setStopErrors((e) => (e.delivery ? { ...e, delivery: null } : e)));
 
   const stopBody = (s: StopState, original?: string | null) => ({
     name: s.name.trim() || null,
@@ -302,7 +310,14 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
     appointmentAt: s.appointment ? appointmentUtc(s.appointment, stopZone(s, t.timeZone), original).toISOString() : null
   });
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
+  // One request per click: a double click (or Enter twice) while saving must not send the load twice.
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (flight.running) return;
+    void flight.run(() => submitNow(e));
+  }
+
+  async function submitNow(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (extra.invalidTime || missingHour(pickup, pickup.appointment, t.timeZone) || missingHour(delivery, delivery.appointment, t.timeZone))
       return setError("A clock change skips that local time. Choose another appointment time.");
@@ -340,7 +355,8 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
     setError(null);
     try {
       if (initial) {
-        await api(`/api/loads/${initial.id}`, { method: "PATCH", json: body });
+        // The version this form was opened on: someone else's save in between is a 409, not lost (bugs-edge E-10).
+        await api(`/api/loads/${initial.id}`, { method: "PATCH", json: { ...body, ...(typeof initial.version === "number" ? { version: initial.version } : {}) } });
         toast.success("Load saved.");
         router.push(`/loads/${initial.id}`);
         router.refresh();

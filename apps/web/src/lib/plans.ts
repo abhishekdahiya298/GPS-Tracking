@@ -1,4 +1,5 @@
 import { cleanFeatures, cleanLimits, cleanMenuLayout, FEATURES, LIMITS, MENU_ITEMS, MENU_PLACES, menuLayoutOf, MODULES, PLAN_MENUS, planMenuOf, type Feature, type MenuLayout, type Module, type PlanLimits, type PlanMenu } from "@rio-gps/core";
+import { CSV_BOM } from "@rio-gps/core/csv";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -285,6 +286,16 @@ export async function organizationPlanAccess(organizationId: string, now = new D
     return organizationPlanAccess(organizationId, new Date(0));
   }
   return { planName: row.planName, loadsInMenu: planMenuOf(row.options) !== "carrier", menu: planMenuOf(row.options), menuLayout: menuLayoutOf(row.options), modules: row.modules as Module[], lockedFeatures: cleanFeatures(row.lockedFeatures), limits: cleanLimits(row.limits), includedLoads: row.includedLoads, trialEndsAt: row.trialEndsAt };
+}
+
+/**
+ * Background senders (alert, maintenance, renewal and report emails, phone pushes) have no
+ * session, so they ask here: false when the company's plan locks this feature. No plan recorded
+ * means unrestricted, as for signed-in requests.
+ */
+export async function planAllows(organizationId: string, feature: Feature, now = new Date()): Promise<boolean> {
+  const access = await organizationPlanAccess(organizationId, now);
+  return !access || !access.lockedFeatures.includes(feature);
 }
 
 /** Kept for callers that only need modules. */
@@ -646,7 +657,7 @@ export function statementCsv(lines: UsageLine[]): string {
       .map(cell)
       .join(",")
   );
-  return [head.join(","), ...body].join("\n") + "\n";
+  return CSV_BOM + [head.join(","), ...body].join("\n") + "\n";
 }
 
 // ---------- scheduler ----------

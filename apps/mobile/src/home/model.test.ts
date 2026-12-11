@@ -28,6 +28,14 @@ describe("home screen", () => {
     expect(s.parts.reduce((sum, p) => sum + p.count, 0)).toBe(4);
     expect(s.parts.reduce((sum, p) => sum + p.share, 0)).toBeCloseTo(1);
   });
+  it("counts vehicles with trackers only, like the website (drivers' phones are not vehicles)", () => {
+    const fleet = [dev("t1", 90), dev("t2", 0), dev("p1", 95, { kind: "phone" }), dev("p2", 80, { kind: "phone" }), dev("t3", 0, { kind: "tracker", connectivity: "offline" })];
+    const s = fleetSummary(fleet);
+    expect(s.total).toBe(3);
+    expect(s.parts.find((p) => p.key === "moving")?.count).toBe(1);
+    expect(onTheMove(fleet, 5).map((d) => d.deviceId)).toEqual(["t1"]);
+    expect(needsAttention([...fleet, dev("p3", 0, { kind: "phone", connectivity: "offline" })], (d) => d.deviceId).map((a) => a.count)).toEqual([1]);
+  });
   it("copes with an empty fleet", () => {
     const s = fleetSummary([]);
     expect(s.total).toBe(0);

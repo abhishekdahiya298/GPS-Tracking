@@ -155,10 +155,10 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, onSaved, onPape
             <div className="grid min-w-0 gap-3.5">
               <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2">
                 <Field id="v-name" label="Name" required error={errors.name?.message}>
-                  <Input id="v-name" autoFocus placeholder="e.g. Truck 210" aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "v-name-error" : undefined} {...form.register("name")} />
+                  <Input id="v-name" autoFocus maxLength={120} placeholder="e.g. Truck 210" aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "v-name-error" : undefined} {...form.register("name")} />
                 </Field>
                 <Field id="v-plate" label="License plate" error={errors.licensePlate?.message}>
-                  <Input id="v-plate" placeholder="Optional" aria-invalid={Boolean(errors.licensePlate)} {...form.register("licensePlate")} />
+                  <Input id="v-plate" maxLength={32} placeholder="Optional" aria-invalid={Boolean(errors.licensePlate)} {...form.register("licensePlate")} />
                 </Field>
               </div>
               <fieldset className="m-0 grid min-w-0 gap-1.5 border-0 p-0">

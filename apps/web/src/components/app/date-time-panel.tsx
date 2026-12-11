@@ -157,7 +157,7 @@ export function DateTimePanel({
                 onClick={() => choose(c)}
                 className={cn(
                   "h-7 cursor-pointer rounded-lg border-0 text-ui font-semibold tabular-nums",
-                  c === day ? "rounded-full bg-primary font-extrabold text-white" : c === today ? "bg-transparent text-foreground ring-[1.5px] ring-inset ring-primary" : c < floor ? "bg-transparent text-muted-foreground/50 hover:bg-muted" : "bg-transparent text-foreground hover:bg-primary-soft"
+                  c === day ? "rounded-full bg-primary font-extrabold text-white" : c === today ? "bg-transparent text-foreground ring-[1.5px] ring-inset ring-primary" : c < floor ? "bg-transparent text-muted-foreground/70 hover:bg-muted dark:text-muted-foreground" : "bg-transparent text-foreground hover:bg-primary-soft"
                 )}
               >
                 {Number(c.slice(8))}

@@ -51,6 +51,7 @@ export const TILE_LOOK = {
   moving: "bg-[linear-gradient(135deg,#0f5c2c,#166534)]",
   idle: "bg-[linear-gradient(135deg,#8f3d06,#9a3412)]",
   stopped: "bg-[linear-gradient(135deg,#9c1818,#991b1b)]",
+  power_cut: "bg-[linear-gradient(135deg,#a16207,#8a5a00)]",
   offline: "bg-[linear-gradient(135deg,#526079,#3b4558)]",
   alert: "bg-[linear-gradient(135deg,#c81e2b,#991b1b)]",
   calm: "bg-[linear-gradient(135deg,#0a2463,#12357f)]",
@@ -80,7 +81,7 @@ export function Tile({ label, value, total, icon: Icon, look, hint, badge, href,
         <Icon className="size-5" />
       </span>
       <span className="relative min-w-0 flex-1">
-        <span className="block truncate text-ui font-semibold text-white/95">{label}</span>
+        <span className="block text-ui font-semibold leading-tight text-white/95 [overflow-wrap:anywhere]">{label}</span>
         <span className="mt-0.5 flex min-w-0 items-center justify-between gap-2">
           <span className="truncate text-[28px] font-bold leading-8 tabular-nums">{value}</span>
           {pill && shortPill && <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-white/25">{pill}</span>}
@@ -104,7 +105,8 @@ export function DashHeader({ greeting, sub, actions }: { greeting: string; sub: 
         <h1 className="m-0 text-2xl font-bold tracking-tight text-navy dark:text-foreground">{greeting}</h1>
         <p className="m-0 mt-0.5 text-sm text-muted-foreground">{sub}</p>
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* Phones: the actions wrap under the greeting instead of pushing the page sideways. */}
+      {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
     </header>
   );
 }
@@ -130,7 +132,7 @@ export const QA_TONE = {
   green: "bg-success-soft text-success group-hover:bg-success group-hover:text-white",
   purple: "bg-[#e3d6fb] text-accent-purple dark:bg-white/10 dark:text-foreground group-hover:bg-accent-purple group-hover:text-white",
   amber: "bg-warning-soft text-warning group-hover:bg-warning group-hover:text-white",
-  red: "bg-danger-soft text-danger group-hover:bg-danger group-hover:text-white"
+  red: "bg-danger-soft text-danger group-hover:bg-danger group-hover:text-danger-foreground"
 } as const;
 
 export function QuickAction({ href, icon: Icon, label, hint, tone }: { href: string; icon: typeof Truck; label: string; hint: string; tone: keyof typeof QA_TONE }) {

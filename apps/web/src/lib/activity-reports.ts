@@ -1,9 +1,11 @@
+import { CSV_BOM } from "@rio-gps/core/csv";
 import { csvCell, detectIdling, detectSpeeding, detectStops, detectTrips, mileageByDay, units, type UnitSystem } from "@rio-gps/core";
 import { dateFormatter } from "@rio-gps/core/timezones";
 import { z } from "zod";
 import { getDb, schema } from "@rio-gps/db";
 import { and, count, eq, gte, lt } from "drizzle-orm";
 import { NotFoundError, ValidationError } from "./errors";
+import { historyStartLimit } from "./entitlements";
 import { loadTrack, MAX_REPORT_POINTS } from "./reports";
 import { groupVehicleIds } from "./vehicle-groups";
 import { listDevices } from "./vehicles";
@@ -104,8 +106,11 @@ const km = (m: number) => Math.round(m / 100) / 10;
 const mins = (s: number) => Math.round(s / 60);
 
 export async function buildActivityReport(organizationId: string, q: ActivityQuery, timeZone: string, now = new Date()): Promise<ActivityReport> {
-  const from = new Date(q.from);
+  const asked = new Date(q.from);
+  // The plan's history limit, as on the map's history (bugs-edge E-13).
+  const earliest = await historyStartLimit(organizationId, now);
   const to = new Date(q.to);
+  const from = earliest && asked < earliest ? new Date(Math.min(earliest.getTime(), to.getTime())) : asked;
   const all = await listDevices(organizationId);
   let devices = q.deviceId === "all" ? all.filter((d) => d.status === "active") : all.filter((d) => d.id === q.deviceId);
   if (q.deviceId !== "all" && devices.length === 0) throw new NotFoundError("Device not found");
@@ -244,5 +249,5 @@ export function activityReportCsv(r: ActivityReport, system: UnitSystem): string
     head = ["vehicle", "day", `distance_${du}`, "driving_min", "idle_min", "trips"];
     lines = (r.rows as MileageRow[]).map((x) => [x.vehicle, x.day, d1(x.distanceKm), x.drivingMin, x.idleMin, x.trips]);
   }
-  return [head.join(","), ...lines.map((l) => l.map(csvCell).join(","))].join("\r\n") + "\r\n";
+  return CSV_BOM + [head.join(","), ...lines.map((l) => l.map(csvCell).join(","))].join("\r\n") + "\r\n";
 }

@@ -1,14 +1,17 @@
 "use client";
 import { Segmented } from "@/components/ui/segmented";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
+import { appointmentWords } from "@rio-gps/core/appointments";
 /**
  * Drivers → Loads (A09L): every load of your own drivers on one list. One row per load: who
  * drives it and how we follow it, pickup → delivery with times, where it is (progress), ETA and
  * paperwork. Every action opens as a popup on this screen (quick view, change driver, paperwork,
  * share link, edit, cancel) and closing it leaves the list exactly where it was.
  */
-import { CalendarClock, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
+import { AlarmClock, Archive, CalendarClock, MapPinned, Truck, XCircle, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
 import Link from "next/link";
+import { toast } from "@/components/ui/toaster";
+import { api, errorMessage } from "@/lib/client/api";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { loadsCsv } from "@/lib/load-csv";
@@ -26,7 +29,7 @@ import { Card } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
-import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { isOnRoad, needsDriver, type LoadChip, type LoadListPage, type LoadListQuery, type LoadWindow } from "@/lib/load-list-core";
 import { useListParams } from "@/components/app/use-list-params";
@@ -43,12 +46,18 @@ const noDriver = needsDriver;
 
 const CHIPS: { k: Chip; label: string; icon: LucideIcon; color: string }[] = [
   { k: "all", label: "All loads", icon: Layers, color: "#133a8f" },
-  { k: "road", label: "On the road", icon: Navigation, color: "#15803d" },
+  { k: "heading", label: "Heading to pickup", icon: Navigation, color: "#0369a1" },
   { k: "pickup", label: "At pickup", icon: PackageOpen, color: "#c2410c" },
+  { k: "transit", label: "In transit", icon: Truck, color: "#15803d" },
+  { k: "atdelivery", label: "At delivery", icon: MapPinned, color: "#6d28d9" },
+  { k: "road", label: "On the road", icon: Navigation, color: "#15803d" },
+  { k: "late", label: "Late", icon: AlarmClock, color: "#b91c1c" },
   { k: "nodriver", label: "Needs a driver", icon: UserX, color: "#b91c1c" },
   { k: "later", label: "Starts later", icon: CalendarClock, color: "#64748b" },
   { k: "delivered", label: "Delivered", icon: PackageCheck, color: "#15803d" },
-  { k: "paperwork", label: "Paperwork missing", icon: FileWarning, color: "#b91c1c" }
+  { k: "cancelled", label: "Cancelled", icon: XCircle, color: "#64748b" },
+  { k: "paperwork", label: "Paperwork missing", icon: FileWarning, color: "#b91c1c" },
+  { k: "archived", label: "Archived", icon: Archive, color: "#64748b" }
 ];
 
 const STATUS_PILL: Record<string, string> = {
@@ -78,13 +87,23 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
   const [creating, setCreating] = useState(false);
   const [newFor, setNewFor] = useState<NewLoadDriverPick | null>(null);
   const refresh = () => router.refresh();
+  /** Archive a finished load (off the lists, under Archived, everything kept) or bring it back. */
+  async function archive(l: LoadSummaryDto, on: boolean) {
+    try {
+      await api(`/api/loads/${l.id}/status`, { method: "POST", json: { action: on ? "archive" : "restore" } });
+      toast.success(on ? `Load ${l.reference} archived. Find it under Archived.` : `Load ${l.reference} is back on the list.`);
+      refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
   const rows = data.items;
   const picked = rows.filter((l) => checked.has(l.id));
   const { counts, onRoad, needDriver } = data;
 
   function exportCsv(list: LoadSummaryDto[]) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([loadsCsv(list)], { type: "text/csv" }));
+    a.href = URL.createObjectURL(new Blob([loadsCsv(list, t.timeZone)], { type: "text/csv;charset=utf-8" }));
     a.download = `loads-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
@@ -100,12 +119,14 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
   };
 
 
-  const statusLabel = (l: LoadSummaryDto) => (noDriver(l) && !ENDED.includes(l.status) ? "Needs a driver" : (LOAD_STATUS_META[l.status]?.label ?? l.status));
+  const statusLabel = (l: LoadSummaryDto) => (noDriver(l) && !ENDED.includes(l.status) ? "Needs a driver" : loadStatusLabel(l));
   const statusPill = (l: LoadSummaryDto) => (noDriver(l) && !ENDED.includes(l.status) ? "bg-danger-soft text-danger" : (STATUS_PILL[l.status] ?? ""));
   const lateText = (min: number) => (min >= 2880 ? `${Math.floor(min / 1440)} d ${Math.floor((min % 1440) / 60)} h` : min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
   const etaText = (l: LoadSummaryDto): { text: string; tone: "success" | "danger" | "muted"; sub?: string } =>
     l.status === "delivered"
       ? { text: "Delivered", tone: "success" }
+      : l.appointment?.state === "missed"
+        ? { text: "Late", tone: "danger", sub: appointmentWords(l, l.appointment, { format: t.timeFormat }) ?? undefined }
       : l.eta
         ? l.eta.late && l.eta.lateByMinutes
           ? { text: `${lateText(l.eta.lateByMinutes)} late`, tone: "danger", sub: stopTime(etaStop(l), l.eta.at, t.timeFormat, true) }
@@ -143,6 +164,14 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
               )}
             </span>
           )}
+          {/* Team load and no-appointment stops, as on the app's load cards. */}
+          {(l.coDriverPhone || l.pickup.fcfs || l.delivery.fcfs || l.archivedAt) && (
+            <span className="mt-0.5 flex flex-wrap gap-1">
+              {l.coDriverPhone && <span className="rounded-full bg-primary-soft px-1.5 py-px text-2xs font-semibold text-primary" title={`Team load with ${l.coDriverName ?? "a second driver"}`}>Team</span>}
+              {(l.pickup.fcfs || l.delivery.fcfs) && <span className="rounded-full bg-muted px-1.5 py-px text-2xs font-semibold text-foreground" title="No appointment: first come, first served">FCFS</span>}
+              {l.archivedAt && <span className="rounded-full bg-muted px-1.5 py-px text-2xs font-semibold text-muted-foreground">Archived</span>}
+            </span>
+          )}
         </div>
       )
     },
@@ -177,6 +206,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
               {broker && l.carrierName && <span className="text-2xs font-semibold text-muted-foreground [overflow-wrap:anywhere]">{l.carrierName}</span>}
               <b className="text-ui [overflow-wrap:anywhere]">{name}</b>
               {l.driverPhone && l.driverPhone !== name && <span className="text-2xs tabular-nums text-muted-foreground">{l.driverPhone}</span>}
+              {l.coDriverPhone && <span className="text-2xs text-muted-foreground [overflow-wrap:anywhere]">+ {l.coDriverName ?? l.coDriverPhone} (team)</span>}
               <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                 {l.trackingMode === "vehicle" ? <Cpu className="size-3 shrink-0" aria-hidden="true" /> : <Smartphone className="size-3 shrink-0" aria-hidden="true" />}
                 <span className="[overflow-wrap:anywhere]">{l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} tracker` : "Driver's phone"}</span>
@@ -231,7 +261,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
         const ended = ENDED.includes(l.status);
         const delivered = l.status === "delivered";
         const started = isOnRoad(l) || l.status === "at_pickup" || delivered;
-        const bar = l.eta?.late ? "var(--color-status-stopped)" : delivered ? "var(--color-status-moving)" : "var(--color-status-progress)";
+        const bar = isLoadLate(l) ? "var(--color-status-stopped)" : delivered ? "var(--color-status-moving)" : "var(--color-status-progress)";
         return (
           <div className="grid min-w-0 gap-1.5">
             {/* 1. Status and how far along. */}
@@ -375,6 +405,11 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
                               <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(l.reference)}>
                                 <Copy aria-hidden="true" /> Copy load number
                               </DropdownMenuItem>
+                              {canWrite && ended && (
+                                <DropdownMenuItem onSelect={() => void archive(l, !l.archivedAt)}>
+                                  <Archive aria-hidden="true" /> <MenuText title={l.archivedAt ? "Bring back to the list" : "Archive"} sub={l.archivedAt ? "Shows under All loads again" : "Off your lists; paperwork kept"} />
+                                </DropdownMenuItem>
+                              )}
                               {canWrite && !ended && (
                                 <>
                                   <DropdownMenuSeparator />
@@ -488,8 +523,11 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
           </div>
           <Select aria-label="Sort loads" className="w-auto" value={sort} onChange={(e) => set({ sort: e.target.value === "soonest" ? null : e.target.value })}>
             <option value="soonest">Sort: Soonest first</option>
-            <option value="late">Sort: Latest first</option>
+            <option value="late">Sort: Most late first</option>
             <option value="ref">Sort: Load number</option>
+            <option value="newest">Sort: Newest first</option>
+            <option value="pickup">Sort: Pickup time</option>
+            <option value="delivery">Sort: Delivery time</option>
           </Select>
             </>
           }
@@ -507,7 +545,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
           onPageSize={(n) => set({ pageSize: n === 25 ? null : n })}
           onRowClick={(l) => setPopup({ kind: "quick", load: l })}
           rowLabel={(l) => `Open ${l.reference}`}
-          rowClassName={(l) => l.eta?.late && !checked.has(l.id) && "bg-danger-soft/25"}
+          rowClassName={(l) => isLoadLate(l) && !checked.has(l.id) && "bg-danger-soft/25"}
           mobileRow={(l) => <LoadCard load={l} label={statusLabel(l)} pill={statusPill(l)} eta={etaText(l)} />}
           empty={<EmptyState icon={Package} title={counts.all || q ? "No loads in this view" : "No loads yet"} description={counts.all || q ? "Try another filter or search, or All time." : "Create a load and give it to one of your drivers."} />}
           footer={data.truncated ? `Showing the latest ${data.inWindow.toLocaleString("en-US")} loads. Search to find older ones.` : "Driving now → ETA soonest first. Late and missing paperwork stand out in red."}

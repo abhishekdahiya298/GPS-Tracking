@@ -1,4 +1,3 @@
-import { startOfLocalDay, toWallTime } from "@rio-gps/core/timezones";
 import { z } from "zod";
 /** Same page sizes as every other list (fleet-list.ts); repeated here so this file stays safe in the browser. */
 const PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -11,11 +10,9 @@ import type { LoadSummaryDto } from "./loads";
  * the search. What is left (every active load plus the finished ones in the window) gets its
  * filter counts, sort and page here on the server, so the browser only ever receives one page.
  */
-export const LOAD_CHIPS = ["all", "road", "pickup", "nodriver", "later", "delivered", "paperwork"] as const;
-export type LoadChip = (typeof LOAD_CHIPS)[number];
-export const LOAD_WINDOWS = ["week", "today", "any"] as const;
-export type LoadWindow = (typeof LOAD_WINDOWS)[number];
-export const LOAD_SORTS = ["soonest", "late", "ref"] as const;
+export { LOAD_CHIPS, LOAD_CHIP_WORDS, LOAD_SORTS, LOAD_SORT_WORDS, LOAD_WINDOWS, type LoadChip, type LoadWindow } from "@rio-gps/core/load-list";
+import { LOAD_CHIPS, LOAD_SORTS, LOAD_WINDOWS, chipsOf as coreChipsOf, isOnRoad, loadInWindow, loadWindow, needsDriver, sortLoads as coreSortLoads, type LoadChip, type LoadWindow } from "@rio-gps/core/load-list";
+export { isOnRoad, needsDriver, loadInWindow, loadWindow };
 
 /** Most finished loads one "All time" view reads; older ones are reached by search. */
 export const ALL_TIME_LIMIT = 2000;
@@ -37,46 +34,16 @@ export type LoadListQuery = z.infer<typeof LoadListQuery>;
 
 const ENDED = new Set(["delivered", "cancelled", "declined"]);
 export const isEnded = (l: Pick<LoadSummaryDto, "status">) => ENDED.has(l.status);
-export const isOnRoad = (l: Pick<LoadSummaryDto, "status">) => l.status === "in_transit" || l.status === "at_delivery" || l.status === "tracking";
-export const needsDriver = (l: Pick<LoadSummaryDto, "driverName" | "driverPhone" | "trackingMode">) => !l.driverName && !l.driverPhone && l.trackingMode === "phone";
 
-/** Every chip a load belongs to ("all" always). */
-export function chipsOf(l: LoadSummaryDto, now: number): LoadChip[] {
-  const out: LoadChip[] = ["all"];
-  if (isOnRoad(l)) out.push("road");
-  if (l.status === "at_pickup") out.push("pickup");
-  if (needsDriver(l) && !isEnded(l)) out.push("nodriver");
-  if (l.status === "invited" && l.pickup.appointmentAt && Date.parse(l.pickup.appointmentAt) > now) out.push("later");
-  if (l.status === "delivered") out.push("delivered");
-  if (l.paperwork && l.paperwork.missing > 0 && l.status !== "cancelled") out.push("paperwork");
-  return out;
-}
+/** Every chip a load belongs to (core chipsOf: one rule for the website and the apps). */
+export const chipsOf = (l: LoadSummaryDto, now: number): LoadChip[] => coreChipsOf(l, now);
 
 /** Start of today or of this week (Monday) in the company's time zone; null for "All time". */
 export function windowStart(when: LoadWindow, timeZone: string, now = new Date()): Date | null {
-  if (when === "any") return null;
-  let day = toWallTime(now, timeZone).slice(0, 10);
-  if (when === "week") {
-    const weekday = new Date(`${day}T12:00:00Z`).getUTCDay(); // 0 = Sunday
-    const back = (weekday + 6) % 7;
-    const d = new Date(`${day}T12:00:00Z`);
-    d.setUTCDate(d.getUTCDate() - back);
-    day = d.toISOString().slice(0, 10);
-  }
-  return startOfLocalDay(day, timeZone);
+  return loadWindow(when, timeZone, now)?.start ?? null;
 }
 
-/** Soonest: active before finished, on the road first, then the nearest ETA. */
-export function sortLoads(list: LoadSummaryDto[], sort: (typeof LOAD_SORTS)[number]): LoadSummaryDto[] {
-  const etaAt = (l: LoadSummaryDto) => (l.eta ? Date.parse(l.eta.at) : isEnded(l) ? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER - 1);
-  return [...list].sort((a, b) =>
-    sort === "ref"
-      ? a.reference.localeCompare(b.reference, "en", { numeric: true })
-      : sort === "late"
-        ? (b.eta?.lateByMinutes ?? -1) - (a.eta?.lateByMinutes ?? -1)
-        : Number(isEnded(a)) - Number(isEnded(b)) || Number(isOnRoad(b)) - Number(isOnRoad(a)) || etaAt(a) - etaAt(b)
-  );
-}
+export const sortLoads = (list: LoadSummaryDto[], sort: (typeof LOAD_SORTS)[number]): LoadSummaryDto[] => coreSortLoads(list, sort);
 
 export interface LoadListPage {
   items: LoadSummaryDto[];

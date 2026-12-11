@@ -6,19 +6,30 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/client/auth-client";
+import { signInFieldErrors } from "@/lib/client/auth-form-checks";
 
 export function LoginForm({ next }: { next: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   // Second step, shown only when the account has two-step verification on.
   const [second, setSecond] = useState<null | "app" | "backup">(null);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (pending) return;
     setError(null);
-    setPending(true);
     const form = new FormData(e.currentTarget);
     const login = String(form.get("email") ?? "").trim();
+    // Check on this device first: an empty or half-typed form never reaches the server
+    // (and never uses up one of the sign-in attempts per minute).
+    const missing = signInFieldErrors(login, String(form.get("password") ?? ""));
+    setFieldErrors(missing);
+    if (missing.email || missing.password) {
+      document.getElementById(missing.email ? "email" : "password")?.focus();
+      return;
+    }
+    setPending(true);
     // Drivers (sign-in v2) sign in on the phone app with their mobile number; the website is for companies.
     if (!login.includes("@") && login.replace(/\D/g, "").length >= 10) {
       setPending(false);
@@ -102,11 +113,28 @@ export function LoginForm({ next }: { next: string }) {
   // method="post": if JS hasn't loaded yet, credentials never go into the URL.
   return (
     <form method="post" onSubmit={onSubmit} noValidate className="grid gap-4">
-      <Field id="email" label="Email">
-        <Input id="email" name="email" type="email" autoComplete="username" required className="h-10 text-base sm:text-sm" />
+      <Field id="email" label="Email" error={fieldErrors.email}>
+        <Input
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="username"
+          required
+          aria-invalid={fieldErrors.email ? true : undefined}
+          onInput={() => fieldErrors.email && setFieldErrors((f) => ({ ...f, email: undefined }))}
+          className="h-10 text-base sm:text-sm"
+        />
       </Field>
-      <Field id="password" label="Password">
-        <PasswordInput id="password" name="password" autoComplete="current-password" required className="h-10 text-base sm:text-sm" />
+      <Field id="password" label="Password" error={fieldErrors.password}>
+        <PasswordInput
+          id="password"
+          name="password"
+          autoComplete="current-password"
+          required
+          aria-invalid={fieldErrors.password ? true : undefined}
+          onInput={() => fieldErrors.password && setFieldErrors((f) => ({ ...f, password: undefined }))}
+          className="h-10 text-base sm:text-sm"
+        />
       </Field>
       {error && <Alert tone="danger" title={error} />}
       <Button type="submit" size="lg" loading={pending} className="w-full">

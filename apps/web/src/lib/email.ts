@@ -1,6 +1,7 @@
 import { RENEWAL_TYPE_LABEL, renewalDueText, type RenewalType } from "@rio-gps/core/renewals";
 import { dateFormatter, zoneLabel, type TimeFormat } from "@rio-gps/core/timezones";
 import { units, type UnitSystem } from "@rio-gps/core";
+import { stopClockText, viewerTime } from "@rio-gps/core/stop-time";
 import { getServerEnv } from "./env";
 import { logger } from "./logger";
 
@@ -77,14 +78,14 @@ export async function sendEmail(msg: EmailMessage): Promise<void> {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-function layout(title: string, bodyHtml: string) {
+function layout(title: string, bodyHtml: string, ignoreNote = true) {
   return `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1b1f24">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" style="max-width:520px;background:#fff;border-radius:10px;padding:28px" cellpadding="0" cellspacing="0"><tr><td>
 <p style="margin:0 0 4px;font-weight:600;color:#3056d3">RIO GPS</p>
 <h1 style="font-size:20px;margin:0 0 16px">${esc(title)}</h1>
 ${bodyHtml}
-<p style="margin:24px 0 0;font-size:12px;color:#6b7280">If you didn't expect this email, you can ignore it.</p>
+${ignoreNote ? `<p style="margin:24px 0 0;font-size:12px;color:#6b7280">If you didn't expect this email, you can ignore it.</p>` : ""}
 </td></tr></table></td></tr></table></body></html>`;
 }
 
@@ -93,36 +94,126 @@ function button(url: string, label: string) {
 <p style="font-size:12px;color:#6b7280;word-break:break-all">Or paste this link into your browser:<br>${esc(url)}</p>`;
 }
 
+/** "30 minutes", "1 hour", "24 hours", "2 days": how long a link lasts, in plain words. */
+export function durationText(minutes: number): string {
+  const m = Math.max(1, Math.round(minutes));
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  if (m % 1440 === 0 && m > 1440) return plural(m / 1440, "day");
+  if (m % 60 === 0) return plural(m / 60, "hour");
+  return plural(m, "minute");
+}
+
+/** "45 min", "1 h 27 min", "3 h": a delay in plain words. */
+export function delayText(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h} h ${r} min` : `${h} h`;
+}
+
+/** A map link with coordinates rounded to 6 decimals (about 10 cm), never 42.00438179606597. */
+export function mapLink(latitude: number, longitude: number): string {
+  const lat = Number(latitude.toFixed(6));
+  const lng = Number(longitude.toFixed(6));
+  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}`;
+}
+
+/** A calendar day ("2026-10-31") as the app shows it ("Oct 31, 2026"), with no zone shift. */
+export function calendarDay(day: string): string {
+  return dateFormatter("UTC").date(`${day.slice(0, 10)}T12:00:00Z`);
+}
+
 export function passwordResetEmail(to: string, name: string, url: string, expiresMinutes: number): EmailMessage {
+  const lasts = durationText(expiresMinutes);
   return {
     to,
     template: "password_reset",
     subject: "Reset your RIO GPS password",
     html: layout(
       "Reset your password",
-      `<p>Hi ${esc(name || "there")},</p><p>Someone asked to reset the password for your RIO GPS account. The link works once and expires in ${expiresMinutes} minutes.</p>${button(url, "Choose a new password")}`
+      `<p>Hi ${esc(name || "there")},</p><p>Someone asked to reset the password for your RIO GPS account. The link works once and expires in ${lasts}.</p>${button(url, "Choose a new password")}`
     ),
-    text: `Hi ${name || "there"},\n\nReset your RIO GPS password (link works once, expires in ${expiresMinutes} minutes):\n${url}\n\nIf you didn't ask for this, ignore this email.`
+    text: `Hi ${name || "there"},\n\nReset your RIO GPS password (link works once, expires in ${lasts}):\n${url}\n\nIf you didn't ask for this, ignore this email.`
   };
 }
 
-/** To platform admins: someone asked for pricing on the public site. Every value is escaped. */
-export function leadEmail(to: string, lead: { name: string; company: string; email: string; phone: string | null; fleetSize: string; country: string; message: string | null }): EmailMessage {
-  const rows: [string, string][] = [
-    ["Name", lead.name],
-    ["Company", lead.company],
-    ["Email", lead.email],
-    ["Phone", lead.phone ?? "-"],
-    ["Fleet size", `${lead.fleetSize} vehicles`],
-    ["Country", lead.country === "CA" ? "Canada" : "United States"],
-    ["Message", lead.message ?? "-"]
-  ];
+/** A company admin reset a team member's password from Settings → Team. */
+export function adminPasswordResetEmail(to: string, name: string, orgName: string, url: string, expiresMinutes: number): EmailMessage {
+  const lasts = durationText(expiresMinutes);
   return {
     to,
-    template: "lead",
-    subject: `Pricing request: ${lead.company.slice(0, 80)}`,
-    html: layout("New pricing request", `<table cellpadding="4">${rows.map(([k, v]) => `<tr><td style="color:#5b6472;vertical-align:top">${k}</td><td>${esc(v)}</td></tr>`).join("")}</table><p>Open Leads in RIO GPS to mark it contacted.</p>`),
-    text: `New pricing request\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}`
+    template: "admin_password_reset",
+    subject: `Set a new password for ${orgName} on RIO GPS`,
+    html: layout(
+      "Set a new password",
+      `<p>Hi ${esc(name || "there")},</p><p>An administrator at <strong>${esc(orgName)}</strong> reset your RIO GPS password. Your old password no longer works. Choose a new one to sign in. The link works once and expires in ${lasts}.</p>${button(url, "Choose a new password")}<p style="font-size:13px;color:#5b6475">If you weren't expecting this, contact your company's RIO GPS administrator.</p>`,
+      false
+    ),
+    text: `Hi ${name || "there"},\n\nAn administrator at ${orgName} reset your RIO GPS password. Your old password no longer works. Choose a new one (the link works once and expires in ${lasts}):\n${url}\n\nIf you weren't expecting this, contact your company's RIO GPS administrator.`
+  };
+}
+
+/** The driver app's "Forgot password" link (a driver account, not a team member). */
+export function driverPasswordResetEmail(to: string, url: string, expiresMinutes: number): EmailMessage {
+  const lasts = durationText(expiresMinutes);
+  return {
+    to,
+    template: "driver_password_reset",
+    subject: "Reset your RIO GPS password",
+    html: layout("Reset your password", `<p>Someone asked to reset the password for your RIO GPS driver account. The link works for ${lasts}.</p>${button(url, "Choose a new password")}`),
+    text: `Someone asked to reset the password for your RIO GPS driver account.\n\nChoose a new password: ${url}\n\nThe link works for ${lasts}. If it wasn't you, you can ignore this email.`
+  };
+}
+
+/** The load packet (or one part of it) emailed from a load. */
+export function loadPacketEmail(to: string, p: { reference: string; what: string; loadUrl: string; attached: boolean }): EmailMessage {
+  const lead = `The ${p.what} for load ${p.reference} is ${p.attached ? "attached" : "too large to attach. Open the load to download it"}.`;
+  return {
+    to,
+    template: "load_packet",
+    subject: `Load ${p.reference}: ${p.what}`,
+    html: layout(`Load ${p.reference}: ${p.what}`, `<p>${esc(lead)}</p>${button(p.loadUrl, "Open the load in RIO GPS")}`, false),
+    text: `${lead}\n\nOpen the load: ${p.loadUrl}`
+  };
+}
+
+export type LeadKind = "pricing" | "signup" | "upgrade";
+const LEAD_TITLE: Record<LeadKind, { subject: string; heading: string }> = {
+  pricing: { subject: "Pricing request", heading: "New pricing request" },
+  signup: { subject: "New sign-up", heading: "New sign-up" },
+  upgrade: { subject: "Upgrade request", heading: "Upgrade request" }
+};
+
+/**
+ * To platform admins: a pricing request from the public site, a new self-service sign-up, or an
+ * in-app upgrade request. Each kind has its own title; empty values are left out. Every value is escaped.
+ */
+export function leadEmail(
+  to: string,
+  lead: { name: string; company: string; email: string; phone: string | null; fleetSize: string; country: string; message: string | null; plan?: string | null },
+  kind: LeadKind = "pricing"
+): EmailMessage {
+  const fleet = lead.fleetSize.trim();
+  const rows: [string, string][] = (
+    [
+      ["Name", lead.name],
+      ["Company", lead.company],
+      ["Plan", lead.plan ?? ""],
+      ["Email", lead.email],
+      ["Phone", lead.phone ?? ""],
+      ["Fleet size", fleet && fleet !== "-" ? `${fleet} ${fleet === "1" ? "vehicle" : "vehicles"}` : ""],
+      ["Country", lead.country === "CA" ? "Canada" : lead.country === "US" ? "United States" : ""],
+      ["Message", lead.message ?? ""]
+    ] as [string, string][]
+  ).filter(([, v]) => v.trim() !== "" && v.trim() !== "-");
+  const t = LEAD_TITLE[kind];
+  return {
+    to,
+    template: kind === "pricing" ? "lead" : `lead_${kind}`,
+    subject: `${t.subject}: ${lead.company.slice(0, 80)}`,
+    html: layout(t.heading, `<table cellpadding="4">${rows.map(([k, v]) => `<tr><td style="color:#5b6472;vertical-align:top">${k}</td><td style="white-space:pre-line">${esc(v)}</td></tr>`).join("")}</table><p>Open Leads in RIO GPS to mark it contacted.</p>`, false),
+    text: `${t.heading}\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}`
   };
 }
 
@@ -190,14 +281,25 @@ export function alertEmail(
   const u = units(unitSystem);
   const ref = typeof ev.details?.reference === "string" ? ev.details.reference : null;
   const who = ref ? `Load ${ref}` : (ev.vehicleName ?? "A device");
-  const what = ALERT_LABEL[ev.type] ?? ev.type;
+  const target = typeof ev.details?.target === "string" ? ev.details.target : "";
+  const missed = ev.type === "load_late" && ev.details?.missed === true;
+  const what = missed ? `missed its ${target ? `${target} ` : ""}appointment` : (ALERT_LABEL[ev.type] ?? ev.type);
   const extra: string[] = [];
   if (ev.details?.stop) extra.push(`At: ${String(ev.details.stop)}`);
-  if (typeof ev.details?.lateByMinutes === "number") extra.push(`About ${ev.details.lateByMinutes} min after the ${String(ev.details.target ?? "")} appointment`);
+  // The appointment in the stop's own zone with its abbreviation, the reader's clock only as a second note.
+  const appt = typeof ev.details?.appointmentAt === "string" ? ev.details.appointmentAt : null;
+  const apptZone = typeof ev.details?.timeZone === "string" ? ev.details.timeZone : null;
+  if (appt && apptZone) {
+    const place = { timeZone: apptZone };
+    const yours = viewerTime(place, appt, time.timeZone, time.timeFormat);
+    extra.push(`Appointment: ${stopClockText(place, appt, { format: time.timeFormat, now: ev.occurredAt })}${yours ? ` (${yours})` : ""}`);
+  }
+  if (missed && typeof ev.details?.minutesAgo === "number") extra.push(`The appointment passed ${delayText(ev.details.minutesAgo)} ago and the ${target || "stop"} isn't reached yet.`);
+  else if (typeof ev.details?.lateByMinutes === "number") extra.push(`About ${delayText(ev.details.lateByMinutes)} after the ${target} appointment`.replace(" the  appointment", " the appointment"));
   if (ev.details?.geofence) extra.push(`Zone: ${String(ev.details.geofence)}`);
   if (typeof ev.details?.speedKph === "number") extra.push(`Speed: ${u.fmtSpeed(ev.details.speedKph)} (limit ${u.fmtSpeed(Number(ev.details.limitKph))})`);
   const when = dateFormatter(time.timeZone, time.timeFormat).full(ev.occurredAt); // e.g. "Sep 25, 2026, 3:52:07 PM EDT"
-  const map = ev.latitude !== null && ev.longitude !== null ? `https://www.openstreetmap.org/?mlat=${ev.latitude}&mlon=${ev.longitude}#map=16/${ev.latitude}/${ev.longitude}` : null;
+  const map = ev.latitude !== null && ev.longitude !== null ? mapLink(ev.latitude, ev.longitude) : null;
   return {
     to,
     template: `alert_${ev.type}`,
@@ -262,10 +364,12 @@ export function maintenanceEmail(
   unitSystem: UnitSystem = "metric"
 ): EmailMessage {
   const u = units(unitSystem);
+  // Whole miles or kilometres, and dates as the app shows them ("Oct 31, 2026"), like the renewal email.
+  const dist = (km: number) => u.fmtDist(km, 0);
   const what = m.state === "overdue" ? "is overdue" : "is due soon";
-  const facts: string[] = [`Driven since last service: ${u.fmtDist(m.status.kmSinceService)}`];
-  if (m.status.kmRemaining !== null) facts.push(m.status.kmRemaining <= 0 ? `Over the distance interval by ${u.fmtDist(Math.abs(m.status.kmRemaining))}` : `Distance left: ${u.fmtDist(m.status.kmRemaining)}`);
-  if (m.status.daysRemaining !== null) facts.push(m.status.daysRemaining <= 0 ? `Date passed: ${m.status.dueDate}` : `Due by ${m.status.dueDate} (${m.status.daysRemaining} days)`);
+  const facts: string[] = [`Driven since last service: ${dist(m.status.kmSinceService)}`];
+  if (m.status.kmRemaining !== null) facts.push(m.status.kmRemaining <= 0 ? `Over the distance interval by ${dist(Math.abs(m.status.kmRemaining))}` : `Distance left: ${dist(m.status.kmRemaining)}`);
+  if (m.status.daysRemaining !== null && m.status.dueDate) facts.push(`Due date: ${calendarDay(m.status.dueDate)} (${renewalDueText(m.status.daysRemaining)})`);
   const title = `${m.vehicleName}: ${m.itemName} ${what}`;
   return {
     to,
@@ -283,7 +387,7 @@ export function renewalEmail(
   url: string
 ): EmailMessage {
   // The due date is a calendar day, not an instant: format it without any zone shift.
-  const due = dateFormatter("UTC").date(`${m.dueDate}T12:00:00Z`);
+  const due = calendarDay(m.dueDate);
   const what = m.state === "overdue" ? `expired ${renewalDueText(m.daysRemaining)}` : `expires ${renewalDueText(m.daysRemaining)}`;
   const title = `${m.vehicleName ? `${m.vehicleName}: ` : ""}${m.title} ${what}`;
   const facts = [`${RENEWAL_TYPE_LABEL[m.type]}`, `Due date: ${due}`];

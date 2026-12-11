@@ -39,6 +39,8 @@
   --color-danger: #9c1818;
   --color-danger-hover: #a52121;
   --color-danger-soft: #f9d6d6;
+  /* Text on a solid danger fill (buttons, "New" badges): white on the dark red, near-black on the light red of dark mode. */
+  --color-danger-foreground: #ffffff;
   --color-info: #0369a1;
   --color-info-soft: #d6eaf7;
   --color-offline: #6b7280;
@@ -120,6 +122,7 @@
   --color-danger: #f87171;
   --color-danger-hover: #fca5a5;
   --color-danger-soft: #3b1414;
+  --color-danger-foreground: #1f0707;
   --color-info: #38bdf8;
   --color-info-soft: #0c2a3d;
   --color-offline: #9ca3af;
@@ -150,6 +153,7 @@
   --color-danger: #f87171;
   --color-danger-hover: #fca5a5;
   --color-danger-soft: #3b1414;
+  --color-danger-foreground: #1f0707;
   --color-info: #38bdf8;
   --color-info-soft: #0c2a3d;
   --color-offline: #9ca3af;
@@ -158,6 +162,35 @@
   --ink-strength: 58%;
   color-scheme: dark;
   }
+}
+
+/* Map controls (MapLibre zoom / compass, attribution) follow dark mode instead of staying white.
+   Root-qualified so they win over maplibre-gl.css, which loads after this file. */
+:root[data-theme="dark"] .maplibregl-ctrl-group,
+:root[data-theme="dark"] .maplibregl-ctrl-attrib,
+:root[data-theme="dark"] .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: var(--color-card);
+  color: var(--color-muted-foreground);
+}
+:root[data-theme="dark"] .maplibregl-ctrl-group:not(:empty) { box-shadow: 0 0 0 1px var(--color-border), var(--shadow-card); }
+:root[data-theme="dark"] .maplibregl-ctrl-group button + button { border-top-color: var(--color-border); }
+:root[data-theme="dark"] .maplibregl-ctrl-group button:not(:disabled):hover { background-color: var(--color-muted); }
+:root[data-theme="dark"] .maplibregl-ctrl button .maplibregl-ctrl-icon,
+:root[data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1) hue-rotate(180deg) brightness(0.95); }
+:root[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--color-muted-foreground); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .maplibregl-ctrl-group,
+  :root:not([data-theme="light"]) .maplibregl-ctrl-attrib,
+  :root:not([data-theme="light"]) .maplibregl-ctrl-attrib.maplibregl-compact {
+    background-color: var(--color-card);
+    color: var(--color-muted-foreground);
+  }
+  :root:not([data-theme="light"]) .maplibregl-ctrl-group:not(:empty) { box-shadow: 0 0 0 1px var(--color-border), var(--shadow-card); }
+  :root:not([data-theme="light"]) .maplibregl-ctrl-group button + button { border-top-color: var(--color-border); }
+  :root:not([data-theme="light"]) .maplibregl-ctrl-group button:not(:disabled):hover { background-color: var(--color-muted); }
+  :root:not([data-theme="light"]) .maplibregl-ctrl button .maplibregl-ctrl-icon,
+  :root:not([data-theme="light"]) .maplibregl-ctrl-attrib-button { filter: invert(1) hue-rotate(180deg) brightness(0.95); }
+  :root:not([data-theme="light"]) .maplibregl-ctrl-attrib a { color: var(--color-muted-foreground); }
 }
 
 @keyframes rio-in { from { opacity: 0; transform: translateY(4px) scale(0.99); } to { opacity: 1; transform: none; } }

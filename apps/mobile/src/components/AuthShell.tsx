@@ -4,6 +4,7 @@
  * driver photo on driver screens, the truck for fleets and brokers), then one white card that
  * overlaps the banner. Fits small phones and the keyboard. Entrances animate on the native driver.
  */
+import { latinDigits } from "@rio-gps/core/digits";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -204,13 +205,19 @@ export function RoleSwitch({ active, onChange }: { active: "fleet" | "driver"; o
 
 type AuthAction = "company" | "signIn" | "driver" | "recovery" | "verify";
 
+/**
+ * One primary colour on sign-in, sign-up and forgot-password screens: navy (design system). Only
+ * the driver sign-up keeps its orange accent (canvas V3 "Create account", D1). The other actions
+ * differ by icon and by their outline tint, not by the filled button's colour.
+ */
+const PRIMARY_FILL = "#122b5b";
 const actionStyles = {
-  company: { fill: "#1d4ed8", tint: "#eff4ff", border: "#a9bdef", darkTint: "#17284c", darkText: "#b4c8ff", icon: "mail-outline" },
-  signIn: { fill: "#122b5b", tint: "#eef2fa", border: "#aab9d5", darkTint: "#202d48", darkText: "#d6e3ff", icon: "log-in-outline" },
-  driver: { fill: "#a43f11", tint: "#fff4eb", border: "#e6ad89", darkTint: "#3a281e", darkText: "#ffd0ad", icon: "car-outline" },
-  recovery: { fill: "#6035a4", tint: "#f5efff", border: "#c9b3e9", darkTint: "#302446", darkText: "#dfc9ff", icon: "key-outline" },
-  verify: { fill: "#11685e", tint: "#eaf8f5", border: "#9bcfc5", darkTint: "#173533", darkText: "#a2e3d8", icon: "shield-checkmark-outline" }
-} satisfies Record<AuthAction, { fill: string; tint: string; border: string; darkTint: string; darkText: string; icon: keyof typeof Ionicons.glyphMap }>;
+  company: { fill: PRIMARY_FILL, accent: "#1d4ed8", tint: "#eff4ff", border: "#a9bdef", darkTint: "#17284c", darkText: "#b4c8ff", icon: "mail-outline" },
+  signIn: { fill: PRIMARY_FILL, accent: PRIMARY_FILL, tint: "#eef2fa", border: "#aab9d5", darkTint: "#202d48", darkText: "#d6e3ff", icon: "log-in-outline" },
+  driver: { fill: "#a43f11", accent: "#a43f11", tint: "#fff4eb", border: "#e6ad89", darkTint: "#3a281e", darkText: "#ffd0ad", icon: "car-outline" },
+  recovery: { fill: PRIMARY_FILL, accent: "#6035a4", tint: "#f5efff", border: "#c9b3e9", darkTint: "#302446", darkText: "#dfc9ff", icon: "key-outline" },
+  verify: { fill: PRIMARY_FILL, accent: "#11685e", tint: "#eaf8f5", border: "#9bcfc5", darkTint: "#173533", darkText: "#a2e3d8", icon: "shield-checkmark-outline" }
+} satisfies Record<AuthAction, { fill: string; accent: string; tint: string; border: string; darkTint: string; darkText: string; icon: keyof typeof Ionicons.glyphMap }>;
 
 /** A filled action with a label and a recognizable icon. */
 export function AuthButton({ title, onPress, loading, disabled, action = "company" }: { title: string; onPress: () => void; loading?: boolean; disabled?: boolean; action?: AuthAction }) {
@@ -241,7 +248,7 @@ export function OutlineButton({ title, icon, onPress, badge, action }: { title: 
     backgroundColor: isDark ? palette.darkTint : palette.tint,
     borderColor: isDark ? colors.borderStrong : palette.border
   };
-  const labelColor = palette ? (isDark ? palette.darkText : palette.fill) : colors.primary;
+  const labelColor = palette ? (isDark ? palette.darkText : palette.accent) : colors.primary;
   return (
     <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={[styles.outline, tint]}>
       {icon ? <Ionicons name={icon} size={17} color={labelColor} importantForAccessibility="no" /> : null}
@@ -295,7 +302,7 @@ export function CodeBoxes({ value, onChange, tone = FLEET_TONE, autoFocus }: { v
       <TextInput
         ref={input}
         value={value}
-        onChangeText={(v) => onChange(v.replace(/\D/g, "").slice(0, 6))}
+        onChangeText={(v) => onChange(latinDigits(v).replace(/\D/g, "").slice(0, 6))}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         autoComplete="one-time-code"

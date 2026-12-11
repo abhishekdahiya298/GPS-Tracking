@@ -1,6 +1,8 @@
 import {
   atLimit,
+  cleanFeatures,
   cleanLimits,
+  isHigherPlan,
   planMenuOf,
   DEFAULT_FEATURE_RULES,
   FEATURES,
@@ -11,6 +13,7 @@ import {
   type LimitKey,
   type PlanLimits,
   type MenuLayout,
+  type Module,
   type PlanMenu,
   type TenantContext
 } from "@rio-gps/core";
@@ -42,7 +45,8 @@ export class LimitReachedError extends AppError {
 }
 
 export class FeatureLockedError extends AppError {
-  constructor(public readonly feature: Feature) {
+  /** A plan feature, or a whole module the plan leaves out ("gps", "loads"). */
+  constructor(public readonly feature: Feature | Module) {
     super("FEATURE_LOCKED", 403, "This isn't in your plan. Request an upgrade to switch it on.");
   }
   get details() {
@@ -75,16 +79,21 @@ export async function organizationUsage(organizationId: string, db: Db | Tx = ge
   return { vehicles: r?.vehicles ?? 0, drivers: r?.drivers ?? 0, members: r?.members ?? 0, trackers: r?.trackers ?? 0, loadsPerMonth: r?.loads ?? 0 };
 }
 
+/** Advisory lock class for "adding one more" per organization (with hashtext(organization id)). */
+const PLAN_LIMIT_LOCK = 72_610_027;
+
 /**
- * Refuses to add one more of something when the plan's limit is reached. Call inside the same
- * transaction as the insert when possible (the organization row is locked so two quick adds
- * can't both slip under the limit).
+ * Refuses to add one more of something when the plan's limit is reached. Call it inside the same
+ * transaction as the insert (`db` = that transaction): it takes a per-organization advisory lock
+ * held until the transaction ends, so quick double submits are counted one after another and
+ * can't all slip under the limit (bugs-edge E-11). An advisory lock, not FOR UPDATE on the
+ * organization row, so inserts elsewhere (positions, whose foreign key share-locks that row) never wait.
  */
 export async function assertCanAdd(organizationId: string, limit: Exclude<LimitKey, "historyDays">, db: Db | Tx = getDb()): Promise<void> {
   const access = await organizationPlanAccess(organizationId);
   const max = access?.limits[limit];
   if (max === undefined) return;
-  await db.execute(sql`select 1 from organizations where id = ${organizationId}::uuid for update`);
+  await db.execute(sql`select pg_advisory_xact_lock(${PLAN_LIMIT_LOCK}::int, hashtext(${organizationId}))`);
   const used = (await organizationUsage(organizationId, db))[limit];
   if (atLimit(access!.limits, limit, used)) throw new LimitReachedError(limit, used, max, access!.planName);
 }
@@ -205,6 +214,11 @@ export interface PlanAccessDto {
   trialReminderDays: number;
   /** The paid plans in "Choose your plan" (A47), the company's own type first. */
   offers: PlanOffer[];
+  /**
+   * There is something to upgrade to: a trial to keep, or an offered plan that opens more and
+   * takes nothing away. False on the top plan (RIO Complete): no Upgrade buttons, no upsell.
+   */
+  canUpgrade: boolean;
 }
 
 export interface PlanOffer {
@@ -240,11 +254,18 @@ export async function planOffers(currentPlanName: string, currentMenu: PlanMenu)
   return offers.sort((a, b) => Number(b.menu === mine) - Number(a.menu === mine));
 }
 
+/** Whether any active, offered plan is higher than the company's (see isHigherPlan). */
+export async function higherPlanExists(current: { planName: string; lockedFeatures: readonly Feature[]; limits: PlanLimits; menu: PlanMenu }): Promise<boolean> {
+  const rows = await getDb().select({ name: schema.plans.name, lockedFeatures: schema.plans.lockedFeatures, limits: schema.plans.limits, options: schema.plans.options, visibility: schema.plans.visibility })
+    .from(schema.plans).where(eq(schema.plans.active, true));
+  return rows.some((p) => p.visibility !== "hidden" && p.name !== current.planName && isHigherPlan({ lockedFeatures: cleanFeatures(p.lockedFeatures), limits: cleanLimits(p.limits), menu: planMenuOf(p.options) }, current));
+}
+
 /** Everything the customer screens need to show locks and limits. Null = no plan recorded. */
 export async function planAccessFor(organizationId: string): Promise<PlanAccessDto | null> {
   const access = await organizationPlanAccess(organizationId);
   if (!access) return null;
-  const [rules, usage, contact, signup, offers] = await Promise.all([getFeatureRules(), organizationUsage(organizationId), getUpgradeContact(), getSignupSettings(), planOffers(access.planName, access.menu)]);
+  const [rules, usage, contact, signup, offers, higher] = await Promise.all([getFeatureRules(), organizationUsage(organizationId), getUpgradeContact(), getSignupSettings(), planOffers(access.planName, access.menu), higherPlanExists(access)]);
   return {
     planName: access.planName,
     loadsInMenu: access.loadsInMenu,
@@ -257,7 +278,8 @@ export async function planAccessFor(organizationId: string): Promise<PlanAccessD
     usage,
     contact,
     trialReminderDays: signup.trialReminderDays,
-    offers
+    offers,
+    canUpgrade: !!access.trialEndsAt || higher
   };
 }
 

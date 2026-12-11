@@ -54,7 +54,7 @@ export function StatusDonut({ total, noun, parts }: { total: number; noun: [stri
 }
 
 const TONE = {
-  red: { row: "border-danger/25 bg-danger-soft/60 before:bg-danger", icon: "bg-danger text-white", word: "text-danger" },
+  red: { row: "border-danger/25 bg-danger-soft/60 before:bg-danger", icon: "bg-danger text-danger-foreground", word: "text-danger" },
   orange: { row: "border-status-idle/25 bg-[#fff1e6] dark:bg-status-idle/15 before:bg-status-idle", icon: "bg-[#ea580c] text-white", word: "text-status-idle dark:text-[#fb923c]" },
   amber: { row: "border-warning/25 bg-warning-soft/60 before:bg-warning", icon: "bg-warning text-white", word: "text-warning" },
   gray: { row: "border-border bg-muted/50 before:bg-[#526079]", icon: "bg-status-offline text-white", word: "text-muted-foreground" },

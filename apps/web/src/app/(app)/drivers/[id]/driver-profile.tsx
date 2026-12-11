@@ -1,6 +1,8 @@
 "use client";
+import { csvFile } from "@rio-gps/core/csv";
 import { Segmented } from "@/components/ui/segmented";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
+import { DRIVER_FRESH_MS, driverStatus } from "@rio-gps/core/driver-status";
 /**
  * Driver profile (A42): who they are and what they're doing now, the load they're on (with a
  * map), 30-day numbers, load history, paperwork they sent and the vehicles they drove. Actions
@@ -13,13 +15,13 @@ import { DriverDocsCard } from "./driver-docs-card";
 import { useMemo, useState, type ReactNode } from "react";
 import { LoadMap } from "@/components/app/load-map";
 import { RelativeTime } from "@/components/app/local-time";
-import { useTime } from "@/components/app/time-context";
+import { useNow, useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import type { DriverRecord, DriverRow } from "@/lib/drivers";
-import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { placeText, useAddressState } from "@/lib/use-address";
 import { ChangeDriverDialog, PaperworkDialog, progress, ProgressLine, ShareLinkDialog, StopsTimeline } from "../../loads/load-popups";
@@ -28,15 +30,12 @@ import { AssignLoadDialog } from "../assign-load-dialog";
 import { APP_STATE } from "../driver-app-bits";
 import { DriverFormDialog, type VehicleOption } from "../driver-form-dialog";
 import { DriverAvatar } from "../drivers-view";
+import { licenseDays } from "../licence-dialog";
 
 type Tab = "overview" | "loads" | "paperwork" | "vehicles";
 type Range = 30 | 90 | 0;
 const ENDED = ["delivered", "cancelled", "declined"];
 
-function licenceDays(d: string | null): number | null {
-  if (!d) return null;
-  return Math.floor((new Date(`${d}T23:59:59`).getTime() - Date.now()) / 86_400_000);
-}
 
 export function DriverProfile({
   driver: d,
@@ -55,6 +54,7 @@ export function DriverProfile({
 }) {
   const router = useRouter();
   const t = useTime();
+  const clock = useNow();
   const u = useUnits();
   const [tab, setTab] = useState<Tab>("overview");
   const [range, setRange] = useState<Range>(30);
@@ -63,26 +63,31 @@ export function DriverProfile({
   const first = d.name.split(" ")[0] ?? d.name;
   const now = record.loads.find((l) => !ENDED.includes(l.status)) ?? null;
   const where = useAddressState(d.where?.latitude ?? null, d.where?.longitude ?? null, Boolean(d.vehicle?.moving));
-  const speed = d.vehicle?.moving ? (d.vehicle.speedKph ?? 0) : (d.app.speedKph ?? 0);
-  const driving = Boolean(d.vehicle?.moving) || (!d.vehicle?.deviceId && d.app.state === "sharing" && (d.app.speedKph ?? 0) >= 5);
+  // One status with the Drivers list and the map (core driverStatus): the truck's tracker while it
+  // reports, else the phone, whose speed counts only from a fresh fix (DRIVER_FRESH_MS). A 27-minute-
+  // old "59 mph" is not "Driving" (bugs-matrix W-9).
+  const st = driverStatus({ appState: d.app.state, lastReportAt: d.app.lastReportAt, position: d.where?.source === "phone" ? { at: d.where.at, speedKph: d.app.speedKph } : null, truck: d.vehicle?.live ?? null }, clock);
+  const driving = st.key === "driving";
+  const speed = st.source === "tracker" ? (d.vehicle?.speedKph ?? 0) : (d.app.speedKph ?? 0);
+  const whereFresh = d.where ? clock - Date.parse(d.where.at) < DRIVER_FRESH_MS : false;
   const app = APP_STATE[d.app.state];
 
   // 30-day numbers from the load history.
-  const since = (days: number) => Date.now() - days * 86_400_000;
+  const since = (days: number) => clock - days * 86_400_000;
   const in30 = record.loads.filter((l) => Date.parse(l.createdAt) >= since(30) && l.status !== "cancelled");
   const delivered30 = in30.filter((l) => l.status === "delivered");
   const withAppt = delivered30.filter((l) => l.delivery.appointmentAt);
-  const onTime = withAppt.filter((l) => !(l.eta?.late ?? false)).length;
+  const onTime = withAppt.filter((l) => !(l.delivered?.late ?? false)).length;
   const loadedMi = delivered30.reduce((a, l) => a + progress(l).total, 0);
   const missing = record.loads.filter((l) => l.status === "delivered" && (l.paperwork?.missing ?? 0) > 0);
   const history = useMemo(() => record.loads.filter((l) => range === 0 || Date.parse(l.createdAt) >= since(range)), [record.loads, range]); // eslint-disable-line react-hooks/exhaustive-deps
-  const licDays = licenceDays(d.licenseExpiresOn);
+  const licDays = licenseDays(d.licenseExpiresOn, t.dayKey(clock));
 
   function exportCsv() {
-    const esc = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
-    const rows = history.map((l) => [l.reference, l.createdAt.slice(0, 10), l.pickup.address, l.delivery.address, LOAD_STATUS_META[l.status]?.label, String(Math.round(progress(l).total / 1609.344)), l.paperwork ? `${l.paperwork.requiredDone}/${l.paperwork.requiredCount}` : ""].map(esc).join(","));
+    // Date in the company's zone, distance in the company's unit (progress() is in metres).
+    const rows = history.map((l) => [l.reference, t.dayKey(l.createdAt), l.pickup.address, l.delivery.address, loadStatusLabel(l), Math.round(u.dist(progress(l).total / 1000)), l.paperwork ? `${l.paperwork.requiredDone} of ${l.paperwork.requiredCount}` : ""]);
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([["Load,Date,Pickup,Delivery,Status,Miles,Docs", ...rows].join("\n")], { type: "text/csv" }));
+    a.href = URL.createObjectURL(new Blob([csvFile(["Load", "Date", "Pickup", "Delivery", "Status", u.distance === "mi" ? "Miles" : "Kilometres", "Docs"], rows)], { type: "text/csv;charset=utf-8" }));
     a.download = `${d.name.replace(/\W+/g, "-")}-loads.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
@@ -93,7 +98,7 @@ export function DriverProfile({
       {/* Header card */}
       <Card className="mb-4 flex flex-wrap items-center gap-4 p-5">
         <span className="relative">
-          <DriverAvatar name={d.name} className="size-16 text-xl" />
+          <DriverAvatar name={d.name} photo={{ id: d.id, version: d.photoVersion }} className="size-16 text-xl" />
           <span className="absolute bottom-0.5 right-0.5 size-4 rounded-full border-[3px] border-background" style={{ background: driving ? "#15803d" : app.color }} />
         </span>
         <div className="min-w-0 flex-1">
@@ -111,7 +116,7 @@ export function DriverProfile({
               <Pill tone="green" icon={Navigation}>
                 Driving · {u.fmtSpeed(speed)}
               </Pill>
-            ) : d.where ? (
+            ) : d.where && st.key === "stopped" ? (
               <Pill tone="purple">Stopped</Pill>
             ) : null}
             <Pill tone={d.app.state === "sharing" ? "blue" : d.app.state === "location_off" ? "red" : "gray"} icon={Smartphone}>
@@ -129,7 +134,7 @@ export function DriverProfile({
             )}
             {d.where && (
               <Pill tone="gray" icon={Clock}>
-                Location <RelativeTime iso={d.where.at} />
+                {whereFresh ? "Location" : "Last seen"} <RelativeTime iso={d.where.at} />
               </Pill>
             )}
           </div>
@@ -185,7 +190,9 @@ export function DriverProfile({
       </div>
 
       {/* Tabs */}
-      <div role="tablist" aria-label="Driver" className="mb-4 flex gap-1 border-b border-border">
+      {/* Phones: the tabs scroll sideways and the two links wrap to their own line. */}
+      <div className="mb-4 flex flex-wrap items-end gap-x-2 border-b border-border">
+        <div role="tablist" aria-label="Driver" className="flex min-w-0 max-w-full gap-1 overflow-x-auto">
         {(
           [
             ["overview", "Overview", null],
@@ -194,12 +201,13 @@ export function DriverProfile({
             ["vehicles", "Vehicles driven", new Set(record.history.map((h) => h.vehicle.id)).size]
           ] as const
         ).map(([k, label, n]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k as Tab)} className={cn("-mb-px cursor-pointer border-0 border-b-2 bg-transparent px-3.5 py-2.5 text-[15px] font-semibold", tab === k ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k as Tab)} className={cn("shrink-0 cursor-pointer whitespace-nowrap border-0 border-b-2 bg-transparent px-3.5 py-2.5 text-[15px] font-semibold", tab === k ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
             {label}
             {n !== null && <span className="ml-1.5 tabular-nums text-muted-foreground">{n}</span>}
           </button>
         ))}
-        <span className="ml-auto flex items-center gap-1 self-center">
+        </div>
+        <span className="ml-auto flex items-center gap-1 self-center py-1">
           {(d.vehicle?.deviceId ?? d.app.phoneDeviceId) && (
             <Link href={`/trips?driver=${d.id}`} className="inline-flex items-center gap-1.5 px-2 text-sm font-semibold text-primary no-underline hover:underline">
               <History className="size-4" aria-hidden="true" /> Trip history
@@ -228,7 +236,7 @@ export function DriverProfile({
                       {now.reference}
                     </Link>
                   </h2>
-                  <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">{LOAD_STATUS_META[now.status]?.label}</span>
+                  <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">{loadStatusLabel(now)}</span>
                   {now.eta && <span className={cn("ml-auto text-base font-bold", now.eta.late ? "text-danger" : "text-success")}>ETA {stopTime(etaStop(now), now.eta.at, t.timeFormat, true)}{now.eta.late && now.eta.lateByMinutes ? ` · ${now.eta.lateByMinutes} min late` : ""}</span>}
                 </div>
                 <div className="grid gap-5 p-5 lg:grid-cols-2">
@@ -381,8 +389,8 @@ function Fact({ icon: Icon, tone, label, title, sub, badge }: { icon: typeof Pho
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-2xs font-bold uppercase tracking-wide text-muted-foreground">{label}</span>
-        <span className="block truncate text-[15px] font-semibold">{title}</span>
-        <span className="block truncate text-xs text-muted-foreground">{sub}</span>
+        <span className="line-clamp-2 block text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]">{title}</span>
+        <span className="line-clamp-2 block text-xs text-muted-foreground [overflow-wrap:anywhere]">{sub}</span>
       </span>
       {badge && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold", TONE[badge.tone])}>{badge.text}</span>}
     </Card>
@@ -465,22 +473,22 @@ function LoadHistory({ loads, total, range, setRange, onExport, onAll, onPaperwo
                     </span>
                   </td>
                   <td className="max-w-[320px] px-2 py-2.5">
-                    <span className="flex min-w-0 items-center gap-1.5 text-ui">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-ui">
                       <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
-                      <span className="truncate">{shortPlace(l.pickup.name, l.pickup.address)}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(l.pickup.name, l.pickup.address)}</span>
                       <span className="text-muted-foreground">→</span>
                       <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
-                      <span className="truncate">{shortPlace(l.delivery.name, l.delivery.address)}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(l.delivery.name, l.delivery.address)}</span>
                     </span>
                   </td>
                   <td className="px-2 py-2.5">
-                    <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", delivered ? "bg-success-soft text-success" : ENDED.includes(l.status) ? "bg-muted text-muted-foreground" : "bg-primary-soft text-primary")}>{LOAD_STATUS_META[l.status]?.label}</span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", delivered ? "bg-success-soft text-success" : ENDED.includes(l.status) ? "bg-muted text-muted-foreground" : "bg-primary-soft text-primary")}>{loadStatusLabel(l)}</span>
                   </td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-ui font-semibold">
                     {!ENDED.includes(l.status) && l.eta ? (
                       <span className={l.eta.late ? "text-danger" : "text-success"}>ETA {stopTime(etaStop(l), l.eta.at, t.timeFormat, true)}</span>
-                    ) : delivered && l.delivery.appointmentAt ? (
-                      l.eta?.late ? (
+                    ) : delivered && l.delivered ? (
+                      l.delivered.late ? (
                         <span className="text-danger">Late</span>
                       ) : (
                         <span className="text-success">On time</span>

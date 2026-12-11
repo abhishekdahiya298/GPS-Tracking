@@ -37,11 +37,11 @@ function load(p: Partial<LoadSummaryDto> & { id: string }): LoadSummaryDto {
 
 describe("load list", () => {
   it("puts each load in the right chips", () => {
-    expect(chipsOf(load({ id: "a" }), NOW)).toEqual(["all", "road"]);
+    expect(chipsOf(load({ id: "a" }), NOW)).toEqual(["all", "transit", "road"]);
     expect(chipsOf(load({ id: "b", status: "invited", driverName: null, driverPhone: null, pickup: stop("2026-12-10T10:00:00Z") }), NOW)).toEqual(["all", "nodriver", "later"]);
     expect(chipsOf(load({ id: "c", status: "delivered", paperwork: { requiredDone: 0, requiredCount: 2, missing: 2, docs: 0 } }), NOW)).toEqual(["all", "delivered", "paperwork"]);
     // A finished load never "needs a driver".
-    expect(chipsOf(load({ id: "d", status: "cancelled", driverName: null, driverPhone: null }), NOW)).toEqual(["all"]);
+    expect(chipsOf(load({ id: "d", status: "cancelled", driverName: null, driverPhone: null }), NOW)).toEqual(["all", "cancelled"]);
   });
 
   it("counts every chip, then filters, sorts and pages", () => {

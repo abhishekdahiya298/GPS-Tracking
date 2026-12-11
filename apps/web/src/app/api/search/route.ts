@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedUser, resolveTenantContext } from "@/lib/authz";
 import { errorResponse, PlatformOnlyError } from "@/lib/errors";
 import { globalSearch, searchCustomers, SearchQuery } from "@/lib/search";
+import { cleanQuery } from "@/lib/text-input";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
       if (err instanceof PlatformOnlyError) return null;
       throw err;
     });
-    const parsed = SearchQuery.safeParse({ q: new URL(request.url).searchParams.get("q") ?? "" });
+    const parsed = SearchQuery.safeParse({ q: cleanQuery(new URL(request.url).searchParams.get("q") ?? "") });
     if (!parsed.success) return NextResponse.json({ hits: [] }, { headers: { "Cache-Control": "no-store" } });
     const hits = ctx ? await globalSearch(ctx, parsed.data.q) : await searchCustomers(parsed.data.q);
     return NextResponse.json({ hits }, { headers: { "Cache-Control": "no-store" } });

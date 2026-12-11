@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ALERT_KINDS, kindOf, KIND_TYPES, type AlertKind } from "./alert-kinds";
 import type { AlertEventDto } from "./alerts";
 import { PAGE_SIZES } from "./fleet-list";
+import { dateOnly } from "./date-input";
 
 /**
  * Paged, filtered alert history for the Alerts page. Everything happens in SQL,
@@ -23,8 +24,8 @@ export const AlertListQuery = z.object({
   kind: z.enum(["all", ...ALERT_KINDS]).default("all"),
   search: z.string().trim().max(100).default(""),
   /** Local calendar days (YYYY-MM-DD) interpreted in `tz`. */
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  from: dateOnly().optional(),
+  to: dateOnly().optional(),
   /** Optional; callers fill in the viewer's effective zone when absent. */
   tz: z.string().max(64).refine(isValidTimeZone).optional()
 });

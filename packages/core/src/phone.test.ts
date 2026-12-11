@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPhone, displayPhone, formatNational, toE164 } from "./phone";
+import { checkPhone, displayPhone, formatNational, nationalDigits, toE164 } from "./phone";
 
 describe("checkPhone (Canada and US)", () => {
   it("accepts the common ways of typing a number", () => {
@@ -31,5 +31,14 @@ describe("checkPhone (Canada and US)", () => {
     expect(displayPhone("+14165550142")).toBe("(416) 555-0142");
     expect(toE164("(212) 555-0142")).toBe("+12125550142");
     expect(toE164("12345")).toBeNull();
+  });
+});
+
+describe("numbers typed on a keyboard that is not English", () => {
+  it("reads Hindi, Punjabi and Arabic digits as the same number", () => {
+    expect(nationalDigits("९०५५५५०१४२")).toBe("9055550142");
+    expect(formatNational("੯੦੫੫੫੫੦੧੪੨")).toBe("(905) 555-0142");
+    const r = checkPhone("٩٠٥ ٥٥٥ ٠١٤٢");
+    expect(r.ok && r.e164).toBe("+19055550142");
   });
 });

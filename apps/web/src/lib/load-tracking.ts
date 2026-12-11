@@ -1,9 +1,13 @@
-import { estimateLoadEta, isLoadEnded, isLoadTracking, LOAD_STALE_MINUTES, advanceRoute, orderedStops, type LoadEventType, type LoadStatus } from "@rio-gps/core/loads";
+import { estimateLoadEta, etaPositionFresh, isLoadEnded, isLoadTracking, LOAD_STALE_MINUTES, advanceRoute, orderedStops, type LoadEventType, type LoadStatus } from "@rio-gps/core/loads";
+import { deadlineStops, deliveryDeadline, pickupDeadline } from "./load-deadlines";
+import { appointmentStatus, shouldAlertAppointment, stopAtIndex, type AppointmentStatus } from "@rio-gps/core/appointments";
+import { stopZone } from "@rio-gps/core/stop-time";
 import type { LoadAlertType } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { deliver, type FiredEvent } from "./alerts";
 import { logger } from "./logger";
+import { laterPhoneLoads } from "./phone-load-turns";
 
 /**
  * What happens when a load gets new positions, from either source:
@@ -38,6 +42,9 @@ export interface AppliedPositions {
  */
 export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[], now = new Date()): Promise<AppliedPositions> {
   const lastAt = l.lastPositionAt?.getTime() ?? 0;
+  // A tracker uploading its buffer can send positions from before the load existed: they don't move
+  // it (bugs-edge E-07). Two minutes of slack for phone clocks.
+  const notBefore = l.createdAt.getTime() - LOAD_CLOCK_SLACK_MS;
   let status = l.status;
   const events: AppliedPositions["events"] = [];
   const pickup = { latitude: l.pickupLat, longitude: l.pickupLon, radiusM: l.pickupRadiusM };
@@ -45,14 +52,22 @@ export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[]
   let index = l.stopIndex;
   const stops = orderedStops(pickup, l.intermediateStops, delivery);
   let newest: LoadPoint | null = null;
+  let arrivedFinalAt: Date | null = null;
+  let endedAt: Date | null = null;
   for (const p of points) {
-    if (p.at.getTime() <= lastAt) continue;
+    if (p.at.getTime() <= lastAt || p.at.getTime() < notBefore) continue;
     newest = p;
     const step = advanceRoute(status, index, p, stops);
     for (const type of step.events) events.push({ stopIndex: type.startsWith("departed") ? index : step.index, type, at: p.at, latitude: p.latitude, longitude: p.longitude });
+    // On time or late is judged at the arrival at the final delivery, by the position's own time (E-04).
+    if (step.events.includes("arrived_delivery") && step.index === stops.length - 1) arrivedFinalAt = p.at;
     index = step.index;
     status = step.status;
-    if (isLoadEnded(status)) break;
+    if (isLoadEnded(status)) {
+      // Ended by this position: at its time, not when the server got it (a backlog can be hours late).
+      endedAt = p.at;
+      break;
+    }
   }
   if (newest) {
     await tx
@@ -67,7 +82,8 @@ export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[]
         lastSpeedKph: newest.speedKph,
         lastPositionAt: newest.at,
         staleAlertedAt: null,
-        ...(isLoadEnded(status) ? { endedAt: now } : {}),
+        ...(arrivedFinalAt ? { deliveryArrivedAt: arrivedFinalAt } : {}),
+        ...(endedAt ? { endedAt } : {}),
         updatedAt: now
       })
       .where(eq(schema.loads.id, l.id));
@@ -78,6 +94,9 @@ export async function applyLoadPositions(tx: Tx, l: LoadRow, points: LoadPoint[]
   }
   return { status, events };
 }
+
+/** Positions recorded up to this long before the load was created still count (phone clocks drift). */
+export const LOAD_CLOCK_SLACK_MS = 120_000;
 
 // ---------- alerts ----------
 
@@ -196,10 +215,28 @@ export async function updateLoadsForDevicePosition(device: { id: string; organiz
 
 const LOAD_CHECK_LOCK_KEY = 72_610_026;
 
+/** The next stop's appointment when it is late or missed and worth an alert (core shouldAlertAppointment), else null. */
+export function lateAppointment(r: Pick<LoadRow, "status" | "stopIndex" | "intermediateStops" | "pickupAppointmentAt" | "deliveryAppointmentAt"> & Partial<Pick<LoadRow, "pickupFcfs" | "pickupWindowEndAt" | "deliveryFcfs" | "deliveryWindowEndAt">>, etaAt: Date | null, now: Date): AppointmentStatus | null {
+  const a = appointmentStatus({ status: r.status, stopIndex: r.stopIndex, pickup: { appointmentAt: pickupDeadline(r) }, delivery: { appointmentAt: deliveryDeadline(r) }, intermediateStops: deadlineStops(r.intermediateStops), eta: etaAt ? { at: etaAt } : null }, now);
+  return shouldAlertAppointment(a) ? a : null;
+}
+
+/** The driver's one push for a late or missed stop (lib/load-late-push.ts). Never throws. */
+async function notifyDriverLate(r: LoadRow, appt: AppointmentStatus, now: Date): Promise<void> {
+  try {
+    const { pushDriverLate } = await import("./load-late-push");
+    await pushDriverLate(r, appt, now);
+  } catch (err) {
+    logger.error("load.driver_late_push_failed", { loadId: r.id }, err);
+  }
+}
+
 /**
  * Once a minute (single runner): for every load being tracked and not paused,
  * - "no signal": no position for LOAD_STALE_MINUTES (counted from acceptance when there is none yet), raised once until a position arrives;
- * - "running late": the estimate is past the next stop's appointment (plus grace), raised once per stop.
+ * - "running late" / "missed appointment" (core appointments): the estimate is past the next stop's
+ *   appointment, or the appointment itself has passed, plus grace; raised once per stop, with one
+ *   push to the driver.
  */
 export async function runLoadChecks(now = new Date()): Promise<number> {
   const db = getDb();
@@ -219,31 +256,62 @@ export async function runLoadChecks(now = new Date()): Promise<number> {
         )
       )
       .limit(5_000);
-    const out: { row: LoadRow; alert: LoadAlert }[] = [];
+    const out: { row: LoadRow; alert: LoadAlert; appt?: AppointmentStatus }[] = [];
+    // A phone load waiting its turn (the driver is on another load) gets no "no signal" or late
+    // alerts: its phone reports about the other load (bugs-matrix W-7).
+    const later = await laterPhoneLoads(rows);
     for (const r of rows) {
+      if (later.has(r.id)) continue;
       const since = r.lastPositionAt ?? r.acceptedAt ?? r.createdAt;
       if (!r.staleAlertedAt && now.getTime() - since.getTime() > LOAD_STALE_MINUTES * 60_000) {
         await tx.update(l).set({ staleAlertedAt: now }).where(eq(l.id, r.id));
         out.push({ row: r, alert: { type: "load_no_signal", at: now, latitude: r.lastLat, longitude: r.lastLon, details: { minutes: Math.round((now.getTime() - since.getTime()) / 60_000) } } });
       }
-      if (r.lastLat !== null && r.lastLon !== null && r.lastPositionAt) {
-        const eta = estimateLoadEta(
-          r.status,
-          { latitude: r.lastLat, longitude: r.lastLon },
-          r.lastPositionAt,
-          { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: r.pickupAppointmentAt },
-          { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: r.deliveryAppointmentAt },
-          r.intermediateStops[r.stopIndex - 1]
-        );
-        if (eta?.late && r.lateAlertTarget !== eta.target) {
-          await tx.update(l).set({ lateAlertTarget: eta.target }).where(eq(l.id, r.id));
-          out.push({ row: r, alert: { type: "load_late", at: now, latitude: r.lastLat, longitude: r.lastLon, details: { target: eta.target, lateByMinutes: eta.lateByMinutes, etaAt: eta.eta.toISOString() } } });
-        }
+      // Running late / missed appointment (core appointments): once per stop, the company's alert and
+      // the driver's push together. lateAlertTarget is cleared when the load moves on to the next stop.
+      const raw =
+        r.lastLat !== null && r.lastLon !== null && r.lastPositionAt && etaPositionFresh(r.lastPositionAt, now)
+          ? estimateLoadEta(
+              r.status,
+              { latitude: r.lastLat, longitude: r.lastLon },
+              r.lastPositionAt,
+              { latitude: r.pickupLat, longitude: r.pickupLon, radiusM: r.pickupRadiusM, appointmentAt: pickupDeadline(r) },
+              { latitude: r.deliveryLat, longitude: r.deliveryLon, radiusM: r.deliveryRadiusM, appointmentAt: deliveryDeadline(r) },
+              deadlineStops(r.intermediateStops)[r.stopIndex - 1]
+            )
+          : null;
+      const appt = lateAppointment(r, raw ? raw.eta : null, now);
+      if (appt && r.lateAlertTarget !== appt.kind) {
+        await tx.update(l).set({ lateAlertTarget: appt.kind }).where(eq(l.id, r.id));
+        const stop = stopAtIndex({ pickup: { latitude: r.pickupLat, longitude: r.pickupLon, timeZone: r.pickupTimeZone }, delivery: { latitude: r.deliveryLat, longitude: r.deliveryLon, timeZone: r.deliveryTimeZone }, intermediateStops: r.intermediateStops }, appt.stopIndex)?.stop ?? null;
+        out.push({
+          row: r,
+          appt,
+          alert: {
+            type: "load_late",
+            at: now,
+            latitude: r.lastLat,
+            longitude: r.lastLon,
+            details: {
+              target: appt.kind,
+              stopIndex: appt.stopIndex,
+              missed: appt.state === "missed",
+              appointmentAt: appt.appointmentAt,
+              timeZone: stopZone(stop),
+              lateByMinutes: appt.lateByMinutes,
+              ...(appt.minutesAgo !== null ? { minutesAgo: appt.minutesAgo } : {}),
+              ...(raw ? { etaAt: raw.eta.toISOString() } : {})
+            }
+          }
+        });
       }
     }
     return out;
   });
-  for (const p of pending) await raiseLoadAlerts(p.row, [p.alert]);
+  for (const p of pending) {
+    await raiseLoadAlerts(p.row, [p.alert]);
+    if (p.appt) await notifyDriverLate(p.row, p.appt, now);
+  }
   return pending.length;
 }
 

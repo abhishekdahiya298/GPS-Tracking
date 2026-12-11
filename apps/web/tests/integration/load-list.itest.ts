@@ -101,9 +101,23 @@ describe("Loads list paging (server)", () => {
     const res = await exportGET(new Request(`${BASE}/api/loads/export?chip=road`, { headers: { cookie } }));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/csv");
-    const lines = (await res.text()).trim().split("\n");
+    const lines = (await res.text()).trim().split("\r\n");
     expect(lines).toHaveLength(31); // header + 30 loads, not just one page
     expect(lines.some((l) => l.includes("OTHER-CO"))).toBe(false);
+  });
+
+  it("writes times in the company's zone and status words, not UTC ISO (bug 6)", async () => {
+    await getDb().insert(schema.loads).values(row(orgA, "APPT-1", "in_transit", daysAgo(0), { pickupAppointmentAt: new Date("2026-12-10T15:00:00Z") }));
+    const res = await exportGET(new Request(`${BASE}/api/loads/export?chip=road&q=APPT-1`, { headers: { cookie } }));
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    // UTF-8 byte order mark first, so Excel reads accents (bugs-edge E-14).
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const text = new TextDecoder().decode(bytes);
+    const [head, line] = text.trim().split("\r\n");
+    // Each time with its own zone (bugs-edge E-15).
+    expect(head).toContain("Pickup time,Pickup zone,Delivery,Delivery time,Delivery zone,ETA,ETA zone");
+    expect(line).toContain("2026-12-10 10:00,EST,");
+    expect(line).not.toMatch(/\d{4}-\d\d-\d\dT\d\d|in_transit/);
   });
 
   it("needs a signed-in member", async () => {

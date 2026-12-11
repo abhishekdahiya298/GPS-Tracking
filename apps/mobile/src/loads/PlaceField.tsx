@@ -21,7 +21,7 @@ export interface PickedPlace {
 
 const ICON: Record<PlaceHit["kind"], keyof typeof Ionicons.glyphMap> = { saved: "bookmark-outline", town: "business-outline", address: "location-outline", place: "storefront-outline" };
 
-export function PlaceField({ label, value, onChange, near, placeholder = "Company, street or city", onFocus }: { label: string; value: PickedPlace | null; onChange: (p: PickedPlace | null) => void; near?: { latitude: number; longitude: number } | null; placeholder?: string; onFocus?: () => void }) {
+export function PlaceField({ label, a11yLabel = label, value, onChange, near, placeholder = "Company, street or city", onFocus }: { label: string; /** What a screen reader says, when the visible label alone is not enough ("Pickup 2 address"). */ a11yLabel?: string; value: PickedPlace | null; onChange: (p: PickedPlace | null) => void; near?: { latitude: number; longitude: number } | null; placeholder?: string; onFocus?: () => void }) {
   const [q, setQ] = useState("");
   const [focused, setFocused] = useState(false);
   const [hits, setHits] = useState<PlaceHit[]>([]);
@@ -71,7 +71,7 @@ export function PlaceField({ label, value, onChange, near, placeholder = "Compan
             <Text style={type.rowTitle} numberOfLines={1}>{value.name || value.address.split(",")[0]}</Text>
             <Text style={type.caption} numberOfLines={1}>{value.address}</Text>
           </View>
-          <Pressable onPress={() => onChange(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Change ${label.toLowerCase()}`}>
+          <Pressable onPress={() => onChange(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Change ${a11yLabel.toLowerCase()}`}>
             <Ionicons name="close-circle" size={22} color={colors.mutedForeground} />
           </Pressable>
         </View>
@@ -97,7 +97,7 @@ export function PlaceField({ label, value, onChange, near, placeholder = "Compan
           placeholder={placeholder}
           placeholderTextColor={colors.offline}
           style={styles.input}
-          accessibilityLabel={label}
+          accessibilityLabel={a11yLabel}
           autoCorrect={false}
           returnKeyType="search"
           onSubmitEditing={() => s.length >= 3 && void fullSearch(s)}
@@ -134,8 +134,9 @@ export function PlaceField({ label, value, onChange, near, placeholder = "Compan
 }
 
 const styles = themed(() => ({
-  field: { gap: 5 },
-  label: { fontSize: 12, fontWeight: "700", color: colors.mutedForeground },
+  // Same label as every other field (components/ui Field): 13 / 18 Semibold, ink.
+  field: { gap: 6 },
+  label: { fontSize: 13, lineHeight: 18, fontWeight: "600", color: colors.foreground },
   flex: { flex: 1, minWidth: 0 },
   box: { minHeight: size.control, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.lg, backgroundColor: colors.background, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 6 },
   boxFocused: { borderColor: colors.primary, borderWidth: 2 },

@@ -131,7 +131,9 @@ describe("driver-first links", () => {
     expect(after.loads.find((l) => l.id === created.id)).toMatchObject({ kind: "outside", from: { name: "Charlie Brokers" }, pickupNumber: "PO 55120" });
     const told = await getDb().execute<{ org: string }>(sql`select organization_id as org from audit_logs where action = 'driver.accepted_outside_load'`);
     expect(told.map((t) => t.org).sort()).toEqual([orgA, orgB].sort());
-    // The broker gets the load's positions (from Accept on), not the driver's history.
+    // The broker gets the load's positions (from Accept on), not the driver's history. A-1 and B-1 are
+    // done first: a phone feeds only the load whose turn it is (core phoneLoadTurn, bugs-matrix W-7).
+    await getDb().execute(sql`update loads set status = 'delivered', ended_at = now() where reference in ('A-1', 'B-1')`);
     await reportPOST(app("POST", "/api/driver-app/report", { points: [{ latitude: 43.8, longitude: -79.4, speedKph: 60, accuracyM: 8, recordedAt: new Date().toISOString() }], permission: "always", locationEnabled: true }));
     const [pings] = await getDb().execute<{ n: number }>(sql`select count(*)::int as n from load_pings where load_id = ${created.id}`);
     expect(Number(pings!.n)).toBe(1);

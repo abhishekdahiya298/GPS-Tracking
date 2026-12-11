@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { existsSync } from "node:fs";
+import { BASE_URL } from "./e2e/base-url";
 
 // Load the repo-root .env (as scripts/load-env.* does) so the dev server it may start
 // gets RIO_DATABASE_URL, AUTH_SECRET, etc. Variables already set in the shell win.
@@ -8,7 +9,7 @@ if (existsSync("../../.env")) process.loadEnvFile("../../.env");
 // E2E tests for the web app. Run: pnpm test:e2e  (UI mode: pnpm test:e2e:ui)
 // Uses a running dev server on :3000 if there is one, otherwise starts `pnpm dev`.
 // Login comes from E2E_EMAIL / E2E_PASSWORD, defaulting to the local demo admin.
-const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+const baseURL = BASE_URL;
 
 export default defineConfig({
   testDir: "./e2e",

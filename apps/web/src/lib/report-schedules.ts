@@ -8,8 +8,11 @@ import { isEmailEnabled, sendEmail, tripSummaryEmail } from "./email";
 import { getServerEnv } from "./env";
 import { AppError, NotFoundError, TooManyRequestsError, ValidationError } from "./errors";
 import { logger } from "./logger";
+import { planAllows } from "./plans";
 import { buildTripReport, isValidTimeZone, tripReportCsv } from "./reports";
 import { listDevices } from "./vehicles";
+import { reportDeviceLabel } from "./report-devices";
+import { naturalCompare } from "@rio-gps/core/sort";
 
 /**
  * Scheduled trip-summary emails (reports.manage to configure).
@@ -155,11 +158,12 @@ async function deliver(s: Row, period: DuePeriod, recipients: Recipient[]) {
   const db = getDb();
   const [org] = await db.select({ name: schema.organizations.name, unitSystem: schema.organizations.unitSystem }).from(schema.organizations).where(eq(schema.organizations.id, s.organizationId));
   const wanted = s.deviceIds ? new Set(s.deviceIds) : null;
-  const devices = (await listDevices(s.organizationId)).filter((d) => !wanted || wanted.has(d.id));
+  // Natural order by the name people know ("Truck 2" before "Truck 10"), the same as the Reports picker.
+  const devices = (await listDevices(s.organizationId)).filter((d) => !wanted || wanted.has(d.id)).map((d) => ({ ...d, label: d.vehicle?.name ?? reportDeviceLabel(d) })).sort((a, b) => naturalCompare(a.label, b.label));
   const rows = [];
   const csvParts: string[] = [];
   for (const d of devices) {
-    const label = d.vehicle?.name ?? d.name ?? d.model ?? "Device";
+    const label = d.label;
     const r = await buildTripReport(s.organizationId, d.id, period.from, period.to, s.timeZone);
     rows.push({ vehicle: label, trips: r.totals.trips, distanceKm: r.totals.distanceKm, drivingMin: r.totals.drivingMin, maxSpeedKph: r.totals.maxSpeedKph });
     if (s.attachCsv) {
@@ -210,6 +214,8 @@ export async function runReportSchedules(now = new Date()): Promise<number> {
     if (!period || period.key === s.lastPeriodKey) continue;
     // Suspended or archived customers get no emails; the period stays unclaimed for a restore.
     if (!(await isOrganizationActive(s.organizationId))) continue;
+    // A plan with Emailed reports locked gets none (the period stays unclaimed for an upgrade).
+    if (!(await planAllows(s.organizationId, "emailed_reports", now))) continue;
     const claimed = await db
       .update(schema.reportSchedules)
       .set({ lastPeriodKey: period.key })

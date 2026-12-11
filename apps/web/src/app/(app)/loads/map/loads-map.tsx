@@ -1,4 +1,5 @@
 "use client";
+import { appointmentWords } from "@rio-gps/core/appointments";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import "maplibre-gl/dist/maplibre-gl.css";
 /**
@@ -13,6 +14,7 @@ import { AlertTriangle, ArrowRight, ChevronUp, Clock, Cpu, FileText, Info, List,
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type MapLayerMouseEvent, type Marker } from "maplibre-gl";
 import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import Link from "next/link";
+import { ink } from "@/lib/ink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pin } from "@/components/app/load-map";
 import { EmptyState } from "@/components/app/states";
@@ -23,7 +25,8 @@ import { Button, IconButton } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import { mainCluster } from "@/lib/map-fit";
-import { LOAD_STATUS_META, loadLook, loadMotion, MOTION_META, needsAttention, shortPlace, type LoadLook, type LoadMotion } from "@/lib/load-meta";
+import { loadStatusLabel, loadLook, loadMotion, MOTION_META, needsAttention, shortPlace, waitingForFirstLocation, type LoadLook, type LoadMotion } from "@/lib/load-meta";
+import { LOAD_SIGNAL_WORDS } from "@rio-gps/core/loads";
 import type { LoadDetailDto, LoadSummaryDto } from "@/lib/loads";
 import { progress, ProgressLine, ShareLinkDialog, StopsTimeline } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
@@ -373,7 +376,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
         <div className="min-w-0 flex-1">
           <p className="m-0 flex flex-wrap items-center gap-1.5 text-base font-bold text-navy dark:text-foreground">
             {sel.load.reference}
-            <span className="rounded-full bg-primary-soft px-2 py-0.5 text-2xs font-semibold text-primary">{LOAD_STATUS_META[sel.load.status].label}</span>
+            <span className="rounded-full bg-primary-soft px-2 py-0.5 text-2xs font-semibold text-primary">{loadStatusLabel(sel.load)}</span>
             <FollowChip r={sel} />
           </p>
           <p className="m-0 truncate text-xs text-muted-foreground">{[sel.load.carrierName, sel.load.driverName, sel.load.vehicle?.name].filter(Boolean).join(" · ") || "No driver yet"}</p>
@@ -597,7 +600,7 @@ function FollowChip({ r }: { r: Row }) {
   if (r.look === "waiting")
     return (
       <span className="inline-flex h-5 items-center gap-1 rounded-full bg-muted px-1.5 text-2xs font-semibold text-muted-foreground">
-        <Clock className="size-3" aria-hidden="true" /> Not started
+        <Clock className="size-3" aria-hidden="true" /> {waitingForFirstLocation(l) ? LOAD_SIGNAL_WORDS.first_location : "Not started"}
       </span>
     );
   return l.trackingMode === "vehicle" ? (
@@ -620,7 +623,7 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
   const color = LOOK_COLOR[r.look];
   const pw = l.paperwork;
   const late = r.look === "late";
-  const statusText = late && l.eta?.lateByMinutes ? `Late ${l.eta.lateByMinutes >= 60 ? `${Math.floor(l.eta.lateByMinutes / 60)} h ${l.eta.lateByMinutes % 60} min` : `${l.eta.lateByMinutes} min`}` : r.look === "waiting" ? "Not started" : LOAD_STATUS_META[l.status].label;
+  const statusText = late && l.appointment?.state === "missed" ? (appointmentWords(l, l.appointment, { format: t.timeFormat }) ?? "Late") : late && l.eta?.lateByMinutes ? `Late ${l.eta.lateByMinutes >= 60 ? `${Math.floor(l.eta.lateByMinutes / 60)} h ${l.eta.lateByMinutes % 60} min` : `${l.eta.lateByMinutes} min`}` : r.look === "waiting" ? (l.startsLater ? "Starts later" : waitingForFirstLocation(l) ? LOAD_SIGNAL_WORDS.first_location : "Not started") : loadStatusLabel(l);
   const silentMin = l.lastPosition ? Math.round((now - Date.parse(l.lastPosition.at)) / 60_000) : null;
   return (
     <div
@@ -635,7 +638,7 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
       <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r" style={{ background: color }} />
       <span className="flex items-center gap-2">
         <b className="text-[14px] text-navy dark:text-foreground">{l.reference}</b>
-        <span className={cn("rounded-full px-1.5 py-px text-2xs font-semibold", r.look === "off" && "bg-primary-soft text-primary")} style={r.look === "off" ? undefined : { color, background: `color-mix(in srgb, ${color} 12%, transparent)` }}>
+        <span className={cn("rounded-full px-1.5 py-px text-2xs font-semibold", r.look === "off" && "bg-primary-soft text-primary")} style={r.look === "off" ? undefined : { color: ink(color), background: `color-mix(in srgb, ${color} 12%, transparent)` }}>
           {statusText}
         </span>
         <span className={cn("ml-auto shrink-0 text-ui font-bold tabular-nums", late ? "text-danger" : r.look === "waiting" ? "text-foreground" : "text-success")}>
