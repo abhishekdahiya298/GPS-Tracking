@@ -3,7 +3,10 @@ import Constants from "expo-constants";
 import { displayPhone } from "@rio-gps/core/phone";
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Alert, AppState, Linking, ScrollView, Text, View } from "react-native";
+import { Alert, AppState, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Avatar } from "@/components/Avatar";
+import { FileSourceSheet } from "@/components/FileSourceSheet";
+import { OptionSheet } from "@/components/OptionSheet";
 import { StatusPill } from "@/components/chips";
 import { driver, type DriverDocument } from "@/driver/api";
 import { expiryLabel } from "@/driver/model";
@@ -32,16 +35,26 @@ export default function DriverAccount() {
     });
     return () => sub.remove();
   }, []);
+  const { refresh } = useDriverSession();
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  /** The driver's picture: their companies see it next to their name. */
+  async function setPhoto(file: { uri: string; name: string } | null) {
+    setPhotoBusy(true);
+    try {
+      if (file) await driver.setPhoto(file);
+      else await driver.removePhoto();
+      await refresh();
+    } catch (e) {
+      Alert.alert(file ? "Couldn't save your photo" : "Couldn't remove your photo", e instanceof Error ? e.message : "Try again.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
   if (state.status !== "signedIn") return null;
   const { me } = state;
   const sharing = data.permission !== "off" && data.locationEnabled;
-  const initials = me.driver.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
-
   return (
     <View style={ds.screen}>
       <DriverHeader company={me.company.name} />
@@ -50,9 +63,12 @@ export default function DriverAccount() {
           Account
         </Text>
         <View style={styles.profile}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
+          <Pressable onPress={() => setPhotoOpen(true)} disabled={photoBusy} accessibilityRole="button" accessibilityLabel={me.driver.photoVersion ? "Your photo. Change or remove it" : "Add your photo"} style={styles.avatarBtn}>
+            <Avatar name={me.driver.name} size={56} dark photo={me.driver.photoVersion ? { kind: "me", version: me.driver.photoVersion } : null} />
+            <View style={styles.camera}>
+              <Ionicons name="camera" size={13} color="#ffffff" />
+            </View>
+          </Pressable>
           <View style={styles.flex}>
             <Text style={styles.name}>{me.driver.name}</Text>
             <Text style={styles.sub}>{data.companies.length > 1 ? `Driver · ${data.companies.length} companies` : me.link === "self" && !data.companies.length ? "Independent driver" : `Driver · ${data.companies[0]?.company.name ?? me.company.name}`}</Text>
@@ -182,6 +198,22 @@ export default function DriverAccount() {
         </Group>
         <Text style={styles.version}>Version {Constants.expoConfig?.version ?? ""}</Text>
       </ScrollView>
+      <OptionSheet
+        visible={photoOpen}
+        title="Your photo"
+        note="The companies you drive for see it next to your name."
+        options={[
+          { value: "set", label: me.driver.photoVersion ? "Change photo" : "Add a photo", icon: "camera-outline" as const },
+          ...(me.driver.photoVersion ? [{ value: "remove", label: "Remove photo", icon: "trash-outline" as const, danger: true }] : [])
+        ]}
+        onPick={(v) => {
+          if (v === "remove") void setPhoto(null);
+          // Let this sheet close before the next opens (two modals at once fail on iOS).
+          else setTimeout(() => setSourceOpen(true), 350);
+        }}
+        onClose={() => setPhotoOpen(false)}
+      />
+      <FileSourceSheet visible={sourceOpen} title="Your photo" only={["camera", "photos"]} onClose={() => setSourceOpen(false)} onFile={(f) => void setPhoto(f)} />
     </View>
   );
 }
@@ -189,8 +221,8 @@ export default function DriverAccount() {
 const styles = themed(() => ({
   flex: { flex: 1 },
   profile: { flexDirection: "row", alignItems: "center", gap: space.md, padding: 14, borderRadius: 16, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: "#133a8f", alignItems: "center", justifyContent: "center" },
-  avatarText: { color: "#ffffff", fontSize: 18, fontWeight: "800" },
+  avatarBtn: { width: 56, height: 56 },
+  camera: { position: "absolute", right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: "#133a8f", borderWidth: 2, borderColor: "#ffffff", alignItems: "center", justifyContent: "center" },
   name: { fontSize: 17, fontWeight: "700", color: colors.foreground },
   sub: { fontSize: 13, color: colors.mutedForeground },
   privacy: { gap: space.md, padding: 14, borderRadius: 16, backgroundColor: colors.successSoft },

@@ -4,6 +4,7 @@
  * late; where now (full address, wraps, never cut). Radius 12, padding 8 12, row gap 4.
  * The whole card opens the driver or load; Call, Locate and the licence pill are their own targets.
  */
+import { Avatar } from "@/components/Avatar";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -99,6 +100,7 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
       <Pressable onPress={() => onOpen(d.id)} style={({ pressed }) => [styles.cardBody, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}, ${st.label}`}>
         <View style={styles.topRow}>
           {/* The name comes first and gets the width (up to two lines); the pill wraps below it when both don't fit. */}
+          <Avatar name={d.name} size={40} photo={d.photoVersion ? { kind: "driver", driverId: d.id, version: d.photoVersion } : null} />
           <View style={styles.nameWrap}>
             <Text style={styles.driverName} numberOfLines={2}>{d.name}</Text>
             <StatusPill label={label ?? st.label} detail={detail} meaning={meaning} />

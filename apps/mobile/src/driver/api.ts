@@ -45,7 +45,7 @@ export const driverApi = createApiClient({
 });
 
 export interface DriverMe {
-  driver: { id: string; name: string; phone: string | null; email?: string | null; licenseNumber?: string | null; licenseExpiresOn?: string | null };
+  driver: { id: string; name: string; phone: string | null; email?: string | null; licenseNumber?: string | null; licenseExpiresOn?: string | null; /** Set when the driver has a picture (servers since 3.1). */ photoVersion?: number | null };
   /** This company's link: pending until the driver accepts (older servers leave it out). */
   link?: "pending" | "active" | "declined" | "left" | "self";
   pendingRequests?: number;
@@ -173,6 +173,13 @@ export const driver = {
     return `${API_BASE_URL}/api/v1/${path}?ticket=${encodeURIComponent(ticket)}`;
   },
   paperwork: (loadId: string) => driverApi.get<LoadPaperwork>(`driver-app/loads/${loadId}/paperwork`),
+  /** The driver's own picture (N9): their companies see it next to their name. */
+  setPhoto: (file: { uri: string; name: string }) => {
+    const form = new FormData();
+    form.append("file", uploadFile(file.uri), file.name);
+    return driverApi.upload<DriverMe>("driver-app/me/photo", form);
+  },
+  removePhoto: () => driverApi.delete<DriverMe>("driver-app/me/photo"),
   uploadPaperwork: (loadId: string, f: PaperworkUpload) => {
     const form = new FormData();
     form.append("itemKey", f.itemKey);

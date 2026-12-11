@@ -334,6 +334,8 @@ export interface DriverItem {
   licenseNumber: string | null;
   licenseExpiresOn: string | null;
   status: "active" | "inactive";
+  /** Set when the driver has a picture (servers since 3.1): GET drivers/{id}/photo?v={photoVersion}. */
+  photoVersion?: number | null;
   vehicle: { id: string; name: string; type: string; licensePlate: string | null; deviceId: string | null; moving: boolean; speedKph: number | null; lastSeenAt: string | null; live?: { moving: boolean; at: string } | null } | null;
   link: { state: "pending" | "active" | "declined" | "left"; at: string | null };
   /** The load the driver is on: accepted, or following the truck (servers before 2026-12-10 also sent a waiting one). */
