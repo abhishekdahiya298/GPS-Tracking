@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renewalDueText, renewalStatus } from "./renewals.js";
+import { documentExpiry, documentExpiryText, renewalDueText, renewalStatus } from "./renewals.js";
 
 describe("renewalStatus", () => {
   it("ok → due soon inside the reminder window → overdue the day after", () => {
@@ -16,5 +16,22 @@ describe("renewalStatus", () => {
   });
   it("text", () => {
     expect([0, 1, -1, 12, -3].map(renewalDueText)).toEqual(["today", "tomorrow", "yesterday", "in 12 days", "3 days ago"]);
+  });
+});
+
+describe("documentExpiry", () => {
+  it("valid → expiring inside 30 days → expired the day after", () => {
+    expect(documentExpiry("2027-12-31", "2026-12-10")).toEqual({ state: "valid", daysRemaining: 386 });
+    expect(documentExpiry("2026-12-22", "2026-12-10")).toEqual({ state: "expiring", daysRemaining: 12 });
+    expect(documentExpiry("2026-12-10", "2026-12-10")).toEqual({ state: "expiring", daysRemaining: 0 });
+    expect(documentExpiry("2026-12-09", "2026-12-10")).toEqual({ state: "expired", daysRemaining: -1 });
+    expect(documentExpiry("2026-12-22", "2026-12-10", 7).state).toBe("valid");
+  });
+  it("reads as plain words", () => {
+    expect(documentExpiryText(documentExpiry("2027-12-31", "2026-12-10"), "Dec 2027")).toBe("Valid until Dec 2027");
+    expect(documentExpiryText(documentExpiry("2026-12-22", "2026-12-10"), "Dec 2026")).toBe("Expires in 12 days");
+    expect(documentExpiryText(documentExpiry("2026-12-10", "2026-12-10"), "Dec 2026")).toBe("Expires today");
+    expect(documentExpiryText(documentExpiry("2026-12-11", "2026-12-10"), "Dec 2026")).toBe("Expires tomorrow");
+    expect(documentExpiryText(documentExpiry("2025-01-01", "2026-12-10"), "Jan 2025")).toBe("Expired");
   });
 });

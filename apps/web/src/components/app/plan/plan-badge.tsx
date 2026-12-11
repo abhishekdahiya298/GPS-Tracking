@@ -74,7 +74,9 @@ export function useMenuPlanCard(): boolean {
   const { plan } = usePlan();
   const trial = useTrial();
   if (!plan) return false;
-  return !!trial || (!plan.offers.some((o) => o.current) && plan.offers.length > 0);
+  // Early in a free trial nothing is sold: the card appears in the last days (Console → Sign-up → reminder days).
+  if (trial) return trial.soon;
+  return plan.canUpgrade && !plan.offers.some((o) => o.current) && plan.offers.length > 0;
 }
 
 export function MenuPlanCard({ light = false }: { light?: boolean }) {
@@ -82,6 +84,7 @@ export function MenuPlanCard({ light = false }: { light?: boolean }) {
   const trial = useTrial();
   if (!plan) return null;
   const box = light ? "border-[#e3e8f2] bg-white text-navy dark:border-border dark:bg-white/[0.04] dark:text-foreground" : "border-white/20 bg-white/[0.08] text-white";
+  if (trial && !trial.soon) return null;
   if (trial) {
     const total = 30;
     const pct = Math.min(100, Math.max(4, ((total - trial.days) / total) * 100));
@@ -103,7 +106,7 @@ export function MenuPlanCard({ light = false }: { light?: boolean }) {
       </div>
     );
   }
-  if (plan.offers.some((o) => o.current) || plan.offers.length === 0) return null;
+  if (!plan.canUpgrade || plan.offers.some((o) => o.current) || plan.offers.length === 0) return null;
   const days = plan.limits.historyDays;
   return (
     <div className={cn("relative mx-3 mt-2 grid gap-1.5 rounded-xl border px-3 py-2.5", box)}>
@@ -131,7 +134,9 @@ export function PlanBadge() {
   const { plan, requestUpgrade } = usePlan();
   const trial = useTrial();
   if (!plan) return null;
-  // Free trial (A47): days left in yellow, red in the last days; both open "Choose your plan".
+  // Free trial (A47): new customers see no plan or upgrade prompts; in the last days (reminder days,
+  // set in Console → Sign-up) the days left show in red with "Choose a plan".
+  if (trial && !trial.soon) return null;
   if (trial) {
     return (
       <div className="flex items-center gap-1.5">
@@ -155,7 +160,8 @@ export function PlanBadge() {
     );
   }
   // Paid plans get no badge; free ones (or any with locks or limits) show it with Upgrade.
-  if (plan.offers.some((o) => o.current)) return null;
+  // The top plan (nothing higher to move to) never shows upsell.
+  if (!plan.canUpgrade || plan.offers.some((o) => o.current)) return null;
   if (plan.lockShown.length === 0 && Object.keys(plan.limits).length === 0) return null;
   const keys = KEYS.filter((k) => plan.limits[k] !== undefined);
   const full = keys.find((k) => plan.usage[k] >= plan.limits[k]!);
@@ -233,8 +239,8 @@ export function PlanBadge() {
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
-      <button type="button" onClick={() => requestUpgrade()} className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border-0 bg-[linear-gradient(135deg,#f59e0b,#d97706)] px-3 text-ui font-bold text-white shadow-sm hover:brightness-105">
-        <Sparkles className="size-3.5" aria-hidden="true" /> Upgrade
+      <button type="button" onClick={() => requestUpgrade()} aria-label="Upgrade" className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border-0 bg-[linear-gradient(135deg,#f59e0b,#d97706)] px-2 text-ui font-bold text-white shadow-sm hover:brightness-105 sm:px-3">
+        <Sparkles className="size-3.5" aria-hidden="true" /> <span className="hidden sm:inline">Upgrade</span>
       </button>
     </div>
   );

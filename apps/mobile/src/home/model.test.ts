@@ -28,6 +28,14 @@ describe("home screen", () => {
     expect(s.parts.reduce((sum, p) => sum + p.count, 0)).toBe(4);
     expect(s.parts.reduce((sum, p) => sum + p.share, 0)).toBeCloseTo(1);
   });
+  it("counts vehicles with trackers only, like the website (drivers' phones are not vehicles)", () => {
+    const fleet = [dev("t1", 90), dev("t2", 0), dev("p1", 95, { kind: "phone" }), dev("p2", 80, { kind: "phone" }), dev("t3", 0, { kind: "tracker", connectivity: "offline" })];
+    const s = fleetSummary(fleet);
+    expect(s.total).toBe(3);
+    expect(s.parts.find((p) => p.key === "moving")?.count).toBe(1);
+    expect(onTheMove(fleet, 5).map((d) => d.deviceId)).toEqual(["t1"]);
+    expect(needsAttention([...fleet, dev("p3", 0, { kind: "phone", connectivity: "offline" })], (d) => d.deviceId).map((a) => a.count)).toEqual([1]);
+  });
   it("copes with an empty fleet", () => {
     const s = fleetSummary([]);
     expect(s.total).toBe(0);
@@ -42,7 +50,7 @@ describe("home screen", () => {
 
 describe("needsAttention", () => {
   const mk = (id: string, connectivity: "online" | "offline" | "never_seen", hasLoc = true) =>
-    ({ deviceId: id, model: null, name: id, deviceStatus: "active", connectivity, lastSeenAt: hasLoc ? "2026-11-14T10:00:00Z" : null, vehicle: null, location: hasLoc ? { latitude: 1, longitude: 1, speedKph: 0, headingDeg: null, altitudeM: null, ignition: null, motion: null, recordedAt: "2026-11-14T10:00:00Z", receivedAt: "2026-11-14T10:00:00Z" } : null }) as FleetDevice;
+    ({ deviceId: id, model: null, name: id, deviceStatus: "active", connectivity, lastSeenAt: hasLoc ? (connectivity === "online" ? new Date().toISOString() : "2026-11-14T10:00:00Z") : null, vehicle: null, location: hasLoc ? { latitude: 1, longitude: 1, speedKph: 0, headingDeg: null, altitudeM: null, ignition: null, motion: null, recordedAt: "2026-11-14T10:00:00Z", receivedAt: "2026-11-14T10:00:00Z" } : null }) as FleetDevice;
   it("lists silent trackers by name", () => {
     const items = needsAttention([mk("A", "offline"), mk("B", "offline"), mk("C", "offline"), mk("D", "online")], (d) => d.deviceId);
     expect(items).toEqual([{ key: "offline", title: "3 vehicles not reporting", detail: "A, B and 1 more", count: 3 }]);

@@ -11,10 +11,11 @@ import { POST as createPOST } from "@/app/api/loads/route";
 import { POST as statusPOST } from "@/app/api/loads/[id]/status/route";
 import { GET as pwGET, PUT as pwPUT } from "@/app/api/loads/[id]/paperwork/route";
 import { POST as docPOST } from "@/app/api/loads/[id]/documents/route";
-import { DELETE as docDELETE, GET as docGET, PATCH as docPATCH } from "@/app/api/loads/[id]/documents/[docId]/route";
+import { DELETE as docDELETE, GET as docGET, PATCH as docPATCH, POST as docTicketPOST } from "@/app/api/loads/[id]/documents/[docId]/route";
 import { GET as packetGET, POST as packetPOST } from "@/app/api/loads/[id]/packet/route";
 import { GET as settingsGET, PUT as settingsPUT } from "@/app/api/organization/paperwork/route";
 import { GET as driverPwGET, POST as driverPwPOST } from "@/app/api/driver-app/loads/[id]/paperwork/route";
+import { DELETE as driverDocDELETE, GET as driverDocView, POST as driverDocTicket } from "@/app/api/driver-app/loads/[id]/paperwork/[docId]/route";
 import { GET as viewReceipt, POST as openReceipt } from "@/app/api/driver-app/loads/[id]/paperwork/receipts/[docId]/route";
 import { driverPhone } from "./driver-app-client";
 import { GET as lookupGET } from "@/app/api/drivers/lookup/route";
@@ -110,6 +111,16 @@ describe("load paperwork", () => {
     expect(ok.status).toBe(200);
     expect(Buffer.from(await ok.arrayBuffer()).equals(PNG)).toBe(true);
     expect((await docGET(req("GET", "", "other"), { params: Promise.resolve({ id: loadId, docId: doc.id }) })).status).toBe(404);
+    // The phone app opens it in its in-app browser with a short ticket (no session header there).
+    const dp = { params: Promise.resolve({ id: loadId, docId: doc.id }) };
+    expect((await docTicketPOST(req("POST", "", "other"), dp)).status).toBe(404);
+    const t = await docTicketPOST(req("POST", "", "dispatch"), dp);
+    expect(t.status).toBe(200);
+    const { ticket } = (await t.json()) as { ticket: string };
+    const viaTicket = await docGET(new Request(`${BASE}/api/loads/${loadId}/documents/${doc.id}?ticket=${ticket}`), dp);
+    expect(viaTicket.status).toBe(200);
+    expect(Buffer.from(await viaTicket.arrayBuffer()).equals(PNG)).toBe(true);
+    expect((await docGET(new Request(`${BASE}/x?ticket=${ticket}`), { params: Promise.resolve({ id: loadId, docId: "00000000-0000-4000-8000-000000000000" }) })).status).toBe(404);
   });
 
   it("the driver sends a scan from the app for their own load only", async () => {
@@ -127,6 +138,51 @@ describe("load paperwork", () => {
     expect(row!.driverId).not.toBeNull();
     // Someone else's load: the driver can't touch it.
     expect((await driverPwPOST(upload("/x", auth, { itemKey: "pickup_bol" }, PNG), p(loadId))).status).toBe(404);
+  });
+
+  it("before delivery the driver opens what they sent and takes back a wrong photo; never a company document or another load's file", async () => {
+    const [l] = await getDb().select().from(schema.loads).where(eq(schema.loads.reference, "PW-2"));
+    const id = l!.id;
+    const auth = { authorization: `Bearer ${phone.token}` };
+    const dp = (docId: string, load = id) => ({ params: Promise.resolve({ id: load, docId }) });
+    // A second, wrong photo to take back.
+    const sentNow = await driverPwPOST(upload("/x", auth, { itemKey: "delivery_pod", method: "camera" }, PNG, "blurry.png"), p(id));
+    expect(sentNow.status).toBe(201);
+    // The answer to an upload already lists what was sent, so the app shows View and Remove at once.
+    const afterUpload = (await sentNow.json()) as { items: { key: string; files: { id: string; mine: boolean }[] }[] };
+    expect(afterUpload.items.find((i) => i.key === "delivery_pod")!.files).toHaveLength(2);
+    expect(afterUpload.items.find((i) => i.key === "delivery_pod")!.files.every((f) => f.mine)).toBe(true);
+    const docs = await getDb().select().from(schema.loadDocuments).where(and(eq(schema.loadDocuments.loadId, id), isNull(schema.loadDocuments.deletedAt)));
+    expect(docs).toHaveLength(2);
+    const wrong = docs.find((d) => d.fileName === "blurry.png")!;
+    // Opens with a 90-second ticket (the viewer can't send the sign-in header).
+    const { ticket } = (await (await driverDocTicket(new Request(BASE, { method: "POST", headers: auth }), dp(wrong.id))).json()) as { ticket: string };
+    const view = await driverDocView(new Request(`${BASE}/x?ticket=${ticket}`), dp(wrong.id));
+    expect(view.status).toBe(200);
+    expect(view.headers.get("content-type")).toBe("image/png");
+    // The ticket is for that file only.
+    expect((await driverDocView(new Request(`${BASE}/x?ticket=${ticket}`), dp(docs.find((d) => d.id !== wrong.id)!.id))).status).toBe(404);
+    // A company document on the same load: the driver gets nothing.
+    const [office] = await getDb().insert(schema.loadDocuments).values({ organizationId: l!.organizationId, loadId: id, itemKey: "office_rate_con", stop: "office", fileKey: "x/y/z.pdf", contentType: "application/pdf", bytes: 10 }).returning();
+    expect((await driverDocTicket(new Request(BASE, { method: "POST", headers: auth }), dp(office!.id))).status).toBe(404);
+    expect((await driverDocDELETE(new Request(BASE, { method: "DELETE", headers: auth }), dp(office!.id))).status).toBe(404);
+    await getDb().delete(schema.loadDocuments).where(eq(schema.loadDocuments.id, office!.id));
+    // Another company's load: nothing.
+    expect((await driverDocDELETE(new Request(BASE, { method: "DELETE", headers: auth }), dp(wrong.id, loadId))).status).toBe(404);
+    // Takes the wrong one back; the good one stays, and the timeline notes it.
+    expect((await driverDocDELETE(new Request(BASE, { method: "DELETE", headers: auth }), dp(wrong.id))).status).toBe(200);
+    expect(await getDb().select().from(schema.loadDocuments).where(and(eq(schema.loadDocuments.loadId, id), isNull(schema.loadDocuments.deletedAt)))).toHaveLength(1);
+    expect((await driverDocDELETE(new Request(BASE, { method: "DELETE", headers: auth }), dp(wrong.id))).status).toBe(404);
+    // After delivery the paperwork is the company's record.
+    const keep = docs.find((d) => d.id !== wrong.id)!;
+    await getDb().update(schema.loads).set({ status: "delivered", endedAt: new Date() }).where(eq(schema.loads.id, id));
+    try {
+      const late = await driverDocDELETE(new Request(BASE, { method: "DELETE", headers: auth }), dp(keep.id));
+      expect(late.status).toBe(400);
+      expect(((await late.json()) as { error: { message: string } }).error.message).toMatch(/dispatcher/);
+    } finally {
+      await getDb().update(schema.loads).set({ status: l!.status, endedAt: l!.endedAt }).where(eq(schema.loads.id, id));
+    }
   });
 
   it("the packet is one PDF with every document and goes to the company's list", async () => {
@@ -152,6 +208,21 @@ describe("load paperwork", () => {
     expect((await send(["invalid"])).status).toBe(400);
     expect((await send(["Client@example.test", "client@example.test"])).status).toBe(200);
     expect(outbox.map(m => m.to)).toEqual(["client@example.test"]);
+  });
+
+  it("a double click sends the packet once (identical sends are refused for a moment); branded email", async () => {
+    outbox.length = 0;
+    const send = () => packetPOST(req("POST", "", "dispatch", { to: ["twice@example.test"] }), p(loadId));
+    const [a, b] = await Promise.all([send(), send()]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const refused = a.status === 409 ? a : b;
+    expect(((await refused.json()) as { error: { message: string } }).error.message).toMatch(/just sent/);
+    expect(outbox.map((m) => m.to)).toEqual(["twice@example.test"]);
+    expect(outbox[0]!.html).toMatch(/RIO GPS<\/p>\s*<h1/);
+    expect(outbox[0]!.html).toContain("Open the load in RIO GPS");
+    // Other addresses (or another part) are a different send and go at once.
+    expect((await packetPOST(req("POST", "", "dispatch", { to: ["third@example.test"] }), p(loadId))).status).toBe(200);
+    expect(outbox).toHaveLength(2);
   });
 
   it("limits repeated tracking emails per load without suppressing the alerts", async () => {
@@ -344,4 +415,49 @@ it("company documents (rate confirmation) are for the team only and join the pac
   const bolId = bol.items.find((i) => i.key === "pickup_bol")!.docs[0]!.id;
   expect((await docPATCH(req("PATCH", "", "dispatch", { includeInPacket: true }), { params: Promise.resolve({ id, docId: bolId }) })).status).toBe(404);
   expect((await docDELETE(req("DELETE", "", "dispatch"), at)).status).toBe(200);
+});
+
+it("sends one part of the packet: pickup only, delivery only, or chosen files", async () => {
+  const { PDFDocument } = await import("pdf-lib");
+  const created = (await (await createPOST(req("POST", "/api/loads", "dispatch", { reference: "PW-PARTS", driverPhone: "(416) 555-0133", pickup: PICKUP, delivery: DELIVERY }))).json()) as { id: string };
+  const id = created.id;
+  const h = { cookie: cookies.dispatch!, origin: BASE };
+  const add = async (itemKey: string) => (await (await docPOST(upload(`/api/loads/${id}/documents`, h, { itemKey }, PNG), p(id))).json()) as { items: { key: string; docs: { id: string }[] }[]; office?: { id: string }[] };
+  await add("pickup_bol");
+  await add("delivery_pod");
+  const office = await add("office_rate_con");
+  const rateCon = office.office![0]!.id;
+  const get = (q: string) => packetGET(new Request(`${BASE}/api/loads/${id}/packet${q}`, { headers: { cookie: cookies.dispatch! } }), p(id));
+  const pages = async (q: string) => {
+    const r = await get(q);
+    expect(r.status).toBe(200);
+    return { pages: (await PDFDocument.load(Buffer.from(await r.arrayBuffer()))).getPageCount(), file: r.headers.get("content-disposition") };
+  };
+  // Summary page plus that stop's documents; company documents stay out unless chosen.
+  expect(await pages("")).toMatchObject({ pages: 3 });
+  expect(await pages("?part=pickup")).toMatchObject({ pages: 2, file: expect.stringContaining("PW-PARTS-pickup.pdf") });
+  expect(await pages("?part=delivery")).toMatchObject({ pages: 2, file: expect.stringContaining("PW-PARTS-delivery.pdf") });
+  expect(await pages(`?part=custom&docs=${rateCon}`)).toMatchObject({ pages: 2 });
+  expect((await get("?part=custom")).status).toBe(400);
+  expect((await get("?part=oops")).status).toBe(400);
+  // Another company's load: 404 for any part.
+  expect((await packetGET(new Request(`${BASE}/x?part=pickup`, { headers: { cookie: cookies.other! } }), p(id))).status).toBe(404);
+
+  // Emailing one part: its own subject and file name; it doesn't count as the packet being sent.
+  outbox.length = 0;
+  const r = await packetPOST(req("POST", "", "dispatch", { to: ["customer@example.test"], part: "delivery" }), p(id));
+  expect(r.status).toBe(200);
+  expect(outbox).toHaveLength(1);
+  expect(outbox[0]!.subject).toBe("Load PW-PARTS: delivery paperwork");
+  expect(outbox[0]!.attachments![0]!.filename).toBe("PW-PARTS-delivery.pdf");
+  const [l] = await getDb().select({ at: schema.loads.packetSentAt }).from(schema.loads).where(eq(schema.loads.id, id));
+  expect(l!.at).toBeNull();
+  const ev = await getDb().select({ detail: schema.loadEvents.detail }).from(schema.loadEvents).where(and(eq(schema.loadEvents.loadId, id), eq(schema.loadEvents.type, "packet_sent")));
+  expect(ev[0]!.detail).toMatchObject({ part: "delivery", documents: 1 });
+
+  // A load with no delivery paperwork yet can't send that part.
+  const bare = (await (await createPOST(req("POST", "/api/loads", "dispatch", { reference: "PW-BARE", driverPhone: "(416) 555-0134", pickup: PICKUP, delivery: DELIVERY }))).json()) as { id: string };
+  const none = await packetPOST(req("POST", "", "dispatch", { to: ["customer@example.test"], part: "delivery" }), p(bare.id));
+  expect(none.status).toBe(400);
+  expect(JSON.stringify(await none.json())).toContain("No delivery paperwork on this load yet");
 });

@@ -1,7 +1,7 @@
 "use client";
 import { IdCard, Pencil } from "lucide-react";
 import Link from "next/link";
-import { useTime } from "@/components/app/time-context";
+import { useNow, useTime } from "@/components/app/time-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/cn";
@@ -9,10 +9,12 @@ import type { DriverRow } from "@/lib/drivers";
 import { DriverDocsCard } from "./[id]/driver-docs-card";
 
 /** Days until the licence expires (negative once expired), from a yyyy-mm-dd date. */
-export function licenseDays(d: string | null): number | null {
+export function licenseDays(d: string | null, today: string): number | null {
   if (!d) return null;
-  const end = new Date(`${d}T23:59:59`);
-  return Math.floor((end.getTime() - Date.now()) / 86_400_000);
+  // Calendar days between two YYYY-MM-DD keys. `today` is in the company's time zone, so the
+  // server (UTC) and the browser agree; parsing "…T23:59:59" as device-local time did not.
+  const diff = Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  return Number.isFinite(diff) ? diff : null;
 }
 
 /**
@@ -21,7 +23,8 @@ export function licenseDays(d: string | null): number | null {
  */
 export function LicenceDialog({ driver, docs, canEdit, onEdit, onClose }: { driver: DriverRow; docs: boolean; canEdit: boolean; onEdit: () => void; onClose: () => void }) {
   const t = useTime();
-  const days = licenseDays(driver.licenseExpiresOn);
+  const now = useNow();
+  const days = licenseDays(driver.licenseExpiresOn, t.dayKey(now));
   const when = driver.licenseExpiresOn ? t.date(`${driver.licenseExpiresOn}T12:00:00Z`) : null;
   const tone = days == null ? "muted" : days < 0 ? "danger" : days <= 30 ? "warning" : "success";
   const head = days == null ? (driver.licenseNumber ? "No expiry date on file" : "No licence on file") : days < 0 ? `Licence expired ${when}` : days <= 30 ? `Licence expires in ${days} day${days === 1 ? "" : "s"} · ${when}` : `Licence valid until ${when}`;

@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { NativeSyntheticEvent } from "react-native";
 import { styleUrl } from "../map/model";
 import { colors, isDark, themed } from "../theme";
+import { loadMapPoint } from "./brokerModel";
 import { loadState, type LoadSummary } from "./model";
 
 type Bounds = [number, number, number, number];
@@ -105,9 +106,9 @@ export function LoadsMap({ loads, selectedId, onSelect }: { loads: LoadSummary[]
     () => ({
       type: "FeatureCollection",
       features: loads.flatMap((l) => {
-        const p = l.lastPosition ?? (l.status === "invited" ? l.pickup : null);
-        if (!p) return [];
-        return [{ type: "Feature" as const, properties: { id: l.id, label: l.reference, color: TONE_HEX[loadState(l).tone], sel: l.id === selectedId ? 1 : 0 }, geometry: { type: "Point" as const, coordinates: [p.longitude, p.latitude] } }];
+        const at = loadMapPoint(l);
+        if (!at) return [];
+        return [{ type: "Feature" as const, properties: { id: l.id, label: l.reference, color: TONE_HEX[loadState(l).tone], sel: l.id === selectedId ? 1 : 0 }, geometry: { type: "Point" as const, coordinates: at } }];
       })
     }),
     [loads, selectedId]
@@ -118,6 +119,14 @@ export function LoadsMap({ loads, selectedId, onSelect }: { loads: LoadSummary[]
     if (ready) camera.current?.fitBounds(bounds, { padding: { top: 140, right: 80, bottom: 260, left: 80 }, duration: 0 });
   }, [ready, bounds]);
 
+  // The picked load: centre on its own dot from the data (the same last position its card describes),
+  // and follow it as new positions arrive.
+  const picked = selectedId ? loads.find((l) => l.id === selectedId) : undefined;
+  const pickedAt = picked ? loadMapPoint(picked) : null;
+  useEffect(() => {
+    if (ready && pickedAt) camera.current?.easeTo({ center: pickedAt, padding: { top: 140, right: 40, bottom: 300, left: 40 }, duration: 500 });
+  }, [ready, selectedId, pickedAt?.[0], pickedAt?.[1]]);
+
   // The map's own tap fires after a dot's tap; remember the dot so it doesn't clear the pick.
   const dotTapAt = useRef(0);
   const onPress = (e: NativeSyntheticEvent<PressEventWithFeatures>) => {
@@ -126,8 +135,6 @@ export function LoadsMap({ loads, selectedId, onSelect }: { loads: LoadSummary[]
     if (typeof id === "string") {
       dotTapAt.current = Date.now();
       onSelect(id);
-      const [lng, lat] = (f?.geometry as GeoJSON.Point | undefined)?.coordinates ?? [];
-      if (typeof lng === "number" && typeof lat === "number") camera.current?.easeTo({ center: [lng, lat], padding: { top: 140, right: 40, bottom: 300, left: 40 }, duration: 500 });
     }
   };
 
@@ -142,7 +149,7 @@ export function LoadsMap({ loads, selectedId, onSelect }: { loads: LoadSummary[]
         <Layer
           id="loads-label"
           type="symbol"
-          layout={{ "text-field": ["get", "label"], "text-size": 11, "text-font": ["Noto Sans Bold"], "text-offset": [0, 1.5], "text-anchor": "top", "text-allow-overlap": false }}
+          layout={{ "text-field": ["get", "label"], "text-size": 11, "text-font": ["Noto Sans Bold"], "text-offset": [0, 1.5], "text-anchor": "top", "text-allow-overlap": false, "symbol-sort-key": ["-", 1, ["get", "sel"]] }}
           paint={{ "text-color": isDark ? "#f1f3f6" : "#0f172a", "text-halo-color": isDark ? "#0d1117" : "#ffffff", "text-halo-width": 1.5 }}
         />
       </GeoJSONSource>

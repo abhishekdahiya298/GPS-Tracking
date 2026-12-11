@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { compassPoint, coordsText, countByFilter, displayName, fleetState, freshnessLine, hasStaleFix, selectDevices, sheetFacts, sheetHeadline, statusLine, timeAgo, vehicleFacts, type FleetDevice } from "./model";
+import { compassPoint, coordsText, countByFilter, displayName, fleetState, freshnessLine, hasStaleFix, selectDevices, sheetFacts, sheetHeadline, statusLine, timeAgo, untrackedVehicles, vehicleFacts, type FleetDevice } from "./model";
 
 const NOW = Date.parse("2026-10-09T12:00:00Z");
 const ago = (s: number) => new Date(NOW - s * 1000).toISOString();
@@ -37,12 +37,15 @@ describe("fleetState (must match the web app)", () => {
     expect(fleetState(device({ speed: 80, connectivity: "offline" }))).toBe("offline");
     expect(fleetState(device({ connectivity: "never_seen", location: null }))).toBe("never_seen");
     expect(fleetState(device({ connectivity: "offline", location: null }))).toBe("offline");
-    expect(fleetState(device({ connectivity: "online", location: null }))).toBe("never_seen");
+    // Reporting without a GPS position yet: Stopped like the website (core trackerLiveState), not "never seen".
+    expect(fleetState(device({ connectivity: "online", location: null }))).toBe("stopped");
+    expect(fleetState(device({ connectivity: "online", location: null, powerV: 0.3 }))).toBe("power_cut");
+    expect(fleetState(device({ connectivity: "never_seen", location: null, lastSeenAt: null }))).toBe("never_seen");
   });
   it("shows a silent trailer as parked (unhooked), not offline", () => {
     const trailer = { id: "t", name: "Trailer 7", licensePlate: null, type: "trailer" };
     expect(fleetState(device({ vehicle: trailer, connectivity: "offline" }))).toBe("parked");
-    expect(fleetState(device({ vehicle: trailer, connectivity: "offline", location: null }))).toBe("offline");
+    expect(fleetState(device({ vehicle: trailer, connectivity: "offline", location: null }))).toBe("parked");
     expect(fleetState(device({ vehicle: trailer, speed: 60 }))).toBe("moving");
     expect(statusLine(device({ vehicle: trailer, connectivity: "offline", lastSeenAt: ago(7200) }), fmt, NOW)).toBe("Unhooked · last seen 2 h ago");
   });
@@ -70,6 +73,12 @@ describe("list selection", () => {
     expect(selectDevices(fleet, "all", "abc").map((d) => d.deviceId)).toEqual(["b"]);
     expect(selectDevices(fleet, "all", "  SPARE ").map((d) => d.deviceId)).toEqual(["c"]);
     expect(selectDevices(fleet, "moving", "truck 10")).toEqual([]);
+  });
+  it("counts trackers only (core countFleet); a phone shows under All but no status chip", () => {
+    const phone = device({ deviceId: "p", vehicle: null, name: "Priya's phone", speed: 90, kind: "phone" });
+    expect(countByFilter([...fleet, phone])).toEqual({ all: 5, moving: 1, idle: 1, stopped: 2, offline: 1 });
+    expect(selectDevices([...fleet, phone], "all", "").map((d) => d.deviceId)).toContain("p");
+    expect(selectDevices([...fleet, phone], "moving", "").map((d) => d.deviceId)).toEqual(["b"]);
   });
   it("does not change the list it was given", () => {
     const before = fleet.map((d) => d.deviceId);
@@ -126,7 +135,7 @@ describe("vehicle card facts", () => {
 
   it("writes coordinates and freshness", () => {
     const d: FleetDevice = { ...base, vehicle: null, location: loc({}) };
-    expect(coordsText(d)).toBe("43.5132, -79.8821");
+    expect(coordsText(d)).toBe("Location received");
     expect(freshnessLine(d, Date.parse("2026-11-14T10:05:00Z"))).toBe("Updated 5 min ago");
     expect(freshnessLine({ ...d, connectivity: "offline", lastSeenAt: "2026-11-14T04:00:00Z" }, Date.parse("2026-11-14T10:00:00Z"))).toBe("Last seen 6 h ago");
   });
@@ -167,5 +176,51 @@ describe("online tracker with an old GPS position", () => {
     expect(hasStaleFix(device({ location: { ...device().location!, recordedAt: ago(55 * 60) } }), NOW)).toBe(false);
     expect(hasStaleFix({ ...backlog, connectivity: "offline" }, NOW)).toBe(false);
     expect(fleetState({ ...backlog, connectivity: "offline" }, NOW)).toBe("offline");
+  });
+});
+
+it("shows Power cut for a truck whose power to the tracker is gone", () => {
+  const at = new Date().toISOString();
+  const loc = { latitude: 43, longitude: -79, speedKph: 0, headingDeg: null, altitudeM: null, ignition: false, motion: false, recordedAt: at, receivedAt: at };
+  const truck = { id: "v", name: "T1", licensePlate: null, type: "truck" };
+  expect(fleetState({ connectivity: "online", location: loc, vehicle: truck, powerV: 5.7 })).toBe("power_cut");
+  expect(fleetState({ connectivity: "offline", location: loc, vehicle: truck, powerV: 0 })).toBe("power_cut");
+  expect(fleetState({ connectivity: "online", location: loc, vehicle: truck, powerV: 12.6 })).toBe("stopped");
+  expect(fleetState({ connectivity: "online", location: { ...loc, speedKph: 60 }, vehicle: truck, powerV: 5 })).toBe("moving");
+  // A trailer has no power of its own: never Power cut.
+  expect(fleetState({ connectivity: "offline", location: loc, vehicle: { ...truck, type: "trailer" }, powerV: 0 })).toBe("parked");
+  // Older servers send no voltage.
+  expect(fleetState({ connectivity: "offline", location: loc, vehicle: truck })).toBe("offline");
+});
+
+it("follows the website: a driving truck silent 15 min is No signal; a parked fix stays true", () => {
+  const now = Date.parse("2026-12-09T18:00:00Z");
+  const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+  const truck = { id: "v", name: "T", licensePlate: null, type: "truck" };
+  const loc = (speedKph: number, min: number) => ({ latitude: 43, longitude: -79, speedKph, headingDeg: null, altitudeM: null, ignition: speedKph > 0, motion: null, recordedAt: ago(min), receivedAt: ago(min) });
+  expect(fleetState({ connectivity: "online", lastSeenAt: ago(20), location: loc(90, 20), vehicle: truck }, now)).toBe("offline");
+  expect(fleetState({ connectivity: "online", lastSeenAt: ago(5), location: loc(90, 5), vehicle: truck }, now)).toBe("moving");
+  const parked = { connectivity: "online" as const, lastSeenAt: ago(10), location: loc(0, 180), vehicle: truck };
+  expect(fleetState(parked, now)).toBe("stopped");
+  expect(hasStaleFix(parked, now)).toBe(false);
+});
+
+describe("vehicles with no tracker", () => {
+  const dev = (vehicleId: string) => ({ deviceId: `d-${vehicleId}`, model: null, name: null, deviceStatus: "active", vehicle: { id: vehicleId, name: "x", licensePlate: null, type: "truck" }, connectivity: "online" as const, lastSeenAt: null, location: null });
+  const list = [
+    { id: "1", name: "Truck 10", licensePlate: "ABC 123", type: "truck", devices: [{ id: "t1" }] },
+    { id: "2", name: "Truck 9", licensePlate: null, type: "truck", devices: [] },
+    { id: "3", name: "Trailer 2", licensePlate: "TRL 2", type: "trailer" },
+    { id: "4", name: "Truck 11", licensePlate: null, type: "truck", devices: [] },
+    { id: "5", name: "Old truck", licensePlate: null, type: "truck", devices: [], status: "inactive" }
+  ];
+  it("lists the vehicles with no tracker and nothing on the map, A to Z", () => {
+    expect(untrackedVehicles(list, []).map((v) => v.name)).toEqual(["Trailer 2", "Truck 9", "Truck 11"]);
+  });
+  it("leaves out a vehicle followed by its driver's phone", () => {
+    expect(untrackedVehicles(list, [dev("4")]).map((v) => v.id)).toEqual(["3", "2"]);
+  });
+  it("searches by name or plate", () => {
+    expect(untrackedVehicles(list, [], "trl").map((v) => v.id)).toEqual(["3"]);
   });
 });

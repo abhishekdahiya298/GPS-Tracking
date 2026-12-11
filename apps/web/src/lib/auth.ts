@@ -8,6 +8,7 @@ import { writeAudit } from "./audit";
 import { isEmailEnabled, passwordResetEmail, sendEmail } from "./email";
 import { logger } from "./logger";
 import { getServerEnv } from "./env";
+import { PASSWORD_RESET_LIMITS, allowPasswordResetFor } from "./password-reset-limit";
 
 const SEVEN_DAYS = 60 * 60 * 24 * 7;
 const ONE_DAY = 60 * 60 * 24;
@@ -90,7 +91,8 @@ function buildAuth() {
       max: 100,
       customRules: {
         "/sign-in/email": { window: 60, max: 5 },
-        "/request-password-reset": { window: 300, max: 3 },
+        // Per IP; the per-email limit is the before-hook below.
+        "/request-password-reset": PASSWORD_RESET_LIMITS.perIp,
         "/reset-password": { window: 300, max: 5 },
         "/two-factor/verify-totp": { window: 60, max: 5 },
         "/two-factor/verify-backup-code": { window: 60, max: 5 }
@@ -135,6 +137,14 @@ function buildAuth() {
       }
     },
     hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/request-password-reset" && typeof ctx.body?.email === "string" && ctx.body.email.trim()) {
+          // Same answer for every address (no account enumeration): the limit is on the address typed.
+          if (!(await allowPasswordResetFor(ctx.body.email))) {
+            throw new APIError("TOO_MANY_REQUESTS", { message: "Too many reset requests for this email. Wait 15 minutes and try again." });
+          }
+        }
+      }),
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path === "/change-password" && !(ctx.context.returned instanceof APIError) && ctx.context.session) {
           await writeAudit({

@@ -242,6 +242,63 @@ describe("load alerts", () => {
     expect(outbox.some((m) => m.subject === "RIO GPS alert: Load V-300 is running late")).toBe(true);
   });
 
+  it("late, then missed: one company alert and one driver push per stop (2026-12-10, load 4903116-1)", async () => {
+    const db = getDb();
+    const [drv] = await db.insert(schema.drivers).values({ organizationId: orgA, name: "Gurpreet", phone: "+14165550188", vehicleId: vehA, appLink: "active" }).returning();
+    await db.insert(schema.driverAppSessions).values({ driverId: drv!.id, organizationId: orgA, tokenHash: "g".repeat(64), pushToken: "ExponentPushToken[gurpreetgurpreet]" });
+    // A revoked phone hears nothing.
+    await db.insert(schema.driverAppSessions).values({ driverId: drv!.id, organizationId: orgA, tokenHash: "h".repeat(64), pushToken: "ExponentPushToken[oldphoneoldphone]", revokedAt: new Date() });
+    const sentTo = (title: string) => pushed.filter((m) => m.title === title);
+    try {
+      // Running late (ETA past the appointment): alert + push once.
+      const soon = { ...DELIVERY, appointmentAt: new Date(Date.now() + 60 * 60_000).toISOString() };
+      const late = await create({ reference: "V-400", trackingMode: "vehicle", vehicleId: vehA, pickup: PICKUP, delivery: soon });
+      await drive(IMEI, north(PICKUP, 0), 0);
+      await drive(IMEI, north(PICKUP, 5_000));
+      await runLoadChecks();
+      await runLoadChecks();
+      expect((await alertsOf(late.json.id)).filter((e) => e.type === "load_late")).toHaveLength(1);
+      expect(sentTo("Load V-400: running late")).toHaveLength(1);
+      expect(sentTo("Load V-400: running late")[0]!.body).toMatch(/^Delivery appointment at \d{1,2}:\d{2} [AP]M E[SD]T — you're running about .+ late\. Call dispatch if needed\.$/);
+      // The appointment then passes: still one alert and one push for that stop.
+      await runLoadChecks(new Date(Date.now() + 3 * 60 * 60_000));
+      expect((await alertsOf(late.json.id)).filter((e) => e.type === "load_late")).toHaveLength(1);
+      expect(pushed.filter((m) => m.title.startsWith("Load V-400:"))).toHaveLength(1);
+
+      // Missed with no ETA (the last position is old): Late on the list, one alert, one push.
+      const missed = await create({ reference: "V-401", trackingMode: "vehicle", vehicleId: vehA, pickup: PICKUP, delivery: soon });
+      await drive(IMEI, north(PICKUP, 0), 0);
+      await drive(IMEI, north(PICKUP, 5_000));
+      await db.update(schema.loads).set({ deliveryAppointmentAt: new Date(Date.now() - 60 * 60_000), lastPositionAt: new Date(Date.now() - 13 * 60 * 60_000), lateAlertTarget: null }).where(eq(schema.loads.id, missed.json.id));
+      pushed = [];
+      outbox = [];
+      await runLoadChecks();
+      await runLoadChecks();
+      const alerts = (await alertsOf(missed.json.id)).filter((e) => e.type === "load_late");
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]!.details).toMatchObject({ reference: "V-401", target: "delivery", missed: true, minutesAgo: 60, timeZone: "America/Toronto" });
+      expect(sentTo("Load V-401: appointment missed")).toHaveLength(1);
+      expect(sentTo("Load V-401: appointment missed")[0]!.body).toContain("you're running about 1 h late");
+      expect(outbox.filter((m) => m.subject === "RIO GPS alert: Load V-401 missed its delivery appointment").length).toBeGreaterThan(0);
+      const d = (await (await loadGET(req("GET", `/api/loads/${missed.json.id}`, "dispatch"), p(missed.json.id))).json()) as { status: string; eta: unknown; appointment: { state: string; kind: string; minutesAgo: number } | null };
+      expect(d.status).toBe("in_transit");
+      expect(d.eta).toBeNull();
+      expect(d.appointment).toMatchObject({ state: "missed", kind: "delivery", minutesAgo: 60 });
+    } finally {
+      await db.delete(schema.drivers).where(eq(schema.drivers.id, drv!.id));
+    }
+  });
+
+  it("a missed appointment long ago pages nobody (an old open load)", async () => {
+    const db = getDb();
+    const { json } = await create({ reference: "V-402", trackingMode: "vehicle", vehicleId: vehA, pickup: PICKUP, delivery: { ...DELIVERY, appointmentAt: new Date(Date.now() + 60 * 60_000).toISOString() } });
+    await db.update(schema.loads).set({ status: "in_transit", stopIndex: 1, deliveryAppointmentAt: new Date(Date.now() - 3 * 24 * 60 * 60_000), lastPositionAt: new Date(Date.now() - 20 * 60 * 60_000), lateAlertTarget: null }).where(eq(schema.loads.id, json.id));
+    await runLoadChecks();
+    expect((await alertsOf(json.id)).filter((e) => e.type === "load_late")).toHaveLength(0);
+    const d = (await (await loadGET(req("GET", `/api/loads/${json.id}`, "dispatch"), p(json.id))).json()) as { appointment: { state: string } | null };
+    expect(d.appointment?.state).toBe("missed");
+  });
+
   it("load alerts show in the organization's alerts only", async () => {
     const n = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.alertEvents).where(and(eq(schema.alertEvents.type, "load_arrived"), sql`${schema.alertEvents.organizationId} <> ${orgA}`));
     expect(n[0]!.n).toBe(0);

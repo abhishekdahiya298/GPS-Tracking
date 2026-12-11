@@ -1,11 +1,16 @@
-import { Stack, useFocusEffect } from "expo-router";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { API_BASE_URL } from "@/config";
 import { driverApi } from "@/driver/api";
+import { expiryLabel } from "@/driver/model";
 import { driverStyles as ds } from "@/driver/parts";
+import { ServiceRecords } from "@/docs/ServiceRecords";
 import { colors, radius, space } from "@/theme";
+
+/** Expired red, expiring soon amber, otherwise the normal grey (read at render time: it follows light/dark). */
+const expiryInk = (tone: "good" | "warn" | "bad" | "neutral") => (tone === "bad" ? colors.danger : tone === "warn" ? colors.warning : colors.mutedForeground);
 
 type VehiclePaperwork = {
   id: string;
@@ -19,6 +24,9 @@ export default function TruckDocumentsScreen() {
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const router = useRouter();
+  // Read the service records again each time the screen comes back (after adding one).
+  const [seen, setSeen] = useState(0);
 
   const refresh = useCallback(async (isCurrent: () => boolean = () => true) => {
     setLoading(true);
@@ -38,6 +46,7 @@ export default function TruckDocumentsScreen() {
 
   useFocusEffect(useCallback(() => {
     let current = true;
+    setSeen((n) => n + 1);
     setAssignments(null);
     void refresh(() => current);
     return () => { current = false; };
@@ -71,11 +80,19 @@ export default function TruckDocumentsScreen() {
               style={{ flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background }}>
               <View style={{ flex: 1, gap: 3 }}>
                 <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 16 }}>{doc.title}</Text>
-                <Text style={ds.sub}>{doc.category}{doc.expiresOn ? ` · Expires ${doc.expiresOn}` : ""}</Text>
+                <Text style={ds.sub}>
+                  {doc.category}
+                  {doc.expiresOn ? (
+                    // Same words and colours as the driver's own documents: Expired, Expires in N days, Valid until.
+                    <Text style={{ color: expiryInk(expiryLabel(doc.expiresOn).tone), fontWeight: expiryLabel(doc.expiresOn).tone === "good" ? "400" : "700" }}> · {expiryLabel(doc.expiresOn).label}</Text>
+                  ) : null}
+                </Text>
               </View>
               {opening === doc.id ? <ActivityIndicator color={colors.primary} /> : <Text style={{ color: colors.primary, fontWeight: "700" }}>View</Text>}
             </Pressable>
           ))}
+          <Text style={ds.sub}>Registration, insurance and permits are added by your company. You can add repairs, services and receipts below.</Text>
+          <ServiceRecords side="driver" vehicleId={vehicle.id} canAdd canRemoveAny={false} refreshKey={seen} onAdd={() => router.push({ pathname: "/driver/truck-service", params: { id: vehicle.id, name: vehicle.name } })} />
         </View>
       ))}
     </ScrollView>

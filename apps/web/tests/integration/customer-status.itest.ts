@@ -188,4 +188,17 @@ describe("platform console read models", () => {
     expect(a.items.map((r) => r.action)).toEqual(["customer.restored", "customer.archived", "customer.suspended"]);
     expect(a.items.every((r) => r.actorIsPlatform && r.customerName === "Acme Freight")).toBe(true);
   });
+
+  it("the hidden RIO GPS drivers company is not counted as a customer on the overview or the list", async () => {
+    const before = await getPlatformOverview(3900);
+    const listBefore = await listCustomersPage(CustomerListQuery.parse({}));
+    const { driversOrgId } = await import("@/lib/driver-loads");
+    await driversOrgId();
+    const after = await getPlatformOverview(3900);
+    const listAfter = await listCustomersPage(CustomerListQuery.parse({}));
+    expect(after.customers).toEqual(before.customers);
+    expect(after.recentCustomers.map((c) => c.name)).not.toContain("RIO GPS drivers");
+    expect(listAfter.counts).toEqual(listBefore.counts);
+    expect(after.customers.active).toBe(listAfter.counts.current - after.customers.suspended);
+  });
 });

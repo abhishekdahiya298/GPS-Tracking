@@ -19,6 +19,6 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const q = parseListQuery(CustomerListQuery, sp);
   const hideDemo = await hideDemoAccounts();
   const [data, plans] = await Promise.all([listCustomersPage(q, hideDemo), listPlans()]);
-  const options = plans.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, summary: termsSummary(p).join(" · ") }));
+  const options = plans.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, summary: termsSummary(p).join(" · "), menu: p.menu, monthlyFeeCents: p.monthlyFeeCents, lockedFeatures: p.lockedFeatures }));
   return <CustomersView data={data} query={q} hideDemo={hideDemo} startCreating={sp.new === "1"} plans={options} />;
 }

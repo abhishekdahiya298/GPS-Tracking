@@ -2,7 +2,7 @@ import "./setup-env";
 import { closeDb, getDb, schema } from "@rio-gps/db";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { driverStatus } from "@rio-gps/core/driver-status";
+import { driverStatus, noSignalReason } from "@rio-gps/core/driver-status";
 import { DriverListQuery, listDriversPage } from "@/lib/drivers";
 import { ingestPosition } from "@/lib/ingest";
 
@@ -55,7 +55,7 @@ beforeAll(async () => {
   await db.update(schema.gpsDevices).set({ lastSeenAt: new Date(now - 1440 * MIN) }).where(sql`id = ${trackerC}`);
   const [c] = await db.insert(schema.drivers).values({ organizationId: orgId, name: "Driver C", vehicleId: ids.truckC }).returning();
   ids.driverC = c!.id;
-  await db.insert(schema.driverAppStatus).values({ driverId: c!.id, organizationId: orgId, signedIn: true, lastReportAt: new Date(now - 240 * MIN) });
+  await db.insert(schema.driverAppStatus).values({ driverId: c!.id, organizationId: orgId, signedIn: true, lastReportAt: new Date(now - 240 * MIN), permission: "always", platform: "ios", batteryPct: 65, charging: false });
 });
 afterAll(async () => {
   await closeDb();
@@ -84,8 +84,15 @@ describe("Drivers page status follows a reporting truck tracker", () => {
     // C: tracker silent → no live truck; the quiet phone makes it No signal.
     expect(c!.vehicle?.live).toBeNull();
     expect(statusOf(c!)).toMatchObject({ key: "no_signal", source: "phone" });
+    // The row carries what the phone last said, so the page can explain the silence.
+    expect(c!.app).toMatchObject({ permission: "always", platform: "ios", batteryPct: 65 });
+    expect(noSignalReason({ permission: c!.app.permission, batteryPct: c!.app.batteryPct, charging: c!.app.charging, platform: c!.app.platform, lastSpeedKph: c!.app.speedKph }).action).toContain("swiped closed");
 
     // The Driving tile counts the truck that is driving.
     expect(page.counts.driving).toBe(1);
+    // The tile and the "Driving" filter agree with the rows' own rule (driverStatus).
+    expect(page.counts.driving).toBe(page.items.filter((d) => statusOf(d).key === "driving").length);
+    const driving = await listDriversPage(orgId, DriverListQuery.parse({ state: "driving", sort: "name" }));
+    expect(driving.items.map((d) => d.name)).toEqual(["Driver B"]);
   });
 });

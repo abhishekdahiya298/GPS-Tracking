@@ -1,4 +1,5 @@
 import type { Units } from "@rio-gps/core/units";
+import { lateAlertWords } from "@rio-gps/core/appointments";
 import type { StatusTone } from "@/components/app/status-badge";
 import type { AlertEventDto } from "@/lib/alerts";
 
@@ -43,8 +44,11 @@ export function describeAlert(e: AlertEventDto, u: Units): string {
   const load = typeof d.reference === "string" ? `Load ${d.reference}` : null;
   const who = load ?? e.vehicleName ?? "A device";
   switch (e.type) {
-    case "load_late":
-      return `${who} is running about ${String(d.lateByMinutes)} min late for ${String(d.target ?? "its stop")}`;
+    case "load_late": {
+      // In the stop's own zone: "Load 4903116-1: Missed the delivery appointment at 10:30 AM EST · 1 h 12 min ago".
+      const words = lateAlertWords(d, e.occurredAt);
+      return words ? `${who}: ${words}` : `${who} is running late`;
+    }
     case "load_no_signal":
       return `${who}: no location for ${String(d.minutes ?? 30)} min`;
     case "load_paused":
@@ -81,3 +85,14 @@ export function alertMapHref(e: AlertEventDto): string | null {
   const t = Date.parse(e.occurredAt);
   return `/map?${new URLSearchParams({ device: e.deviceId, from: new Date(t - 15 * 60_000).toISOString(), to: new Date(t + 15 * 60_000).toISOString() })}`;
 }
+
+/**
+ * "Seen" is shared by the whole company (one person marking alerts seen clears them for everyone),
+ * so the page says so instead of "since you last looked".
+ */
+export const SEEN_COPY = {
+  button: "Mark all as seen for the team",
+  done: "All alerts marked as seen for your team.",
+  doneOne: "Alert marked as seen for your team.",
+  newCount: (n: number) => `${n} new ${n === 1 ? "alert" : "alerts"} not yet marked as seen by your team`
+};

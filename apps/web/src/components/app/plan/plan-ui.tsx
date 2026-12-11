@@ -33,7 +33,7 @@ const NEED_LABEL: Record<Need, string> = {
   team: "More team members"
 };
 const LIMIT_NEED: Partial<Record<LimitKey, Need>> = { vehicles: "more_vehicles", drivers: "more_vehicles", members: "team", loadsPerMonth: "loads", trackers: "gps_trackers" };
-const needFor = (feature: string): Need | null => ((NEEDS as readonly string[]).includes(feature) ? (feature as Need) : feature === "emailed_reports" ? "reports" : null);
+const needFor = (feature: string): Need | null => ((NEEDS as readonly string[]).includes(feature) ? (feature as Need) : feature === "emailed_reports" ? "reports" : feature === "gps" ? "gps_trackers" : null);
 
 /**
  * Mounted once in the app frame: provides the plan to every screen, and opens the right dialog

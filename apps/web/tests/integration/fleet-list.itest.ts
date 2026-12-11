@@ -156,6 +156,9 @@ describe("vehicles list (server-side)", () => {
         await db.update(schema.currentLocations).set({ speedKph: speed, ignition, recordedAt, rawPayload: { externalPowerV: power } }).where(eq(schema.currentLocations.deviceId, dev!.id));
         const d = await json(await get((r) => vehicleGET(r, { params: Promise.resolve({ id: vid["Truck 02"]! }) }), "/", "viewer"));
         got.push(d.state);
+        // GPS devices (and the console) use the same SQL: the tracker's row says the same.
+        const devs = await json(await get(devicesGET, "/api/devices?pageSize=100", "admin"));
+        expect([type, seen, speed, power, devs.items.find((x: { vehicle: { name: string } | null }) => x.vehicle?.name === "Truck 02").state]).toEqual([type, seen, speed, power, d.state]);
         // The SQL and the shared rule must give the same answer for every case.
         expect([type, seen, speed, power, d.state]).toEqual([type, seen, speed, power, vehicleLiveState({ towed: type === "trailer", lastSeenAt: new Date(now - seen * min), fix: { recordedAt, speedKph: speed, ignition }, powerV: typeof power === "number" ? power : null }, now, 16_200)]);
       }
@@ -269,7 +272,12 @@ describe("devices list (server-side)", () => {
   it("filters unassigned and counts states", async () => {
     const r = await json(await get(devicesGET, "/api/devices?page=1", "admin"));
     expect(r.total).toBe(4);
-    expect(r.counts).toMatchObject({ all: 4, online: 2, never_seen: 2, unassigned: 1 });
+    expect(r.counts).toMatchObject({ all: 4, never_seen: 2, unassigned: 1 });
+    // Live statuses like Vehicles; "online" (old links) still lists the reporting trackers.
+    expect((r.counts.moving ?? 0) + (r.counts.idle ?? 0) + (r.counts.stopped ?? 0)).toBe(2);
+    const online = await json(await get(devicesGET, "/api/devices?state=online", "admin"));
+    expect(online.total).toBe(2);
+    expect(online.items.every((d: { state: string }) => ["moving", "idle", "stopped"].includes(d.state))).toBe(true);
     const un = await json(await get(devicesGET, "/api/devices?state=unassigned", "admin"));
     expect(un.items.map((d: { name: string }) => d.name)).toEqual(["Spare"]);
   });

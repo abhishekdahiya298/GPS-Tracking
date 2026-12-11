@@ -1,3 +1,4 @@
+import { latinDigits } from "@rio-gps/core/digits";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -62,7 +63,7 @@ export default function SignupCode() {
         {sentTo.email ? <Sent icon="mail-outline" text={sentTo.email} /> : null}
         {sentTo.phone && !phoneCheck ? <Sent icon="chatbubble-outline" text={sentTo.phone} /> : null}
       </View>
-      <Field label="Enter the code" icon="keypad-outline" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" autoFocus maxLength={6} returnKeyType="done" onSubmitEditing={() => verify()} style={styles.code} />
+      <Field label="Enter the code" icon="keypad-outline" value={code} onChangeText={(v) => setCode(latinDigits(v).replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" autoFocus maxLength={6} returnKeyType="done" onSubmitEditing={() => verify()} style={styles.code} />
       <View style={styles.row}>
         <Text style={styles.muted}>{wait > 0 ? `Didn't get it? Resend in 0:${String(wait).padStart(2, "0")}` : "Didn't get it?"}</Text>
         {wait > 0 ? null : (

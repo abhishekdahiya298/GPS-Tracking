@@ -27,7 +27,7 @@ import { DriverAvatar } from "../drivers/drivers-view";
 import { AssignLoadDialog } from "../drivers/assign-load-dialog";
 import { NewLoadDialog } from "../loads/new-load-dialog";
 import { ChangeDriverDialog, LoadQuickView, ProgressLine, progress, StopsTimeline } from "../loads/load-popups";
-import { LOAD_STATUS_META, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, loadStatusLabel, shortPlace } from "@/lib/load-meta";
 
 type DFilter = "all" | "driving" | "stopped" | "no_signal" | "location_off" | "no_app";
 interface Row {
@@ -232,7 +232,19 @@ export function DriversMapPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [selected, quick, assign, ask]);
 
-  const dockHost = map?.getContainer().parentElement ?? null;
+  // The driver's details open in the list column, so the map stays in full view with the driver on it.
+  // Over the map only on phones (the list is a bottom sheet there) or when the list is hidden.
+  const [listHost, setListHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const find = () => {
+      const el = document.querySelector<HTMLElement>("[data-map-list]");
+      setListHost(el && el.offsetParent !== null && window.matchMedia("(min-width: 768px)").matches ? el : null);
+    };
+    find();
+    window.addEventListener("resize", find);
+    return () => window.removeEventListener("resize", find);
+  }, [selected]);
+  const dockHost = listHost ?? map?.getContainer().parentElement ?? null;
 
   return (
     <>
@@ -317,6 +329,7 @@ export function DriversMapPanel({
         dockHost &&
         createPortal(
           <DriverDock
+            inList={!!listHost}
             r={sel}
             info={sel.d.vehicle ? vehicleInfo[sel.d.vehicle.id] : undefined}
             position={selIndex >= 0 ? `${selIndex + 1} of ${shown.length} drivers` : null}
@@ -408,7 +421,7 @@ function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }
   const u = useUnits();
   const t = useTime();
   const p = progress(load);
-  const late = load.eta?.late;
+  const late = isLoadLate(load);
   const pw = load.paperwork;
   return (
     <button
@@ -423,9 +436,9 @@ function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }
       <span className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
         <Package className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
         <b className="truncate">{load.reference}</b>
-        <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-2xs font-bold text-primary">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
+        <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-2xs font-bold text-primary">{loadStatusLabel(load)}</span>
         <span className={cn("ml-auto shrink-0 text-2xs font-bold", late ? "text-danger" : "text-success")}>
-          {load.eta ? (late && load.eta.lateByMinutes ? `${fmtLate(load.eta.lateByMinutes)} late` : `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}`) : ""}
+          {load.appointment?.state === "missed" ? "Missed appt" : load.eta ? (late && load.eta.lateByMinutes ? `${fmtLate(load.eta.lateByMinutes)} late` : `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}`) : ""}
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-xs">
@@ -604,7 +617,7 @@ function useToday(deviceId: string | null): Today | null | "off" {
   return v;
 }
 
-function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLoad, onAssign, onNewLoad, onChangeDriver, onAsk }: { r: Row; info?: VehicleInfo; position: string | null; canLoads: boolean; onPrev: () => void; onNext: () => void; onClose: () => void; onLoad: (l: LoadSummaryDto) => void; onAssign: () => void; onNewLoad: () => void; onChangeDriver: (l: LoadSummaryDto) => void; onAsk: () => void }) {
+function DriverDock({ inList, r, info, position, canLoads, onPrev, onNext, onClose, onLoad, onAssign, onNewLoad, onChangeDriver, onAsk }: { /** Shown in the list column (map stays clear) instead of floating over the map. */ inList?: boolean; r: Row; info?: VehicleInfo; position: string | null; canLoads: boolean; onPrev: () => void; onNext: () => void; onClose: () => void; onLoad: (l: LoadSummaryDto) => void; onAssign: () => void; onNewLoad: () => void; onChangeDriver: (l: LoadSummaryDto) => void; onAsk: () => void }) {
   const u = useUnits();
   const t = useTime();
   const { d, loc, driving, speed } = r;
@@ -617,7 +630,13 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
   from.setHours(0, 0, 0, 0);
   const load = d.load;
   return (
-    <aside aria-label={`${d.name}: driver details`} className="absolute bottom-3 right-3 top-[68px] z-20 flex w-[380px] max-w-[calc(100%-24px)] animate-in flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-pop slide-in-from-right-4">
+    <aside
+      aria-label={`${d.name}: driver details`}
+      className={cn(
+        "absolute z-20 flex animate-in flex-col overflow-hidden bg-background",
+        inList ? "inset-0 slide-in-from-left-4" : "bottom-3 right-3 top-[68px] w-[380px] max-w-[calc(100%-24px)] rounded-2xl border border-border shadow-pop slide-in-from-right-4"
+      )}
+    >
       <div className="border-b border-border bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-primary)_8%,var(--color-background)),var(--color-background))] px-4 pb-3 pt-3.5">
         <div className="flex items-start gap-3">
           <span className="relative">
@@ -677,7 +696,7 @@ function DriverDock({ r, info, position, canLoads, onPrev, onNext, onClose, onLo
                 <Button variant="link" size="text" onClick={() => onLoad(load)} className="text-base font-bold">
                   {load.reference}
                 </Button>
-                <span className="rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">{LOAD_STATUS_META[load.status]?.label ?? load.status}</span>
+                <span className="rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">{loadStatusLabel(load)}</span>
                 {load.eta && <span className={cn("ml-auto text-xs font-bold", load.eta.late ? "text-danger" : "text-success")}>ETA {stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}</span>}
               </div>
               <StopsTimeline load={load} />

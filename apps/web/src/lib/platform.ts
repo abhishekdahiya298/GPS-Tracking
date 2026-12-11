@@ -1,7 +1,9 @@
 import { getDb } from "@rio-gps/db";
 import { sql } from "drizzle-orm";
+import { customerScope } from "./customer-scope";
 import { z } from "zod";
 import type { OrganizationStatus } from "./organization-status";
+import { trackerStateSql, type DeviceState } from "./fleet-list";
 
 /**
  * Read models for the platform console (platform admins only; callers check isSuperAdmin).
@@ -36,7 +38,8 @@ export async function getPlatformOverview(onlineThresholdSeconds: number, now = 
   const db = getDb();
   const at = now.toISOString();
   // "Hide demo accounts": leave demo / test customers out of every number below.
-  const nd = hideDemo ? sql`not o.is_demo` : sql`true`;
+  // The hidden "RIO GPS drivers" company is never counted as a customer (same rule as the customer list).
+  const nd = customerScope(hideDemo);
   const [[cust], [trk], [usr], [misc], attentionRows, recent, [inv]] = await Promise.all([
     db.execute<{ active: number; suspended: number; archived: number; new30: number }>(sql`
       select count(*) filter (where status = 'active')::int as active,
@@ -141,6 +144,8 @@ export interface PlatformTrackerRow {
   /** null = in RIO's stock. */
   customer: { id: string; name: string; status: OrganizationStatus; isDemo: boolean } | null;
   vehicleName: string | null;
+  /** The customer's live status for this tracker: the same rule as Vehicles, GPS devices and the map. Null in stock. */
+  liveState: DeviceState | null;
   sim: { id: string; iccid: string; msisdn: string | null; status: string; carrier: string | null } | null;
 }
 
@@ -155,11 +160,13 @@ export async function listPlatformTrackers(q: PlatformTrackerQuery, onlineThresh
     ? sql`and (coalesce(d.name, '') ilike ${likeP(q.search)} or coalesce(d.model, '') ilike ${likeP(q.search)} or coalesce(d.serial_number, '') ilike ${likeP(q.search)} or coalesce(o.name, '') ilike ${likeP(q.search)}${digits})`
     : sql``;
   const deployed = sql`d.organization_id is not null`;
+  const liveStateSql = trackerStateSql(sql`va.type`, now, onlineThresholdSeconds);
   const stateWhere = {
     all: sql`true`,
     stock: sql`d.organization_id is null and d.status <> 'retired'`,
     deployed,
-    online: sql`${deployed} and d.status = 'active' and d.last_seen_at > ${at}::timestamptz - make_interval(secs => ${onlineThresholdSeconds})`,
+    // Reporting now, by the shared status rule (not just "seen lately").
+    online: sql`${deployed} and (${liveStateSql}) in ('moving', 'idle', 'stopped')`,
     silent: sql`${deployed} and d.status = 'active' and d.last_seen_at <= ${at}::timestamptz - interval '24 hours'`,
     never: sql`${deployed} and d.status = 'active' and d.last_seen_at is null`,
     nosim: sql`d.status <> 'retired' and s.id is null`,
@@ -176,6 +183,9 @@ export async function listPlatformTrackers(q: PlatformTrackerQuery, onlineThresh
   }[q.sort];
   const forCustomer = q.customer ? sql`and d.organization_id = ${q.customer}` : sql``;
   const base = sql`from gps_devices d left join organizations o on o.id = d.organization_id left join sim_cards s on s.device_id = d.id
+    left join lateral (select v.name, v.type from device_assignments a join vehicles v on v.id = a.vehicle_id and v.organization_id = a.organization_id
+       where a.device_id = d.id and a.organization_id = d.organization_id and a.unassigned_at is null limit 1) va on true
+    left join current_locations cl on cl.device_id = d.id
     where d.kind = 'tracker' and (o.id is null or o.status <> 'archived') ${search} ${forCustomer}`;
   const db = getDb();
   const [rows, counts, customers] = await Promise.all([
@@ -183,8 +193,8 @@ export async function listPlatformTrackers(q: PlatformTrackerQuery, onlineThresh
       select d.id, d.name, d.model, d.imei, d.serial_number, d.platform_notes, d.status, d.last_seen_at, d.inventory_changed_at,
         o.id as org_id, o.name as org_name, o.status as org_status, o.is_demo as org_demo,
         s.id as sim_id, s.iccid, s.msisdn, s.status as sim_status, s.carrier,
-        (select v.name from device_assignments a join vehicles v on v.id = a.vehicle_id and v.organization_id = a.organization_id
-           where a.device_id = d.id and a.organization_id = d.organization_id and a.unassigned_at is null limit 1) as vehicle_name,
+        va.name as vehicle_name,
+        case when d.organization_id is null then null when d.status = 'retired' then 'retired' else ${liveStateSql} end as live_state,
         count(*) over()::int as total
       ${base} and ${q.state === "demo" ? sql`true` : visible} and ${stateWhere[q.state]}
       order by ${order}, d.id limit ${q.pageSize} offset ${(q.page - 1) * q.pageSize}`),
@@ -221,6 +231,7 @@ export async function listPlatformTrackers(q: PlatformTrackerQuery, onlineThresh
         inventoryChangedAt: iso(r.inventory_changed_at),
         customer: r.org_id ? { id: String(r.org_id), name: String(r.org_name), status: r.org_status as OrganizationStatus, isDemo: Boolean(r.org_demo) } : null,
         vehicleName: (r.vehicle_name as string | null) ?? null,
+        liveState: (r.live_state as DeviceState | null) ?? null,
         sim: r.sim_id ? { id: String(r.sim_id), iccid: String(r.iccid), msisdn: (r.msisdn as string | null) ?? null, status: String(r.sim_status), carrier: (r.carrier as string | null) ?? null } : null
       })
     ),

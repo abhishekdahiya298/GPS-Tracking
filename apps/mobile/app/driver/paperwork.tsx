@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/config";
 import { Ionicons } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
@@ -8,7 +9,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError } from "@/api";
 import { FadeInUp, PopIn, PressableScale } from "@/components/motion";
 import { driver, type LoadPaperwork, type PaperworkLine } from "@/driver/api";
-import { camera, files, flushPaperwork, pendingCount, photos, scan, sendPaperwork, type Captured } from "@/driver/capture";
+import { camera, dismissFailed, failedUploads, files, flushPaperwork, pendingCount, photos, scan, sendPaperwork, type Captured, type FailedUpload } from "@/driver/capture";
+import { failReason } from "@/driver/model";
 import { driverStyles as ds } from "@/driver/parts";
 import { colors, radius, space, themed } from "@/theme";
 
@@ -36,14 +38,50 @@ export default function PaperworkScreen() {
       setOpening(null);
     }
   }
+  /** Opens a document the driver (or their team driver) sent, with a 90-second ticket. */
+  async function viewSent(docId: string) {
+    if (opening) return;
+    setOpening(docId);
+    try {
+      const ticket = await driver.paperworkTicket(id, docId);
+      await WebBrowser.openBrowserAsync(`${API_BASE_URL}/api/v1/driver-app/loads/${encodeURIComponent(id)}/paperwork/${encodeURIComponent(docId)}?ticket=${encodeURIComponent(ticket)}`);
+    } catch {
+      Alert.alert("Couldn't open it", "Pull down to refresh and try again.");
+    } finally {
+      setOpening(null);
+    }
+  }
+  /** Takes back a document the driver sent (a wrong or blurry photo); the server refuses after delivery. */
+  function removeSent(label: string, docId: string) {
+    Alert.alert(`Remove this ${label.toLowerCase()}?`, "Your company no longer sees it. You can send a new one.", [
+      { text: "Back", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          setOpening(docId);
+          try {
+            await driver.removePaperwork(id, docId);
+            await load();
+          } catch (e) {
+            Alert.alert("Couldn't remove it", e instanceof ApiError ? e.message : "Try again.");
+          } finally {
+            setOpening(null);
+          }
+        }
+      }
+    ]);
+  }
   const [waiting, setWaiting] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [justSent, setJustSent] = useState<string | null>(null);
+  const [failed, setFailed] = useState<FailedUpload[]>([]);
 
   const load = useCallback(async () => {
     try {
       await flushPaperwork();
       setWaiting(await pendingCount(id, fuel));
+      setFailed(await failedUploads(id));
       setPw(await driver.paperwork(id));
       setError(null);
     } catch (e) {
@@ -53,6 +91,9 @@ export default function PaperworkScreen() {
   useFocusEffect(
     useCallback(() => {
       void load();
+      // While the screen is open, pending uploads keep trying every minute (not only on reopen).
+      const t = setInterval(() => void load(), 60_000);
+      return () => clearInterval(t);
     }, [load])
   );
 
@@ -72,7 +113,7 @@ export default function PaperworkScreen() {
       setTimeout(() => setJustSent((k) => (k === item.key ? null : k)), 2500);
       if (queued) {
         setWaiting(await pendingCount(id, fuel));
-        Alert.alert("Upload pending", "The upload didn’t finish. We’ll retry when you reopen the app. You can also retry here.", [
+        Alert.alert("Upload pending", "The upload didn’t finish. We’ll keep trying every minute while this screen is open, and when you reopen the app. You can also retry now.", [
           { text: "Later", style: "cancel" }, { text: "Retry now", onPress: () => void load() }
         ]);
       }
@@ -135,6 +176,17 @@ export default function PaperworkScreen() {
           </Pressable>
         </View>
       ) : null}
+      {failed.length > 0 ? (
+        <View style={[styles.banner, { backgroundColor: colors.dangerSoft }]}>
+          <Ionicons name="close-circle" size={20} color={colors.danger} />
+          <Text style={[styles.bannerText, { color: colors.danger }]}>
+            {failed.length === 1 ? "1 upload didn't go through" : `${failed.length} uploads didn't go through`}{failReason(failed[failed.length - 1]!.reason)} Add it again.
+          </Text>
+          <Pressable accessibilityRole="button" onPress={() => void dismissFailed(id).then(() => setFailed([]))} hitSlop={10}>
+            <Text style={{ color: colors.primary, fontWeight: "700" }}>OK</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {!pw && !error ? <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} /> : null}
       {!fuel && pw && pw.items.length === 0 ? <Text style={ds.sub}>No paperwork is needed for this load.</Text> : null}
@@ -163,7 +215,7 @@ export default function PaperworkScreen() {
                     <ActivityIndicator color={colors.primary} />
                   ) : (
                     <View style={styles.actions}>
-                      <PressableScale onPress={() => void capture(i, i.kind === "doc" ? "scan" : "camera")} style={styles.primary} accessibilityRole="button" accessibilityLabel={`${i.kind === "doc" ? "Scan" : "Take a photo of"} ${i.label}`}>
+                      <PressableScale onPress={() => void capture(i, i.kind === "doc" ? "scan" : "camera")} hitSlop={{ top: 3, bottom: 3 }} style={styles.primary} accessibilityRole="button" accessibilityLabel={`${i.kind === "doc" ? "Scan" : "Take a photo of"} ${i.label}`}>
                         <Ionicons name={i.kind === "doc" ? "scan-outline" : "camera"} size={16} color="#fff" />
                         <Text style={styles.primaryText}>{done ? "Add" : i.kind === "doc" ? "Scan" : "Photo"}</Text>
                       </PressableScale>
@@ -173,6 +225,22 @@ export default function PaperworkScreen() {
                     </View>
                   )}
                 </View>
+                {/* What was sent for this item: open it, or take back your own before delivery. */}
+                {(i.files ?? []).map((f, k) => (
+                  <View key={f.id} style={styles.sent}>
+                    <Ionicons name={f.contentType === "application/pdf" ? "document-text-outline" : "image-outline"} size={18} color={colors.mutedForeground} />
+                    <Text style={[styles.state, { flex: 1, color: colors.foreground }]} numberOfLines={1}>{`${f.contentType === "application/pdf" ? "PDF" : "Photo"} ${k + 1} · ${new Date(f.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${f.mine ? "" : " · team driver"}`}</Text>
+                    {opening === f.id ? <ActivityIndicator color={colors.primary} /> : null}
+                    <Pressable onPress={() => void viewSent(f.id)} disabled={!!opening} style={styles.sentBtn} accessibilityRole="button" accessibilityLabel={`View ${i.label} ${k + 1}`}>
+                      <Text style={styles.sentView}>View</Text>
+                    </Pressable>
+                    {f.mine ? (
+                      <Pressable onPress={() => removeSent(i.label, f.id)} disabled={!!opening} style={styles.sentBtn} accessibilityRole="button" accessibilityLabel={`Remove ${i.label} ${k + 1}`}>
+                        <Text style={[styles.sentView, { color: colors.danger }]}>Remove</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ))}
               </FadeInUp>
             );
           })}
@@ -221,5 +289,8 @@ const styles = themed(() => ({
   primary: { flexDirection: "row", alignItems: "center", gap: 5, height: 38, paddingHorizontal: 13, borderRadius: 12, backgroundColor: colors.primary },
   primaryText: { color: "#fff", fontSize: 14, fontWeight: "700" },
   more: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.muted },
+  sent: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44, marginTop: 4, marginLeft: space.lg, paddingLeft: space.md, paddingRight: space.xs, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  sentBtn: { minHeight: 44, paddingHorizontal: space.sm, justifyContent: "center" },
+  sentView: { fontSize: 14, fontWeight: "700", color: colors.primary },
   fine: { fontSize: 12, color: colors.mutedForeground, textAlign: "center", marginTop: space.md }
 }));

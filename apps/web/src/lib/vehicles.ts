@@ -126,19 +126,22 @@ type Meta = { ipAddress: string | null; userAgent: string | null };
 
 export async function createVehicle(ctx: TenantContext, input: z.infer<typeof VehicleInputSchema>, meta: Meta) {
   let v: typeof schema.vehicles.$inferSelect | undefined;
-  await assertCanAdd(ctx.organizationId, "vehicles");
   try {
-    [v] = await getDb()
-      .insert(schema.vehicles)
-      .values({
-        organizationId: ctx.organizationId,
-        name: input.name,
-        licensePlate: input.licensePlate ?? null,
-        status: input.status ?? "active",
-        ...(input.type ? { type: input.type } : {}),
-        ...detailColumns(input, new Date())
-      })
-      .returning();
+    // The plan check and the insert in one transaction (the check locks: bugs-edge E-11).
+    [v] = await getDb().transaction(async (tx) => {
+      await assertCanAdd(ctx.organizationId, "vehicles", tx);
+      return tx
+        .insert(schema.vehicles)
+        .values({
+          organizationId: ctx.organizationId,
+          name: input.name,
+          licensePlate: input.licensePlate ?? null,
+          status: input.status ?? "active",
+          ...(input.type ? { type: input.type } : {}),
+          ...detailColumns(input, new Date())
+        })
+        .returning();
+    });
   } catch (err) {
     if (isVinConflict(err)) throw new ConflictError("Another vehicle already has this VIN");
     throw err;

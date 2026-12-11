@@ -1,4 +1,5 @@
 "use client";
+import { useSingleFlight } from "@/lib/client/single-flight";
 import { DateTimeField } from "@/components/app/date-field";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { AddDeliveryButton, useStops } from "./intermediate-stops";
@@ -9,6 +10,7 @@ import { StopPinMap as StopMap } from "@/components/app/stop-pin-map";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useClearOnChange } from "@/lib/client/form-errors";
 import { useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Alert } from "@/components/ui/alert";
@@ -51,8 +53,8 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
 
   const fmtRadius = (m: number) => (u.system === "imperial" ? (m < 1609 ? `${Math.round((m * 3.28084) / 50) * 50} ft` : `${(m / 1609.344).toFixed(1)} mi`) : m < 1000 ? `${m} m` : `${m / 1000} km`);
 
-  async function search() {
-    const q = query.trim();
+  async function search(text?: string) {
+    const q = (text ?? query).trim();
     if (q.length < 3) return;
     setSearching(true);
     setSearchError(null);
@@ -92,6 +94,16 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
             value={query}
             placeholder={stop.address ? "Search again to change…" : "Street, city, or 43.65, -79.38"}
             onChange={(e) => setQuery(e.target.value)}
+            onPaste={(e) => {
+              // A stop copied from a rate confirmation (name, street, town on separate lines): keep the
+              // lines apart and look it up straight away; the site's name fills Name.
+              const text = e.clipboardData.getData("text");
+              if (!/[\r\n]/.test(text)) return;
+              e.preventDefault();
+              const joined = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(", ").slice(0, 300);
+              setQuery(joined);
+              void search(joined);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -268,7 +280,7 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
   const router = useRouter();
   const t = useTime();
   const fromDto = (s: LoadDetailDto["pickup"]): StopState => ({ name: s.name ?? "", address: s.address, latitude: s.latitude, longitude: s.longitude, radiusM: s.radiusM, ...(s.timeZone ? { timeZone: s.timeZone } : {}), appointment: s.appointmentAt ? toWallTime(s.appointmentAt, stopZone(s, t.timeZone)) : "" });
-  const extra = useStops(initial?.intermediateStops, initial?.status);
+  const extra = useStops(initial?.intermediateStops, initial?.status, undefined, initial?.stopIndex);
   const [pickup, setPickup] = useState<StopState>(initial ? fromDto(initial.pickup) : emptyStop());
   const [delivery, setDelivery] = useState<StopState>(initial ? fromDto(initial.delivery) : emptyStop());
   const [sendInvite, setSendInvite] = useState(smsAvailable);
@@ -278,9 +290,15 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
   const [driverPhone, setDriverPhone] = useState(initial?.driverPhone ?? prefill?.driverPhone ?? "");
   const [paperwork, setPaperwork] = useState<{ key: string; mode: "off" | "optional" | "required" }[]>([]);
   const [busy, setBusy] = useState(false);
+  const flight = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
   const [stopErrors, setStopErrors] = useState<{ pickup: string | null; delivery: string | null }>({ pickup: null, delivery: null });
   const [created, setCreated] = useState<{ id: string; reference: string; driverLink: string | null; sms: SmsResult | null; share: DriverShare | null; hasApp?: boolean } | null>(null);
+
+  // Messages follow the form: a fixed field clears its message (2026-12-10).
+  useClearOnChange([pickup.latitude, delivery.latitude, pickup.appointment, delivery.appointment, mode, vehicleId, sendInvite, driverConsent, extra.incomplete, extra.invalidTime], () => setError(null));
+  useClearOnChange([pickup.latitude], () => setStopErrors((e) => (e.pickup ? { ...e, pickup: null } : e)));
+  useClearOnChange([delivery.latitude], () => setStopErrors((e) => (e.delivery ? { ...e, delivery: null } : e)));
 
   const stopBody = (s: StopState, original?: string | null) => ({
     name: s.name.trim() || null,
@@ -292,7 +310,14 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
     appointmentAt: s.appointment ? appointmentUtc(s.appointment, stopZone(s, t.timeZone), original).toISOString() : null
   });
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
+  // One request per click: a double click (or Enter twice) while saving must not send the load twice.
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (flight.running) return;
+    void flight.run(() => submitNow(e));
+  }
+
+  async function submitNow(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (extra.invalidTime || missingHour(pickup, pickup.appointment, t.timeZone) || missingHour(delivery, delivery.appointment, t.timeZone))
       return setError("A clock change skips that local time. Choose another appointment time.");
@@ -330,7 +355,8 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
     setError(null);
     try {
       if (initial) {
-        await api(`/api/loads/${initial.id}`, { method: "PATCH", json: body });
+        // The version this form was opened on: someone else's save in between is a 409, not lost (bugs-edge E-10).
+        await api(`/api/loads/${initial.id}`, { method: "PATCH", json: { ...body, ...(typeof initial.version === "number" ? { version: initial.version } : {}) } });
         toast.success("Load saved.");
         router.push(`/loads/${initial.id}`);
         router.refresh();
@@ -463,49 +489,44 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
             {extra.locked ? <p>First pickup · {pickup.address}</p> : <StopFields id="pickup" title={extra.pickupCount > 1 ? "Pickup 1" : "Pickup"} color="#0e7c66" stop={pickup} onChange={setPickup} error={stopErrors.pickup} />}
           </CardContent>
         </Card>
-        {extra.locked ? (
-          extra.lockedList
-        ) : (
-          <Card>
-            <CardContent className="grid gap-3">
-              {extra.pickupsEditor}
-              {extra.deliveryCount > 1 && <div className="border-0 border-t border-dashed border-border" />}
-              {extra.deliveriesEditor}
-            </CardContent>
-          </Card>
-        )}
+        {extra.lockedList}
+        <Card>
+          <CardContent className="grid gap-3">
+            {extra.pickupsEditor}
+            {extra.canPopDelivery && <div className="border-0 border-t border-dashed border-border" />}
+            {extra.deliveriesEditor}
+          </CardContent>
+        </Card>
         <Card>
           <CardContent className="grid gap-3">
             <StopFields id="delivery" title={extra.deliveryCount > 1 ? `Delivery ${extra.deliveryCount}` : "Delivery"} color="#d81e2c" stop={delivery} onChange={setDelivery} error={stopErrors.delivery} />
-            {!extra.locked && (
-              <div className="flex flex-wrap items-center gap-2">
-                <AddDeliveryButton
-                  disabled={extra.full}
+            <div className="flex flex-wrap items-center gap-2">
+              <AddDeliveryButton
+                disabled={extra.full}
+                onClick={() => {
+                  const numEl = document.getElementById("deliveryNumber") as HTMLInputElement | null;
+                  extra.addDelivery({ place: delivery.latitude !== null && delivery.longitude !== null ? { name: delivery.name, address: delivery.address, latitude: delivery.latitude, longitude: delivery.longitude } : null, at: delivery.appointment, number: numEl?.value ?? "", tz: delivery.timeZone ?? null });
+                  if (numEl) numEl.value = "";
+                  setDelivery({ ...emptyStop(), radiusM: delivery.radiusM });
+                }}
+              />
+              {extra.canPopDelivery && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => {
+                    const prev = extra.popDelivery();
+                    if (!prev) return;
+                    setDelivery({ ...emptyStop(), ...(prev.place ?? {}), name: prev.place?.name ?? "", appointment: prev.at, ...(prev.tz ? { timeZone: prev.tz } : {}) });
                     const numEl = document.getElementById("deliveryNumber") as HTMLInputElement | null;
-                    extra.addDelivery({ place: delivery.latitude !== null && delivery.longitude !== null ? { name: delivery.name, address: delivery.address, latitude: delivery.latitude, longitude: delivery.longitude } : null, at: delivery.appointment, number: numEl?.value ?? "", tz: delivery.timeZone ?? null });
-                    if (numEl) numEl.value = "";
-                    setDelivery({ ...emptyStop(), radiusM: delivery.radiusM });
+                    if (numEl) numEl.value = prev.number ?? "";
                   }}
-                />
-                {extra.deliveryCount > 1 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      const prev = extra.popDelivery();
-                      if (!prev) return;
-                      setDelivery({ ...emptyStop(), ...(prev.place ?? {}), name: prev.place?.name ?? "", appointment: prev.at, ...(prev.tz ? { timeZone: prev.tz } : {}) });
-                      const numEl = document.getElementById("deliveryNumber") as HTMLInputElement | null;
-                      if (numEl) numEl.value = prev.number ?? "";
-                    }}
-                  >
-                    Remove last delivery
-                  </Button>
-                )}
-              </div>
-            )}
+                >
+                  Remove last delivery
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
       </div>

@@ -1,17 +1,18 @@
-import { stopTime } from "@rio-gps/core/stop-time";
+import { FCFS_TAG, stopTime } from "@rio-gps/core/stop-time";
+import { displayPhone } from "@rio-gps/core/phone";
 import { Ionicons } from "@expo/vector-icons";
-import * as Battery from "expo-battery";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { VehiclePicture } from "@/components/kit";
 import type { DriverMe, DriverRequest, LoadAnswer, LoadRequest } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { ago, currentLoad, greeting } from "@/driver/model";
-import { DriverHeader, driverStyles as ds, Group, LoadCard, LoadFacts, Row } from "@/driver/parts";
+import { ago, greeting, stopExpectsText, todayLoads, uniqueLoads, vehicleLine } from "@/driver/model";
+import { NowLoadCard, UpNextRow } from "@/driver/cards";
+import { DriverHeader, driverStyles as ds, Group, LoadFacts, Row } from "@/driver/parts";
 import { typeLabel } from "@/fleet/model";
 import { colors, elevation, isDark, space, themed } from "@/theme";
 import { PW_LATER_KEY, PW_LATER_MS, PW_RESET_KEY } from "../driver/password";
@@ -19,15 +20,18 @@ import { PW_LATER_KEY, PW_LATER_MS, PW_RESET_KEY } from "../driver/password";
 /** Today (D3B, D3, D4, D12): the driver is on the map with or without a load. */
 export default function Today() {
   const router = useRouter();
-  const { state } = useDriverSession();
+  const { state, refresh: refreshMe } = useDriverSession();
   const data = useDriverData();
+  // Back on Today: ask again for the company and truck (an owner may have just assigned one).
+  // refreshMe changes with every new state, so read it through a ref: once per focus, no loop.
+  const refreshRef = useRef(refreshMe);
+  refreshRef.current = refreshMe;
+  useFocusEffect(
+    useCallback(() => {
+      void refreshRef.current();
+    }, [])
+  );
   const [refreshing, setRefreshing] = useState(false);
-  const [battery, setBattery] = useState<number | null>(null);
-  useEffect(() => {
-    void Battery.getBatteryLevelAsync()
-      .then((l) => setBattery(l >= 0 ? Math.round(l * 100) : null))
-      .catch(() => undefined);
-  }, [data.lastSentAt]);
   // Sign-in v2: signed in with a text code and no password yet: ask once (again a week after "Not now").
   // Forgot password (text-code path): go straight to "New password".
   const noPassword = state.status === "signedIn" && state.me.account?.hasPassword === false;
@@ -48,22 +52,12 @@ export default function Today() {
   if (state.status !== "signedIn") return null;
   const { me } = state;
   const first = me.driver.name.split(/\s+/)[0] ?? me.driver.name;
-  const loads = data.loads ?? [];
-  const open = loads.filter((l) => l.status !== "delivered");
-  const now = currentLoad(open);
-  const later = open.filter((l) => l.id !== now?.id);
+  const open = uniqueLoads(data.loads ?? []).filter((l) => l.status !== "delivered");
+  // Your load now: the one under way on this driver's truck (its company), never another company's first.
+  const { now, upNext: later } = todayLoads(open, { vehicleId: me.vehicle?.id, companyId: me.vehicle?.company?.id ?? me.company.id });
   const off = data.permission === "off" || !data.locationEnabled;
   const notAlways = !off && data.permission === "while_using";
   const asked = me.locationRequest && (off || notAlways);
-  const outsideSharing = open.filter((load) => load.kind === "outside" && !load.paused).length;
-  const companyCount = me.companiesSharing ?? 1;
-  const sharingWith = companyCount > 1
-    ? `${companyCount} companies`
-    : companyCount === 1
-      ? me.company.name
-      : outsideSharing > 0
-        ? `${outsideSharing} accepted load${outsideSharing === 1 ? "" : "s"}`
-        : "No recipients yet";
 
   return (
     <View style={ds.screen}>
@@ -86,7 +80,8 @@ export default function Today() {
             {greeting()}, {first}
           </Text>
           <Text style={ds.sub}>
-            {new Date().toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })} · {open.length ? `${open.length} load${open.length === 1 ? "" : "s"}` : "no loads yet"}
+            {new Date().toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
+            {data.loads ? ` · ${open.length ? `${open.length} load${open.length === 1 ? "" : "s"}` : "no loads yet"}` : ""}
           </Text>
         </View>
 
@@ -128,17 +123,24 @@ export default function Today() {
 
         <AssignedVehicle
           vehicle={me.vehicle}
+          companyId={me.company.id}
           openDocuments={() => router.push("/driver/truck-documents")}
-          sharing={off || notAlways ? null : {
-            audience: sharingWith,
-            lastSentAt: data.lastSentAt,
-            battery,
-            openSettings: () => router.push("/me")
-          }}
         />
 
+        {!data.loads && data.loadsError ? (
+          <LoadsError onRetry={data.refresh} />
+        ) : !data.loads ? (
+          <View style={styles.loading} accessibilityLabel="Loading your loads">
+            <ActivityIndicator color={colors.primary} />
+            <Text style={styles.emptyText}>Loading your loads…</Text>
+          </View>
+        ) : null}
+
         {now ? (
-          <LoadCard load={now} dispatchPhone={now.from?.phone ?? me.company.phone} onPress={() => router.push({ pathname: "/driver/load", params: { id: now.id } })} />
+          <>
+            <Text style={ds.h2} accessibilityRole="header">Your load now</Text>
+            <NowLoadCard load={now} dispatchPhone={now.from?.phone ?? me.company.phone} />
+          </>
         ) : data.loads ? (
           <View style={styles.empty}>
             <View style={styles.emptyIcon}>
@@ -151,19 +153,48 @@ export default function Today() {
 
         {later.length ? (
           <>
-            <Text style={ds.section}>UP NEXT</Text>
+            <Text style={ds.h2} accessibilityRole="header">Up next</Text>
             {later.slice(0, 3).map((l) => (
-              <LoadCard key={l.id} load={l} onPress={() => router.push({ pathname: "/driver/load", params: { id: l.id } })} />
+              <UpNextRow key={l.id} load={l} />
             ))}
           </>
         ) : null}
 
-        {me.company.phone ? (
+        {/* With a load, Call dispatch is on its card (D4); without one it stays here (D3B). */}
+        {me.company.phone && !now ? (
           <Group>
-            <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={me.company.phone} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} />
+            <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={displayPhone(me.company.phone)} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} />
           </Group>
         ) : null}
       </ScrollView>
+    </View>
+  );
+}
+
+
+/** The first load list didn't come (no signal, server busy): say so with a Retry, never a blank Today. */
+function LoadsError({ onRetry }: { onRetry: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <View style={styles.empty} accessibilityLiveRegion="polite">
+      <View style={styles.emptyIcon}>
+        <Ionicons name="cloud-offline-outline" size={24} color={colors.danger} />
+      </View>
+      <Text style={styles.emptyTitle}>Can&apos;t load your loads</Text>
+      <Text style={styles.emptyText}>Check your connection. Your location still goes to your company when the app can reach it.</Text>
+      <Pressable
+        onPress={async () => {
+          setBusy(true);
+          await onRetry().finally(() => setBusy(false));
+        }}
+        disabled={busy}
+        style={({ pressed }) => [styles.retry, pressed && { opacity: 0.75 }]}
+        accessibilityRole="button"
+        accessibilityLabel="Try loading your loads again"
+      >
+        {busy ? <ActivityIndicator color="#ffffff" /> : <Ionicons name="refresh" size={18} color="#ffffff" />}
+        <Text style={styles.greenText}>Retry</Text>
+      </Pressable>
     </View>
   );
 }
@@ -242,7 +273,7 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
           <View style={[styles.dot, { backgroundColor: "#136c35" }]} />
           <View style={styles.flex}>
             <Text style={styles.routeName} numberOfLines={1}>{r.pickup.name ?? r.pickup.address}</Text>
-            {r.pickup.appointmentAt ? <Text style={styles.routeSub}>Pickup {stopTime(r.pickup, r.pickup.appointmentAt)}</Text> : r.pickup.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.pickup.address}</Text> : null}
+            {stopExpectsText(r.pickup, Date.now(), "Pickup") ? <Text style={styles.routeSub}>{stopExpectsText(r.pickup, Date.now(), "Pickup")}</Text> : r.pickup.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.pickup.address}</Text> : null}
           </View>
         </View>
         {r.intermediateStops?.map((s, i) => (
@@ -250,7 +281,7 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
             <View style={[styles.dot, { backgroundColor: s.kind === "pickup" ? "#136c35" : "#d81e2c" }]} />
             <View style={styles.flex}>
               <Text style={styles.routeName}>{s.name ?? s.address}</Text>
-              <Text style={styles.routeSub}>{i + 2} · {s.kind}{s.appointmentAt ? " · " + stopTime(s, s.appointmentAt) : ""}</Text>
+              <Text style={styles.routeSub}>{i + 2} · {s.kind}{s.fcfs ? " · " + FCFS_TAG : s.appointmentAt ? " · " + stopTime(s, s.appointmentAt) : ""}</Text>
             </View>
           </View>
         ))}
@@ -258,7 +289,7 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
           <View style={[styles.dot, { backgroundColor: "#d81e2c" }]} />
           <View style={styles.flex}>
             <Text style={styles.routeName} numberOfLines={1}>{r.delivery.name ?? r.delivery.address}</Text>
-            {r.delivery.appointmentAt ? <Text style={styles.routeSub}>Delivery {stopTime(r.delivery, r.delivery.appointmentAt)}</Text> : r.delivery.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.delivery.address}</Text> : null}
+            {stopExpectsText(r.delivery, Date.now(), "Delivery") ? <Text style={styles.routeSub}>{stopExpectsText(r.delivery, Date.now(), "Delivery")}</Text> : r.delivery.name ? <Text style={styles.routeSub} numberOfLines={1}>{r.delivery.address}</Text> : null}
           </View>
         </View>
       </View>
@@ -276,17 +307,14 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
   );
 }
 
-type VehicleSharing = {
-  audience: string;
-  lastSentAt: string | null;
-  battery: number | null;
-  openSettings: () => void;
-};
-
-function AssignedVehicle({ vehicle, openDocuments, sharing }: {
+/**
+ * The truck card (D3B, D4). Owner decision 2026-12-10: no "Location sharing is on" line here;
+ * the screen only speaks up when location is off (D12).
+ */
+function AssignedVehicle({ vehicle, companyId, openDocuments }: {
   vehicle: DriverMe["vehicle"];
+  companyId: string;
   openDocuments: () => void;
-  sharing: VehicleSharing | null;
 }) {
   const plate = vehicle?.licensePlate
     ? [vehicle.licensePlate, vehicle.plateRegion].filter(Boolean).join(" · ")
@@ -300,22 +328,12 @@ function AssignedVehicle({ vehicle, openDocuments, sharing }: {
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       />
-      {sharing ? (
-        <Pressable onPress={sharing.openSettings} style={[styles.vehicleAction, styles.sharingRow]} accessibilityRole="button" accessibilityHint="Opens your location sharing settings">
-          <View style={styles.sharingMarker}><View style={styles.sharingDot} /></View>
-          <View style={styles.flex}>
-            <Text style={styles.sharingTitle}>Location sharing is on</Text>
-            <Text style={styles.vehicleDescription}>{sharing.audience}{sharing.battery !== null ? ` · Battery ${sharing.battery}%` : ""}</Text>
-          </View>
-          <Text style={styles.sharingTime}>{sharing.lastSentAt ? `Updated ${ago(sharing.lastSentAt)}` : "Waiting for update"}</Text>
-        </Pressable>
-      ) : null}
       <View style={styles.vehicleRow}>
         <View style={styles.flex}>
           <Text style={styles.vehicleSection} accessibilityRole="header">Assigned vehicle</Text>
           <Text style={styles.vehicleName}>{vehicle?.name ?? "No vehicle assigned"}</Text>
           <Text style={styles.vehicleDescription}>
-            {vehicle ? vehicle.description || typeLabel(vehicle.type) || "Vehicle details pending" : "Your company can assign a vehicle to you."}
+            {vehicleLine(vehicle, vehicle ? typeLabel(vehicle.type) : null, companyId)}
           </Text>
         </View>
         {vehicle ? <VehiclePicture type={vehicle.type} showTypeArt width={106} height={70} /> : null}
@@ -364,11 +382,6 @@ const styles = themed(() => ({
   vehicleFact: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 6, maxWidth: "100%" },
   vehicleValue: { fontSize: 14, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
   vehicleAction: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 9 },
-  sharingRow: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 8 },
-  sharingTitle: { fontSize: 14, fontWeight: "700", color: colors.success },
-  sharingMarker: { width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: colors.successSoft },
-  sharingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
-  sharingTime: { maxWidth: "37%", flexShrink: 1, fontSize: 12, textAlign: "right", color: colors.mutedForeground },
   vehicleDocuments: { borderWidth: 1, borderColor: isDark ? "#465e84" : "#bcd0ec", borderRadius: 11, backgroundColor: isDark ? "#192c46" : "#f7faff", paddingVertical: 5, paddingHorizontal: 8 },
   documentsIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.primarySoft },
   alert: { position: "relative", gap: space.md, padding: 16, paddingLeft: 20, borderRadius: 20, overflow: "hidden", borderWidth: 1.5 },
@@ -399,5 +412,7 @@ const styles = themed(() => ({
   empty: { alignItems: "center", gap: 8, padding: 18, borderRadius: 16, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
   emptyIcon: { width: 48, height: 48, borderRadius: 14, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground },
-  emptyText: { fontSize: 13, lineHeight: 18, textAlign: "center", color: colors.mutedForeground, maxWidth: 290 }
+  emptyText: { fontSize: 13, lineHeight: 18, textAlign: "center", color: colors.mutedForeground, maxWidth: 290 },
+  loading: { alignItems: "center", gap: 8, padding: 18 },
+  retry: { minHeight: 44, paddingHorizontal: 20, borderRadius: 12, backgroundColor: colors.primary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }
 }));

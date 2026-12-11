@@ -10,7 +10,8 @@ import { getCarrierStats, getLoadActivity, getLoadDashboard } from "@/lib/load-d
 import { setCustomerStatus } from "@/lib/organization-status";
 import { getPlatformPlanStats } from "@/lib/platform-plans";
 import { listPlans, organizationPlanAccess, periodOf, recordTrackerMonths, setCustomerPlan, updatePlan, usageStatement, loadAllowanceNotice } from "@/lib/plans";
-import { GET as vehiclesGET } from "@/app/api/vehicles/route";
+import { GET as vehiclesGET, POST as vehiclesPOST } from "@/app/api/vehicles/route";
+import { GET as planGET } from "@/app/api/plan/route";
 import { POST as createLoadPOST } from "@/app/api/loads/route";
 import { DELETE as loadDELETE, PATCH as loadPATCH } from "@/app/api/loads/[id]/route";
 import { POST as statusPOST } from "@/app/api/loads/[id]/status/route";
@@ -69,6 +70,8 @@ beforeAll(async () => {
   const [owner] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, "owner@northbound.test"));
   brokerAdminId = owner!.id;
   cookies.dispatch = await signIn("dispatch@northbound.test");
+  await createUserWithMembership({ email: "viewer@northbound.test", name: "Viewer", password: PASSWORD, organizationSlug: "northbound", role: "VIEWER" });
+  cookies.viewer = await signIn("viewer@northbound.test");
   await createUserWithMembership({ email: "root2@rio.test", name: "Root Two", password: PASSWORD, organizationSlug: "northbound", role: "VIEWER" });
   await db.update(schema.users).set({ isSuperAdmin: true }).where(eq(schema.users.email, "root2@rio.test"));
   cookies.root = await signIn("root2@rio.test");
@@ -78,6 +81,17 @@ afterAll(async () => {
 });
 
 describe("plans: what a customer can use", () => {
+  it("GET /api/plan says what the caller may do, so the phone app hides what a role can't use", async () => {
+    const perms = async (who: string) => ((await (await planGET(req("GET", "/api/plan", who))).json()) as { permissions: string[] }).permissions;
+    const dispatch = await perms("dispatch");
+    expect(dispatch).toContain("loads.write");
+    const viewer = await perms("viewer");
+    expect(viewer).toContain("loads.read");
+    expect(viewer).not.toContain("loads.write");
+    // Loads Starter has no GPS module: fleet permissions are not granted to anyone.
+    expect(dispatch).not.toContain("vehicles.update");
+  });
+
   it("a new customer starts on the chosen plan; the request context carries its modules", async () => {
     const ctx = await resolveTenantContext({ userId: brokerAdminId, isSuperAdmin: false, activeOrganizationId: null } as never);
     expect(ctx.modules).toEqual(["loads"]);
@@ -85,7 +99,13 @@ describe("plans: what a customer can use", () => {
   });
 
   it("Loads-only: fleet APIs answer 403, loads work, and a load can't be tracked by an own vehicle", async () => {
-    expect((await vehiclesGET(req("GET", "/api/vehicles", "dispatch"))).status).toBe(403);
+    const fleet = await vehiclesGET(req("GET", "/api/vehicles", "dispatch"));
+    expect(fleet.status).toBe(403);
+    // The role may read vehicles; the plan has no GPS module: say so (bugs-matrix R-1), not "no access".
+    expect(((await fleet.json()) as { error: { code: string; message: string; details: unknown } }).error).toMatchObject({ code: "FEATURE_LOCKED", message: expect.stringMatching(/plan/), details: { feature: "gps" } });
+    // A role without the permission still gets the plain 403 (the plan has nothing to do with it).
+    const viewer = await vehiclesPOST(req("POST", "/api/vehicles", "viewer", { name: "T1" }));
+    expect(((await viewer.json()) as { error: { code: string } }).error.code).toBe("FORBIDDEN");
     const res = await createLoadPOST(req("POST", "/api/loads", "dispatch", { ...newLoad("V-1"), trackingMode: "vehicle", vehicleId: "00000000-0000-4000-8000-000000000000", driverPhone: null }));
     expect([400, 403, 422]).toContain(res.status);
     expect(JSON.stringify(await res.json())).toMatch(/GPS plan/);
@@ -108,8 +128,10 @@ describe("plans: counting loads fairly", () => {
     expect((await statusPOST(req("POST", `/api/loads/${b.id}/status`, "dispatch", { action: "cancel" }), p(b.id))).status).toBeLessThan(300);
     expect(await used()).toBe(1);
 
-    // Tracked, then deleted: still counted in the month it was used.
-    expect((await loadDELETE(req("DELETE", `/api/loads/${a.id}`, "dispatch"), p(a.id))).status).toBeLessThan(300);
+    // Tracked: it can't be deleted any more (409), only cancelled and archived; it stays counted in the month it was used.
+    expect((await loadDELETE(req("DELETE", `/api/loads/${a.id}`, "dispatch"), p(a.id))).status).toBe(409);
+    expect((await statusPOST(req("POST", `/api/loads/${a.id}/status`, "dispatch", { action: "cancel" }), p(a.id))).status).toBeLessThan(300);
+    expect((await statusPOST(req("POST", `/api/loads/${a.id}/status`, "dispatch", { action: "archive" }), p(a.id))).status).toBeLessThan(300);
     expect(await used()).toBe(1);
   });
 
@@ -120,6 +142,15 @@ describe("plans: counting loads fairly", () => {
     const res = await loadPATCH(req("PATCH", `/api/loads/${c.id}`, "dispatch", { pickup: { ...PICKUP, address: "Somewhere else", latitude: 44, longitude: -79 } }), p(c.id));
     expect(res.status).toBe(400);
     expect(JSON.stringify(await res.json())).toMatch(/new load/);
+  });
+
+  it("a plan with a hard monthly load limit warns with loads created, not the billing allowance", async () => {
+    const [sub] = await getDb().select({ limits: schema.subscriptions.limits }).from(schema.subscriptions).where(eq(schema.subscriptions.organizationId, brokerId));
+    const rows = (await getDb().execute<{ n: number }>(sql`select count(*)::int as n from loads where organization_id = ${brokerId}`)) as unknown as { n: number }[];
+    const n = rows[0]!.n;
+    await getDb().update(schema.subscriptions).set({ limits: { ...(sub?.limits as object), loadsPerMonth: n } }).where(eq(schema.subscriptions.organizationId, brokerId));
+    expect(await loadAllowanceNotice(brokerId)).toMatchObject({ used: n, included: n, level: "over", hard: true });
+    await getDb().update(schema.subscriptions).set({ limits: sub?.limits ?? {} }).where(eq(schema.subscriptions.organizationId, brokerId));
   });
 
   it("over the allowance work continues, extra loads are billed, and the Loads page warns", async () => {
@@ -169,7 +200,7 @@ describe("plans: trackers and switching plans", () => {
 
   it("the Loads dashboard counts active loads by stage, with the same attention rules as the Loads list", async () => {
     const d = await getLoadDashboard(brokerId, "America/Toronto", new Date());
-    // L-3 (in transit) and L-4 (heading to pickup) are active; L-1 was deleted, L-2 cancelled.
+    // L-3 (in transit) and L-4 (heading to pickup) are active; L-1 was cancelled and archived, L-2 cancelled.
     expect(d.active).toBe(2);
     expect(d.counts).toMatchObject({ inTransit: 1, toPickup: 1, waiting: 0, atDelivery: 0 });
     expect(d.delivered).toHaveLength(14);
@@ -241,8 +272,11 @@ describe("plans: side menu per plan", () => {
 
 describe("platform overview: plans and customers", () => {
   it("counts customers per plan, lists each customer with its plan, and 14 days of trackers", async () => {
+    // Northbound was archived above; a current customer, and the hidden drivers company (never counted).
+    await createCustomer(platformId, { name: "Lakeshore Carriers", slug: "lakeshore", timeZone: "America/Toronto", unitSystem: "metric", planId: planIds["Loads Starter"], admin: { email: "owner@lakeshore.test", name: "Owner" } }, meta);
     const stats = await getPlatformPlanStats(300);
-    expect(stats.customers.length).toBeGreaterThan(0);
+    expect(stats.customers.map((c) => c.name)).toContain("Lakeshore Carriers");
+    expect(stats.customers.map((c) => c.name)).not.toContain("RIO GPS drivers");
     expect(stats.byPlan.reduce((t, p) => t + p.customers, 0)).toBe(stats.customers.length);
     expect(stats.trackerDays).toHaveLength(14);
     expect(stats.signups7d).toBeGreaterThanOrEqual(1);

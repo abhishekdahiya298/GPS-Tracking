@@ -57,6 +57,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       timeZone={timeZone}
       timeFormat={timeFormat}
       navTheme={navTheme}
+      renderedAt={Date.now()}
     >
       {/* The company's map icon choice (Settings → Map display), read by every map on the page. */}
       <span hidden data-org-map-icons={`${org.mapPrefs.iconStyle}-${org.mapPrefs.iconColor}`} />

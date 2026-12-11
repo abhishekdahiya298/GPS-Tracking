@@ -152,6 +152,7 @@ describe("public sign-up", () => {
     setEmailTransportForTests(async (m) => {
       sent.push(m);
     });
+    await getDb().insert(schema.users).values({ email: "root@signup-rio.test", name: "Root", isSuperAdmin: true, emailVerified: true }).onConflictDoNothing();
     try {
       const body = company({ email: "owner@coded.test", phone: "(647) 555-0170", company: "Coded Freight" });
       const res = await startPOST(post("/api/signup/start", body));
@@ -180,6 +181,10 @@ describe("public sign-up", () => {
       expect(ok.status).toBeLessThan(300);
       const [u] = await getDb().select().from(schema.users).where(eq(schema.users.email, "owner@coded.test"));
       expect(u).toBeDefined();
+      // The platform admins hear about it as a sign-up, not a "pricing request" (bug 13).
+      const lead = sent.find((m) => m.to === "root@signup-rio.test")!;
+      expect(lead).toMatchObject({ template: "lead_signup", subject: "New sign-up: Coded Freight" });
+      expect(lead.text).not.toMatch(/pricing request|: -$/im);
     } finally {
       setEmailTransportForTests(null);
     }

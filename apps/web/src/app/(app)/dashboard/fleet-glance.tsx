@@ -19,23 +19,27 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CurrentDeviceLocation } from "@/lib/locations";
 import { asVehicleType } from "@/lib/schemas/vehicle";
 import { FleetLayer, STATE_COLORS, type FleetPoint } from "../map/fleet-layer";
-import { deviceLabel, FALLBACK_VIEW, hasStaleFix, isPowerCut, mapState, type MapState } from "../map/fleet-model";
+import { deviceLabel, FALLBACK_VIEW, hasStaleFix, mapState, type MapState } from "../map/fleet-model";
 import { useFleetStream } from "../map/use-fleet-stream";
+import { countFleet } from "@rio-gps/core/vehicle-status";
+import { naturalCompare } from "@rio-gps/core/sort";
 
 const LEGEND: [MapState, string][] = [
   ["moving", "Moving"],
   ["idle", "Idling"],
   ["stopped", "Stopped"],
+  ["power_cut", "Power cut"],
   ["offline", "No signal"]
 ];
 
-const SUB: Record<MapState, string> = { moving: "", idle: "Idling", stopped: "Parked", parked: "Unhooked", offline: "No signal" };
+const SUB: Record<MapState, string> = { moving: "", idle: "Idling", stopped: "Parked", power_cut: "Power cut", parked: "Unhooked", offline: "No signal" };
 
 function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, fmtSpeed?: (kph: number) => string): FleetPoint | null {
-  if (!d.location) return null;
+  // Vehicles with a tracker only (the dashboard tiles' rule); drivers' phones are on the full live map.
+  if (!d.location || d.kind === "phone") return null;
   const state = mapState(d, now, offlineSeconds);
   return {
-    sub: hasStaleFix(d, now, offlineSeconds) ? "No GPS" : state !== "moving" && isPowerCut(d) ? "Power cut" : state === "moving" ? (fmtSpeed && d.location.speedKph !== null ? fmtSpeed(d.location.speedKph) : "") : SUB[state],
+    sub: hasStaleFix(d, now, offlineSeconds) ? "No GPS" : state === "moving" ? (fmtSpeed && d.location.speedKph !== null ? fmtSpeed(d.location.speedKph) : "") : SUB[state],
     id: d.deviceId,
     name: deviceLabel(d),
     state,
@@ -46,12 +50,13 @@ function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, 
   };
 }
 
-type Chip = "all" | "moving" | "idle" | "stopped" | "offline";
+type Chip = "all" | "moving" | "idle" | "stopped" | "power_cut" | "offline";
 const CHIPS: { key: Chip; label: string; on: string; off: string }[] = [
   { key: "all", label: "All", on: "bg-navy text-white border-navy", off: "border-border text-foreground" },
   { key: "moving", label: "Moving", on: "bg-[#166534] text-white border-[#166534]", off: "border-success/30 bg-success-soft text-success" },
   { key: "idle", label: "Idling", on: "bg-[#9a3412] text-white border-[#9a3412]", off: "border-warning/30 bg-warning-soft text-warning" },
   { key: "stopped", label: "Stopped", on: "bg-[#991b1b] text-white border-[#991b1b]", off: "border-danger/30 bg-danger-soft text-danger" },
+  { key: "power_cut", label: "Power cut", on: "bg-[#a16207] text-white border-[#a16207]", off: "border-warning/30 bg-warning-soft text-warning" },
   { key: "offline", label: "No signal", on: "bg-[#3b4558] text-white border-[#3b4558]", off: "border-border bg-muted text-muted-foreground" }
 ];
 const chipOf = (s: MapState): Chip => (s === "parked" ? "stopped" : s);
@@ -64,10 +69,17 @@ export function FleetGlance({ offlineSeconds, className, mapClassName, initial =
   const [list, setList] = useState<CurrentDeviceLocation[]>(initial);
   const u = useUnits();
   const now = Date.now();
+  // Vehicles with a GPS tracker only, like the dashboard tiles: a driver's phone is a driver, not a
+  // vehicle. Both count with core countFleet, so "All 8 · No signal 4" matches the tiles above.
   const rows = list
-    .map((d) => ({ d, s: chipOf(mapState(d, now, offlineSeconds)) }))
-    .sort((a, b) => CHIPS.findIndex((c) => c.key === a.s) - CHIPS.findIndex((c) => c.key === b.s) || deviceLabel(a.d).localeCompare(deviceLabel(b.d)));
-  const count = (c: Chip) => (c === "all" ? rows.length : rows.filter((r) => r.s === c).length);
+    .filter((d) => d.kind !== "phone")
+    .map((d) => {
+      const raw = mapState(d, now, offlineSeconds);
+      return { d, raw, s: chipOf(raw) };
+    })
+    .sort((a, b) => CHIPS.findIndex((c) => c.key === a.s) - CHIPS.findIndex((c) => c.key === b.s) || naturalCompare(deviceLabel(a.d), deviceLabel(b.d)));
+  const tally = countFleet(rows.map((r) => ({ kind: r.d.kind, state: r.raw })));
+  const count = (c: Chip) => tally[c];
   const shown = rows.filter((r) => filter === "all" || r.s === filter);
 
   useEffect(() => {

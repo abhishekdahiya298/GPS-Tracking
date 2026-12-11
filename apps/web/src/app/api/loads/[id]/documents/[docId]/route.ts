@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requirePermission, requireTenantContext } from "@/lib/authz";
+import { documentReadContext, issueDocumentTicket, requireTenantContextWithSession } from "@/lib/document-tickets";
 import { assertSameOrigin } from "@/lib/csrf";
-import { errorResponse } from "@/lib/errors";
+import { errorResponse, NotFoundError } from "@/lib/errors";
 import { z } from "zod";
 import { documentFile, loadPaperwork, removeLoadDocument, setDocumentInPacket } from "@/lib/paperwork";
 import { readJson, requestMeta } from "@/lib/request-meta";
@@ -10,12 +11,12 @@ import { parseOrThrow } from "@/lib/vehicles";
 export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string; docId: string }> };
 
-/** GET: the file itself (only for the load's company). ?download=1 saves it instead of showing it. */
+/** GET: the file itself (only for the load's company). ?download=1 saves it instead of showing it. The phone app's viewer sends ?ticket=… (see POST). */
 export async function GET(request: Request, { params }: Params) {
   try {
-    const ctx = await requireTenantContext(request);
-    requirePermission(ctx, "loads.read");
     const { id, docId } = await params;
+    const ctx = await documentReadContext(request, "load-doc", id, docId);
+    requirePermission(ctx, "loads.read");
     const f = await documentFile(ctx.organizationId, id, docId);
     const download = new URL(request.url).searchParams.get("download") === "1";
     return new NextResponse(new Uint8Array(f.data), {
@@ -30,6 +31,22 @@ export async function GET(request: Request, { params }: Params) {
     });
   } catch (err) {
     return errorResponse(err, { route: "loads.document_get" });
+  }
+}
+
+/** POST: a 90-second ticket to open this file in the phone app's in-app browser (no bearer header there). */
+export async function POST(request: Request, { params }: Params) {
+  try {
+    assertSameOrigin(request);
+    const { ctx, sessionId } = await requireTenantContextWithSession(request);
+    requirePermission(ctx, "loads.read");
+    const { id, docId } = await params;
+    const pw = await loadPaperwork(ctx.organizationId, id);
+    const all = [...pw.items.flatMap((i) => i.docs), ...pw.other, ...(pw.office ?? []), ...(pw.fuelReceipts ?? [])];
+    if (!all.some((d) => d.id === docId)) throw new NotFoundError("Document not found");
+    return NextResponse.json({ ticket: await issueDocumentTicket("load-doc", id, docId, ctx, sessionId) }, { headers: { "Cache-Control": "no-store" } });
+  } catch (err) {
+    return errorResponse(err, { route: "loads.document_ticket" });
   }
 }
 

@@ -18,7 +18,7 @@ const base = {
   pageSize: z.coerce
     .number()
     .int()
-    .refine((n) => (PAGE_SIZES as readonly number[]).includes(n), "pageSize must be 10, 25, 50 or 100")
+    .refine((n) => (PAGE_SIZES as readonly number[]).includes(n), "Show 10, 25, 50 or 100 rows per page.")
     .default(25),
   search: z.string().trim().max(100).default(""),
   direction: z.enum(["asc", "desc"]).default("asc")
@@ -46,7 +46,8 @@ export type VehicleListQuery = z.infer<typeof VehicleListQuery>;
 export const DeviceListQuery = z.object({
   ...base,
   sort: z.enum(["name", "vehicle", "state", "lastSeen"]).default("name"),
-  state: z.enum(["all", "online", "offline", "never_seen", "inactive", "unassigned"]).default("all")
+  /** "online" (old links): any reporting tracker. "stopped" includes unhooked trailers; "offline" includes never seen. */
+  state: z.enum(["all", "online", "moving", "idle", "stopped", "power_cut", "offline", "never_seen", "inactive", "unassigned"]).default("all")
 });
 export type DeviceListQuery = z.infer<typeof DeviceListQuery>;
 
@@ -102,6 +103,36 @@ export interface Page<T, S extends string> {
 /** The truck's power to the tracker is cut: the newest record's vehicle voltage is under the limit. */
 const POWER_CUT_SQL = sql`(case when jsonb_typeof(cl.raw_payload->'externalPowerV') = 'number' then (cl.raw_payload->>'externalPowerV')::numeric < ${POWER_CUT_VOLTS} else false end)`;
 
+/**
+ * One tracker status in SQL for every page that lists trackers (Vehicles, GPS devices, the
+ * platform console): the same rule as packages/core vehicle-status.ts vehicleLiveState
+ * (fleet-list.itest.ts checks they agree). Needs aliases d (gps_devices) and cl
+ * (current_locations); vehicleType is the vehicle's type, null for a tracker not on a vehicle.
+ */
+export function trackerStateSql(vehicleType: SQL, now: Date, offlineSeconds: number): SQL {
+  const at = now.toISOString();
+  return sql`case
+           when d.status <> 'active' then 'inactive'
+           when d.last_seen_at is null then 'never_seen'
+           -- Silent: past the parked allowance, or driving at the last report and silent 15 min.
+           when d.last_seen_at < ${at}::timestamptz - make_interval(secs => ${offlineSeconds})
+             or (coalesce(cl.speed_kph, 0) >= ${DRIVING_KPH} and d.last_seen_at < ${at}::timestamptz - make_interval(secs => ${NO_SIGNAL_SECONDS})) then
+             case
+               -- A trailer's tracker is powered by the tractor: silence means unhooked and parked.
+               when ${vehicleType} = 'trailer' then 'parked'
+               -- The truck's power was already gone: the tracker ran out of battery (explained silence).
+               when ${POWER_CUT_SQL} then 'power_cut'
+               else 'offline'
+             end
+           when coalesce(cl.speed_kph, 0) >= ${DRIVING_KPH} then
+             -- Reporting, but the driving fix is old: never "Moving" from history.
+             case when cl.recorded_at < ${at}::timestamptz - make_interval(secs => ${DEFAULT_MAX_FIX_AGE_SECONDS}) then 'stopped' else 'moving' end
+           when coalesce(${vehicleType}, '') <> 'trailer' and ${POWER_CUT_SQL} then 'power_cut'
+           when cl.ignition is true then 'idle'
+           else 'stopped'
+         end`;
+}
+
 const vehicleBase = (organizationId: string, offlineSeconds: number, now: Date) => sql`
   select v.id, v.name, v.license_plate, v.type as vehicle_type, v.status as vehicle_status,
          v.vin, v.model_year, v.make, v.model as vehicle_model, v.unit_number, v.sort_order,
@@ -127,25 +158,7 @@ const vehicleBase = (organizationId: string, offlineSeconds: number, now: Date) 
            when d.id is null then 'no_device'
            -- Tracker statuses are for trackers only: a phone never makes a truck "No signal" or "Power cut".
            when d.kind = 'phone' then 'phone'
-           when d.status <> 'active' then 'inactive'
-           when d.last_seen_at is null then 'never_seen'
-           -- The same rule as packages/core vehicle-status.ts (fleet-list.itest.ts checks they agree).
-           -- Silent: past the parked allowance, or driving at the last report and silent 15 min.
-           when d.last_seen_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${offlineSeconds})
-             or (coalesce(cl.speed_kph, 0) >= ${DRIVING_KPH} and d.last_seen_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${NO_SIGNAL_SECONDS})) then
-             case
-               -- A trailer's tracker is powered by the tractor: silence means unhooked and parked.
-               when v.type = 'trailer' then 'parked'
-               -- The truck's power was already gone: the tracker ran out of battery (explained silence).
-               when ${POWER_CUT_SQL} then 'power_cut'
-               else 'offline'
-             end
-           when coalesce(cl.speed_kph, 0) >= ${DRIVING_KPH} then
-             -- Reporting, but the driving fix is old: never "Moving" from history.
-             case when cl.recorded_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${DEFAULT_MAX_FIX_AGE_SECONDS}) then 'stopped' else 'moving' end
-           when v.type <> 'trailer' and ${POWER_CUT_SQL} then 'power_cut'
-           when cl.ignition is true then 'idle'
-           else 'stopped'
+           else ${trackerStateSql(sql`v.type`, now, offlineSeconds)}
          end as state
   from vehicles v
   left join lateral (
@@ -181,12 +194,15 @@ export async function listVehiclesPage(organizationId: string, q: VehicleListQue
     speed: sql`coalesce(speed_kph, -1) ${dir}`,
     lastSeen: sql`last_seen_at ${dir} nulls last`
   }[q.sort];
-  const rows = await db.execute<Record<string, unknown>>(sql`
+  // The page and the chip counts in parallel (two round trips at once, not one after the other).
+  const [rows, countRows] = await Promise.all([
+    db.execute<Record<string, unknown>>(sql`
     with f as (${inner})
     select *, count(*) over() as total from f where ${stateFilter}
     order by ${order}, lower(name) asc, id asc
-    limit ${q.pageSize} offset ${(q.page - 1) * q.pageSize}`);
-  const countRows = await db.execute<{ state: VehicleState; n: number }>(sql`with f as (${inner}) select state, count(*)::int as n from f group by state`);
+    limit ${q.pageSize} offset ${(q.page - 1) * q.pageSize}`),
+    db.execute<{ state: VehicleState; n: number }>(sql`with f as (${inner}) select state, count(*)::int as n from f group by state`)
+  ]);
   const counts: Page<VehicleRow, VehicleState>["counts"] = { all: 0 };
   for (const c of countRows) {
     counts[c.state] = c.n;
@@ -231,7 +247,8 @@ export async function listVehiclesPage(organizationId: string, q: VehicleListQue
   };
 }
 
-export type DeviceState = "online" | "offline" | "never_seen" | "inactive" | "retired";
+/** The shared tracker status (trackerStateSql), plus "retired". */
+export type DeviceState = "moving" | "idle" | "stopped" | "power_cut" | "parked" | "offline" | "never_seen" | "inactive" | "retired";
 export interface DeviceRow {
   id: string;
   name: string | null;
@@ -263,24 +280,29 @@ export async function listDevicesPage(
            v.id as vehicle_id, v.name as vehicle_name, v.type as vehicle_type, v.license_plate, a.assigned_at,
            (select dr.id from drivers dr where dr.organization_id = ${organizationId} and dr.vehicle_id = v.id and dr.status = 'active' order by dr.assigned_at desc nulls last limit 1) as driver_id,
            (select dr.name from drivers dr where dr.organization_id = ${organizationId} and dr.vehicle_id = v.id and dr.status = 'active' order by dr.assigned_at desc nulls last limit 1) as driver_name,
-           case
-             when d.status = 'retired' then 'retired'
-             when d.status <> 'active' then 'inactive'
-             when d.last_seen_at is null then 'never_seen'
-             when d.last_seen_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${offlineSeconds}) then 'offline'
-             else 'online'
-           end as state
+           case when d.status = 'retired' then 'retired' else ${trackerStateSql(sql`v.type`, now, offlineSeconds)} end as state
     from gps_devices d
     left join device_assignments a on a.device_id = d.id and a.organization_id = ${organizationId} and a.unassigned_at is null
     left join vehicles v on v.id = a.vehicle_id and v.organization_id = ${organizationId}
+    left join current_locations cl on cl.device_id = d.id and cl.organization_id = ${organizationId}
     where d.organization_id = ${organizationId} and d.kind = 'tracker'${search}`;
-  const stateFilter =
-    q.state === "all" ? sql`true` : q.state === "unassigned" ? sql`vehicle_id is null` : q.state === "inactive" ? sql`state in ('inactive', 'retired')` : sql`state = ${q.state}`;
+  const stateFilter = {
+    all: sql`true`,
+    unassigned: sql`vehicle_id is null`,
+    inactive: sql`state in ('inactive', 'retired')`,
+    online: sql`state in ('moving', 'idle', 'stopped')`,
+    stopped: sql`state in ('stopped', 'parked')`,
+    offline: sql`state in ('offline', 'never_seen')`,
+    moving: sql`state = 'moving'`,
+    idle: sql`state = 'idle'`,
+    power_cut: sql`state = 'power_cut'`,
+    never_seen: sql`state = 'never_seen'`
+  }[q.state];
   const dir = q.direction === "desc" ? sql`desc` : sql`asc`;
   const order: SQL = {
     name: sql`lower(coalesce(name, model, '')) ${dir}`,
     vehicle: sql`lower(vehicle_name) ${dir} nulls last`,
-    state: sql`case state when 'online' then 0 when 'offline' then 1 when 'never_seen' then 2 else 3 end ${dir}`,
+    state: sql`case state when 'moving' then 0 when 'idle' then 1 when 'stopped' then 2 when 'parked' then 3 when 'power_cut' then 4 when 'offline' then 5 when 'never_seen' then 6 else 7 end ${dir}`,
     lastSeen: sql`last_seen_at ${dir} nulls last`
   }[q.sort];
   const rows = await db.execute<Record<string, unknown>>(sql`

@@ -283,3 +283,36 @@ export function cleanMenuLayout(raw: unknown): Partial<MenuLayout> {
 export function menuLayoutOf(options: { menu?: unknown; loadsInMenu?: unknown; menuLayout?: unknown } | null | undefined): MenuLayout {
   return { ...DEFAULT_MENU_LAYOUT[planMenuOf(options)], ...cleanMenuLayout(options?.menuLayout) };
 }
+
+/** The parts of a plan that decide whether another plan is "higher" (more open, bigger limits). */
+export interface PlanReach {
+  lockedFeatures: readonly Feature[];
+  limits: PlanLimits;
+  menu: PlanMenu;
+}
+
+/**
+ * True when `candidate` gives this company more than `current` and takes nothing away: every
+ * feature open today (that means anything for both plans' menus) stays open, no limit gets
+ * smaller, and at least one locked feature opens or one limit grows. Used to hide "Upgrade" on
+ * the top plan (RIO Complete), where there is nothing higher to move to.
+ */
+export function isHigherPlan(candidate: PlanReach, current: PlanReach): boolean {
+  // Only features that mean something on both sides: a carrier plan offered to a company on the
+  // full menu isn't "lower" just because it hides the broker pages that company never used.
+  const relevant = (f: Feature) => featureFitsMenu(f, current.menu) && featureFitsMenu(f, candidate.menu);
+  const curLocked = new Set(current.lockedFeatures.filter(relevant));
+  const candLocked = new Set(candidate.lockedFeatures.filter(relevant));
+  for (const f of candLocked) if (!curLocked.has(f)) return false;
+  let better = [...curLocked].some((f) => !candLocked.has(f));
+  // A plan for a narrower kind of company (a broker plan for a full-menu company) only counts as
+  // higher when it opens something locked today, never just for a bigger limit.
+  const covers = candidate.menu === "full" || candidate.menu === current.menu;
+  for (const k of LIMITS) {
+    const cur = current.limits[k];
+    const cand = candidate.limits[k];
+    if (cand !== undefined && (cur === undefined || cand < cur)) return false;
+    if (covers && cur !== undefined && (cand === undefined || cand > cur)) better = true;
+  }
+  return better;
+}

@@ -6,6 +6,7 @@ import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
 import { requireTenantContext } from "@/lib/authz";
 import { setEmailTransportForTests, type EmailMessage } from "@/lib/email";
+import { isPasswordLinkUsable } from "@/lib/password-link";
 import { POST as resetPOST } from "@/app/api/team/[userId]/reset-password/route";
 import { POST as teamPOST } from "@/app/api/team/route";
 
@@ -51,8 +52,10 @@ beforeAll(async () => {
     outbox.push(m);
   });
 });
-beforeEach(() => {
+beforeEach(async () => {
   outbox = [];
+  // Per-email "forgot password" counters live in rate_limits; start every test fresh.
+  await getDb().execute(sql`delete from rate_limits where key like 'pwreset-email:%'`);
 });
 afterAll(async () => {
   setEmailTransportForTests(null);
@@ -68,6 +71,35 @@ describe("forgot password (self-service)", () => {
     expect(await a.json()).toEqual(await b.json());
     expect(outbox).toHaveLength(1);
     expect(outbox[0]).toMatchObject({ to: "driver@a.test", template: "password_reset" });
+  });
+
+  it("limits per email (5 per 15 min) with the same answer for real and unknown addresses, and lets other addresses through", async () => {
+    await getDb().execute(sql`truncate rate_limits`);
+    for (let i = 0; i < 5; i++) {
+      expect((await auth("/request-password-reset", { email: "Driver@A.test", redirectTo: "/reset-password" })).status).toBe(200);
+      expect((await auth("/request-password-reset", { email: "ghost@a.test", redirectTo: "/reset-password" })).status).toBe(200);
+    }
+    const real = await auth("/request-password-reset", { email: "driver@a.test", redirectTo: "/reset-password" });
+    const ghost = await auth("/request-password-reset", { email: "ghost@a.test", redirectTo: "/reset-password" });
+    expect(real.status).toBe(429);
+    expect(ghost.status).toBe(429);
+    expect(outbox).toHaveLength(5);
+    expect((await auth("/request-password-reset", { email: "admin@a.test", redirectTo: "/reset-password" })).status).toBe(200);
+  });
+
+  it("one office IP can ask for several people (more than the old 3 per 5 minutes)", async () => {
+    await getDb().execute(sql`truncate rate_limits`);
+    const fromOffice = (email: string) =>
+      getAuth().handler(
+        new Request(`${BASE}/api/auth/request-password-reset`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: BASE, "x-forwarded-for": "198.51.100.7" },
+          body: JSON.stringify({ email, redirectTo: "/reset-password" })
+        })
+      );
+    for (const email of ["admin@a.test", "driver@a.test", "bob@b.test", "admin@a.test", "driver@a.test", "x1@a.test"]) {
+      expect((await fromOffice(email)).status).toBe(200);
+    }
   });
 
   it("rejects a foreign redirect target", async () => {
@@ -103,7 +135,12 @@ describe("team with email enabled", () => {
     expect(outbox[0]!.subject).toContain("Acme Fleet");
     expect(outbox[0]!.text).toContain("/reset-password?token=");
     const token = tokenFrom(outbox[0]!);
+    expect(await isPasswordLinkUsable(token)).toBe(true);
     expect((await auth("/reset-password", { token, newPassword: "new-hire-password-1" })).status).toBe(200);
+    // A second visit to the same invite link shows "already used", not the password form.
+    expect(await isPasswordLinkUsable(token)).toBe(false);
+    expect(await isPasswordLinkUsable("not-a-real-token-at-all-xxxxxxxx")).toBe(false);
+    expect(await isPasswordLinkUsable("short")).toBe(false);
     const s = await signIn("new@a.test", "new-hire-password-1");
     expect(s.status).toBe(200);
     const ctx = await requireTenantContext(new Request(`${BASE}/x`, { headers: { cookie: s.cookie } }));
@@ -123,7 +160,11 @@ describe("team with email enabled", () => {
     const res = await resetPOST(req("POST", `/api/team/${u!.id}/reset-password`), { params: Promise.resolve({ userId: u!.id }) });
     expect(await res.json()).toMatchObject({ temporaryPassword: null, emailed: true });
     expect((await signIn("new@a.test", "new-hire-password-1")).status).toBe(401);
-    expect(outbox[0]).toMatchObject({ to: "new@a.test", template: "password_reset" });
+    expect(outbox[0]).toMatchObject({ to: "new@a.test", template: "admin_password_reset", subject: "Set a new password for Acme Fleet on RIO GPS" });
+    // Says an admin sent it and how long it lasts in plain words (bug 11).
+    expect(outbox[0]!.text).toContain("An administrator at Acme Fleet reset your RIO GPS password");
+    expect(outbox[0]!.text).toContain("expires in 24 hours");
+    expect(outbox[0]!.text).not.toMatch(/1440|If you didn't ask for this/);
     expect((await auth("/reset-password", { token: tokenFrom(outbox[0]!), newPassword: "after-admin-reset-1" })).status).toBe(200);
     expect((await signIn("new@a.test", "after-admin-reset-1")).status).toBe(200);
   });

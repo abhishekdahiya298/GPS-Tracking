@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Redirect, useRouter } from "expo-router";
 import { useRole } from "@/loads/RoleProvider";
+import { TrialNotice } from "@/loads/TrialNotice";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -12,7 +13,7 @@ import { useSession } from "@/auth/SessionProvider";
 import { Banner, Card, IconWell, type IconName } from "@/components/kit";
 import { CountText, FadeInUp, LoadingBar, PressableScale, PulseDot, Skeleton } from "@/components/motion";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
-import { STATE_META, displayName, timeAgo } from "@/fleet/model";
+import { STATE_META, displayName, isTracker, timeAgo } from "@/fleet/model";
 import { VehicleRow } from "@/fleet/VehicleRow";
 import { MiniFleetMap } from "@/map/MiniFleetMap";
 import { firstName, fleetSummary, greeting, needsAttention, onTheMove, type SummaryKey } from "@/home/model";
@@ -50,7 +51,7 @@ function HomeScreen() {
   const activity = useMemo(() => {
     const moving = onTheMove(devices, 2);
     if (moving.length >= 2) return moving;
-    const rest = devices.filter((d) => !moving.includes(d) && d.location).sort((a, b) => (b.location?.recordedAt ?? "").localeCompare(a.location?.recordedAt ?? ""));
+    const rest = devices.filter((d) => isTracker(d) && !moving.includes(d) && d.location).sort((a, b) => (b.location?.recordedAt ?? "").localeCompare(a.location?.recordedAt ?? ""));
     return [...moving, ...rest].slice(0, 2);
   }, [devices]);
   const attention = useMemo(() => needsAttention(devices, displayName), [devices]);
@@ -87,6 +88,7 @@ function HomeScreen() {
         </PressableScale>
       </View>
       <LoadingBar active={loading} />
+      <TrialNotice />
 
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}>
         {error && devices.length > 0 ? <Banner text={`Showing the last update. ${error}`} /> : null}
@@ -97,7 +99,7 @@ function HomeScreen() {
               {greeting(new Date(now).getHours())}
               {name ? `, ${name}` : ""}
             </Text>
-            <Text style={type.small}>{loading ? "Loading your fleet…" : summary.total === 0 ? "No vehicles yet" : `${movingCount} of ${summary.total} on the road`}</Text>
+            <Text style={type.small}>{loading ? "Loading your fleet…" : summary.total === 0 ? "No vehicles yet" : `${movingCount} of ${summary.total} moving`}</Text>
           </View>
           <View style={[styles.livePill, { backgroundColor: softTint(live ? STATE_META.moving.color : STATE_META.idle.color, live ? STATE_META.moving.soft : STATE_META.idle.soft) }]}>
             <PulseDot size={7} color={ink(live ? STATE_META.moving.color : STATE_META.idle.color)} live={live} />

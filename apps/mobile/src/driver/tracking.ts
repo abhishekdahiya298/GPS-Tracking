@@ -13,10 +13,12 @@ import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
 import { driver, driverTokens } from "./api";
-import { mergeQueue, permissionFrom, stillSharingDelaySeconds, toPoints, type Permission, type ReportPoint } from "./model";
+import { mergeQueue, paceSettings, permissionFrom, sharingStartAction, stillSharingDelaySeconds, toPoints, type Permission, type ReportPoint, type TrackingPace } from "./model";
 
 export const LOCATION_TASK = "rio-driver-location";
 const QUEUE_KEY = "rio.driver-queue";
+const PACE_KEY = "rio.driver-pace";
+const readPace = async (): Promise<TrackingPace> => ((await AsyncStorage.getItem(PACE_KEY).catch(() => null)) === "idle" ? "idle" : "load");
 
 async function readQueue(): Promise<ReportPoint[]> {
   try {
@@ -101,19 +103,26 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, 
   await sendReport(points);
 });
 
+/** True once this app run has (re)started the background task; see sharingStartAction. */
+let restartedThisRun = false;
+
 /** Starts sharing (after the driver allowed location). Safe to call again. */
 export async function startTracking(companyName: string): Promise<boolean> {
   const { permission } = await phonePermission();
   if (permission === "off") return false;
   try {
-    if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) return true;
+    const action = sharingStartAction(await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK), restartedThisRun, Platform.OS);
+    if (action === "keep") return true;
+    if (action === "restart") await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+    restartedThisRun = true;
+    const p = paceSettings(await readPace(), Platform.OS === "android");
     await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-      accuracy: Location.Accuracy.High,
-      // A fix every 50 m or every minute while moving; the phone batches them when the screen is off.
-      distanceInterval: 50,
-      timeInterval: 60_000,
-      deferredUpdatesInterval: 60_000,
-      deferredUpdatesDistance: 200,
+      accuracy: p.precise ? Location.Accuracy.High : Location.Accuracy.Balanced,
+      // The phone batches fixes when the screen is off.
+      distanceInterval: p.distanceM,
+      timeInterval: p.everyMs,
+      deferredUpdatesInterval: p.batchMs,
+      deferredUpdatesDistance: p.batchM,
       activityType: Location.ActivityType.AutomotiveNavigation,
       pausesUpdatesAutomatically: false,
       showsBackgroundLocationIndicator: true,
@@ -128,6 +137,22 @@ export async function startTracking(companyName: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Precise and frequent on a load, lighter between loads. Restarts sharing only when the pace
+ * changes; the queue of unsent points is kept.
+ */
+export async function setTrackingPace(companyName: string, pace: TrackingPace): Promise<void> {
+  if ((await readPace()) === pace) return;
+  await AsyncStorage.setItem(PACE_KEY, pace).catch(() => undefined);
+  try {
+    if (!(await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK))) return;
+    await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+  } catch {
+    return;
+  }
+  await startTracking(companyName);
 }
 
 export async function stopTracking(): Promise<void> {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { POWER_CUT_VOLTS } from "./freshness.js";
-import { isVehiclePowerCut, phoneVehicleState, vehicleLiveState, type VehicleLiveInput } from "./vehicle-status.js";
+import { countFleet, fleetBucket, isDrivingOnOwnBattery, isVehiclePowerCut, phoneVehicleState, trackerLiveState, vehicleLiveState, type VehicleLiveInput } from "./vehicle-status.js";
 
 const now = Date.parse("2026-12-09T04:30:00Z");
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -65,6 +65,23 @@ describe("vehicleLiveState", () => {
   });
 });
 
+describe("isDrivingOnOwnBattery (tracker not wired to truck power)", () => {
+  it("a truck driving with 0 V to the tracker: the wiring, not the battery", () => {
+    const d = truck({ seen: 1, speed: 104, ignition: false, powerV: 0 });
+    expect(state(d)).toBe("moving");
+    expect(isDrivingOnOwnBattery(d, now, 16_200)).toBe(true);
+  });
+  it("not with truck power, not when standing (that is Power cut), not for trailers, not when silent", () => {
+    expect(isDrivingOnOwnBattery(truck({ seen: 1, speed: 104, ignition: true, powerV: 14.2 }), now, 16_200)).toBe(false);
+    expect(isDrivingOnOwnBattery(truck({ seen: 1, speed: 0, powerV: 0 }), now, 16_200)).toBe(false);
+    expect(isDrivingOnOwnBattery(truck({ seen: 1, speed: 90, powerV: 0, towed: true }), now, 16_200)).toBe(false);
+    expect(isDrivingOnOwnBattery(truck({ seen: 60, speed: 90, powerV: 0 }), now, 16_200)).toBe(false);
+  });
+  it("unknown voltage never warns", () => {
+    expect(isDrivingOnOwnBattery(truck({ seen: 1, speed: 90, powerV: null }), now, 16_200)).toBe(false);
+  });
+});
+
 describe("isVehiclePowerCut", () => {
   it("needs a real reading below the limit, on a truck", () => {
     expect(isVehiclePowerCut(0, false)).toBe(true);
@@ -93,5 +110,52 @@ describe("phoneVehicleState (a truck followed by its driver's phone)", () => {
     expect(phone(29, 29, 7)).toBe("stopped");
     expect(phone(31, 31, 7)).toBe("offline");
     expect(phone(136, 136, 7.4)).toBe("offline"); // TRUCK-04
+  });
+});
+
+describe("countFleet (dashboard tiles and map chips)", () => {
+  it("counts trackers only, parked as stopped and never-seen as no signal", () => {
+    const c = countFleet([
+      { state: "moving" },
+      { state: "offline" },
+      { state: "never_seen" },
+      { state: "parked" },
+      { state: "stopped" },
+      { kind: "phone", state: "offline" },
+      { kind: "phone", state: "moving" }
+    ]);
+    expect(c).toEqual({ all: 5, moving: 1, idle: 0, stopped: 2, power_cut: 0, offline: 2 });
+    expect(fleetBucket("power_cut")).toBe("power_cut");
+  });
+});
+
+describe("trackerLiveState (one status for tiles, donut, map chips, list and app)", () => {
+  it("never reported: never_seen (counted as No signal)", () => {
+    expect(trackerLiveState({ towed: false, lastSeenAt: null, fix: null }, now)).toBe("never_seen");
+  });
+
+  it("reporting without a GPS position is Stopped (or Power cut), not No signal", () => {
+    expect(trackerLiveState({ towed: false, lastSeenAt: ago(5), fix: null, powerV: 12.4 }, now)).toBe("stopped");
+    expect(trackerLiveState({ towed: false, lastSeenAt: ago(5), fix: null, powerV: 0.2 }, now)).toBe("power_cut");
+  });
+
+  it("the server's 'not reporting' flag turns a live state into the silent one", () => {
+    const t = truck({ seen: 10 });
+    expect(trackerLiveState({ ...t, serverSilent: true }, now)).toBe("offline");
+    expect(trackerLiveState({ ...t, towed: true, serverSilent: true }, now)).toBe("parked");
+    expect(trackerLiveState({ ...t, powerV: 1, serverSilent: true }, now)).toBe("power_cut");
+  });
+
+  it("12 trackers like the 2026-12-10 customer: every bucket sums to the total", () => {
+    const fleet = [
+      truck({ seen: 3, ignition: true }), // idling
+      ...Array.from({ length: 6 }, (_, i) => truck({ seen: 30 + i })), // stopped
+      ...Array.from({ length: 3 }, () => truck({ seen: 20, powerV: 0.4 })), // power cut
+      { towed: false, lastSeenAt: ago(8), fix: null, powerV: 12.6 }, // reporting, no GPS yet: stopped
+      truck({ seen: 600 }) // silent past 4 h 30 min: no signal
+    ];
+    const c = countFleet(fleet.map((d) => ({ state: trackerLiveState(d, now, 16_200) })));
+    expect(c).toEqual({ all: 12, moving: 0, idle: 1, stopped: 7, power_cut: 3, offline: 1 });
+    expect(c.moving + c.idle + c.stopped + c.power_cut + c.offline).toBe(c.all);
   });
 });

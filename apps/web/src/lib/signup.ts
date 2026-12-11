@@ -317,7 +317,7 @@ async function createCompany(input: CompanySignup, password: string): Promise<st
   if (settings.notifyEmail && isEmailEnabled()) {
     const admins = await db.select({ email: schema.users.email }).from(schema.users).where(eq(schema.users.isSuperAdmin, true));
     for (const a of admins)
-      await sendEmail(leadEmail(a.email, { name: input.name, company: `${input.company} (new ${planName} sign-up)`, email: input.email, phone: input.phone, fleetSize: input.fleetSize, country: input.country, message: `Role: ${input.role}` })).catch((err) =>
+      await sendEmail(leadEmail(a.email, { name: input.name, company: input.company, plan: planName, email: input.email, phone: input.phone, fleetSize: input.fleetSize, country: input.country, message: `Signed up as: ${input.role === "fleet" ? "fleet owner" : input.role === "operator" ? "owner-operator" : input.role}` }, "signup")).catch((err) =>
         logger.error("signup.notify_failed", { organizationId: orgId }, err)
       );
   }

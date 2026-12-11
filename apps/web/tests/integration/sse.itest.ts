@@ -1,5 +1,5 @@
 import "./setup-env";
-import { deviceSeenChannel, locationChannel } from "@rio-gps/core";
+import { alertChannel, deviceSeenChannel, locationChannel } from "@rio-gps/core";
 import { closeDb, getDb, schema } from "@rio-gps/db";
 import { eq, sql } from "drizzle-orm";
 import Redis from "ioredis";
@@ -27,11 +27,11 @@ async function signIn(email: string, ip: string) {
 }
 
 /** Opens a stream and collects parsed SSE events until the stream ends or `ms` elapses. */
-function open(cookie: string, extraHeaders: Record<string, string> = {}) {
+function open(cookie: string, extraHeaders: Record<string, string> = {}, path = "/api/locations/stream") {
   const ac = new AbortController();
   const events: { event: string; data: unknown }[] = [];
   let ended = false;
-  const ready = streamGET(new Request(`${BASE}/api/locations/stream`, { headers: cookie ? { cookie, ...extraHeaders } : extraHeaders, signal: ac.signal })).then(async (res) => {
+  const ready = streamGET(new Request(`${BASE}${path}`, { headers: cookie ? { cookie, ...extraHeaders } : extraHeaders, signal: ac.signal })).then(async (res) => {
     if (res.status !== 200) return res;
     const reader = res.body!.getReader();
     const dec = new TextDecoder();
@@ -200,5 +200,41 @@ describe("SSE for the phone app (bearer token, no cookie, no Origin)", () => {
     const token = await phoneToken("a@a.test", "192.0.2.222");
     expect((await open("", {}).ready).status).toBe(401);
     expect((await open("", { authorization: `Bearer ${token.slice(0, -3)}abc` }).ready).status).toBe(401);
+  });
+});
+
+describe("alerts-only stream (?only=alerts) for plans without the live map (bug 7)", () => {
+  let orgBroker = "";
+  let orgLocked = "";
+  beforeAll(async () => {
+    const db = getDb();
+    orgBroker = (await db.insert(schema.organizations).values({ name: "Broker", slug: "sse-broker" }).returning())[0]!.id;
+    orgLocked = (await db.insert(schema.organizations).values({ name: "Locked", slug: "sse-locked" }).returning())[0]!.id;
+    await db.insert(schema.subscriptions).values([
+      { organizationId: orgBroker, planName: "RIO Broker", modules: ["loads"] },
+      { organizationId: orgLocked, planName: "Free Basic", modules: ["loads"], lockedFeatures: ["alerts"] }
+    ]);
+    await createUserWithMembership({ email: "d@broker.test", name: "d", password: PASSWORD, organizationSlug: "sse-broker", role: "DISPATCHER" });
+    await createUserWithMembership({ email: "d@locked.test", name: "d", password: PASSWORD, organizationSlug: "sse-locked", role: "DISPATCHER" });
+  });
+
+  it("a broker can't open the location stream, but gets its own live alerts on the alerts stream", async () => {
+    const cookie = await signIn("d@broker.test", "192.0.2.231");
+    expect((await open(cookie).ready).status).toBe(403);
+    const s = open(cookie, {}, "/api/locations/stream?only=alerts");
+    expect((await s.ready).status).toBe(200);
+    expect(await until(() => s.events.some((e) => e.event === "ready"))).toBe(true);
+    await publisher.publish(alertChannel(orgA), JSON.stringify({ id: 1, type: "speeding" }));
+    await publisher.publish(alertChannel(orgBroker), JSON.stringify({ id: 2, type: "load_late" }));
+    expect(await until(() => s.events.some((e) => e.event === "alert"))).toBe(true);
+    await sleep(150);
+    expect(s.events.filter((e) => e.event === "alert").map((e) => (e.data as { id: number }).id)).toEqual([2]);
+    expect(s.events.some((e) => e.event === "snapshot" || e.event === "location")).toBe(false);
+    s.abort();
+  });
+
+  it("a plan with Alerts locked is refused with FEATURE_LOCKED (or no permission)", async () => {
+    const res = await open(await signIn("d@locked.test", "192.0.2.232"), {}, "/api/locations/stream?only=alerts").ready;
+    expect(res.status).toBe(403);
   });
 });

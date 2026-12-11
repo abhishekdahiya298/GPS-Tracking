@@ -1,8 +1,9 @@
 "use client";
+import { csvFile, DRIVER_APP_WORD, DRIVER_RECORD_WORD, statusWord } from "@rio-gps/core/csv";
 import { ink } from "@/lib/ink";
-import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverStatus, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
+import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverLastSeen, driverStatus, noSignalReason, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Archive, ArchiveRestore, ArrowRight, Car, ChevronDown, Hourglass, Layers, MapPinOff, PackageOpen, SmartphoneNfc, Unplug, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
+import { Archive, CircleHelp, ArchiveRestore, ArrowRight, Car, ChevronDown, Hourglass, Layers, MapPinOff, PackageOpen, SmartphoneNfc, Unplug, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AssignLoadDialog } from "./assign-load-dialog";
 import { NewLoadDialog } from "../loads/new-load-dialog";
@@ -30,14 +31,14 @@ import type { DriverListQuery, DriverRow } from "@/lib/drivers";
 import { asVehicleType, VEHICLE_TYPE_LABEL } from "@/lib/schemas/vehicle";
 import { DriverFormDialog, type VehicleOption } from "./driver-form-dialog";
 import { DensityToggle, useDensity } from "@/components/app/vehicle-tags";
-import { useTime } from "@/components/app/time-context";
+import { useNow, useTime } from "@/components/app/time-context";
 import { cn } from "@/lib/cn";
 import { shortPlace } from "@/lib/load-meta";
 import { Select } from "@/components/ui/input";
 import { placeText, useAddressState } from "@/lib/use-address";
 
 /** Where the driver is: full address, and whether it comes from the truck's tracker or the phone. */
-/** "Driving · 46 mph", "Stopped · 2 h", "No signal · 3 h", "Location off", "Waiting for app". */
+/** "Driving · 46 mph", "Stopped · 2 h", "No signal · last seen 3 h ago", "Location off · last seen 47 min ago", "Waiting for app". */
 function DriverStatusPill({ k, tail }: { k: DriverStatusKey; tail: string | null }) {
   const color = DRIVER_STATUS_COLOR[k];
   return (
@@ -49,14 +50,31 @@ function DriverStatusPill({ k, tail }: { k: DriverStatusKey; tail: string | null
   );
 }
 
+/**
+ * Instead of a bare "No signal": the likely reason from what the phone last reported, with what
+ * to ask the driver (hover, or read aloud by screen readers).
+ */
+function NoSignalWhy({ d }: { d: DriverRow }) {
+  const why = noSignalReason({ permission: d.app.permission, batteryPct: d.app.batteryPct, charging: d.app.charging, platform: d.app.platform, lastSpeedKph: d.app.speedKph });
+  return (
+    <span className="flex min-w-0 items-start gap-1 text-xs leading-4 text-warning" title={why.action}>
+      <CircleHelp className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {why.reason}
+        <span className="sr-only">. {why.action}</span>
+      </span>
+    </span>
+  );
+}
+
 /** One status per driver: the truck's tracker while it reports, otherwise the phone. */
-function driverNow(d: DriverRow) {
+function driverNow(d: DriverRow, now: number) {
   return driverStatus({
     appState: d.app.state,
     lastReportAt: d.app.lastReportAt,
     position: d.where?.source === "phone" ? { at: d.where.at, speedKph: d.app.speedKph } : null,
     truck: d.vehicle?.live ?? null
-  });
+  }, now);
 }
 
 function DriverWhere({ d }: { d: DriverRow }) {
@@ -91,10 +109,10 @@ const LINK_CHIP: Record<string, { label: string; cls: string; title: string }> =
 };
 const LOAD_STATUS: Record<string, string> = { invited: "Waiting", tracking: "Tracking", at_pickup: "At pickup", in_transit: "In transit", at_delivery: "At delivery" };
 
+/** The Drivers list as CSV, with the words the list shows ("Active", "No app yet"), never internal codes. */
 function toCsv(rows: DriverRow[]): string {
-  const esc = (v: string | null | undefined) => `"${(v ?? "").replace(/"/g, '""')}"`;
   const head = ["Name", "Phone", "Email", "Status", "In app", "Vehicle", "Load", "Licence", "Licence expires"];
-  return [head.join(","), ...rows.map((d) => [d.name, d.phone, d.email, d.status, d.link.state === "active" ? d.app.state : d.link.state, d.vehicle?.name, d.load?.reference, d.licenseNumber, d.licenseExpiresOn].map(esc).join(","))].join("\n");
+  return csvFile(head, rows.map((d) => [d.name, d.phone, d.email, statusWord(DRIVER_RECORD_WORD, d.status), statusWord(DRIVER_APP_WORD, d.link.state === "active" ? d.app.state : d.link.state), d.vehicle?.name, d.load?.reference, d.licenseNumber, d.licenseExpiresOn]));
 }
 
 const AVATAR = ["#1d4ed8", "#0f766e", "#6d28d9", "#b45309", "#be185d", "#0369a1", "#15803d", "#c2410c"];
@@ -108,8 +126,15 @@ const initials = (n: string) =>
 const hue = (n: string) => AVATAR[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length]!;
 
 
-export function DriverAvatar({ name, className = "size-9 text-sm" }: { name: string; className?: string }) {
+/**
+ * The driver's picture (set by the driver in the app; GET /api/drivers/{id}/photo with the
+ * signed-in cookie, versioned so the browser keeps it until it changes), else their initials.
+ */
+export function DriverAvatar({ name, className = "size-9 text-sm", photo }: { name: string; className?: string; /** The driver's id and photo version, when they set a picture. */ photo?: { id: string; version: number | null | undefined } | null }) {
   const c = hue(name);
+  if (photo?.version)
+    // eslint-disable-next-line @next/next/no-img-element -- a private, cookie-authorized file; next/image can't fetch it.
+    return <img src={`/api/drivers/${photo.id}/photo?v=${photo.version}`} alt="" aria-hidden="true" loading="lazy" className={`shrink-0 rounded-full object-cover ${className}`} />;
   return (
     <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full font-semibold text-white ${className}`} style={{ background: `linear-gradient(135deg, ${c}, color-mix(in srgb, ${c} 65%, #000))` }}>
       {initials(name)}
@@ -173,7 +198,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
     refresh();
   }
   function exportCsv(list: DriverRow[]) {
-    const blob = new Blob([toCsv(list)], { type: "text/csv" });
+    const blob = new Blob([toCsv(list)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `drivers-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -182,6 +207,9 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
   }
   const [density, setDensity] = useDensity("drivers");
   const time = useTime();
+  // One clock for every row: the server's render time while hydrating, then the browser's
+  // (otherwise "12 min" on the server vs "13 min" in the browser is React error #418).
+  const now = useNow();
   const c = data.counts;
   const filtered = query.search !== "" || query.state !== "active";
 
@@ -194,12 +222,15 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
         cell: ({ row: { original: d } }) => (
           <div className={cn("flex min-w-0 items-center gap-3", d.status === "inactive" && "opacity-60")}>
             <span className="relative shrink-0">
-              <DriverAvatar name={d.name} className="size-8 text-xs" />
+              <DriverAvatar name={d.name} photo={{ id: d.id, version: d.photoVersion }} className="size-8 text-xs" />
               <span title={d.status === "active" ? "Active" : "Archived"} className={cn("absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-background", d.status === "active" ? "bg-success" : "bg-muted-foreground/60")} />
             </span>
             <div className="min-w-0">
-              <p className="m-0 flex items-center gap-1.5 truncate font-semibold text-foreground">
-                {d.name}
+              {/* Long names wrap to two lines instead of "Abhishek Dahiya…" (same rule as the app). */}
+              <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-semibold leading-snug text-foreground">
+                <span className="line-clamp-2 min-w-0 break-words" title={d.name}>
+                  {d.name}
+                </span>
                 {d.status === "inactive" && <span className="inline-flex h-[18px] items-center rounded-full bg-muted px-1.5 text-2xs font-bold text-muted-foreground">Archived</span>}
                 {d.status === "active" && LINK_CHIP[d.link.state] && (
                   <span title={LINK_CHIP[d.link.state]!.title} className={cn("inline-flex h-[18px] shrink-0 items-center rounded-full px-1.5 text-2xs font-bold", LINK_CHIP[d.link.state]!.cls)}>
@@ -234,7 +265,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                   {d.vehicle.name}
                 </span>
                 <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                  <span className="truncate">{d.assignedAt ? `since ${time.date(d.assignedAt)}` : "Assigned"}</span>
+                  <span className="leading-4">{d.assignedAt ? `since ${time.date(d.assignedAt)}` : "Assigned"}</span>
                 </span>
               </span>
             </Link>
@@ -262,14 +293,15 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           if (d.link.state !== "active") return <span className="text-xs text-muted-foreground">{d.link.state === "pending" ? "Not sharing until they accept" : "Not sharing with you"}</span>;
           const where = <DriverWhere d={d} />;
           // The truck's tracker first while it reports, otherwise the driver's phone (core driver-status).
-          const st = driverNow(d);
-          const tail = st.key === "driving" ? u.fmtSpeed((st.source === "tracker" ? d.vehicle?.speedKph : d.app.speedKph) ?? 0) :st.key === "stopped" || st.key === "no_signal" ? sinceText(st.since) : null;
+          const st = driverNow(d, now);
+          const tail = st.key === "driving" ? u.fmtSpeed((st.source === "tracker" ? d.vehicle?.speedKph : d.app.speedKph) ?? 0) : st.key === "stopped" ? sinceText(st.since, now) : driverLastSeen(st, d.where?.at ?? null, now);
           return (
             <span className="grid min-w-0 gap-1">
               <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
                 <DriverStatusPill k={st.key} tail={tail && tail !== "just now" ? tail : null} />
                 {(d.app.state === "sharing" || d.app.state === "stale") && <Battery pct={d.app.batteryPct} charging={d.app.charging} />}
               </span>
+              {st.key === "no_signal" && <NoSignalWhy d={d} />}
               {where}
             </span>
           );
@@ -295,6 +327,14 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                 <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(d.load.delivery.name, d.load.delivery.address)}</span>
               </span>
             </div>
+          ) : d.request ? (
+            // Sent but not accepted yet: not the driver's load until they say yes in the app.
+            <Link href={`/loads/${d.request.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground no-underline hover:underline">
+              <Package className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                Request sent · <b className="text-primary">{d.request.reference}</b>
+              </span>
+            </Link>
           ) : d.status === "active" && can.loads ? (
             <span onClick={(e) => e.stopPropagation()}>
               <DropdownMenu>
@@ -324,7 +364,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
         header: "Licence",
         meta: { sortKey: "license", hideable: true, label: "Licence", width: "128px", hideBelow: 940 } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => {
-          const days = licenseDays(d.licenseExpiresOn);
+          const days = licenseDays(d.licenseExpiresOn, time.dayKey(now));
           const label = days == null ? (d.licenseNumber ? "On file" : "Add") : days < 0 ? "Expired" : days <= 30 ? `${days} day${days === 1 ? "" : "s"} left` : "Valid";
           const tone = days == null ? "border border-dashed border-border bg-background text-muted-foreground" : days < 0 ? "bg-danger-soft text-danger" : days <= 30 ? "bg-warning-soft text-warning" : "border border-border bg-background text-foreground/80";
           if (days == null && !d.licenseNumber && !can.update && !can.docs) return <span className="text-xs text-muted-foreground">—</span>;
@@ -420,7 +460,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                   <DropdownMenuItem onSelect={() => setLicence(d)}>
                     <IdCard aria-hidden="true" /> {can.docs ? "Licence & documents" : "Licence"}
                   </DropdownMenuItem>
-                  {can.update && d.status === "active" && linkOpen && can.map && d.app.state !== "no_app" && d.app.state !== "signed_out" && (
+                  {can.update && d.status === "active" && linkOpen && can.map && d.app.state !== "no_app" && d.app.state !== "signed_out" && d.app.canNotify && (
                     <DropdownMenuItem onSelect={() => askLocation(d)}>
                       <LocateFixed aria-hidden="true" /> Ask to turn on location
                     </DropdownMenuItem>
@@ -459,7 +499,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       }
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [can, u, time]
+    [can, u, time, now]
   );
 
   return (
@@ -525,7 +565,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
             </BulkButton>
           )}
           {can.update && (
-            <BulkButton disabled={bulkBusy} onClick={() => runBulk("Asked to turn on location", picked.filter((d) => d.status === "active" && d.link.state === "active"), (d) => api(`/api/drivers/${d.id}/ask-location`, { method: "POST", json: {} }))}>
+            <BulkButton disabled={bulkBusy} onClick={() => runBulk("Asked to turn on location", picked.filter((d) => d.status === "active" && d.link.state === "active" && d.app.canNotify), (d) => api(`/api/drivers/${d.id}/ask-location`, { method: "POST", json: {} }))}>
               <Navigation className="size-4" aria-hidden="true" /> Ask to turn on location
             </BulkButton>
           )}
@@ -568,17 +608,18 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
           onRowClick={(d) => router.push(`/drivers/${d.id}`)}
           rowLabel={(d) => `Open ${d.name}'s record`}
           mobileRow={(d) => {
-            const st = driverNow(d);
+            const st = driverNow(d, now);
             const live = d.status === "active" && d.link.state === "active";
             return (
               <div className={cn("flex min-w-0 items-start gap-3", d.status === "inactive" && "opacity-60")}>
-                <DriverAvatar name={d.name} className="size-9 shrink-0 text-xs" />
+                <DriverAvatar name={d.name} photo={{ id: d.id, version: d.photoVersion }} className="size-9 shrink-0 text-xs" />
                 <div className="grid min-w-0 flex-1 gap-1">
                   <span className="flex min-w-0 items-center gap-2">
-                    <b className="min-w-0 flex-1 truncate text-sm">{d.name}</b>
+                    <b className="line-clamp-2 min-w-0 flex-1 break-words text-sm leading-snug">{d.name}</b>
                     {live ? <DriverStatusPill k={st.key} tail={null} /> : <span className="text-2xs font-semibold text-muted-foreground">{d.status === "inactive" ? "Archived" : "Not sharing"}</span>}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">{[d.phone, d.vehicle?.name].filter(Boolean).join(" · ") || "No vehicle"}</span>
+                  {live && st.key === "no_signal" && <NoSignalWhy d={d} />}
                   {live && <DriverWhere d={d} />}
                 </div>
               </div>

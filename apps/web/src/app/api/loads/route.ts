@@ -5,11 +5,12 @@ import { errorResponse } from "@/lib/errors";
 import { createLoad, listLoads, LOAD_LIST_FILTERS, LoadInputSchema } from "@/lib/loads";
 import { readJson, requestMeta } from "@/lib/request-meta";
 import { parseOrThrow } from "@/lib/vehicles";
+import { cleanQuery } from "@/lib/text-input";
 
 export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" };
 
-/** The organization's loads. ?filter=active (default) | ended | all, optional ?q= search. */
+/** The organization's loads. ?filter=active (default) | ended | all, optional ?q= search, ?archived=1 for the archived ones. */
 export async function GET(request: Request) {
   try {
     const ctx = await requireTenantContext(request);
@@ -17,7 +18,9 @@ export async function GET(request: Request) {
     const sp = new URL(request.url).searchParams;
     const f = sp.get("filter");
     const filter = (LOAD_LIST_FILTERS as readonly string[]).includes(f ?? "") ? (f as (typeof LOAD_LIST_FILTERS)[number]) : "active";
-    return NextResponse.json({ loads: await listLoads(ctx.organizationId, { filter, q: sp.get("q") ?? undefined }) }, { headers: NO_STORE });
+    // ?archived=1: only the archived loads (the app's "Archived" chip); they are left out of every other list.
+    const archived = sp.get("archived") === "1";
+    return NextResponse.json({ loads: await listLoads(ctx.organizationId, { filter: archived ? "all" : filter, q: cleanQuery(sp.get("q") ?? undefined), ...(archived ? { archived: "only" as const } : {}) }) }, { headers: NO_STORE });
   } catch (err) {
     return errorResponse(err, { route: "loads.list" });
   }

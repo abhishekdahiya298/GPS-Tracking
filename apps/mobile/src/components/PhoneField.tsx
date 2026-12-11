@@ -1,3 +1,4 @@
+import { latinDigits } from "@rio-gps/core/digits";
 import { Ionicons } from "@expo/vector-icons";
 import { checkPhone, displayPhone, formatNational, nationalDigits, PHONE_COUNTRIES, PHONE_EXAMPLE, type PhoneCountry } from "@rio-gps/core/phone";
 import { useEffect, useState, type Ref } from "react";
@@ -94,6 +95,7 @@ export function phoneProblem(v: string): string | null {
 
 function show(v: string): string {
   if (!v) return "";
+  v = latinDigits(v);
   if (/^\+1\d{10}$/.test(v)) return displayPhone(v);
   if (v.trim().startsWith("+") && !v.replace(/\D/g, "").startsWith("1")) return v;
   return formatNational(nationalDigits(v));

@@ -105,4 +105,16 @@ describe("saved places", () => {
     expect(row).toMatchObject({ source: "manual", latitude: 43.661 });
     expect((await placeDELETE(req("DELETE", `/api/places/${id}`, "dispatch"), p(id))).status).toBe(204);
   });
+
+  it("a stop typed as coordinates never becomes a place named '42.98490' (bug 20)", async () => {
+    const spot = { latitude: 42.9849, longitude: -81.2453, radiusM: 500, appointmentAt: null };
+    const res = await createLoadPOST(req("POST", "/api/loads", "dispatch", { reference: "P-COORD", carrierName: "Fast Freight", driverName: "Sam", driverPhone: "(416) 555-0199", sendInvite: false, pickup: { ...spot, name: "42.9849, -81.2453", address: "42.98490, -81.24530" }, delivery: DELIVERY }));
+    expect(res.status).toBe(201);
+    const rows = await getDb().select().from(schema.savedPlaces).where(eq(schema.savedPlaces.latitude, 42.9849));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.name).toBeNull();
+    // The street address found for the spot, or "Pin at …" when none is found; never bare numbers.
+    expect(rows[0]!.address).not.toMatch(/^-?\d+(\.\d+)?\s*,\s*-?\d/);
+    if (rows[0]!.address.startsWith("Pin at")) expect(rows[0]!.address).toBe("Pin at 42.98490, -81.24530");
+  });
 });

@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/errors";
 import { createPlace, listPlaces, PlaceInputSchema } from "@/lib/load-places";
 import { readJson, requestMeta } from "@/lib/request-meta";
 import { parseOrThrow } from "@/lib/vehicles";
+import { cleanQuery } from "@/lib/text-input";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
   try {
     const ctx = await requireTenantContext(request);
     requirePermission(ctx, "loads.read");
-    const q = new URL(request.url).searchParams.get("q") ?? "";
+    const q = cleanQuery(new URL(request.url).searchParams.get("q") ?? "");
     return NextResponse.json({ places: await listPlaces(ctx.organizationId, q) }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return errorResponse(err, { route: "places.list" });

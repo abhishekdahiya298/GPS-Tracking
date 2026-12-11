@@ -203,7 +203,7 @@ export function MaintenanceManager(props: { initial: ItemDto[]; vehicles: Vehicl
                             <Wrench className="size-3.5" aria-hidden="true" />
                           </span>
                           <span className="grid min-w-0 leading-tight">
-                            <b className="truncate text-ui text-foreground">{worst.name}</b>
+                            <b className="line-clamp-2 text-ui text-foreground [overflow-wrap:anywhere]" title={worst.name}>{worst.name}</b>
                             <span className="text-xs font-semibold" style={{ color: ink(COLOR[worst.status.state]) }}>
                               {dueText(worst)}
                             </span>
@@ -346,8 +346,9 @@ function AddReminderDialog({ open, onOpenChange, vehicleId, vehicles, members, m
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent title="Add maintenance reminder" description="Due by distance, by date, or both, whichever comes first.">
-        <div className="mb-4 flex flex-wrap gap-1.5">
+      {/* Wide, three columns: fits 1366×768 without scrolling (rule 9), even with many people to notify. */}
+      <DialogContent size="lg" title="Add maintenance reminder" description="Due by distance, by date, or both, whichever comes first.">
+        <div className="mb-3 flex flex-wrap gap-1.5">
           {PRESETS.map((p) => (
             <Button key={p.name} size="sm" variant={preset?.name === p.name ? "primary" : "secondary"} onClick={() => setPreset(p)}>
               {p.name}
@@ -357,8 +358,9 @@ function AddReminderDialog({ open, onOpenChange, vehicleId, vehicles, members, m
             Custom
           </Button>
         </div>
-        <form method="post" onSubmit={submit} className="grid gap-4" key={preset?.name ?? "custom"}>
-          <div className="grid gap-3 sm:grid-cols-2">
+        {/* A message goes once the person changes the form (bugs-matrix F-2). */}
+        <form method="post" onSubmit={submit} onChange={() => error && setError(null)} className="grid gap-3" key={preset?.name ?? "custom"}>
+          <div className="grid gap-3 sm:grid-cols-3">
             <Field id="m-vehicle" label="Vehicle" required>
               <Select id="m-vehicle" name="vehicleId" required defaultValue={vehicleId ?? undefined}>
                 {vehicles.map((v) => (
@@ -371,26 +373,27 @@ function AddReminderDialog({ open, onOpenChange, vehicleId, vehicles, members, m
             <Field id="m-name" label="Service" required>
               <Input id="m-name" name="name" required maxLength={120} defaultValue={preset?.name ?? ""} />
             </Field>
-            <Field id="m-int" label={`Every … ${u.distance}`} description="Leave empty for date only">
-              <Input id="m-int" name="interval" type="number" min={1} defaultValue={preset?.km ? round(u.dist(preset.km)) : ""} />
-            </Field>
-            <Field id="m-days" label="and/or every … days" description="Leave empty for distance only">
-              <Input id="m-days" name="intervalDays" type="number" min={1} max={3650} defaultValue={preset?.days ?? ""} />
-            </Field>
             <Field id="m-last" label="Last service date" required>
               <DateField id="m-last" name="lastServiceAt" title="Last service" required defaultValue={today} max={today} />
             </Field>
-            <Field id="m-odo" label={`Odometer then (${u.distance})`} description="Optional, for your records">
+            <Field id="m-int" label={`Every … ${u.distance}`} description="Empty: by date only">
+              <Input id="m-int" name="interval" type="number" min={1} defaultValue={preset?.km ? round(u.dist(preset.km)) : ""} />
+            </Field>
+            <Field id="m-days" label="and/or every … days" description="Empty: by distance only">
+              <Input id="m-days" name="intervalDays" type="number" min={1} max={3650} defaultValue={preset?.days ?? ""} />
+            </Field>
+            <Field id="m-odo" label={`Odometer then (${u.distance})`} description="Optional">
               <Input id="m-odo" name="odometer" type="number" min={0} />
             </Field>
           </div>
           {members.length > 0 && (
             <fieldset className="m-0 grid gap-1.5 border-0 p-0">
               <legend className="mb-1 text-sm font-medium">Email when due soon or overdue</legend>
-              <div className="grid max-h-36 gap-1.5 overflow-auto rounded-md border border-border p-2">
+              <div className="grid max-h-[5.5rem] gap-x-4 gap-y-1.5 overflow-auto rounded-md border border-border p-2 sm:grid-cols-2">
                 {members.map((m) => (
-                  <CheckLabel key={m.id}>
-                    <Checkbox name="notify" value={m.id} defaultChecked={m.id === myUserId} /> {m.label}
+                  // One line per person (name first; the full address is in the tooltip), so no row is cut in half (U-7).
+                  <CheckLabel key={m.id} className="min-w-0" title={m.label}>
+                    <Checkbox name="notify" value={m.id} defaultChecked={m.id === myUserId} className="shrink-0" /> <span className="min-w-0 truncate">{m.label}</span>
                   </CheckLabel>
                 ))}
               </div>
@@ -490,7 +493,7 @@ function ServiceRow({ i, vehicle, active, every, due, canWrite, onOpen, onDone }
         <Wrench className="size-3.5" aria-hidden="true" />
       </span>
       <button type="button" onClick={onOpen} className="grid min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left leading-tight">
-        <b className="truncate text-ui text-foreground">{vehicle ? `${vehicle} · ${i.name}` : i.name}</b>
+        <b className="line-clamp-2 text-ui text-foreground [overflow-wrap:anywhere]">{vehicle ? `${vehicle} · ${i.name}` : i.name}</b>
         <span className="truncate text-xs text-muted-foreground">
           Every {every} · last done {time.date(i.lastServiceAt)}
         </span>

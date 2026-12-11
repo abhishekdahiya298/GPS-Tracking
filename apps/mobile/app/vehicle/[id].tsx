@@ -12,6 +12,7 @@ import { ActionBar, FactStrip, factCellsFor } from "@/map/VehicleCard";
 import { TodayCard } from "@/trips/TodayCard";
 import { DriverOfVehicle } from "@/loads/DriverOfVehicle";
 import { useRole } from "@/loads/RoleProvider";
+import { VehicleDocumentsEntry } from "@/docs/VehicleDocumentsEntry";
 import { colors, radius, size, space, themed, type } from "@/theme";
 
 // The map only exists in the installed app (see app/(tabs)/map.tsx).
@@ -115,6 +116,12 @@ export default function VehicleScreen() {
       {role === "fleet" && device.vehicle ? (
         <FadeInUp index={2}>
           <DriverOfVehicle vehicle={device.vehicle} />
+        </FadeInUp>
+      ) : null}
+
+      {role === "fleet" && device.vehicle ? (
+        <FadeInUp index={2}>
+          <VehicleDocumentsEntry vehicleId={device.vehicle.id} name={name} />
         </FadeInUp>
       ) : null}
 

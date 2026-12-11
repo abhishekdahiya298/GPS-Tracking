@@ -59,8 +59,19 @@ const SETTINGS_TABS: { href: string; label: string; permission?: Permission; mod
   { href: "/settings/account", label: "My account" }
 ];
 
+/** A platform admin looking at a customer ("View as customer"): never a member, so no role. */
+export function isViewingAsCustomer(ctx: Pick<TenantContext, "isSuperAdmin" | "role">): boolean {
+  return ctx.isSuperAdmin === true && ctx.role === null;
+}
+
 export function settingsTabs(ctx: TenantContext): { href: string; label: string }[] {
-  return SETTINGS_TABS.filter((t) => (!t.permission || contextHasPermission(ctx, t.permission)) && (!t.module || contextHasModule(ctx, t.module))).map(({ href, label }) => ({ href, label }));
+  return SETTINGS_TABS.filter(
+    (t) =>
+      (!t.permission || contextHasPermission(ctx, t.permission)) &&
+      (!t.module || contextHasModule(ctx, t.module)) &&
+      // In customer view "My account" would be the admin's own sign-in: it opens from the console.
+      !(t.href === "/settings/account" && isViewingAsCustomer(ctx))
+  ).map(({ href, label }) => ({ href, label }));
 }
 
 /**
@@ -138,9 +149,9 @@ export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, Fea
     const isLocked = lockedOf(key);
     if (isLocked && rules[feature!] === "hide") continue;
     if (rule.permission && !contextHasPermission(isLocked ? unlocked : ctx, rule.permission)) continue;
-    // A locked item keeps its place with a lock (the menu looks the same after a trial ends);
-    // Cameras is locked for everyone until a company's cameras are connected.
-    const item = toItem(rule, isLocked || key === "cameras");
+    // A locked item keeps its place with a lock (the menu looks the same after a trial ends).
+    // Cameras follows the plan like everything else (Console → Plans): open on plans that include it.
+    const item = toItem(rule, isLocked);
     if (place === "more") (isLocked ? moreLocked : more).push(item);
     else main.push(item);
   }

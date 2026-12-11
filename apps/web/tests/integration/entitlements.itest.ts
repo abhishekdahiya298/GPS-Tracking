@@ -7,11 +7,17 @@ import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/authz";
 import { createCustomer } from "@/lib/customers";
+import { setEmailTransportForTests, type EmailMessage } from "@/lib/email";
 import { endTrial, listPlans, organizationPlanAccess, setCustomerPlan } from "@/lib/plans";
+import { planAccessFor } from "@/lib/entitlements";
 import { POST as vehiclesPOST } from "@/app/api/vehicles/route";
 import { POST as upgradePOST } from "@/app/api/upgrade-request/route";
 import { GET as tripsGET } from "@/app/api/reports/trips/route";
 import { GET as historyGET } from "@/app/api/locations/history/route";
+import { GET as alertRulesGET, POST as alertRulesPOST } from "@/app/api/alert-rules/route";
+import { POST as geofencesPOST } from "@/app/api/geofences/route";
+import { POST as maintenancePOST } from "@/app/api/maintenance/route";
+import { GET as devicesGET } from "@/app/api/devices/route";
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
@@ -62,6 +68,27 @@ describe("Free Basic: locks and limits", () => {
     expect(contextHasPermission(ctx, "vehicles.create")).toBe(true);
   });
 
+  it("locked features answer FEATURE_LOCKED (not a generic 403) on alert rules, zones, maintenance and trackers", async () => {
+    const access = await organizationPlanAccess(orgId);
+    const calls: [string, () => Promise<Response>][] = [
+      ["alerts", () => alertRulesGET(req("GET", "/api/alert-rules"))],
+      ["alerts", () => alertRulesPOST(req("POST", "/api/alert-rules", { name: "Speed", type: "speeding", speedLimitKph: 100 }))],
+      ["zones", () => geofencesPOST(req("POST", "/api/geofences", { name: "Yard", type: "circle", centerLat: 43.6, centerLon: -79.4, radiusM: 200 }))],
+      ["maintenance", () => maintenancePOST(req("POST", "/api/maintenance", { title: "Oil" }))],
+      ["gps_trackers", () => devicesGET(req("GET", "/api/devices"))]
+    ];
+    let checked = 0;
+    for (const [feature, call] of calls) {
+      if (!access!.lockedFeatures.includes(feature as never)) continue;
+      const res = await call();
+      expect(res.status).toBe(403);
+      const body = (await res.json()) as { error: { code: string; details: { feature: string } } };
+      expect(body.error).toMatchObject({ code: "FEATURE_LOCKED", details: { feature } });
+      checked++;
+    }
+    expect(checked).toBeGreaterThanOrEqual(3);
+  });
+
   it("a third truck is refused with LIMIT_REACHED and the numbers", async () => {
     for (const name of ["Truck 101", "Truck 102"]) expect((await vehiclesPOST(req("POST", "/api/vehicles", { name }))).status).toBe(201);
     const res = await vehiclesPOST(req("POST", "/api/vehicles", { name: "Truck 103" }));
@@ -84,8 +111,18 @@ describe("Free Basic: locks and limits", () => {
   });
 
   it("Request upgrade becomes a lead with the plan and needs", async () => {
+    const sent: EmailMessage[] = [];
+    setEmailTransportForTests(async (m) => void sent.push(m));
     const res = await upgradePOST(req("POST", "/api/upgrade-request", { needs: ["more_vehicles", "gps_trackers"], trucks: 12, contactWay: "whatsapp" }));
+    setEmailTransportForTests(null);
     expect(res.status).toBe(201);
+    // The super admin's email is titled as an upgrade request, with no "Fleet size: - vehicles" or "Phone: -" (bug 13).
+    const mail = sent.find((m) => m.to === "root@rio.test")!;
+    expect(mail).toMatchObject({ template: "lead_upgrade" });
+    expect(mail.subject).toMatch(/^Upgrade request: /);
+    expect(mail.text).toContain("Fleet size: 12 vehicles");
+    expect(mail.text).toContain("Plan: Free Basic");
+    expect(mail.text).not.toMatch(/: -$|- vehicles|pricing request/im);
     const [lead] = await getDb().select().from(schema.leads).where(eq(schema.leads.organizationId, orgId));
     expect(lead).toMatchObject({ source: "upgrade", planName: "Free Basic", contactWay: "whatsapp", fleetSize: "12" });
     expect(lead!.needs).toEqual(["more_vehicles", "gps_trackers"]);
@@ -111,5 +148,17 @@ describe("trials", () => {
     // Nothing deleted; adding more asks for an upgrade.
     expect((await vehiclesPOST(req("POST", "/api/vehicles", { name: "Truck 104" }))).status).toBe(403);
     expect(await endTrial(orgId)).toBe(false);
+  });
+});
+
+describe("upsell only when there is a higher plan", () => {
+  it("Free Basic can upgrade; RIO Complete (nothing locked, the top plan) cannot, so no Upgrade buttons show", async () => {
+    expect((await planAccessFor(orgId))!.canUpgrade).toBe(true);
+    const complete = (await listPlans()).find((p) => p.name === "RIO Complete")!;
+    await setCustomerPlan(platformId, orgId, { planId: complete.id, modules: complete.modules, includedLoads: complete.includedLoads, extraLoad: 0, monthlyFee: 0, perTracker: 0, trialDays: 0 }, meta);
+    const top = (await planAccessFor(orgId))!;
+    expect(top.planName).toBe("RIO Complete");
+    expect(top.lockedFeatures).toEqual([]);
+    expect(top.canUpgrade).toBe(false);
   });
 });

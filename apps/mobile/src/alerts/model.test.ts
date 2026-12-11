@@ -23,7 +23,7 @@ describe("alert wording", () => {
     expect(alertTitle(ev({ ...load, type: "load_delivered", details: {} }))).toBe("A load was delivered");
     expect(alertMeta("load_paused").label).toBe("Load: driver paused");
     expect(alertDetail(ev({ ...load, type: "load_no_signal", details: { minutes: 45 } }), mph)).toBe("No location for 45 min");
-    expect(alertDetail(ev({ ...load, type: "load_late", details: { lateByMinutes: 130 } }), mph)).toBe("About 2 h late");
+    expect(alertDetail(ev({ ...load, type: "load_late", details: { lateByMinutes: 130 } }), mph)).toBe("About 2 h 10 min late");
     expect(alertDetail(ev({ ...load, type: "load_arrived", details: {} }), mph)).toBeNull();
   });
   it("adds speed and limit, or how long a tracker was silent", () => {

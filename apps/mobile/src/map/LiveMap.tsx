@@ -14,7 +14,7 @@ import { FILTERS, STATE_META, coordsText, countByFilter, displayName, fleetState
 import { haptic } from "@/haptics";
 import { colors, elevation, font, isDark, radius, size, space, themed, type } from "@/theme";
 import { FleetSheet } from "./FleetSheet";
-import { MapSheet, type SheetSnap } from "./MapSheet";
+import { MapSheet, SHEET_HIDDEN, type SheetSnap } from "./MapSheet";
 import { useStillSince } from "./useStillSince";
 import { VehicleRow } from "@/fleet/VehicleRow";
 import { durationText } from "@/trips/model";
@@ -27,8 +27,9 @@ import { RAIL_WIDTH, VehicleRail } from "./VehicleRail";
 import { useIconPrefs } from "./iconPrefs";
 import { useAddress } from "./useAddress";
 import { iconPrefix } from "./model";
-import { SwipeToStep } from "./NeighbourHints";
-import { ActionRow, VehicleCarousel, factCellsFor, type FactCell } from "./VehicleCard";
+import { ActionRow, SelectedVehicleCard, factCellsFor, type FactCell } from "./VehicleCard";
+import { pillDetail, sheetStops, todayDistanceText, updatedLine } from "./cardModel";
+import { useTodayDistance } from "./useTodayDistance";
 
 /** Movement trails only once the map is close enough for them to read as roads. */
 const TRAIL_ZOOM = 11;
@@ -84,10 +85,24 @@ export default function LiveMap() {
   const insets = useSafeAreaInsets();
   // The selected-vehicle card's height, so the round buttons can sit just above it.
   const [cardHeight, setCardHeight] = useState(0);
+  // The chosen vehicle's low card, measured (handle + card + actions), so its low stop shows all of it.
+  const [peekFit, setPeekFit] = useState<number | null>(null);
   const [areaHeight, setAreaHeight] = useState(0);
   const [snap, setSnap] = useState<SheetSnap>("peek");
-  // Choosing a vehicle (or going back to the fleet) starts the sheet low again, so the map stays big.
-  useEffect(() => setSnap("peek"), [selectedId]);
+  // Where the vehicle list rests: low, or hidden to its handle when the person swiped it away.
+  const fleetRest = useRef<SheetSnap>("peek");
+  // Choosing a vehicle starts the sheet low so the map stays big; going back to the fleet returns
+  // the list to where it was left (hidden stays hidden).
+  useEffect(() => setSnap(selectedId ? "peek" : fleetRest.current), [selectedId]);
+  // Swiping a vehicle's sheet down past its low stop closes it, like its close button.
+  const onSnap = useCallback(
+    (s: SheetSnap) => {
+      if (selectedId && s === "hidden") return setSelectedId(null);
+      if (!selectedId) fleetRest.current = s === "hidden" ? "hidden" : "peek";
+      setSnap(s);
+    },
+    [selectedId]
+  );
   const fitted = useRef(false);
   // The Earth shows from the first frame (so a slow map never looks blank) and dives once the fleet is known.
   const [intro, setIntro] = useState(() => !introPlayed && !params.device);
@@ -112,9 +127,6 @@ export default function LiveMap() {
   const zoneData = useMemo(() => zoneFeatures(zones), [zones]);
   const counts = useMemo(() => countByFilter(devices), [devices]);
   const selected = devices.find((d) => d.deviceId === selectedId);
-  // The vehicles the arrows on the card step through: the ones on the map now, in list order.
-  const steps = useMemo(() => selectDevices(visible, "all", "").filter((d) => positionOf(d)), [visible]);
-  const stepIndex = steps.findIndex((d) => d.deviceId === selectedId);
   const selectedAt = positionOf(selected);
   const dark = style === "dark";
 
@@ -252,17 +264,6 @@ export default function LiveMap() {
     }
   }, [focusPad]);
 
-  /** The arrows on the card: go to the previous or next vehicle and bring it to the middle. */
-  function step(by: number) {
-    if (steps.length === 0) return;
-    const next = steps[(Math.max(stepIndex, 0) + by + steps.length) % steps.length];
-    if (!next) return;
-    setSelectedId(next.deviceId);
-    setFollowing(false);
-    const at = positionOf(next);
-    if (at) camera.current?.easeTo({ center: at, zoom: focusZoom(zoomNow.current), duration: 550, padding: focusPad() });
-  }
-
   function toggleFollow() {
     if (!selectedAt) return;
     haptic.press();
@@ -293,8 +294,9 @@ export default function LiveMap() {
         ? `Here for ${durationText((now - still.since) / 60000)}${still.whole ? "+" : ""}`
         : null;
   const address = useAddress(selected?.location?.latitude, selected?.location?.longitude, selectedState === "moving");
-  // Short, so it fits next to the status pill: "just now", "Since 7:42 AM", "Seen 6 h ago".
-  const placeLine = !selected ? "" : selectedState === "moving" ? timeAgo(selected.location?.recordedAt ?? selected.lastSeenAt, now) : still ? `Since ${fmt.time(still.since)}` : selectedState === "offline" || selectedState === "parked" ? `Seen ${timeAgo(selected.lastSeenAt, now)}` : timeAgo(selected.location?.recordedAt ?? selected.lastSeenAt, now);
+  // After the address: "Updated just now", "Here since 7:42 AM", "Seen 6 h ago".
+  const silentNow = selectedState === "offline" || selectedState === "parked" || selectedState === "never_seen";
+  const placeLine = !selected || !selectedState ? "" : updatedLine(selectedState, timeAgo(silentNow ? selected.lastSeenAt : (selected.location?.recordedAt ?? selected.lastSeenAt), now), still ? fmt.time(still.since) : null);
   const silent =
     selected && (selectedState === "offline" || selectedState === "parked" || selectedState === "never_seen")
       ? {
@@ -302,12 +304,13 @@ export default function LiveMap() {
           note: selectedState === "parked" ? "Unhooked trailer: reports on its own battery" : "Usually no power or no mobile signal"
         }
       : null;
-  const sheetHeights = useMemo(() => {
-    const full = Math.max(360, areaHeight - insets.top - 72);
-    // Low by default so the map stays big (owner, 3 Dec): the peek shows the name, status, place and
-    // actions; drag up for the facts.
-    return selected ? { peek: 158, half: Math.min(full, silent ? 470 : 440), full } : { peek: 114, half: Math.min(full, Math.round(areaHeight * 0.5)), full };
-  }, [areaHeight, insets.top, selected, silent]);
+  // Low by default so the map stays big (owner, 3 Dec). With a vehicle chosen the low stop is the
+  // card's own measured height, so the action row is never cut off; drag up for the facts.
+  const sheetHeights = useMemo(
+    () => sheetStops({ areaHeight, insetTop: insets.top, selected: !!selected, silent: !!silent, measuredPeek: peekFit, hidden: SHEET_HIDDEN }),
+    [areaHeight, insets.top, selected, silent, peekFit]
+  );
+  const todayKm = useTodayDistance(selected?.deviceId ?? null, timeZone);
   const factCells: FactCell[] = selected ? factCellsFor(selected, now, units.fmtSpeed) : [];
 
   return (
@@ -531,28 +534,29 @@ export default function LiveMap() {
         <MapSheet
           heights={sheetHeights}
           snap={snap}
-          onSnap={setSnap}
+          onSnap={onSnap}
           onHeight={setCardHeight}
+          onHeaderHeight={(h) => {
+            // Only the low card sets the low stop: pulled up, the header also holds the facts.
+            if (selected && snap === "peek") setPeekFit(h);
+          }}
           header={
             selected && selectedState ? (
               <FadeIn key={selected.deviceId} style={styles.vehicleHead}>
-                <SwipeToStep enabled={steps.length > 1} onStep={step} keyId={selected.deviceId}>
-                  <VehicleCarousel
-                    device={selected}
-                    state={selectedState}
-                    sub={placeLine}
-                    index={steps.length > 1 && stepIndex >= 0 ? `${stepIndex + 1} of ${steps.length}` : null}
-                    prev={steps.length > 1 && stepIndex >= 0 && (steps.length > 2 || stepIndex === 1) ? steps[(stepIndex - 1 + steps.length) % steps.length] : undefined}
-                    next={steps.length > 1 && stepIndex >= 0 && (steps.length > 2 || stepIndex === 0) ? steps[(stepIndex + 1) % steps.length] : undefined}
-                    facts={factCells}
-                    silent={silent}
-                    compact={snap === "peek"}
-                    address={address?.label ?? address?.line1 ?? coordsText(selected) ?? "No position yet"}
-                    addressLabel={silent ? "Last known" : undefined}
-                    onStep={step}
-                    onClose={() => setSelectedId(null)}
-                  />
-                </SwipeToStep>
+                <SelectedVehicleCard
+                  device={selected}
+                  state={selectedState}
+                  pillDetail={pillDetail(selectedState, loc?.speedKph != null ? units.fmtSpeed(loc.speedKph) : null)}
+                  updated={placeLine}
+                  driver={selected.vehicle?.driverName}
+                  today={todayDistanceText(todayKm, (km) => units.fmtDist(km))}
+                  facts={factCells}
+                  silent={silent}
+                  compact={snap === "peek"}
+                  address={address?.label ?? address?.line1 ?? coordsText(selected) ?? "No position yet"}
+                  addressLabel={silent ? "Last known" : undefined}
+                  onClose={() => setSelectedId(null)}
+                />
                 <ActionRow
                   following={following}
                   canFollow={!silent && !!selectedAt}
@@ -565,12 +569,12 @@ export default function LiveMap() {
             ) : (
               <View style={styles.sheetHead}>
                 <View style={styles.fleetHead}>
-                  <Text style={styles.fleetTitle}>{devices.length === 1 ? "1 vehicle" : `${devices.length} vehicles`}</Text>
+                  <Text style={styles.fleetTitle}>{counts.all === 1 ? "1 vehicle" : `${counts.all} vehicles`}</Text>
                   <Text style={styles.fleetSub}>{counts.moving} moving</Text>
                 </View>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                   {FILTERS.map((f) => (
-                    <Chip key={f.key} label={f.label} count={counts[f.key]} selected={f.key === filter} dot={f.key === "all" ? undefined : STATE_META[f.key].color} glyph={f.key} onPress={() => setFilter(f.key)} />
+                    <Chip key={f.key} label={f.label} count={loading && devices.length === 0 ? undefined : counts[f.key]} selected={f.key === filter} dot={f.key === "all" ? undefined : STATE_META[f.key].color} glyph={f.key} onPress={() => setFilter(f.key)} />
                   ))}
                 </ScrollView>
               </View>

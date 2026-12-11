@@ -119,6 +119,7 @@ export function AppShell({
   timeFormat,
   navTheme,
   planName = null,
+  renderedAt = null,
   children
 }: {
   mode?: ShellMode;
@@ -136,6 +137,8 @@ export function AppShell({
   navTheme?: string | null;
   /** The customer's plan, shown under the company name. */
   planName?: string | null;
+  /** Server clock at render (ms), so relative times hydrate without mismatches (useNow). */
+  renderedAt?: number | null;
   children: ReactNode;
 }) {
   const theme = toNavTheme(navTheme);
@@ -146,7 +149,7 @@ export function AppShell({
   const home = mode.kind === "platform" ? "/admin" : "/dashboard";
 
   return (
-    <TimeProvider timeZone={timeZone} timeFormat={timeFormat}>
+    <TimeProvider timeZone={timeZone} timeFormat={timeFormat} renderedAt={renderedAt}>
     <div className="flex min-h-dvh bg-canvas">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:shadow-pop">
         Skip to content
@@ -167,23 +170,27 @@ export function AppShell({
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
             <Menu aria-hidden="true" />
           </Button>
-          <Link href={home} className="flex items-center gap-2 text-[15px] font-semibold text-foreground no-underline lg:hidden">
+          {/* Phones: the logo gives way to the account controls below 380 px, so nothing runs off screen. */}
+          <Link href={home} className="hidden shrink-0 items-center gap-2 text-[15px] font-semibold text-foreground no-underline min-[380px]:flex lg:hidden">
             <Brand />
           </Link>
           <div className="hidden min-w-0 flex-1 items-center gap-2 truncate text-sm text-muted-foreground lg:flex">
             {mode.kind === "platform" && <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />}
             <span className="truncate">{orgName}</span>
           </div>
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-1">
             {mode.kind === "tenant" && <PlanBadge />}
             <CommandPalette nav={nav} />
-            <ThemeToggle />
+            {/* On phones colour mode lives in My account → Appearance (the top bar has no room). */}
+            <div className="hidden sm:block">
+              <ThemeToggle />
+            </div>
             {canSeeAlerts && (
               <Button asChild variant="ghost" size="icon" className="relative">
                 <Link href="/alerts" aria-label={unackAlerts > 0 ? `Alerts, ${unackAlerts} unacknowledged` : "Alerts"}>
                   <Bell aria-hidden="true" />
                   {unackAlerts > 0 && (
-                    <span aria-hidden="true" className="absolute right-1 top-1 min-w-4 rounded-full bg-danger px-1 text-center text-3xs font-semibold leading-4 text-white">
+                    <span aria-hidden="true" className="absolute right-1 top-1 min-w-4 rounded-full bg-danger px-1 text-center text-3xs font-semibold leading-4 text-danger-foreground">
                       {unackAlerts > 99 ? "99+" : unackAlerts}
                     </span>
                   )}
@@ -468,11 +475,14 @@ function UserMenu({ user, orgName, organizations, viewingAs, platform }: { user:
           </>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/settings/account">
-            <UserCircle aria-hidden="true" /> My account
-          </Link>
-        </DropdownMenuItem>
+        {/* In customer view "My account" would be the admin's own sign-in: it opens from the console. */}
+        {!viewingAs && (
+          <DropdownMenuItem asChild>
+            <Link href="/settings/account">
+              <UserCircle aria-hidden="true" /> My account
+            </Link>
+          </DropdownMenuItem>
+        )}
         {user.isSuperAdmin && !platform && (
           <DropdownMenuItem asChild>
             <Link href="/admin">

@@ -38,6 +38,23 @@ function useElementWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
+/**
+ * A cell's content. flexRender mounts a column's `cell` function as a component, so a column list
+ * rebuilt by its useMemo (the 30 s clock, units, permissions in its deps) gives every cell a *new*
+ * component type and React remounts it: whatever was open in it closed under the user, e.g. a
+ * driver's Manage menu every 30 s and right after the page loaded (2026-12-11). Here a plain
+ * function is called, so its output's own types decide and the cell updates in place.
+ */
+export function renderCell<P>(render: unknown, props: P): ReactNode {
+  if (typeof render === "function" && !(render as { prototype?: { isReactComponent?: unknown } }).prototype?.isReactComponent) return (render as (p: P) => ReactNode)(props);
+  return flexRender(render as Parameters<typeof flexRender>[0], props as never) as ReactNode;
+}
+
+/** One component type for every cell (hooks in a cell function stay this component's own, in order). */
+function CellSlot<P>({ render, props }: { render: unknown; props: P }) {
+  return <>{renderCell(render, props)}</>;
+}
+
 /** Row height: compact fits more rows on screen; comfortable gives more air. */
 export type TableDensity = "compact" | "comfortable";
 
@@ -260,7 +277,7 @@ export function DataTable<T>({
                           (cell.column.columnDef.meta as ColumnMeta | undefined)?.className
                         )}
                       >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        <CellSlot render={cell.column.columnDef.cell} props={cell.getContext()} />
                       </td>
                     ))}
                   </tr>

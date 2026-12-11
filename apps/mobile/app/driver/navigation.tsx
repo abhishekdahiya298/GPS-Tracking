@@ -12,7 +12,7 @@ export default function NavigationChoice() {
   const chosen = useNavApp();
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: insets.bottom + space.xl, gap: space.md }}>
-      <Text style={ds.section}>NAVIGATE WITH</Text>
+      <Text style={ds.section}>THE NAVIGATE BUTTON OPENS</Text>
       <Group>
         {NAV_APPS.map((a) => {
           const info = NAV_APP_INFO[a];
@@ -21,7 +21,7 @@ export default function NavigationChoice() {
             <Row
               key={a}
               icon={info.truck ? "bus-outline" : "navigate-outline"}
-              color={info.truck ? "#b45309" : "#133a9e"}
+              color={info.truck ? "#b45309" : "#133a8f"}
               soft={info.truck ? "#fde7cf" : "#dbe4f8"}
               title={info.name}
               detail={info.note}

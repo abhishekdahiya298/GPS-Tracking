@@ -4,7 +4,7 @@ import {
   zoneLabel,
   type TimeFormat,
 } from "@rio-gps/core/timezones";
-import { Clock, KeyRound, LocateFixed } from "lucide-react";
+import { Clock, KeyRound, LocateFixed, Palette, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { SegmentedFilter } from "@/components/app/filter-bar";
@@ -13,6 +13,7 @@ import {
   deviceTimeZone,
 } from "@/components/app/time-zone-select";
 import { PageHeader } from "@/components/app/page-header";
+import { SettingsSections } from "@/components/app/settings-sections";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,6 +26,7 @@ import {
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { authClient } from "@/lib/client/auth-client";
+import { isWrongCurrentPassword } from "@/lib/client/auth-form-checks";
 import { AppearanceCard } from "./appearance-card";
 import { MapIconsCard } from "./map-icons-card";
 import { MenuStyleCard } from "./menu-style-card";
@@ -45,7 +47,10 @@ export function AccountForm({
   orgDefaults,
   twoStep,
   theme,
+  platformAdmin = false
 }: {
+  /** A platform admin's own account: removed by another platform admin, never from here. */
+  platformAdmin?: boolean;
   name: string;
   email: string;
   prefs: Prefs;
@@ -54,6 +59,7 @@ export function AccountForm({
   orgDefaults: { timeZone: string; timeFormat: TimeFormat };
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [currentError, setCurrentError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -67,6 +73,7 @@ export function AccountForm({
     }
     setBusy(true);
     setError(null);
+    setCurrentError(null);
     const { error: err } = await authClient.changePassword({
       currentPassword: String(f.get("currentPassword") ?? ""),
       newPassword: next,
@@ -74,11 +81,15 @@ export function AccountForm({
     });
     setBusy(false);
     if (err) {
-      setError(
-        err.status === 429
-          ? "Too many attempts. Try again in a minute."
-          : err.message || "Could not change the password.",
-      );
+      const wrongCurrent = isWrongCurrentPassword(err);
+      if (wrongCurrent) setCurrentError("Your current password is wrong.");
+      else
+        setError(
+          err.status === 429
+            ? "Too many attempts. Try again in a minute."
+            : "Could not change the password. Try again.",
+        );
+      if (wrongCurrent) (form.elements.namedItem("currentPassword") as HTMLInputElement | null)?.focus();
       return;
     }
     form.reset();
@@ -92,8 +103,15 @@ export function AccountForm({
         description="Your profile, sign-in and how RIO GPS looks for you."
         breadcrumbs={[{ label: "Settings" }, { label: "My account" }]}
       />
-      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
-        <div className="grid min-w-0 gap-4">
+      <SettingsSections
+        label="My account"
+        sections={[
+          {
+            id: "profile",
+            title: "Profile",
+            summary: email,
+            icon: UserRound,
+            content: (
           <Card>
             <CardHeader>
               <CardTitle>Profile</CardTitle>
@@ -120,12 +138,35 @@ export function AccountForm({
               </dl>
             </div>
           </Card>
-          <TimePreferences initial={prefs} orgDefaults={orgDefaults} />
-          <AppearanceCard initial={theme} />
-          <MenuStyleCard initial={prefs.navTheme ?? null} />
-        </div>
-        <div className="grid min-w-0 gap-4">
-          <MapIconsCard />
+            )
+          },
+          {
+            id: "time",
+            title: "Time zone & clock",
+            summary: prefs.timeZone || prefs.timeFormat ? "Your own choice" : "Same as your company",
+            icon: Clock,
+            content: <TimePreferences initial={prefs} orgDefaults={orgDefaults} />
+          },
+          {
+            id: "look",
+            title: "Look & feel",
+            summary: `${theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Same as this computer"} · menu · map icons`,
+            icon: Palette,
+            content: (
+              <>
+                <AppearanceCard initial={theme} />
+                <MenuStyleCard initial={prefs.navTheme ?? null} />
+                <MapIconsCard />
+              </>
+            )
+          },
+          {
+            id: "security",
+            title: "Password & sign-in",
+            summary: twoStep ? "Two-step sign-in on" : "Two-step sign-in off",
+            icon: ShieldCheck,
+            content: (
+              <>
           <Card>
             <CardHeader>
               <CardTitle>Change password</CardTitle>
@@ -135,12 +176,14 @@ export function AccountForm({
               onSubmit={onSubmit}
               className="grid gap-4 p-4 pt-0"
             >
-              <Field id="acc-cur" label="Current password" required>
+              <Field id="acc-cur" label="Current password" required error={currentError}>
                 <PasswordInput
                   id="acc-cur"
                   name="currentPassword"
                   autoComplete="current-password"
                   required
+                  aria-invalid={currentError ? true : undefined}
+                  onInput={() => setCurrentError(null)}
                 />
               </Field>
               <Field
@@ -179,10 +222,13 @@ export function AccountForm({
               </p>
             </form>
           </Card>
-          <TwoStepCard enabled={twoStep} />
-          <DeleteAccountCard />
-        </div>
-      </div>
+                <TwoStepCard enabled={twoStep} />
+              </>
+            )
+          },
+          ...(platformAdmin ? [] : [{ id: "delete", title: "Delete account", summary: "Remove your sign-in", icon: Trash2, tone: "danger" as const, content: <DeleteAccountCard /> }])
+        ]}
+      />
     </>
   );
 }

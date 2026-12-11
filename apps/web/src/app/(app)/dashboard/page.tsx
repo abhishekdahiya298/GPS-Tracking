@@ -1,5 +1,5 @@
-import { contextHasPermission, units, type TenantContext, type Units } from "@rio-gps/core";
-import { AlertTriangle, PieChart, Zap, CheckCircle2, CalendarClock, ArrowRight, Bell, BarChart3, Download, Hexagon, Map as MapIcon, Navigation, Package, Plus, Route, Siren, Truck, Users, WifiOff, Wrench, ZapOff } from "lucide-react";
+import { contextHasPermission, countFleet, units, type TenantContext, type Units } from "@rio-gps/core";
+import { AlertTriangle, PieChart, Zap, CheckCircle2, CalendarClock, ArrowRight, Bell, BarChart3, Hexagon, Map as MapIcon, Navigation, Package, Plus, Route, Siren, Truck, Users, WifiOff, Wrench, ZapOff } from "lucide-react";
 import Link from "next/link";
 import { CHART_RANGES, type ChartRange } from "@/lib/daily-stats";
 import { cache, Suspense } from "react";
@@ -11,7 +11,7 @@ import { alertMeta } from "@/lib/alert-meta";
 import { listEvents } from "@/lib/alerts";
 import { cn } from "@/lib/cn";
 import { offlineThresholdSeconds } from "@/lib/env";
-import { FLEET_STATE_META, fleetState, type FleetState } from "@/lib/fleet-status";
+import { FLEET_STATE_META, drivingOnOwnBattery, fleetState, type FleetState } from "@/lib/fleet-status";
 import { durationMin, relativeTime } from "@/lib/format";
 import { listCurrentLocations, type CurrentDeviceLocation } from "@/lib/locations";
 import { dueCounts } from "@/lib/maintenance";
@@ -34,6 +34,7 @@ import { currentUsage } from "@/lib/plans";
 import { FleetTrends, TrendsSkeleton } from "./fleet-trends";
 import { IconTitle } from "@/components/app/icon-title";
 import { deviceDisplayName } from "@/lib/device-name";
+import { fleetMovingText, loadsSummaryText, tripsSinceText } from "@/lib/dashboard-model";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard · RIO GPS" };
@@ -70,7 +71,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const loadUsage = usage?.plan?.modules.includes("loads") ? { loadsUsed: usage.loadsUsed, included: usage.plan.includedLoads, extraLoadCents: usage.plan.extraLoadCents } : null;
   const dateLabel = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: rc.timeZone }).format(now);
   const hello = `${greeting(now, rc.timeZone)}${(user.name || "").split(" ")[0] ? `, ${(user.name || "").split(" ")[0]}` : ""}`;
-  const loadsSummary = loadsDash ? `${loadsDash.active} active load${loadsDash.active === 1 ? "" : "s"}${loadsDash.counts.attention ? ` · ${loadsDash.counts.attention} need${loadsDash.counts.attention === 1 ? "s" : ""} attention` : ""}` : "";
+  const loadsSummary = loadsDash ? loadsSummaryText(loadsDash) : "";
 
   // Broker plan (A45): loads moved by any carrier.
   if (brokerView && loadsDash) {
@@ -136,12 +137,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   ) : null;
 
   const fixOpts = { nowMs: now.getTime(), offlineSeconds: offlineThresholdSeconds() };
-  const states = devices.map((d) => ({ d, s: fleetState(d, fixOpts) }));
+  // Vehicle tiles count GPS trackers only, like Vehicles and the live map. A driver's phone is
+  // a driver (Drivers page rule), never a vehicle with the tracker's "No signal" timing.
+  const trackers = devices.filter((d) => d.kind !== "phone");
+  const states = trackers.map((d) => ({ d, s: fleetState(d, fixOpts) }));
   const count = (s: FleetState) => states.filter((x) => x.s === s).length;
+  // Tiles, donut and the live map chips all count with core countFleet, so they always agree.
+  const tally = countFleet(states.map((x) => ({ kind: x.d.kind, state: x.s })));
   const firstName = (user.name || "").split(" ")[0];
 
   // New companies, and plans without GPS trackers (Free Basic): the same layout with a checklist.
-  if (devices.length === 0 || ctx.lockedFeatures?.includes("gps_trackers")) {
+  if (trackers.length === 0 || ctx.lockedFeatures?.includes("gps_trackers")) {
     return (
       <>
         <StarterDashboard ctx={ctx} hello={hello} orgName={rc.orgName} dateLabel={dateLabel} vehiclesOnMap={devices.filter((d) => d.location).length} movingNow={count("moving")} offlineSeconds={offlineThresholdSeconds()} loads={loadsDash} />
@@ -156,6 +162,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     attention.push({ key: "maint", tone: maint.overdue ? "red" : "amber", icon: Wrench, title: maint.overdue ? `${maint.overdue} service item${maint.overdue === 1 ? "" : "s"} overdue` : `${maint.dueSoon} service item${maint.dueSoon === 1 ? "" : "s"} due soon`, word: "Maintenance", sub: maint.overdue && maint.dueSoon ? `${maint.dueSoon} more due soon` : "", href: "/maintenance", action: { label: "Plan service", href: "/maintenance" } });
   if (open("maintenance") && renewals && (renewals.overdue > 0 || renewals.dueSoon > 0))
     attention.push({ key: "renew", tone: renewals.overdue ? "red" : "amber", icon: CalendarClock, title: renewals.overdue ? `${renewals.overdue} renewal${renewals.overdue === 1 ? "" : "s"} expired` : `${renewals.dueSoon} renewal${renewals.dueSoon === 1 ? "" : "s"} due soon`, word: "Renewals", sub: "Plates, insurance, licences", href: "/maintenance/renewals", action: { label: "Update", href: "/maintenance/renewals" } });
+  // Driving, but the tracker gets no truck power: its wire or fuse is off and it dies within hours.
+  for (const { d } of states.filter((x) => x.s === "moving" && drivingOnOwnBattery(x.d, fixOpts)))
+    attention.push({ key: `own-${d.deviceId}`, tone: "red", icon: ZapOff, title: d.vehicle?.name ?? deviceDisplayName(d.name, d.model), word: "No truck power", sub: "Driving on the tracker's own battery: check its power wire and fuse", href: `/map?focus=${d.deviceId}`, action: { label: "View", href: `/map?focus=${d.deviceId}` } });
   // Trucks whose own power to the tracker is gone: someone has to check the battery or the wire.
   const powerCut = states.filter((x) => x.s === "power_cut");
   for (const { d } of powerCut.slice(0, 2))
@@ -171,12 +180,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <>
       <DashHeader
         greeting={`${greeting(now, rc.timeZone)}${firstName ? `, ${firstName}` : ""}`}
-        sub={`${dateLabel} · ${count("moving")} of ${devices.length} vehicle${devices.length === 1 ? "" : "s"} on the road${loadsDash ? ` · ${loadsSummary}` : ""}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`}
+        sub={`${dateLabel} · ${fleetMovingText(tally.moving, tally.all)}${loadsDash ? ` · ${loadsSummary}` : ""}${unack > 0 ? ` · ${unack} unread alert${unack === 1 ? "" : "s"}` : ""}`}
         actions={
           <>
             {can("history.read") && open("reports") && (
-              <HeaderLink href="/reports" icon={Download}>
-                Export
+              <HeaderLink href="/reports" icon={BarChart3}>
+                Reports
               </HeaderLink>
             )}
             {menu === "full" && hasLoads && open("loads_map") && (
@@ -191,12 +200,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         }
       />
 
-      <section aria-label="Fleet summary" className="stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Tile label="Total vehicles" value={devices.length} icon={Truck} look="total" badge="All live" hint={unack > 0 ? `${unack} unread alert${unack === 1 ? "" : "s"}` : "All tracked"} href="/vehicles" className="col-span-2 md:col-span-1" />
-        <Tile label="Moving" value={count("moving")} total={devices.length} icon={Navigation} look="moving" href="/vehicles?state=moving" />
-        <Tile label="Idling" value={count("idle")} total={devices.length} icon={STATUS_THEME.idle.icon} look="idle" hint="engine on" href="/vehicles?state=idle" />
-        <Tile label="Stopped" value={count("stopped") + count("parked")} total={devices.length} icon={STATUS_THEME.stopped.icon} look="stopped" href="/vehicles?state=stopped" />
-        <Tile label="No signal" value={offline.length} total={devices.length} icon={STATUS_THEME.offline.icon} look="offline" href="/vehicles?state=offline" />
+      <section aria-label="Fleet summary" className={cn("stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3", tally.power_cut > 0 ? "xl:grid-cols-6" : "xl:grid-cols-5")}>
+        <Tile label="Total vehicles" value={tally.all} icon={Truck} look="total" badge="All live" hint={unack > 0 ? `${unack} unread alert${unack === 1 ? "" : "s"}` : "All tracked"} href="/vehicles" className="col-span-2 md:col-span-1" />
+        <Tile label="Moving" value={tally.moving} total={tally.all} icon={Navigation} look="moving" href="/vehicles?state=moving" />
+        <Tile label="Idling" value={tally.idle} total={tally.all} icon={STATUS_THEME.idle.icon} look="idle" hint="engine on" href="/vehicles?state=idle" />
+        <Tile label="Stopped" value={tally.stopped} total={tally.all} icon={STATUS_THEME.stopped.icon} look="stopped" href="/vehicles?state=stopped" />
+        {/* Every vehicle is in exactly one tile (core countFleet), so the tiles add up to the total. */}
+        {tally.power_cut > 0 && <Tile label="Power cut" value={tally.power_cut} total={tally.all} icon={STATUS_THEME.power_cut.icon} look="power_cut" hint="truck power off" href="/vehicles?state=power_cut" />}
+        <Tile label="No signal" value={tally.offline} total={tally.all} icon={STATUS_THEME.offline.icon} look="offline" href="/vehicles?state=offline" />
       </section>
 
       {/* A01: the live map is the big tile; status and alerts beside it; actions, distance and attention below. */}
@@ -215,14 +226,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </Link>
           </CardHeader>
           <StatusDonut
-            total={devices.length}
+            total={tally.all}
             noun={["vehicle", "vehicles"]}
-            parts={(powerCut.length > 0 ? (["moving", "idle", "stopped", "power_cut", "offline"] as const) : (["moving", "idle", "stopped", "offline"] as const)).map((k) => ({
+            parts={(tally.power_cut > 0 ? (["moving", "idle", "stopped", "power_cut", "offline"] as const) : (["moving", "idle", "stopped", "offline"] as const)).map((k) => ({
               key: k,
               label: k === "offline" ? "No signal" : FLEET_STATE_META[k].label,
               color: STATUS_THEME[k].color,
               href: `/vehicles?state=${k}`,
-              value: k === "offline" ? offline.length : k === "stopped" ? count("stopped") + count("parked") : count(k)
+              value: tally[k]
             }))}
           />
         </Card>
@@ -276,7 +287,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       {can("history.read") && open("trip_history") && (
         <div className="mb-4">
           <Suspense fallback={<TripsSkeleton />}>
-            <RecentTrips ctx={ctx} devices={devices} now={now} u={u} />
+            <RecentTrips ctx={ctx} devices={devices} now={now} u={u} timeZone={rc.timeZone} timeFormat={rc.timeFormat} />
           </Suspense>
         </div>
       )}
@@ -401,7 +412,7 @@ const tripsLast24h = cache(async (ctx: TenantContext, devices: CurrentDeviceLoca
   return { trips: trips.sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt)), partial: devices.length > TRIP_SUMMARY_MAX_DEVICES, from };
 });
 
-async function RecentTrips({ ctx, devices, now, u }: { ctx: TenantContext; devices: CurrentDeviceLocation[]; now: Date; u: Units }) {
+async function RecentTrips({ ctx, devices, now, u, timeZone, timeFormat }: { ctx: TenantContext; devices: CurrentDeviceLocation[]; now: Date; u: Units; timeZone: string; timeFormat: import("@rio-gps/core/timezones").TimeFormat }) {
   const { trips, partial, from } = await tripsLast24h(ctx, devices, now);
   const km = trips.reduce((a, t) => a + t.distanceKm, 0);
   return (
@@ -453,7 +464,7 @@ async function RecentTrips({ ctx, devices, now, u }: { ctx: TenantContext; devic
           ))}
         </ul>
       )}
-      <span className="sr-only">Trips since {from.toISOString()}</span>
+      <span className="sr-only">{tripsSinceText(from, timeZone, timeFormat)}</span>
     </Card>
   );
 }

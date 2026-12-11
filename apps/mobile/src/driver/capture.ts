@@ -7,6 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
+import { Directory, File, Paths } from "expo-file-system";
 import * as Location from "expo-location";
 import { ApiError } from "@/api";
 import { driver, type LoadPaperwork, type PaperworkUpload } from "./api";
@@ -88,7 +89,52 @@ async function where(): Promise<{ lat: number | null; lon: number | null }> {
 // ---------- sending, with a queue for no signal ----------
 
 const QUEUE = "rio.paperwork.queue";
-type Queued = { loadId: string; upload: PaperworkUpload; tries: number };
+const FAILED = "rio.paperwork.failed";
+/** `kept`: the file's name in the app's own folder (the phone may clear camera and scanner temp files). */
+type Queued = { loadId: string; upload: PaperworkUpload; tries: number; kept?: string };
+export type FailedUpload = { loadId: string; itemKey: string; name: string; reason: string; at: string };
+
+const keepDir = () => new Directory(Paths.document, "paperwork-queue");
+/** Copies a capture into the app's own folder so it survives until it is sent. */
+function keep(uri: string, name: string): string | undefined {
+  try {
+    const dir = keepDir();
+    dir.create({ idempotent: true, intermediates: true });
+    const kept = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${name.replace(/[^\w.-]/g, "_")}`;
+    new File(uri).copy(new File(dir, kept));
+    return kept;
+  } catch {
+    return undefined;
+  }
+}
+const keptUri = (q: Queued) => (q.kept ? new File(keepDir(), q.kept).uri : q.upload.uri);
+function forget(q: Queued) {
+  try {
+    if (q.kept) new File(keepDir(), q.kept).delete();
+  } catch {
+    // already gone
+  }
+}
+async function readFailed(): Promise<FailedUpload[]> {
+  try {
+    return JSON.parse((await AsyncStorage.getItem(FAILED)) ?? "[]") as FailedUpload[];
+  } catch {
+    return [];
+  }
+}
+/** Uploads the server refused (with its reason), so the driver sees them instead of losing them quietly. */
+export async function failedUploads(loadId: string): Promise<FailedUpload[]> {
+  return (await readFailed()).filter((f) => f.loadId === loadId);
+}
+export async function dismissFailed(loadId: string): Promise<void> {
+  await AsyncStorage.setItem(FAILED, JSON.stringify((await readFailed()).filter((f) => f.loadId !== loadId)));
+}
+async function addFailed(q: Queued, reason: string) {
+  const all = [...(await readFailed()), { loadId: q.loadId, itemKey: q.upload.itemKey, name: q.upload.name, reason, at: new Date().toISOString() }];
+  await AsyncStorage.setItem(FAILED, JSON.stringify(all.slice(-40)));
+}
+/** Worth trying again later: no signal, slow server, server trouble or too many uploads at once. */
+const retryable = (e: unknown) => e instanceof ApiError && (e.kind === "network" || e.kind === "timeout" || e.kind === "server" || e.kind === "rate_limited");
 
 async function readQueue(): Promise<Queued[]> {
   try {
@@ -115,9 +161,9 @@ export async function sendPaperwork(loadId: string, itemKey: string, c: Captured
   try {
     return await driver.uploadPaperwork(loadId, upload);
   } catch (e) {
-    if (e instanceof ApiError && (e.kind === "network" || e.kind === "timeout" || e.kind === "server")) {
+    if (retryable(e)) {
       await flushing;
-      await writeQueue([...(await readQueue()), { loadId, upload, tries: 0 }]);
+      await writeQueue([...(await readQueue()), { loadId, upload, tries: 0, kept: keep(c.uri, c.name) }]);
       return "queued";
     }
     throw e;
@@ -139,14 +185,20 @@ async function retryPending(): Promise<number> {
   let sent = 0;
   for (const item of q) {
     try {
-      await driver.uploadPaperwork(item.loadId, item.upload);
+      await driver.uploadPaperwork(item.loadId, { ...item.upload, uri: keptUri(item) });
       sent++;
+      forget(item);
     } catch (e) {
-      // A load that is no longer theirs, or a file the phone cleared: drop it. Network: keep.
-      const keep = e instanceof ApiError && (e.kind === "network" || e.kind === "timeout" || e.kind === "server");
-      if (keep && item.tries < 50) left.push({ ...item, tries: item.tries + 1 });
+      // No signal: keep it. Anything else (load no longer theirs, file unreadable, refused by the
+      // server) is shown on the Paperwork screen with the reason instead of vanishing.
+      if (retryable(e) && item.tries < 200) left.push({ ...item, tries: item.tries + 1 });
+      else {
+        await addFailed(item, e instanceof Error ? e.message : "");
+        forget(item);
+      }
     }
   }
   await writeQueue(left);
   return sent;
 }
+

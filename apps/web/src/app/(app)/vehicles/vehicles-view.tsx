@@ -1,4 +1,5 @@
 "use client";
+import { vehiclesCsv } from "@/lib/vehicle-csv";
 import { VehicleDocumentsDialog } from "./[id]/vehicle-documents-panel";
 import type { ColumnDef } from "@tanstack/react-table";
 import { CircleStop, Clock, Cpu, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Smartphone, Trash2, Truck, UserPlus, ZapOff } from "lucide-react";
@@ -73,10 +74,8 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
   const [driverFor, setDriverFor] = useState<VehicleRow | null>(null);
   const c = data.counts;
   function exportCsv(list: VehicleRow[]) {
-    const esc = (x: string | number | null | undefined) => `"${String(x ?? "").replace(/"/g, '""')}"`;
-    const rows = list.map((v) => [v.name, v.licensePlate, v.vin, [v.modelYear, v.make, v.model].filter(Boolean).join(" "), v.state, v.driver?.name, v.device ? deviceDisplayName(v.device.name, v.device.model) : "", v.device?.imei, v.lastSeenAt].map(esc).join(","));
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([["Vehicle,Plate,VIN,Model,Status,Driver,Tracker,IMEI,Last seen", ...rows].join("\n")], { type: "text/csv" }));
+    a.href = URL.createObjectURL(new Blob([vehiclesCsv(list, t.timeZone)], { type: "text/csv;charset=utf-8" }));
     a.download = `vehicles-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);

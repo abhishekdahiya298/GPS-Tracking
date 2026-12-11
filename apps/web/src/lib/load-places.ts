@@ -7,7 +7,8 @@ import { writeAudit } from "./audit";
 import { ConflictError, NotFoundError } from "./errors";
 import { logger } from "./logger";
 import { notePlaceRef } from "./google-place-refs";
-import { placeSpot, stopSpot, type SpotPoint } from "./load-places-model";
+import { isCoordinateText, placeForBook, placeSpot, stopSpot, type SpotPoint } from "./load-places-model";
+import { reverseGeocode } from "./reverse-geocode";
 
 /**
  * The company's own places for load stops (address book): offered first while typing a pickup or
@@ -71,11 +72,14 @@ type Stop = { name: string | null; address: string; latitude: number; longitude:
  */
 export async function rememberStops(organizationId: string, stops: Stop[], now = new Date()): Promise<void> {
   try {
-    for (const st of stops) {
-      if (!st.address.trim()) continue;
+    for (const raw of stops) {
+      if (!raw.address.trim()) continue;
+      // A stop typed as coordinates: look up its street address (cached; "Pin at …" when none), never a numeric name.
+      const found = isCoordinateText(raw.address) ? ((await reverseGeocode(raw.latitude, raw.longitude, fetch, 1_500, { organizationId }).catch(() => null))?.address?.label ?? null) : null;
+      const st = { ...raw, ...placeForBook(raw, found) };
       const [row] = await getDb().execute<{ id: string; inserted: boolean }>(sql`
         insert into saved_places (organization_id, name, address, latitude, longitude, radius_m, source, last_used_at)
-        values (${organizationId}, ${st.name?.trim() || null}, ${st.address.trim()}, ${st.latitude}, ${st.longitude}, ${st.radiusM}, 'load', ${now.toISOString()}::timestamptz)
+        values (${organizationId}, ${st.name}, ${st.address}, ${st.latitude}, ${st.longitude}, ${st.radiusM}, 'load', ${now.toISOString()}::timestamptz)
         on conflict (organization_id, lower(coalesce(name, '')), lower(address)) do update set last_used_at = excluded.last_used_at
         returning id, (xmax = 0) as inserted
       `);

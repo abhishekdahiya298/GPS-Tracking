@@ -1,4 +1,5 @@
-import { stopZone, stopSlots, stopTime } from "@rio-gps/core/stop-time";
+import { useCompanyTimeZone } from "../fleet/FleetProvider";
+import { stopHour, stopZone, stopSlots, stopTime } from "@rio-gps/core/stop-time";
 /**
  * An optional time for a stop (pickup time, appointment): a field that opens a sheet with a day
  * (today and the next 6) and a time every 30 minutes. No native picker needed.
@@ -12,10 +13,12 @@ import { colors, radius, size, space, themed, type } from "../theme";
 
 import { addDays, toWallTime, zoneAbbr } from "@rio-gps/core/timezones";
 
-export function TimeField({ label, value, onChange, place }: { label: string; value: Date | null; onChange: (d: Date | null) => void; place: { latitude: number; longitude: number } | null }) {
+export function TimeField({ label, a11yLabel = label, value, onChange, place }: { label: string; /** What a screen reader says ("Pickup 2 appointment"). */ a11yLabel?: string; value: Date | null; onChange: (d: Date | null) => void; place: { latitude: number; longitude: number } | null }) {
+  // Before an address is chosen: the company's time zone (not the phone's), like the website.
+  const companyZone = useCompanyTimeZone();
   const [open, setOpen] = useState(false);
   const insets = useSafeAreaInsets();
-  const zone = stopZone(place, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const zone = stopZone(place, companyZone || Intl.DateTimeFormat().resolvedOptions().timeZone);
   const today = toWallTime(Date.now(), zone).slice(0, 10);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(today, i)), [today]);
   const [day, setDay] = useState(0);
@@ -25,11 +28,11 @@ export function TimeField({ label, value, onChange, place }: { label: string; va
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{title}</Text>
-      <Pressable onPress={() => { setDay(value ? Math.max(0, days.indexOf(toWallTime(value, zone).slice(0, 10))) : 0); setOpen(true); }} style={styles.box} accessibilityRole="button" accessibilityLabel={`${label}: ${value ? fmt(value) : "not set"}`}>
+      <Pressable onPress={() => { setDay(value ? Math.max(0, days.indexOf(toWallTime(value, zone).slice(0, 10))) : 0); setOpen(true); }} style={styles.box} accessibilityRole="button" accessibilityLabel={`${a11yLabel}: ${value ? fmt(value) : "not set"}`}>
         <Ionicons name="time-outline" size={18} color={colors.mutedForeground} />
         <Text style={[styles.value, !value && styles.placeholder]} numberOfLines={1}>{value ? fmt(value) : "Optional"}</Text>
         {value ? (
-          <Pressable onPress={() => onChange(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`}>
+          <Pressable onPress={() => onChange(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Clear ${a11yLabel.toLowerCase()}`}>
             <Ionicons name="close-circle" size={18} color={colors.mutedForeground} />
           </Pressable>
         ) : null}
@@ -56,7 +59,7 @@ export function TimeField({ label, value, onChange, place }: { label: string; va
                 style={[styles.time, value?.getTime() === t.getTime() && styles.dayOn]}
                 accessibilityRole="button"
               >
-                <Text style={[styles.dayText, value?.getTime() === t.getTime() && styles.dayTextOn]}>{stopTime({ timeZone: zone }, t, "12h", true)}</Text>
+                <Text style={[styles.dayText, value?.getTime() === t.getTime() && styles.dayTextOn]}>{stopHour({ timeZone: zone }, t)}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -68,8 +71,9 @@ export function TimeField({ label, value, onChange, place }: { label: string; va
 }
 
 const styles = themed(() => ({
-  field: { gap: 5, flex: 1 },
-  label: { fontSize: 12, fontWeight: "700", color: colors.mutedForeground },
+  // Same label as every other field (components/ui Field): 13 / 18 Semibold, ink.
+  field: { gap: 6 },
+  label: { fontSize: 13, lineHeight: 18, fontWeight: "600", color: colors.foreground },
   box: { height: size.control, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.lg, backgroundColor: colors.background, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12 },
   value: { flex: 1, fontSize: 15, color: colors.foreground },
   placeholder: { color: colors.offline },

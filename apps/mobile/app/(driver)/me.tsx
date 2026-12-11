@@ -1,13 +1,18 @@
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
+import { displayPhone } from "@rio-gps/core/phone";
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Alert, AppState, Linking, ScrollView, Text, View } from "react-native";
+import { Alert, AppState, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Avatar } from "@/components/Avatar";
+import { FileSourceSheet } from "@/components/FileSourceSheet";
+import { OptionSheet } from "@/components/OptionSheet";
+import { StatusPill } from "@/components/chips";
 import { driver, type DriverDocument } from "@/driver/api";
 import { expiryLabel } from "@/driver/model";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { DriverHeader, driverStyles as ds, Group, Pill, Row } from "@/driver/parts";
+import { DriverHeader, driverStyles as ds, Group, Row } from "@/driver/parts";
 import { notificationsAllowed, registerDriverPush } from "@/driver/push";
 import { NAV_APP_INFO } from "@/nav/navApps";
 import { useNavApp } from "@/nav/navChoice";
@@ -30,16 +35,26 @@ export default function DriverAccount() {
     });
     return () => sub.remove();
   }, []);
+  const { refresh } = useDriverSession();
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  /** The driver's picture: their companies see it next to their name. */
+  async function setPhoto(file: { uri: string; name: string } | null) {
+    setPhotoBusy(true);
+    try {
+      if (file) await driver.setPhoto(file);
+      else await driver.removePhoto();
+      await refresh();
+    } catch (e) {
+      Alert.alert(file ? "Couldn't save your photo" : "Couldn't remove your photo", e instanceof Error ? e.message : "Try again.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
   if (state.status !== "signedIn") return null;
   const { me } = state;
   const sharing = data.permission !== "off" && data.locationEnabled;
-  const initials = me.driver.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
-
   return (
     <View style={ds.screen}>
       <DriverHeader company={me.company.name} />
@@ -48,15 +63,19 @@ export default function DriverAccount() {
           Account
         </Text>
         <View style={styles.profile}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
+          <Pressable onPress={() => setPhotoOpen(true)} disabled={photoBusy} accessibilityRole="button" accessibilityLabel={me.driver.photoVersion ? "Your photo. Change or remove it" : "Add your photo"} style={styles.avatarBtn}>
+            <Avatar name={me.driver.name} size={56} dark photo={me.driver.photoVersion ? { kind: "me", version: me.driver.photoVersion } : null} />
+            <View style={styles.camera}>
+              <Ionicons name="camera" size={13} color="#ffffff" />
+            </View>
+          </Pressable>
           <View style={styles.flex}>
             <Text style={styles.name}>{me.driver.name}</Text>
             <Text style={styles.sub}>{data.companies.length > 1 ? `Driver · ${data.companies.length} companies` : me.link === "self" && !data.companies.length ? "Independent driver" : `Driver · ${data.companies[0]?.company.name ?? me.company.name}`}</Text>
-            {me.driver.phone ? <Text style={styles.sub}>{me.driver.phone}</Text> : null}
+            {me.driver.phone ? <Text style={styles.sub}>{displayPhone(me.driver.phone)}</Text> : null}
           </View>
-          <Pill text={sharing ? "Sharing" : "Off"} color={sharing ? "#136c35" : "#ad1f1f"} soft={sharing ? "#c8e8d2" : "#f6cdcd"} />
+          {/* Only when it's off (owner decision 2026-12-10): no "Sharing" badge while location is on. */}
+          {sharing ? null : <StatusPill meaning="location_off" label="Location off" />}
         </View>
 
         <View style={styles.privacy}>
@@ -104,28 +123,31 @@ export default function DriverAccount() {
                 title={d.title}
                 detail={e.label}
                 onPress={() =>
-                  Alert.alert(d.title, e.label, [
-                    { text: "Close", style: "cancel" },
-                    {
-                      text: "Remove",
-                      style: "destructive",
-                      onPress: () =>
-                        void driver
-                          .removeDocument(d.id)
-                          .then(() => setDocs((x) => (x ?? []).filter((y) => y.id !== d.id)))
-                          .catch((err: unknown) => Alert.alert("Not removed", err instanceof Error ? err.message : "Try again."))
-                    }
-                  ])
+                  d.addedByDriver === false
+                    ? Alert.alert(d.title, `${e.label}\nAdded by your company. Ask them to change it.`, [{ text: "Close", style: "cancel" }])
+                    : Alert.alert(d.title, e.label, [
+                        { text: "Close", style: "cancel" },
+                        { text: "Replace", onPress: () => router.push({ pathname: "/driver/document", params: { id: d.id, kind: d.kind, expiresOn: d.expiresOn ?? "" } }) },
+                        {
+                          text: "Remove",
+                          style: "destructive",
+                          onPress: () =>
+                            void driver
+                              .removeDocument(d.id)
+                              .then(() => setDocs((x) => (x ?? []).filter((y) => y.id !== d.id)))
+                              .catch((err: unknown) => Alert.alert("Not removed", err instanceof Error ? err.message : "Try again."))
+                        }
+                      ])
                 }
               />
             );
           })}
-          <Row icon="add-circle-outline" color="#c2410c" soft="#fff3e6" title="Add a document" detail={docs && docs.length ? "Licence, medical card, ID…" : "Your company sees them. Reminders 30 days before expiry."} onPress={() => router.push("/driver/document")} />
+          <Row icon="add-circle-outline" color="#c2410c" soft="#fff3e6" title="Add a document" detail={docs && docs.length ? "Licence, medical card, ID…" : "Every company you work with sees them. Reminders 30 days before expiry."} onPress={() => router.push("/driver/document")} />
         </Group>
 
         <Text style={ds.section}>MY RECORD</Text>
         <Group>
-          <Row icon="person-circle-outline" color="#133a9e" soft="#dbe4f8" title="Edit profile" detail={[me.driver.email, me.driver.licenseNumber ? `Licence ${me.driver.licenseNumber}` : null].filter(Boolean).join(" · ") || "Name, email and licence"} onPress={() => router.push("/driver/profile")} />
+          <Row icon="person-circle-outline" color="#133a8f" soft="#dbe4f8" title="Edit profile" detail={[me.driver.email, me.driver.licenseNumber ? `Licence ${me.driver.licenseNumber}` : null].filter(Boolean).join(" · ") || "Name, email and licence"} onPress={() => router.push("/driver/profile")} />
           <Row icon="key-outline" color="#136c35" soft="#c8e8d2" title={me.account?.hasPassword ? "Change password" : "Set a password"} detail={me.account?.hasPassword ? "Sign in with your number or email and password" : "Sign in next time without waiting for a text code"} onPress={() => router.push("/driver/password")} />
           <Row icon="navigate-outline" color="#b45309" soft="#fde7cf" title="Navigate with" detail={NAV_APP_INFO[navApp].name + (NAV_APP_INFO[navApp].truck ? " (truck routes)" : ": routes like a car")} onPress={() => router.push("/driver/navigation")} />
           <Row icon="bar-chart-outline" color="#136c35" soft="#c8e8d2" title="My reports" detail="How much you drove today, this week and this month" onPress={() => router.push("/driver/reports")} />
@@ -158,7 +180,7 @@ export default function DriverAccount() {
 
         <Text style={ds.section}>HELP</Text>
         <Group>
-          {me.company.phone ? <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={me.company.phone} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} /> : null}
+          {me.company.phone ? <Row icon="call-outline" color="#136c35" soft="#c8e8d2" title="Call dispatch" detail={displayPhone(me.company.phone)} onPress={() => void Linking.openURL(`tel:${me.company.phone}`)} /> : null}
           <Row
             icon="log-out-outline"
             color="#4b5563"
@@ -176,6 +198,22 @@ export default function DriverAccount() {
         </Group>
         <Text style={styles.version}>Version {Constants.expoConfig?.version ?? ""}</Text>
       </ScrollView>
+      <OptionSheet
+        visible={photoOpen}
+        title="Your photo"
+        note="The companies you drive for see it next to your name."
+        options={[
+          { value: "set", label: me.driver.photoVersion ? "Change photo" : "Add a photo", icon: "camera-outline" as const },
+          ...(me.driver.photoVersion ? [{ value: "remove", label: "Remove photo", icon: "trash-outline" as const, danger: true }] : [])
+        ]}
+        onPick={(v) => {
+          if (v === "remove") void setPhoto(null);
+          // Let this sheet close before the next opens (two modals at once fail on iOS).
+          else setTimeout(() => setSourceOpen(true), 350);
+        }}
+        onClose={() => setPhotoOpen(false)}
+      />
+      <FileSourceSheet visible={sourceOpen} title="Your photo" only={["camera", "photos"]} onClose={() => setSourceOpen(false)} onFile={(f) => void setPhoto(f)} />
     </View>
   );
 }
@@ -183,8 +221,8 @@ export default function DriverAccount() {
 const styles = themed(() => ({
   flex: { flex: 1 },
   profile: { flexDirection: "row", alignItems: "center", gap: space.md, padding: 14, borderRadius: 16, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: "#133a9e", alignItems: "center", justifyContent: "center" },
-  avatarText: { color: "#ffffff", fontSize: 18, fontWeight: "800" },
+  avatarBtn: { width: 56, height: 56 },
+  camera: { position: "absolute", right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: "#133a8f", borderWidth: 2, borderColor: "#ffffff", alignItems: "center", justifyContent: "center" },
   name: { fontSize: 17, fontWeight: "700", color: colors.foreground },
   sub: { fontSize: 13, color: colors.mutedForeground },
   privacy: { gap: space.md, padding: 14, borderRadius: 16, backgroundColor: colors.successSoft },

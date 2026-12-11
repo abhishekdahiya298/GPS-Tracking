@@ -1,4 +1,5 @@
 import { cleanFeatures, cleanLimits, cleanMenuLayout, FEATURES, LIMITS, MENU_ITEMS, MENU_PLACES, menuLayoutOf, MODULES, PLAN_MENUS, planMenuOf, type Feature, type MenuLayout, type Module, type PlanLimits, type PlanMenu } from "@rio-gps/core";
+import { CSV_BOM } from "@rio-gps/core/csv";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -285,6 +286,16 @@ export async function organizationPlanAccess(organizationId: string, now = new D
     return organizationPlanAccess(organizationId, new Date(0));
   }
   return { planName: row.planName, loadsInMenu: planMenuOf(row.options) !== "carrier", menu: planMenuOf(row.options), menuLayout: menuLayoutOf(row.options), modules: row.modules as Module[], lockedFeatures: cleanFeatures(row.lockedFeatures), limits: cleanLimits(row.limits), includedLoads: row.includedLoads, trialEndsAt: row.trialEndsAt };
+}
+
+/**
+ * Background senders (alert, maintenance, renewal and report emails, phone pushes) have no
+ * session, so they ask here: false when the company's plan locks this feature. No plan recorded
+ * means unrestricted, as for signed-in requests.
+ */
+export async function planAllows(organizationId: string, feature: Feature, now = new Date()): Promise<boolean> {
+  const access = await organizationPlanAccess(organizationId, now);
+  return !access || !access.lockedFeatures.includes(feature);
 }
 
 /** Kept for callers that only need modules. */
@@ -591,12 +602,29 @@ export async function currentUsage(organizationId: string, now = new Date()): Pr
   return line ?? null;
 }
 
-export type LoadAllowance = { used: number; included: number; extraLoadCents: number; level: "near" | "over" } | null;
+export type LoadAllowance = { used: number; included: number; extraLoadCents: number; level: "near" | "over"; hard?: boolean } | null;
 
-/** For the Loads pages: a notice once 80% of the monthly allowance is used. */
+/**
+ * For the Loads pages: a notice once 80% of the month is used. A plan with a hard monthly limit
+ * (Console → Plans → limits, e.g. Free Basic 5) counts loads created, like the limit itself, and
+ * says that the limit stops new loads; otherwise the billing allowance (loads that started
+ * tracking) and its extra-load price.
+ */
 export async function loadAllowanceNotice(organizationId: string, now = new Date()): Promise<LoadAllowance> {
   const u = await currentUsage(organizationId, now);
-  if (!u?.plan?.modules.includes("loads") || u.plan.includedLoads <= 0) return null;
+  if (!u?.plan?.modules.includes("loads")) return null;
+  const limit = (await organizationPlanAccess(organizationId, now))?.limits?.loadsPerMonth;
+  if (typeof limit === "number" && limit > 0) {
+    const [r] = await getDb().execute<{ n: number }>(sql`
+      select count(*)::int as n from loads l join organizations o on o.id = l.organization_id
+      where l.organization_id = ${organizationId}::uuid
+        and l.created_at >= (date_trunc('month', now() at time zone o.time_zone) at time zone o.time_zone)`);
+    const used = r?.n ?? 0;
+    if (used >= limit) return { used, included: limit, extraLoadCents: 0, level: "over", hard: true };
+    if (used >= Math.ceil(limit * NEAR_LIMIT)) return { used, included: limit, extraLoadCents: 0, level: "near", hard: true };
+    return null;
+  }
+  if (u.plan.includedLoads <= 0) return null;
   const { includedLoads: included, extraLoadCents } = u.plan;
   if (u.loadsUsed >= included) return { used: u.loadsUsed, included, extraLoadCents, level: "over" };
   if (u.loadsUsed >= Math.ceil(included * NEAR_LIMIT)) return { used: u.loadsUsed, included, extraLoadCents, level: "near" };
@@ -629,7 +657,7 @@ export function statementCsv(lines: UsageLine[]): string {
       .map(cell)
       .join(",")
   );
-  return [head.join(","), ...body].join("\n") + "\n";
+  return CSV_BOM + [head.join(","), ...body].join("\n") + "\n";
 }
 
 // ---------- scheduler ----------

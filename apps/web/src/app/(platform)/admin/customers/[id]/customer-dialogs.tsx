@@ -23,18 +23,20 @@ export function EditCustomerDialog({ c, onOpenChange, onDone }: { c: CustomerDet
       title="Edit customer"
       description={c.name}
       fields={[
+        // Three to a row in the wide dialog so it fits 1366×768 with Save in view (U-2).
         { name: "name", label: "Company name", kind: "text", required: true, maxLength: 120, defaultValue: c.name, half: true },
         { name: "slug", label: "Short name", kind: "text", required: true, maxLength: 50, defaultValue: c.slug, description: "Lowercase letters, digits and dashes.", half: true },
         { name: "contactName", label: "Account contact", kind: "text", maxLength: 200, defaultValue: c.contactName ?? "", half: true },
         { name: "contactPhone", label: "Contact phone", kind: "tel", maxLength: 40, defaultValue: c.contactPhone ?? "", half: true },
-        { name: "contactEmail", label: "Contact email (billing)", kind: "email", maxLength: 254, defaultValue: c.contactEmail ?? "" },
-        { name: "timeZone", label: "Time zone", kind: "timezone", defaultValue: c.timeZone },
+        { name: "contactEmail", label: "Contact email (billing)", kind: "email", maxLength: 254, defaultValue: c.contactEmail ?? "", half: true },
         { name: "unitSystem", label: "Units", kind: "select", defaultValue: c.unitSystem, options: [{ value: "imperial", label: "Miles, mph" }, { value: "metric", label: "Kilometres, km/h" }], half: true },
+        { name: "timeZone", label: "Time zone", kind: "timezone", defaultValue: c.timeZone, half: true, twoThirds: true },
         { name: "timeFormat", label: "Clock", kind: "select", defaultValue: c.timeFormat, options: [{ value: "12h", label: "12-hour (3:45 PM)" }, { value: "24h", label: "24-hour (15:45)" }], half: true },
         { name: "notes", label: "Internal notes", kind: "textarea", maxLength: 2000, defaultValue: c.notes ?? "", description: "Platform admins only; never shown to the customer." },
         { name: "isDemo", label: "Demo or test account", kind: "checkbox", defaultValue: c.isDemo, description: "Marked Demo in the console, and left out when “Hide demo accounts” is on." }
       ]}
       confirmLabel="Save"
+      wide
       onSubmit={async (v) => {
         const out = await api<{ changed: string[] }>(`/api/admin/customers/${c.id}`, {
           method: "PATCH",

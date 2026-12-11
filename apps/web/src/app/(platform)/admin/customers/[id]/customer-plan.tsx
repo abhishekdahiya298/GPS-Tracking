@@ -213,25 +213,28 @@ function ChangePlanDialog({ customerId, customerName, current, plans, onClose, d
 
   return (
     <Dialog open onOpenChange={(o) => !busy && !o && onClose()}>
-      <DialogContent size="md" title="Change plan" description={`${customerName}. New terms apply from now; earlier months keep the terms they had.`}>
+      {/* Wide (lg), plan beside what it includes and the trial beside the note: fits 1366×768 with Save in view (U-2). */}
+      <DialogContent size="lg" title="Change plan" description={`${customerName}. New terms apply from now; earlier months keep the terms they had.`}>
         <form onSubmit={submit} className="grid gap-4">
-          <Field id="plan" label="Plan">
-            <Select id="plan" value={d.planId} onChange={(e) => pick(e.target.value)}>
-              {offered.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="plan" label="Plan">
+              <Select id="plan" value={d.planId} onChange={(e) => pick(e.target.value)}>
+                {offered.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <fieldset className="m-0 flex flex-wrap content-start items-center gap-x-5 gap-y-2 border-0 p-0">
+              <legend className="mb-2 p-0 text-sm font-medium">Includes</legend>
+              {(["gps", "loads"] as const).map((m) => (
+                <CheckLabel key={m} className="h-9">
+                  <Checkbox checked={d[m]} onChange={(e) => set({ [m]: e.target.checked })} /> {MODULE_LABEL[m]}
+                </CheckLabel>
               ))}
-            </Select>
-          </Field>
-          <fieldset className="m-0 grid gap-2 border-0 p-0">
-            <legend className="mb-1 p-0 text-sm font-medium">Includes</legend>
-            {(["gps", "loads"] as const).map((m) => (
-              <CheckLabel key={m}>
-                <Checkbox checked={d[m]} onChange={(e) => set({ [m]: e.target.checked })} /> {MODULE_LABEL[m]}
-              </CheckLabel>
-            ))}
-          </fieldset>
+            </fieldset>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="monthlyFee" label="Monthly fee ($)">
               <Input id="monthlyFee" inputMode="decimal" value={d.monthlyFee} onChange={(e) => set({ monthlyFee: e.target.value })} />
@@ -275,23 +278,25 @@ function ChangePlanDialog({ customerId, customerName, current, plans, onClose, d
               </fieldset>
             </div>
           </details>
-          <label className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm">
-            <Checkbox checked={trial} onChange={(e) => setTrial(e.target.checked)} className="mt-0.5" />
-            <span className="grid gap-1.5">
-              <span className="font-medium">Give a trial</span>
-              <span className="text-xs text-muted-foreground">
-                {customerName} gets {picked?.name ?? "this plan"} for the days below, then goes back to {returnTo ?? "their plan before the trial"} by itself. Nothing they add is deleted.
-              </span>
-              {trial && (
-                <span className="flex items-center gap-2">
-                  <Input aria-label="Trial length in days" inputMode="numeric" className="h-8 w-20" value={trialDays} onChange={(e) => setTrialDays(e.target.value.replace(/\D/g, ""))} /> days
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm">
+              <Checkbox checked={trial} onChange={(e) => setTrial(e.target.checked)} className="mt-0.5" />
+              <span className="grid gap-1.5">
+                <span className="font-medium">Give a trial</span>
+                <span className="text-xs text-muted-foreground">
+                  {customerName} gets {picked?.name ?? "this plan"} for the days below, then goes back to {returnTo ?? "their plan before the trial"} by itself. Nothing they add is deleted.
                 </span>
-              )}
-            </span>
-          </label>
-          <Field id="note" label="Note (optional)" description="For example: agreed by phone, 3 months at this price.">
-            <Textarea id="note" rows={2} maxLength={500} value={d.note} onChange={(e) => set({ note: e.target.value })} />
-          </Field>
+                {trial && (
+                  <span className="flex items-center gap-2">
+                    <Input aria-label="Trial length in days" inputMode="numeric" className="h-8 w-20" value={trialDays} onChange={(e) => setTrialDays(e.target.value.replace(/\D/g, ""))} /> days
+                  </span>
+                )}
+              </span>
+            </label>
+            <Field id="note" label="Note (optional)" description="For example: agreed by phone, 3 months at this price.">
+              <Textarea id="note" rows={2} maxLength={500} value={d.note} onChange={(e) => set({ note: e.target.value })} />
+            </Field>
+          </div>
           {losing.length > 0 && (
             <Alert tone="warning" title={`${losing.map((m) => MODULE_LABEL[m]).join(" and ")} will be switched off`}>
               The customer&apos;s users stop seeing those pages at once. Nothing is deleted; switching it back on brings everything back.

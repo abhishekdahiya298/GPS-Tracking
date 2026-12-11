@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { logger } from "./logger";
+import { clientDbErrorMessage } from "./text-input";
 
 /**
  * Application errors with a stable machine-readable code. Everything else is
@@ -67,6 +68,12 @@ export function errorResponse(err: unknown, fields: Record<string, unknown> = {}
       },
       { status: err.status }
     );
+  }
+  // Bad input that only the database noticed (a NUL character, an id that isn't a UUID, a number past bigint): a 400, not a 500.
+  const clientMessage = clientDbErrorMessage(err);
+  if (clientMessage) {
+    logger.warn("api.bad_input_reached_db", { ...fields, message: clientMessage });
+    return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: clientMessage } }, { status: 400 });
   }
   logger.error("api.unhandled_error", fields, err);
   return NextResponse.json(

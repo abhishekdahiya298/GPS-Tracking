@@ -1,20 +1,22 @@
 import { assertCanAdd } from "./entitlements";
 import type { TenantContext } from "@rio-gps/core";
 import { normalizePhone, PHONE_HINT } from "./phone";
-import { notifyDriverRequest, releaseDriverFromCompany } from "./driver-links";
+import { notifyDriverRequest, notifyVehicleAssigned, releaseDriverFromCompany } from "./driver-links";
 import { getDb, schema } from "@rio-gps/db";
-import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import { appState, type DriverAppState } from "./driver-app";
 import { NotFoundError } from "./errors";
 import { getPlatformSettings } from "./platform-settings";
 import { likePattern, PAGE_SIZES } from "./fleet-list";
-import { toLoadSummary, withPaperwork, type LoadSummaryDto } from "./loads";
+import { summarizeLoads, type LoadSummaryDto } from "./loads";
 import { driverDocuments } from "./paperwork";
 import { offlineThresholdSeconds } from "./env";
-import { isSilent } from "@rio-gps/core/freshness";
+import { DEFAULT_MAX_FIX_AGE_SECONDS, DRIVING_KPH, NO_SIGNAL_SECONDS, isSilent } from "@rio-gps/core/freshness";
+import { DRIVER_FRESH_MS, DRIVER_MOVING_KPH } from "@rio-gps/core/driver-status";
 import { vehicleLiveState } from "@rio-gps/core/vehicle-status";
+import { optionalDateOnly } from "./date-input";
 
 /**
  * Drivers and the vehicle each one drives now. One driver per vehicle at a time:
@@ -57,13 +59,7 @@ export const DriverInputSchema = z.object({
     .nullable()
     .optional(),
   licenseNumber: optionalText(60),
-  licenseExpiresOn: z
-    .string()
-    .trim()
-    .transform((s) => (s === "" ? null : s))
-    .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-05-31").nullable())
-    .nullable()
-    .optional(),
+  licenseExpiresOn: optionalDateOnly().nullable().optional(),
   vehicleId: z
     .string()
     .transform((s) => (s === "" ? null : s))
@@ -101,6 +97,8 @@ export interface DriverRow {
   licenseNumber: string | null;
   licenseExpiresOn: string | null;
   status: "active" | "inactive";
+  /** Set when the driver has a picture: its version, for GET /api/drivers/{id}/photo?v={photoVersion}. */
+  photoVersion: number | null;
   notes: string | null;
   assignedAt: string | null;
   vehicle: {
@@ -120,15 +118,28 @@ export interface DriverRow {
   } | null;
   /** Driver-first: has the driver accepted this company? */
   link: { state: "pending" | "active" | "declined" | "left"; at: string | null };
-  /** The open load this driver is on (by phone or truck), if any, with route, ETA and how far along it is. */
+  /**
+   * The load this driver is on (by phone or truck), with route, ETA and how far along it is. Only a
+   * load the driver accepted (or that follows the truck): a load still waiting for the driver's yes
+   * is `request`, so the Drivers list never says "driving PO-4470" while Loads says "Waiting for driver".
+   */
   load: LoadSummaryDto | null;
+  /** The newest load sent to this driver's phone and not accepted yet ("Request sent"). */
+  request: { id: string; reference: string; sentAt: string | null } | null;
   /**
    * Where the driver is: the truck's tracker when it reports (most accurate), otherwise the
    * phone. `phoneOff` marks a driver whose phone location is off while the truck still reports.
    */
   where: { latitude: number; longitude: number; at: string; source: "tracker" | "phone"; phoneOff: boolean } | null;
   /** The RIO GPS app on the driver's phone (always on while signed in). */
-  app: { state: DriverAppState; batteryPct: number | null; charging: boolean | null; lastReportAt: string | null; phoneDeviceId: string | null; speedKph: number | null; inviteSentAt: string | null; locationAskedAt: string | null; canNotify: boolean };
+  app: { state: DriverAppState; permission: string | null; platform: string | null; batteryPct: number | null; charging: boolean | null; lastReportAt: string | null; phoneDeviceId: string | null; speedKph: number | null; inviteSentAt: string | null; locationAskedAt: string | null; canNotify: boolean };
+}
+
+/** The pending load request column (json from Postgres) as the API sends it. */
+function requestOf(v: unknown): DriverRow["request"] {
+  const j = (typeof v === "string" ? (JSON.parse(v) as unknown) : v) as { id?: unknown; reference?: unknown; sentAt?: unknown } | null;
+  if (!j || !j.id) return null;
+  return { id: String(j.id), reference: String(j.reference ?? ""), sentAt: j.sentAt ? new Date(String(j.sentAt)).toISOString() : null };
 }
 
 /** Licence expiring within 30 days (or already expired). */
@@ -175,10 +186,18 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
     left join driver_app_status s on s.driver_id = d.id
     left join current_locations pl on pl.device_id = d.phone_device_id
     where d.organization_id = ${organizationId}${search}${opts.id ? sql` and d.id = ${opts.id}` : sql``}`;
+  // "Driving" with the rows' own rule (core driverStatus): the truck's tracker while it reports
+  // (truckLive / vehicleLiveState: silent 15 min after driving, 4 h 30 parked), otherwise the phone.
+  const offSec = offlineThresholdSeconds();
+  const trackerLive = sql`(a.kind = 'tracker' and a.status = 'active' and a.last_seen_at is not null
+    and a.last_seen_at > now() - make_interval(secs => case when coalesce(cl.speed_kph, 0) >= ${DRIVING_KPH} then ${NO_SIGNAL_SECONDS}::int else ${offSec}::int end))`;
+  const trackerMoving = sql`(${trackerLive} and coalesce(cl.speed_kph, 0) >= ${DRIVING_KPH} and cl.recorded_at > now() - make_interval(secs => ${DEFAULT_MAX_FIX_AGE_SECONDS}))`;
+  const phoneMoving = sql`(s.signed_in and coalesce(s.permission, '') <> 'off' and s.location_enabled is not false and s.last_report_at > now() - make_interval(mins => ${staleMin}) and coalesce(pl.speed_kph, 0) >= ${DRIVER_MOVING_KPH} and pl.recorded_at > now() - make_interval(secs => ${DRIVER_FRESH_MS / 1000}))`;
+  const drivingNow = sql`(${trackerMoving} or (not ${trackerLive} and ${phoneMoving}))`;
   const filters: Record<(typeof DRIVER_FILTERS)[number], SQL> = {
     all: sql`true`,
     active: sql`d.status = 'active'`,
-    driving: sql`d.status = 'active' and coalesce(cl.speed_kph, 0) >= 5 and cl.recorded_at > now() - interval '10 minutes'`,
+    driving: sql`d.status = 'active' and ${drivingNow}`,
     assigned: sql`d.status = 'active' and d.vehicle_id is not null`,
     unassigned: sql`d.status = 'active' and d.vehicle_id is null`,
     license: licenseSoon,
@@ -189,11 +208,11 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
     no_app: sql`d.status = 'active' and d.app_link = 'active' and (s.driver_id is null or not s.signed_in)`,
     no_load: sql`d.status = 'active' and not exists (select 1 from loads l
                 where l.organization_id = d.organization_id and l.status not in ('delivered', 'cancelled', 'declined')
-                  and ((d.phone is not null and l.driver_phone = d.phone) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id)))`
+                  and ((d.phone is not null and (l.driver_phone = d.phone or l.co_driver_phone = d.phone)) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id)))`
   };
   const dir = q.direction === "desc" ? sql`desc` : sql`asc`;
   const order = {
-    driving: sql`(coalesce(cl.speed_kph, 0) >= 5 and cl.recorded_at > now() - interval '10 minutes') desc, (d.vehicle_id is null) asc, lower(d.name) ${dir}`,
+    driving: sql`${drivingNow} desc, (d.vehicle_id is null) asc, lower(d.name) ${dir}`,
     name: sql`lower(d.name) ${dir}`,
     vehicle: sql`lower(v.name) ${dir} nulls last`,
     license: sql`d.license_expires_on ${dir} nulls last`,
@@ -206,15 +225,20 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
              cl.speed_kph as v_speed, cl.recorded_at as v_seen, cl.latitude as v_lat, cl.longitude as v_lon,
              cl.ignition as v_ignition, cl.raw_payload->>'externalPowerV' as v_power,
              pl.latitude as p_lat, pl.longitude as p_lon, pl.recorded_at as p_seen,
-             s.signed_in as s_signed_in, s.permission as s_permission, s.location_enabled as s_loc, s.battery_pct as s_battery, s.charging as s_charging, s.last_report_at as s_report,
+             s.signed_in as s_signed_in, s.permission as s_permission, s.platform as s_platform, s.location_enabled as s_loc, s.battery_pct as s_battery, s.charging as s_charging, s.last_report_at as s_report,
              pl.speed_kph as p_speed,
              (select max(i.created_at) from driver_invites i where i.driver_id = d.id) as s_invited,
              s.location_asked_at as s_asked,
              exists (select 1 from driver_app_sessions x where x.driver_id = d.id and x.revoked_at is null and x.push_token is not null) as s_notify,
              (select l.id from loads l
-                where l.organization_id = d.organization_id and l.status not in ('delivered', 'cancelled', 'declined')
-                  and ((d.phone is not null and l.driver_phone = d.phone) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id))
+                where l.organization_id = d.organization_id and l.status not in ('invited', 'delivered', 'cancelled', 'declined')
+                  and ((d.phone is not null and (l.driver_phone = d.phone or l.co_driver_phone = d.phone)) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id))
                 order by l.created_at desc limit 1) as l_load,
+             (select json_build_object('id', l.id, 'reference', l.reference, 'sentAt', coalesce(l.invite_sent_at, l.created_at)) from loads l
+                where l.organization_id = d.organization_id and l.status = 'invited'
+                  and l.tracking_mode = 'phone' and l.accepted_at is null
+                  and d.phone is not null and l.driver_phone = d.phone
+                order by l.created_at desc limit 1) as l_request,
              count(*) over() as total
       ${base} and ${filters[q.state]}
       order by d.status asc, ${order}, d.id
@@ -243,7 +267,7 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
         .leftJoin(schema.vehicles, and(eq(schema.vehicles.id, schema.loads.vehicleId), eq(schema.vehicles.organizationId, schema.loads.organizationId)))
         .where(and(eq(schema.loads.organizationId, organizationId), inArray(schema.loads.id, loadIds)))
     : [];
-  const loadDtos = await withPaperwork(organizationId, loadRows.map((x) => ({ row: x.l, dto: toLoadSummary(x.l, new Date(now), x.vehicleName) })));
+  const loadDtos = await summarizeLoads(organizationId, loadRows.map((x) => ({ row: x.l, vehicleName: x.vehicleName })), new Date(now));
   const loadsById = new Map(loadDtos.map((x) => [x.id, x]));
   return {
     items: rows.map((r): DriverRow => {
@@ -269,10 +293,12 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
         licenseNumber: (r.license_number as string | null) ?? null,
         licenseExpiresOn: r.license_expires_on ? String(r.license_expires_on).slice(0, 10) : null,
         status: r.status as "active" | "inactive",
+        photoVersion: r.photo_key && r.photo_updated_at ? new Date(r.photo_updated_at as string).getTime() : null,
         notes: (r.notes as string | null) ?? null,
         assignedAt: r.assigned_at ? new Date(r.assigned_at as string).toISOString() : null,
         link: { state: (r.app_link as DriverRow["link"]["state"]) ?? "active", at: r.app_link_at ? new Date(r.app_link_at as string).toISOString() : null },
         load: r.l_load ? (loadsById.get(String(r.l_load)) ?? null) : null,
+        request: requestOf(r.l_request),
         where,
         vehicle: r.vehicle_id
           ? {
@@ -289,6 +315,8 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
           : null,
         app: {
           state: app,
+          permission: (r.s_permission as string | null) ?? null,
+          platform: (r.s_platform as string | null) ?? null,
           batteryPct: r.s_battery == null ? null : Number(r.s_battery),
           charging: r.s_charging == null ? null : Boolean(r.s_charging),
           lastReportAt: r.s_report ? new Date(r.s_report as string).toISOString() : null,
@@ -441,7 +469,7 @@ export async function createDriver(ctx: TenantContext, input: DriverInput, meta:
 }
 
 export async function updateDriver(ctx: TenantContext, id: string, patch: Partial<DriverInput>, meta: Meta) {
-  const d = await getDb().transaction(async (tx) => {
+  const { gotVehicle, ...d } = await getDb().transaction(async (tx) => {
     const [cur] = await tx
       .select()
       .from(schema.drivers)
@@ -471,10 +499,12 @@ export async function updateDriver(ctx: TenantContext, id: string, patch: Partia
       .where(eq(schema.drivers.id, id))
       .returning();
     if (deactivating || vehicleChanged) await recordAssignment(tx, ctx.organizationId, id, row!.vehicleId, new Date());
-    return row!;
+    return { ...row!, gotVehicle: vehicleChanged && !deactivating && Boolean(row!.vehicleId) };
   });
   await writeAudit({ action: "driver.updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "driver", targetId: id, metadata: { fields: Object.keys(patch) }, ...meta });
   if (patch.phone && d.appLink === "pending") await notifyDriverRequest(ctx.organizationId, d.phone);
+  // A new truck: the driver's app shows it on Today and the phone says so.
+  if (gotVehicle && d.vehicleId) await notifyVehicleAssigned(ctx.organizationId, id, d.vehicleId);
   // An inactive driver can't use the driver app: sharing stops on every phone.
   // The driver keeps their own account: their phone moves to another company or their own account.
   if (patch.status === "inactive") await releaseDriverFromCompany(ctx.organizationId, id);
@@ -533,10 +563,10 @@ export async function driverRecord(organizationId: string, driverId: string, now
         .select({ l: schema.loads, vehicleName: schema.vehicles.name })
         .from(schema.loads)
         .leftJoin(schema.vehicles, eq(schema.vehicles.id, schema.loads.vehicleId))
-        .where(and(eq(schema.loads.organizationId, organizationId), eq(schema.loads.driverPhone, me.phone)))
+        .where(and(eq(schema.loads.organizationId, organizationId), or(eq(schema.loads.driverPhone, me.phone), eq(schema.loads.coDriverPhone, me.phone))))
         .orderBy(sql`${schema.loads.createdAt} desc`)
         .limit(opts.loads ?? 12)
     : [];
-  const [loads, documents] = await Promise.all([withPaperwork(organizationId, loadRows.map((x) => ({ row: x.l, dto: toLoadSummary(x.l, now, x.vehicleName) }))), driverDocuments(organizationId, driverId, opts.documents ?? 12)]);
+  const [loads, documents] = await Promise.all([summarizeLoads(organizationId, loadRows.map((x) => ({ row: x.l, vehicleName: x.vehicleName })), now), driverDocuments(organizationId, driverId, opts.documents ?? 12)]);
   return { history, loads, documents, week: { distanceM: Number(st?.distance_m ?? 0), drivingS: Number(st?.driving_s ?? 0), trips: Number(st?.trips ?? 0), speeding: Number(speeding[0]?.n ?? 0) } };
 }
