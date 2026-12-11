@@ -2,7 +2,7 @@
 import { useSingleFlight } from "@/lib/client/single-flight";
 import { Label } from "@/components/ui/label";
 import { DialogOverlay } from "@/components/ui/dialog";
-import { appointmentUtc, FCFS_LABEL, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
+import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, STOP_PLACE, STOP_TIME_WIDE, STOPS_BOX, StopLabel, useStops, zoned } from "./intermediate-stops";
 import { useStopsLayout } from "@/lib/client/stops-layout";
 /**
@@ -77,6 +77,8 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   // Team load: a second, equal driver (mobile number; name optional).
   const [coPhone, setCoPhone] = useState(edit?.coDriverPhone ?? "");
   const [coName, setCoName] = useState(edit?.coDriverName ?? "");
+  // Shown when asked for (keeps the dialog within 1366×768) or when the load already has a second driver.
+  const [teamOpen, setTeamOpen] = useState(Boolean(edit?.coDriverPhone));
   const [pickupAt, setPickupAt] = useState(edit?.pickup.appointmentAt ? toWallTime(edit.pickup.appointmentAt, stopZone(edit.pickup, t.timeZone)) : "");
   const [deliveryAt, setDeliveryAt] = useState(edit?.delivery.appointmentAt ? toWallTime(edit.delivery.appointmentAt, stopZone(edit.delivery, t.timeZone)) : "");
   const canTracker = Boolean(driver.vehicle && driver.hasTracker);
@@ -255,7 +257,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
         <input id={`nl-${key}-no`} className={NUMBER_INPUT} value={isPickup ? pickupNumber : deliveryNumber} onChange={(e) => (isPickup ? setPickupNumber : setDeliveryNumber)(e.target.value)} maxLength={40} placeholder={isPickup ? "Pickup #" : "Delivery #"} />
         <div className={STOP_TIME_WIDE}>
           <Label htmlFor={`nl-${key}-at`} className="sr-only">
-            {isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
+            {(isPickup ? pickupFcfs : deliveryFcfs) ? `${isPickup ? "Pickup" : "Delivery"} opens` : isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
           </Label>
           <DateTimeButton id={`nl-${key}-at`} value={at} today={todayAt(place)} h24={h24} placeholder={(isPickup ? pickupFcfs : deliveryFcfs) ? "Opens" : isPickup ? "Pickup time" : "Appointment"} onOpen={() => setPicking(key)} onClear={() => (isPickup ? setPickupAt("") : setDeliveryAt(""))} />
         </div>
@@ -322,27 +324,6 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 <div className="my-0.5 border-0 border-t border-dashed border-border" />
                 {extra.deliveriesEditor}
                 {mainStop("delivery")}
-                {/* No appointment (FCFS): the stop's time is when it opens; late only after it closes. */}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ui">
-                  {(["pickup", "delivery"] as const).map((k) => {
-                    const on = k === "pickup" ? pickupFcfs : deliveryFcfs;
-                    const until = k === "pickup" ? pickupUntil : deliveryUntil;
-                    const place = zoned(k === "pickup" ? pickup : delivery, k === "pickup" ? pickupTz : deliveryTz);
-                    return (
-                      <span key={k} className="flex items-center gap-2">
-                        <label className="flex cursor-pointer items-center gap-1.5">
-                          <input type="checkbox" className="accent-primary" checked={on} onChange={(e) => (k === "pickup" ? setPickupFcfs : setDeliveryFcfs)(e.target.checked)} />
-                          <span>
-                            {k === "pickup" ? "Pickup" : "Delivery"}: {FCFS_LABEL}
-                          </span>
-                        </label>
-                        {on && (
-                          <DateTimeButton id={`nl-${k}-close`} className="w-44" value={until} today={todayAt(place)} h24={h24} placeholder="Closes (optional)" onOpen={() => setPicking(`${k}-close`)} onClear={() => (k === "pickup" ? setPickupUntil : setDeliveryUntil)("")} />
-                        )}
-                      </span>
-                    );
-                  })}
-                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <AddDeliveryButton
                     disabled={extra.full}
@@ -370,6 +351,27 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                       Remove last delivery
                     </button>
                   )}
+                {/* No appointment (FCFS): the stop's time is when it opens; late only after it closes. */}
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-ui">
+                    {(["pickup", "delivery"] as const).map((k) => {
+                      const on = k === "pickup" ? pickupFcfs : deliveryFcfs;
+                      const until = k === "pickup" ? pickupUntil : deliveryUntil;
+                      const place = zoned(k === "pickup" ? pickup : delivery, k === "pickup" ? pickupTz : deliveryTz);
+                      return (
+                        <span key={k} className="flex items-center gap-2">
+                          <label className="flex cursor-pointer items-center gap-1.5">
+                            <input type="checkbox" className="accent-primary" checked={on} onChange={(e) => (k === "pickup" ? setPickupFcfs : setDeliveryFcfs)(e.target.checked)} />
+                            <span>
+                              {k === "pickup" ? "Pickup" : "Delivery"}: no appointment (FCFS)
+                            </span>
+                          </label>
+                          {on && (
+                            <DateTimeButton id={`nl-${k}-close`} className="w-44" value={until} today={todayAt(place)} h24={h24} placeholder="Closes (optional)" onOpen={() => setPicking(`${k}-close`)} onClear={() => (k === "pickup" ? setPickupUntil : setDeliveryUntil)("")} />
+                          )}
+                        </span>
+                      );
+                    })}
+                  </span>
                 </div>
                 {/* On the New load page the map beside the form says the distance. */}
                 {!inline && <p className="m-0 flex items-center gap-2 border-0 border-t border-dashed border-border pt-2 text-[12px]">
@@ -466,7 +468,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 </>
               )}
               {/* Team load: a second driver, equal to the first (both see it in the app and send paperwork). */}
-              <div className="grid items-end gap-2 sm:grid-cols-[auto_1fr_1fr]">
+              {teamOpen && <div className="grid items-end gap-2 sm:grid-cols-[auto_1fr_1fr]">
                 <span className="pb-2 text-ui font-medium">
                   Team driver <span className="font-normal text-muted-foreground">(optional)</span>
                 </span>
@@ -482,7 +484,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                   </Label>
                   <Input id="nl-co-name" value={coName} onChange={(e) => setCoName(e.target.value)} maxLength={80} placeholder="Second driver's name" disabled={!coPhone.trim()} />
                 </div>
-              </div>
+              </div>}
             </div>
             {/* The error sits above the buttons so it is never hidden. */}
             {shownError && (
@@ -498,6 +500,11 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 <span className="truncate">{edit ? `${first} sees the changes in the app.` : broker ? "The driver gets a request in the app and taps Accept." : driver.hasApp ? `Shows in ${first}'s app right away.` : follow === "vehicle" ? "Tracking starts on the truck's tracker." : `${first} doesn't have the app yet.`}</span>
               </span>
               <span className="flex-1" />
+              {!teamOpen && (
+                <button type="button" onClick={() => setTeamOpen(true)} className="h-9 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-ui font-semibold text-primary hover:underline">
+                  + Team driver
+                </button>
+              )}
               {edit && (
                 <Link href={inline ? `/loads/${edit.id}/edit?full=1` : `/loads/${edit.id}/edit`} className="text-ui font-semibold text-primary no-underline hover:underline">
                   {inline ? "All fields" : "Full page & documents"}
