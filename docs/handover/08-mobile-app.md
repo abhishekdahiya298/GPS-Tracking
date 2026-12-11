@@ -41,6 +41,7 @@ Live Map first (status dots when zoomed out, photo pin / Live 3D icons closer in
 - Background location (expo-location + task-manager): high accuracy, 50 m / 60 s, offline queue up to 500 points, Android foreground-service notice "Sharing location with <company>". Phone battery is reported.
 - Today combines location sharing and the assigned vehicle in a compact card. The card shows vehicle-type artwork, model, plate and unit when available. Truck documents gives the driver a way to request registration, insurance or inspection records through dispatch. Current load paperwork is available from the load card. Loads: From, route, appointments, Stop / Resume on outside loads, Call the load's company. Paperwork: document scanner (react-native-document-scanner-plugin), camera, photos, files; shrunk to ~1,800 px JPEG; time and place stamped; queued offline.
 - Push: "turn on location" request from the web (at most every 15 min), new load, paperwork reminders. Signed out or removed by the company → nothing is sent.
+- "Stopped sharing" reminder (next build after 3.0.0): after a fix at 30 km/h or more the phone schedules a local notification 20 min ahead and every newer batch pushes it back; a slower newest fix (parking) cancels it, and so does signing out. If the app is closed mid-drive (an iPhone never restarts a swiped-away app) the phone shows "RIO GPS stopped sharing your location", and one tap starts sharing again. Rule: `stillSharingDelaySeconds` in `src/driver/model.ts`.
 
 ## Store state (check the consoles for the latest)
 

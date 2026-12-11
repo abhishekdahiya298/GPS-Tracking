@@ -2,6 +2,11 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Phone app: "stopped sharing" reminder · 2026-12-09 (PR #143, merged 2026-12-11; in store build 3.1.0)
+
+- Drivers' iPhones stop sharing when the app is swiped closed (TRUCK-201 on 9 Dec: last fix 106 km/h, then 5 h silent). The app now schedules a local reminder after highway-speed fixes and keeps pushing it back; if the app dies mid-drive the phone shows it and one tap restarts sharing. See 08-mobile-app.md.
+- Ships with store build 3.1.0.
+
 ## Loads, documents and team drivers (v3.1) · 2026-12-11 (PR #205, merged and deployed 2026-12-11; app store build not made yet)
 Owner's request of 2026-12-11; app screens approved on the mobile canvas page "6 · NEW for approval". Needs a web deploy (migration 0059, additive) and then a store build 3.1.0. Feature notes: `docs/LOADS_V31.md`.
 

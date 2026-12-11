@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, type DriverLoad } from "./model";
+import { stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, stillSharingDelaySeconds, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -84,6 +84,21 @@ it("navigates to the current pickup and only offers Finish on the final leg", ()
   expect(canFinish({ ...load, stopIndex: 2 })).toBe(true);
   expect(driverStop({ ...load, stopIndex: 2 })).toMatchObject({ kind: "delivery", lat: 44 });
   expect(driverStop({ ...load, status: "delivered" })).toBeNull();
+});
+
+describe("stillSharingDelaySeconds", () => {
+  const p = (speedKph: number | null, recordedAt: string) => ({ latitude: 41.9, longitude: -80.5, speedKph, headingDeg: null, altitudeM: null, accuracyM: null, recordedAt });
+  it("arms after a fix at highway speed", () => {
+    expect(stillSharingDelaySeconds([p(106, "2026-12-09T04:57:00Z")])).toBe(1200);
+  });
+  it("cancels when the newest fix is slow (parking) or there is none", () => {
+    expect(stillSharingDelaySeconds([p(100, "2026-12-09T04:56:00Z"), p(12, "2026-12-09T04:57:00Z")])).toBeNull();
+    expect(stillSharingDelaySeconds([p(null, "2026-12-09T04:57:00Z")])).toBeNull();
+    expect(stillSharingDelaySeconds([])).toBeNull();
+  });
+  it("goes by the newest fix, whatever the order in the batch", () => {
+    expect(stillSharingDelaySeconds([p(95, "2026-12-09T04:58:00Z"), p(10, "2026-12-09T04:57:00Z")])).toBe(1200);
+  });
 });
 
 it("shares less often between loads", () => {
