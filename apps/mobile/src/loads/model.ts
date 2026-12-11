@@ -1,4 +1,4 @@
-import { stopTime, etaStop, viewerTime, type StopPlace } from "@rio-gps/core/stop-time";
+import { FCFS_TAG, fcfsWindowText, stopTime, etaStop, viewerTime, type StopPlace } from "@rio-gps/core/stop-time";
 import { appointmentStatus, appointmentWords, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { deliveryPunctuality, LOAD_SIGNAL_WORDS, loadLook as coreLoadLook, loadSignalNote, type LoadDistance, type LoadLook } from "@rio-gps/core/loads";
 import { driverLastSeen, driverStatus, sinceText } from "@rio-gps/core/driver-status";
@@ -226,6 +226,15 @@ export function etaText(l: Pick<LoadSummary, "eta" | "status" | "intermediateSto
 export function apptWhen(prefix: string, stop: StopPlace, at: string, viewerZone?: string | null, now = Date.now()): string {
   const yours = viewerTime(stop, at, viewerZone);
   return `${prefix ? `${prefix} ` : ""}${stopTime(stop, at, "12h", false, now)}${yours ? `\n${yours}` : ""}`;
+}
+
+/**
+ * When a stop expects the truck: its appointment, or for a "no appointment (FCFS)" stop its open
+ * hours ("Fri, Dec 11 · open 7:00 AM – 3:00 PM EST"). Null when no time was given.
+ */
+export function stopExpects(prefix: string, stop: StopPlace & { appointmentAt?: string | null; fcfs?: boolean; windowEndAt?: string | null }, viewerZone?: string | null, now = Date.now()): string | null {
+  if (stop.fcfs) return `${FCFS_TAG}${stop.appointmentAt ? `\n${fcfsWindowText(stop, stop.appointmentAt, stop.windowEndAt, { now })}` : ""}`;
+  return stop.appointmentAt ? apptWhen(prefix, stop, stop.appointmentAt, viewerZone, now) : null;
 }
 
 /** Who moves it: "Arjun Singh · Truck 101", "Arjun · Maple Haul", or "No driver yet". */

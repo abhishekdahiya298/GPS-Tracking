@@ -9,12 +9,12 @@
  */
 import { Ionicons } from "@expo/vector-icons";
 import type { IntermediateStop, StopKind } from "@rio-gps/core/loads";
-import { stopZone } from "@rio-gps/core/stop-time";
+import { FCFS_LABEL, stopZone } from "@rio-gps/core/stop-time";
 import { useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Field } from "@/components/ui";
 import { useCompanyTimeZone } from "@/fleet/FleetProvider";
-import { colors, radius, size, space, themed } from "@/theme";
+import { colors, radius, size, space, themed, type } from "@/theme";
 import type { LoadEvent, LoadStatus } from "./model";
 import { PlaceField } from "./PlaceField";
 import {
@@ -37,10 +37,12 @@ import {
   type StopDraft,
   type StopPlace
 } from "./stops";
+import { BigSwitch } from "./parts";
 import { TimeField } from "./TimeField";
+import { ZoneRow } from "./ZoneRow";
 
 export type { MainStop } from "./stops";
-export const EMPTY_STOP: MainStop = { place: null, at: null, number: "" };
+export const EMPTY_STOP: MainStop = { place: null, at: null, number: "", fcfs: false, until: null };
 
 const tone = (kind: StopKind) => (kind === "pickup" ? colors.success : colors.danger);
 
@@ -112,12 +114,35 @@ export function LockedStop({ title, place, when, number, children }: { title: st
   );
 }
 
-/** Address, Appointment and the stop's number: the same three fields on every stop. */
+/**
+ * Address, time and the stop's number: the same fields on every stop. The time is an appointment,
+ * or with "No appointment (FCFS)" the hours the place is open (first come, first served). The
+ * stop's time zone comes from its address and can be changed (ZoneRow).
+ */
 export function StopFields({ kind, name, numberLabel, value, onChange, near }: { kind: StopKind; name: string; numberLabel: string; value: MainStop; onChange: (patch: Partial<MainStop>) => void; near?: { latitude: number; longitude: number } | null }) {
+  const fcfs = value.fcfs === true;
   return (
     <>
       <PlaceField label="Address" a11yLabel={`${name} address`} value={value.place} onChange={(place) => onChange({ place })} near={near} />
-      <TimeField label="Appointment" a11yLabel={`${name} appointment`} place={value.place} value={value.at} onChange={(at) => onChange({ at })} />
+      <BigSwitch
+        label={`${name}: appointment or no appointment`}
+        value={fcfs ? "fcfs" : "appt"}
+        onChange={(v) => onChange(v === "fcfs" ? { fcfs: true } : { fcfs: false, until: null })}
+        options={[
+          { value: "appt", label: "Appointment" },
+          { value: "fcfs", label: FCFS_LABEL }
+        ]}
+      />
+      {fcfs ? (
+        <>
+          <TimeField label="Opens" a11yLabel={`${name} opens`} place={value.place} value={value.at} onChange={(at) => onChange({ at })} />
+          <TimeField label="Closes" a11yLabel={`${name} closes`} place={value.place} value={value.until ?? null} onChange={(until) => onChange({ until })} />
+          <Text style={type.caption}>First come, first served: the load is late only after the closing time. With no closing time it is never shown as late for this stop.</Text>
+        </>
+      ) : (
+        <TimeField label="Appointment" a11yLabel={`${name} appointment`} place={value.place} value={value.at} onChange={(at) => onChange({ at })} />
+      )}
+      <ZoneRow name={name} place={value.place} at={value.at} onChange={(timeZone) => value.place && onChange({ place: { ...value.place, timeZone } })} />
       <Field label={numberLabel} value={value.number} onChangeText={(number) => onChange({ number })} placeholder={kind === "pickup" ? "PO, pickup #" : "Delivery #, appt #"} autoCapitalize="characters" maxLength={40} />
     </>
   );

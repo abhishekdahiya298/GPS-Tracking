@@ -383,6 +383,9 @@ export interface IntermediateStop extends LoadStop {
   number?: string | null;
   /** Time zone chosen for this stop; absent = from the address (stopZone). */
   timeZone?: string | null;
+  /** No appointment (first come, first served): appointmentAt is when the place opens, windowEndAt when it closes. */
+  fcfs?: boolean;
+  windowEndAt?: string | null;
 }
 
 export function orderedStops<T>(pickup: T, middle: readonly (T & { kind: StopKind })[] | undefined, delivery: T) {

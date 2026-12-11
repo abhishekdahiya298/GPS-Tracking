@@ -5,14 +5,17 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { formatLoadDistance } from "@rio-gps/core/loads";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, InteractionManager, Linking, Platform, RefreshControl, ScrollView, Share, Text, View } from "react-native";
+import { Alert, InteractionManager, Linking, RefreshControl, ScrollView, Share, Text, View } from "react-native";
 import { Banner, Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
 import { PressableScale } from "@/components/motion";
 import { Placeholder } from "@/components/Placeholder";
 import { Button } from "@/components/ui";
 import { useNow } from "@/fleet/FleetProvider";
 import { loadsApi } from "@/loads/api";
-import { agoText, apptWhen, etaText, isEnded, loadState, stopName, stopTimes, time } from "@/loads/model";
+import { agoText, etaText, isEnded, loadState, stopExpects, stopName, stopTimes, time } from "@/loads/model";
+import { OptionSheet, type SheetOption } from "@/components/OptionSheet";
+import { FileSourceSheet } from "@/components/FileSourceSheet";
+import { OFFICE_DOCS, type OfficeDocKey } from "@/loads/api";
 import { useFleet } from "@/fleet/FleetProvider";
 import { StopLine, ToneChip, toneColors } from "@/loads/parts";
 import { PacketSheet } from "@/loads/PacketSheet";
@@ -57,6 +60,10 @@ export default function LoadScreen() {
   const paper = usePolled(() => (wantPaper ? loadsApi.paperwork(id) : Promise.resolve(null)), [id, wantPaper]);
   const [pulling, setPulling] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [kindOpen, setKindOpen] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [docKind, setDocKind] = useState<OfficeDocKey | null>(null);
   const scroll = useRef<ScrollView>(null);
   const docsY = useRef(0);
   const { opening, open } = useOpenDocument("loads", id);
@@ -129,16 +136,67 @@ export default function LoadScreen() {
     ]);
   }
 
-  function more() {
-    const options = ["Mark as delivered", "Cancel load", "Close"];
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions({ options, destructiveButtonIndex: 1, cancelButtonIndex: 2 }, (i) => (i === 0 ? outcome("delivered") : i === 1 ? outcome("cancel") : undefined));
-    } else {
-      Alert.alert(`Load ${l!.reference}`, undefined, [
-        { text: "Mark as delivered", onPress: () => outcome("delivered") },
-        { text: "Cancel load", style: "destructive", onPress: () => outcome("cancel") },
-        { text: "Close", style: "cancel" }
-      ]);
+  /** Archive (off the lists, everything kept) or bring back; only a finished load. */
+  async function archive(on: boolean) {
+    try {
+      await loadsApi.archive(l!.id, on);
+      void load.refresh();
+      Alert.alert(on ? "Archived" : "Back on your lists", on ? `${l!.reference} is under the Archived filter. Its paperwork and history are kept.` : `${l!.reference} shows on the Loads list again.`);
+    } catch (e) {
+      Alert.alert("Couldn't change the load", e instanceof Error ? e.message : "Try again.");
+    }
+  }
+
+  /** Delete for good: only a load that never started (the server refuses any other). */
+  function remove() {
+    Alert.alert(`Delete load ${l!.reference}?`, "It never started, so it can be removed for good. This can't be undone.", [
+      { text: "Back", style: "cancel" },
+      {
+        text: "Delete load",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await loadsApi.remove(l!.id);
+            router.back();
+          } catch (e) {
+            Alert.alert("Couldn't delete the load", e instanceof Error ? e.message : "Try again.");
+          }
+        }
+      }
+    ]);
+  }
+
+  type More = "delivered" | "cancel" | "edit" | "archive" | "restore" | "delete";
+  const moreOptions: SheetOption<More>[] = ended
+    ? [
+        { value: "edit", label: "Edit details", note: "Load number, customer, numbers and notes. Stops, times and driver stay as they happened.", icon: "create-outline" },
+        l.archivedAt ? { value: "restore", label: "Bring back to the list", icon: "arrow-undo-outline" } : { value: "archive", label: "Archive", note: "Takes it off your lists. Paperwork and history are kept.", icon: "archive-outline" },
+        ...(l.canDelete ? [{ value: "delete" as const, label: "Delete load", note: "It never started, so it can be removed for good.", icon: "trash-outline" as const, danger: true }] : [])
+      ]
+    : [
+        { value: "delivered", label: "Mark as delivered", icon: "checkmark-circle-outline" },
+        { value: "cancel", label: "Cancel load", icon: "close-circle-outline", danger: true },
+        ...(l.canDelete ? [{ value: "delete" as const, label: "Delete load", note: "It hasn't started, so it can be removed for good.", icon: "trash-outline" as const, danger: true }] : [])
+      ];
+  function onMore(v: More) {
+    if (v === "delivered" || v === "cancel") outcome(v);
+    else if (v === "edit") router.push({ pathname: "/load/edit", params: { id: l!.id } });
+    else if (v === "archive" || v === "restore") void archive(v === "archive");
+    else remove();
+  }
+
+  /** Adds a company document (rate confirmation, carrier packet…): choose what it is, then where the file is. */
+  async function addDocument(file: { uri: string; name: string; type: string }) {
+    if (!docKind) return;
+    setBusy("doc");
+    try {
+      await loadsApi.addDocument(l!.id, docKind, file);
+      await paper.refresh();
+    } catch (e) {
+      Alert.alert("Couldn't add the file", e instanceof Error ? e.message : "Try again.");
+    } finally {
+      setBusy(null);
+      setDocKind(null);
     }
   }
 
@@ -162,15 +220,16 @@ export default function LoadScreen() {
       <Stack.Screen
         options={{
           title: `Load ${l.reference}`,
-          headerRight: ended || !write || preview
+          // A finished load keeps Edit (its details) and More (archive, delete if it never started).
+          headerRight: !write || preview
             ? undefined
             : () => (
                 <View style={styles.headActions}>
-                  <PressableScale onPress={() => router.push({ pathname: "/load/edit", params: { id: l.id } })} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Edit load ${l.reference}`} style={styles.editBtn}>
+                  <PressableScale onPress={() => router.push({ pathname: "/load/edit", params: { id: l.id } })} hitSlop={8} accessibilityRole="button" accessibilityLabel={ended ? `Edit the details of load ${l.reference}` : `Edit load ${l.reference}`} style={styles.editBtn}>
                     <Ionicons name="create-outline" size={16} color="#ffffff" />
                     <Text style={styles.editText}>Edit</Text>
                   </PressableScale>
-                  <PressableScale onPress={more} hitSlop={8} accessibilityRole="button" accessibilityLabel="More actions">
+                  <PressableScale onPress={() => setMoreOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="More actions">
                     <Ionicons name="ellipsis-horizontal-circle-outline" size={26} color={colors.foreground} />
                   </PressableScale>
                 </View>
@@ -253,19 +312,24 @@ export default function LoadScreen() {
               {l.vehicle ? <InfoChip label={l.vehicle.name} meaning="vehicle" /> : null}
               <InfoChip label={l.trackingMode === "vehicle" ? "Truck tracker" : "Driver's phone"} meaning={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
             </Person>
+            {l.coDriverPhone ? (
+              <Person icon="person" title={l.coDriverName ?? "Second driver"} phone={l.coDriverPhone} onCall={call}>
+                <InfoChip label="Team driver" meaning="drivers" />
+              </Person>
+            ) : null}
             {write && !ended && !preview ? <Button variant="outline" compact title={l.driverName ? "Change driver or truck" : "Choose a driver"} icon="swap-horizontal" onPress={() => setChangeOpen(true)} /> : null}
           </Card>
         )}
 
         <SectionLabel text="Stops" />
         <Card style={styles.card}>
-          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${stopName(l.pickup)} · pickup`} address={l.pickup.address} when={stopTimes(l.events.filter(e => !e.stopIndex), "pickup", stopZone(l.pickup)) ?? (l.pickup.appointmentAt ? apptWhen("Pickup", l.pickup, l.pickup.appointmentAt, timeZone) : null)} chip={stopChip("pickup")} />
+          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${stopName(l.pickup)} · pickup`} address={l.pickup.address} when={stopTimes(l.events.filter(e => !e.stopIndex), "pickup", stopZone(l.pickup)) ?? stopExpects("Pickup", l.pickup, timeZone)} chip={stopChip("pickup")} />
           {l.intermediateStops?.map((s, i) => (
             <StopLine key={i} letter={String(i + 2)} color={ink(s.kind === "pickup" ? colors.success : colors.primary)}
               title={`${s.name || s.address.split(",")[0]} · ${s.kind}${s.number ? ` · #${s.number}` : ""}`} address={s.address}
-              when={stopTimes(l.events.filter(e => e.stopIndex === i + 1), s.kind, stopZone(s)) ?? (s.appointmentAt ? apptWhen("", s, s.appointmentAt, timeZone) : null)} chip={null} />
+              when={stopTimes(l.events.filter(e => e.stopIndex === i + 1), s.kind, stopZone(s)) ?? stopExpects("", s, timeZone)} chip={null} />
           ))}
-          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={stopTimes(l.events.filter(e => e.stopIndex == null || e.stopIndex === (l.intermediateStops?.length ?? 0) + 1), "delivery", stopZone(l.delivery)) ?? (l.delivery.appointmentAt ? apptWhen("Appt", l.delivery, l.delivery.appointmentAt, timeZone) : null)} chip={stopChip("delivery")} last />
+          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={stopTimes(l.events.filter(e => e.stopIndex == null || e.stopIndex === (l.intermediateStops?.length ?? 0) + 1), "delivery", stopZone(l.delivery)) ?? stopExpects("Appt", l.delivery, timeZone)} chip={stopChip("delivery")} last />
         </Card>
 
         {preview ? <Loading text="Loading the rest of the load…" /> : null}
@@ -318,7 +382,8 @@ export default function LoadScreen() {
           {write && paper.data && fileCount > 0 ? (
             <Button variant="outline" title={paper.data.packet.sentAt ? "Email packet again" : "Email packet"} icon="mail-outline" onPress={() => setPacketOpen(true)} />
           ) : null}
-          <Text style={docStyles.note}>{`View only in the app. To add a file or change what goes into the packet, use the website: Loads › ${l.reference} › Paperwork.`}</Text>
+          {write && paper.data ? <Button variant="outline" title="Add a document" icon="add" loading={busy === "doc"} onPress={() => setKindOpen(true)} /> : null}
+          <Text style={docStyles.note}>{write ? "Add a rate confirmation, carrier packet or invoice here. Company documents stay with your team; the driver doesn't see them. To change what goes into the packet, use the website." : `To add a file or change what goes into the packet, ask your dispatcher or use the website: Loads › ${l.reference} › Paperwork.`}</Text>
         </View>
 
         {!ended && write && !preview ? <Button title={l.hasShipperLink ? "Share live link again" : "Share live link with customer"} icon="link-outline" loading={busy === "share"} onPress={() => void share()} /> : null}
@@ -335,6 +400,22 @@ export default function LoadScreen() {
           }}
         />
       ) : null}
+      {write ? <OptionSheet visible={moreOpen} title={`Load ${l.reference}`} options={moreOptions} onPick={onMore} onClose={() => setMoreOpen(false)} /> : null}
+      {write ? (
+        <OptionSheet
+          visible={kindOpen}
+          title="What is this document?"
+          note="Company documents stay with your team."
+          options={OFFICE_DOCS.map((d) => ({ value: d.value, label: d.label, icon: "document-text-outline" as const }))}
+          onPick={(k: OfficeDocKey) => {
+            setDocKind(k);
+            // Let this sheet close before the next opens (two modals at once fail on iOS).
+            setTimeout(() => setSourceOpen(true), 350);
+          }}
+          onClose={() => setKindOpen(false)}
+        />
+      ) : null}
+      {write ? <FileSourceSheet visible={sourceOpen} title={`Add ${OFFICE_DOCS.find((d) => d.value === docKind)?.label.toLowerCase() ?? "a document"}`} onClose={() => setSourceOpen(false)} onFile={(f) => void addDocument(f)} /> : null}
       {write && paper.data ? <PacketSheet visible={packetOpen} onClose={() => setPacketOpen(false)} loadId={l.id} reference={l.reference} paperwork={paper.data} onSent={() => void paper.refresh()} /> : null}
     </View>
   );

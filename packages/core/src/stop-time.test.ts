@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appointmentUtc, missingHour, stopAbbr, stopClockText, stopDocTime, stopHour, stopSlots, stopTime, stopWhen, stopZone, viewerTime } from "./stop-time.js";
+import { appointmentUtc, fcfsWindowText, missingHour, stopAbbr, stopClockText, stopDocTime, stopHour, stopSlots, stopTime, stopWhen, stopZone, viewerTime } from "./stop-time.js";
 import { wallTimeToUtc } from "./timezones.js";
 
 it("uses the stop's local time across US zones, including Arizona in summer", () => {
@@ -85,5 +85,22 @@ describe("stopDocTime: documents read later (bugs-edge E-05)", () => {
     expect(stopDocTime(newark, at)).toBe("Thu, Dec 10, 2026 · 10:25 AM EST");
     expect(stopDocTime({ timeZone: "America/Los_Angeles" }, at, "24h")).toBe("Thu, Dec 10, 2026 · 07:25 PST");
     expect(stopDocTime(newark, "not a date")).toBe("");
+  });
+});
+
+describe("no appointment (FCFS) open hours", () => {
+  const toronto = { latitude: 43.65, longitude: -79.38 };
+  const now = "2026-12-09T17:00:00Z";
+  it("same day: one date, both clock times, one zone", () => {
+    expect(fcfsWindowText(toronto, "2026-12-11T12:00:00Z", "2026-12-11T20:00:00Z", { now })).toBe("Fri, Dec 11 · open 7:00 AM – 3:00 PM EST");
+  });
+  it("today, and no closing time", () => {
+    expect(fcfsWindowText(toronto, "2026-12-09T12:00:00Z", null, { now })).toBe("Today · opens 7:00 AM EST");
+  });
+  it("closing after midnight names both days", () => {
+    expect(fcfsWindowText(toronto, "2026-12-11T12:00:00Z", "2026-12-12T07:00:00Z", { now })).toBe("Fri, Dec 11 · 7:00 AM EST – Sat, Dec 12 · 2:00 AM EST");
+  });
+  it("no time at all", () => {
+    expect(fcfsWindowText(toronto, null, null)).toBe("No appointment (FCFS)");
   });
 });
