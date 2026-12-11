@@ -2,7 +2,7 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
-## Loads, documents and team drivers (v3.1) · 2026-12-11 (branch `feat/loads-docs-team-v31`, PR open; NOT merged, NOT deployed)
+## Loads, documents and team drivers (v3.1) · 2026-12-11 (PR #205, merged and deployed 2026-12-11; app store build not made yet)
 Owner's request of 2026-12-11; app screens approved on the mobile canvas page "6 · NEW for approval". Needs a web deploy (migration 0059, additive) and then a store build 3.1.0. Feature notes: `docs/LOADS_V31.md`.
 
 **Built and tested (server + app):**
@@ -18,13 +18,13 @@ Owner's request of 2026-12-11; app screens approved on the mobile canvas page "6
 - **Vehicles with no tracker** show on the app's Vehicles list ("No tracker" chip and grey cards) and open their documents and service records.
 - Also fixed: four app unit tests that only passed on 2026-12-10 (`loadLine` without a fixed clock).
 
-**Still to build on this branch:**
-- App live map: Vehicles | Drivers switch, driver pins and rail, small selected card that slides up (canvas N11, N11b, N11c, N12, N12b, N12c). Not started.
-- App Vehicles filter sheet (type, group, tracker, sort; canvas N5b) and the compact top of the Vehicles screen.
-- App load and driver cards restyled to the cleaner cards (canvas N1, N1b, N10): FCFS and Team tags on list cards, vehicle chip and Map button on driver cards.
-- Website screens for all of the above (the APIs are in place; the pages still show the old forms): Drivers › Loads chips and sort, load form FCFS / team driver, edit after delivery, archive, service records with costs, driver photo. Designs go on the web canvas first.
-- Load packet PDF and customer tracking page: say "No appointment (FCFS)" with the open hours instead of an appointment time.
-- Check on real phones before the store build (nothing here was run on a device): document scan and photo upload from the load page, service record with a receipt, driver photo, FCFS form.
+**Website (built and tested 2026-12-11):** Drivers › Loads chips by stage and the new sorts; Team / FCFS / Archived tags on list rows; New load and Edit load dialog with "no appointment (FCFS)" per main stop (Closes time) and "+ Team driver"; a finished load's "Edit details" dialog; Archive / Bring back from the list menu and the load page; Delete only for a load that never started; Service & repairs on the vehicle page (Vehicle paperwork tab); driver photos on the Drivers list and driver page. Playwright: `e2e/loads-v31.spec.ts`.
+
+**Still to do:**
+- App live map: Vehicles | Drivers switch, driver pins, small card that slides up (canvas N11 / N12). App Vehicles filter sheet (N5b); cleaner app load and driver cards with Team / FCFS tags (N1, N1b, N10).
+- Extra stops: the FCFS switch is on the first pickup and final delivery in the web dialog; extra stops keep it when set from the app.
+- Load packet PDF and customer tracking page: say "No appointment (FCFS)" with the open hours.
+- Check the new app screens on a phone or simulator, then store build 3.1.0 (owner).
 
 ## UI rules bugs fixed (dialogs fit 1366×768, dark mode contrast, copy) · 2026-12-11 (PR open on release/2026-12-11; web deploy only)
 Fixes U-1 to U-7 from the UI rules suite (`apps/web/e2e/ui-rules.spec.ts`, root CLAUDE.md rule 9); its `KNOWN` list is now empty, so every customer group (Fleet / Broker × Org Admin / Dispatcher / Viewer × light / dark) and the console pass.
