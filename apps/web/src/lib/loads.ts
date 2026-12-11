@@ -30,7 +30,7 @@ import { appointmentStatus, etaWithAppointment, isAppointmentLate, type Appointm
 import { getDb, schema } from "@rio-gps/db";
 import { getPlatformSettings } from "./platform-settings";
 import { logger } from "./logger";
-import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import { getServerEnv } from "./env";
@@ -373,7 +373,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
 
 const ENDED: LoadStatus[] = ["delivered", "cancelled", "declined"];
 
-export async function listLoads(organizationId: string, opts: { filter?: (typeof LOAD_LIST_FILTERS)[number]; q?: string; /** Finished loads must have ended from this time on (older rows: pickup time, else when made); active loads always count. */ endedSince?: Date; /** "include": also the archived loads (default: left out). */ archived?: "include"; limit?: number } = {}, now = new Date()): Promise<LoadSummaryDto[]> {
+export async function listLoads(organizationId: string, opts: { filter?: (typeof LOAD_LIST_FILTERS)[number]; q?: string; /** Finished loads must have ended from this time on (older rows: pickup time, else when made); active loads always count. */ endedSince?: Date; /** "include": also the archived loads; "only": just those (default: left out). */ archived?: "include" | "only"; limit?: number } = {}, now = new Date()): Promise<LoadSummaryDto[]> {
   const l = schema.loads;
   const q = opts.q?.trim().slice(0, 80);
   const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
@@ -385,7 +385,7 @@ export async function listLoads(organizationId: string, opts: { filter?: (typeof
       and(
         eq(l.organizationId, organizationId),
         // Archived loads left the everyday lists; only the Loads page (its "Archived" chip) asks for them.
-        opts.archived === "include" ? undefined : isNull(l.archivedAt),
+        opts.archived === "include" ? undefined : opts.archived === "only" ? isNotNull(l.archivedAt) : isNull(l.archivedAt),
         opts.filter === "ended" ? inArray(l.status, ENDED) : opts.filter === "all" ? undefined : notInArray(l.status, ENDED),
         opts.endedSince ? or(notInArray(l.status, ENDED), sql`coalesce(${l.endedAt}, ${l.pickupAppointmentAt}, ${l.createdAt}) >= ${opts.endedSince.toISOString()}::timestamptz`) : undefined,
         like ? or(ilike(l.reference, like), ilike(l.driverName, like), ilike(l.carrierName, like), ilike(l.customerName, like), sql`exists (select 1 from jsonb_array_elements(${l.intermediateStops}) x where x->>'address' ilike ${like} or x->>'name' ilike ${like})`, ilike(l.pickupAddress, like), ilike(l.deliveryAddress, like), ilike(l.driverPhone, like), ilike(schema.vehicles.name, like)) : undefined
