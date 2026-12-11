@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, whenStart, whereLine } from "./carrierModel";
+import { carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine } from "./carrierModel";
 import type { DriverItem, LoadSummary } from "./model";
 
 const NOW = Date.parse("2026-12-10T17:00:00Z"); // Thu Dec 10, 12:00 PM in Toronto
@@ -99,8 +99,33 @@ describe("load chips (F2)", () => {
 
   it("counts each chip, cancelled left out", () => {
     const c = Object.fromEntries(loadChips(list).map((x) => [x.key, x.count]));
-    expect(c).toEqual({ all: 5, road: 1, at_pickup: 1, needs_driver: 1, later: 1, delivered: 1, paperwork: 1 });
+    expect(c).toEqual({ all: 5, heading: 0, at_pickup: 1, transit: 1, at_delivery: 0, road: 1, late: 0, needs_driver: 1, later: 1, delivered: 1, cancelled: 1, paperwork: 1, archived: 0 });
     expect(loadChips(list)[0]!.tone).toBe("quiet");
+  });
+
+  it("an archived load is only under Archived; late and cancelled have their own chips", () => {
+    const arch = { ...list[0]!, id: "9", status: "delivered" as const, archivedAt: "2026-12-09T00:00:00Z" };
+    expect(filterCarrierLoads([arch], "all")).toHaveLength(0);
+    expect(filterCarrierLoads([arch], "delivered")).toHaveLength(0);
+    expect(filterCarrierLoads([arch], "archived")).toHaveLength(1);
+    expect(filterCarrierLoads([{ ...list[0]!, status: "in_transit" as const, late: true }], "late")).toHaveLength(1);
+    expect(filterCarrierLoads([{ ...list[0]!, status: "delivered" as const, late: true }], "late")).toHaveLength(0);
+    expect(filterCarrierLoads([{ ...list[0]!, status: "declined" as const }], "cancelled")).toHaveLength(1);
+  });
+
+  it("This week leaves next week's pickup out; a load under way always shows", () => {
+    const base = list[0]!;
+    const next = { ...base, status: "invited" as const, pickup: { ...base.pickup, appointmentAt: "2026-12-16T15:00:00Z" } };
+    expect(inWhen(next, "week", NOW, "America/Toronto")).toBe(false);
+    expect(inWhen(next, "today", NOW, "America/Toronto")).toBe(false);
+    expect(inWhen(next, "any", NOW, "America/Toronto")).toBe(true);
+    expect(inWhen({ ...base, status: "in_transit" as const }, "today", NOW, "America/Toronto")).toBe(true);
+  });
+
+  it("sorts by load number when asked", () => {
+    const a = { ...list[0]!, id: "a", reference: "L-10" };
+    const b = { ...list[0]!, id: "b", reference: "L-9" };
+    expect(sortCarrierLoads([a, b], "ref").map((l) => l.id)).toEqual(["b", "a"]);
   });
 
   it("filters and searches", () => {
@@ -132,23 +157,23 @@ describe("loadLine", () => {
   it("shows the stop and ETA with on time or late", () => {
     const eta = { target: "delivery" as const, at: "2026-12-10T21:05:00Z", distanceM: 1000, lateByMinutes: -10, late: false };
     const multi = load({ intermediateStops: [{ ...stop("Kingston, ON"), kind: "delivery" }, { ...stop("Ottawa, ON"), kind: "pickup" }], stopIndex: 1, eta });
-    const l = loadLine(multi);
+    const l = loadLine(multi, NOW);
     expect(l.text).toMatch(/^Stop 2 of 4 · ETA 4:05 PM/);
     expect(l.after).toEqual({ label: "On time", tone: "good" });
-    expect(loadLine(load({ eta: { ...eta, lateByMinutes: 25, late: true } })).after).toEqual({ label: "25 min late", tone: "bad" });
+    expect(loadLine(load({ eta: { ...eta, lateByMinutes: 25, late: true } }), NOW).after).toEqual({ label: "25 min late", tone: "bad" });
   });
   it("covers the other stages", () => {
-    expect(loadLine(load({ status: "at_pickup" })).text).toBe("Stop 1 of 2 · at pickup");
-    expect(loadLine(load({ stale: true, trackingMode: "phone" })).text).toBe("Stop 2 of 2 · no ETA, location is off");
-    expect(loadLine(load({ status: "invited" })).text).toBe("Not started");
-    expect(loadLine(load({ status: "invited", pickup: { ...stop("x"), appointmentAt: "2026-12-11T13:00:00Z" } })).text).toMatch(/^Pickup .*8:00/);
-    expect(loadLine(load({ status: "delivered" })).text).toMatch(/^Delivered 11:00 AM/);
+    expect(loadLine(load({ status: "at_pickup" }), NOW).text).toBe("Stop 1 of 2 · at pickup");
+    expect(loadLine(load({ stale: true, trackingMode: "phone" }), NOW).text).toBe("Stop 2 of 2 · no ETA, location is off");
+    expect(loadLine(load({ status: "invited" }), NOW).text).toBe("Not started");
+    expect(loadLine(load({ status: "invited", pickup: { ...stop("x"), appointmentAt: "2026-12-11T13:00:00Z" } }), NOW).text).toMatch(/^Pickup .*8:00/);
+    expect(loadLine(load({ status: "delivered" }), NOW).text).toMatch(/^Delivered 11:00 AM/);
   });
   it("delivered loads say late or on time against the delivery appointment", () => {
     const delivery = { ...stop("x"), appointmentAt: "2026-12-10T14:00:00Z" };
-    expect(loadLine(load({ status: "delivered", endedAt: "2026-12-10T15:30:00Z", delivery, delivered: { late: true, lateByMinutes: 90 } })).after).toEqual({ label: "1 h 30 min late", tone: "bad" });
-    expect(loadLine(load({ status: "delivered", endedAt: "2026-12-10T14:05:00Z", delivery, delivered: { late: false, lateByMinutes: 5 } })).after).toEqual({ label: "On time", tone: "good" });
-    expect(loadLine(load({ status: "delivered", delivered: null })).after).toBeNull();
+    expect(loadLine(load({ status: "delivered", endedAt: "2026-12-10T15:30:00Z", delivery, delivered: { late: true, lateByMinutes: 90 } }), NOW).after).toEqual({ label: "1 h 30 min late", tone: "bad" });
+    expect(loadLine(load({ status: "delivered", endedAt: "2026-12-10T14:05:00Z", delivery, delivered: { late: false, lateByMinutes: 5 } }), NOW).after).toEqual({ label: "On time", tone: "good" });
+    expect(loadLine(load({ status: "delivered", delivered: null }), NOW).after).toBeNull();
   });
 });
 

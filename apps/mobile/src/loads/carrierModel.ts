@@ -4,6 +4,7 @@
  * No React Native here, so it is unit-tested (carrierModel.test.ts).
  */
 import { driverWork } from "@rio-gps/core/loads";
+import { LOAD_SORTS, LOAD_SORT_WORDS, loadInWindow, loadWindow, sortLoads, type LoadSort } from "@rio-gps/core/load-list";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { etaStop, stopTime } from "@rio-gps/core/stop-time";
 import { loadMeaning, type ChipTone, type Meaning } from "../components/chipMeaning";
@@ -114,24 +115,37 @@ export function whereLine(d: Pick<DriverItem, "where" | "app" | "vehicle" | "loa
 
 /* ---------- Loads (F2) ---------- */
 
-export type CarrierLoadFilter = "all" | "road" | "at_pickup" | "needs_driver" | "later" | "delivered" | "paperwork";
+export type CarrierLoadFilter = "all" | "heading" | "at_pickup" | "transit" | "at_delivery" | "road" | "late" | "needs_driver" | "later" | "delivered" | "cancelled" | "paperwork" | "archived";
 
 const needsDriver = (l: LoadSummary) => !isEnded(l.status) && !l.driverName && !l.vehicle;
 
 function loadMatches(l: LoadSummary, key: CarrierLoadFilter): boolean {
+  // An archived load is only under "Archived" (it left the everyday list).
+  if (key === "archived") return !!l.archivedAt;
+  if (l.archivedAt) return false;
   switch (key) {
     case "all":
       return l.status !== "cancelled" && l.status !== "declined";
+    case "heading":
+      return l.status === "tracking" && !l.startsLater && !needsDriver(l);
+    case "transit":
+      return l.status === "in_transit";
+    case "at_delivery":
+      return l.status === "at_delivery";
     case "road":
       return (l.status === "tracking" || l.status === "in_transit" || l.status === "at_delivery") && !needsDriver(l);
     case "at_pickup":
       return l.status === "at_pickup";
+    case "late":
+      return !isEnded(l.status) && (l.late ?? Boolean(l.eta?.late));
     case "needs_driver":
       return needsDriver(l);
     case "later":
       return l.status === "invited" && !needsDriver(l);
     case "delivered":
       return l.status === "delivered";
+    case "cancelled":
+      return l.status === "cancelled" || l.status === "declined";
     case "paperwork":
       return (l.paperwork?.missing ?? 0) > 0 && l.status !== "cancelled" && l.status !== "declined";
   }
@@ -139,12 +153,18 @@ function loadMatches(l: LoadSummary, key: CarrierLoadFilter): boolean {
 
 const LOAD_CHIPS: { key: CarrierLoadFilter; label: string; meaning: Meaning; tone?: ChipTone }[] = [
   { key: "all", label: "All loads", meaning: "open" },
-  { key: "road", label: "On the road", meaning: "in_transit" },
+  { key: "heading", label: "Heading to pickup", meaning: "to_pickup" },
   { key: "at_pickup", label: "At pickup", meaning: "at_pickup" },
+  { key: "transit", label: "In transit", meaning: "in_transit" },
+  { key: "at_delivery", label: "At delivery", meaning: "at_delivery" },
+  { key: "road", label: "On the road", meaning: "in_transit" },
+  { key: "late", label: "Late", meaning: "late" },
   { key: "needs_driver", label: "Needs a driver", meaning: "needs_driver" },
   { key: "later", label: "Starts later", meaning: "starts_later" },
   { key: "delivered", label: "Delivered", meaning: "delivered" },
-  { key: "paperwork", label: "Paperwork missing", meaning: "paperwork_missing" }
+  { key: "cancelled", label: "Cancelled", meaning: "cancelled" },
+  { key: "paperwork", label: "Paperwork missing", meaning: "paperwork_missing" },
+  { key: "archived", label: "Archived", meaning: "docs" }
 ];
 
 /** The F2 filter chips; the plain "All loads" chip has no status colour. No counts until the list has loaded. */
@@ -186,11 +206,23 @@ export function whenStart(when: When, now: number, timeZone: string): number {
   return midnight - (Number(get("day")) - 1) * dayMs;
 }
 
-/** Active loads always; finished ones when they were delivered (ended) in the window, like the broker list. */
-export function inWhen(l: Pick<LoadSummary, "status" | "updatedAt" | "createdAt" | "endedAt">, when: When, now: number, timeZone: string): boolean {
-  if (when === "any" || !isEnded(l.status)) return true;
-  return new Date(deliveredAt(l)).getTime() >= whenStart(when, now, timeZone);
+/**
+ * Today and This week follow the shared rule (core loadInWindow, same as the website): a load under
+ * way always shows, a load not started shows once its pickup falls in the period, a finished one
+ * when it ended in it. This month keeps open loads and the ones finished this month.
+ */
+export function inWhen(l: Pick<LoadSummary, "status" | "updatedAt" | "createdAt" | "endedAt" | "pickup" | "startsLater">, when: When, now: number, timeZone: string): boolean {
+  if (when === "any") return true;
+  if (when === "month") return !isEnded(l.status) || new Date(deliveredAt(l)).getTime() >= whenStart(when, now, timeZone);
+  return loadInWindow({ status: l.status, startsLater: l.startsLater, pickup: l.pickup, endedAt: l.endedAt ?? (isEnded(l.status) ? l.updatedAt : null), createdAt: l.createdAt }, loadWindow(when, timeZone, new Date(now)));
 }
+
+/** The sort orders of the Loads list (core sortLoads: one rule for the website and the apps). */
+export const LOAD_SORT_OPTIONS: { value: LoadSort; label: string }[] = LOAD_SORTS.map((value) => ({ value, label: LOAD_SORT_WORDS[value] }));
+export function sortCarrierLoads(loads: LoadSummary[], sort: LoadSort): LoadSummary[] {
+  return sortLoads(loads, sort);
+}
+export type { LoadSort };
 
 /**
  * The line beside the progress bar: "Stop 2 of 4 · ETA 4:05 PM EST" with "On time" or "25 min late"

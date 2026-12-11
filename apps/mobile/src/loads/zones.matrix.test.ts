@@ -75,7 +75,7 @@ describe("matrix: 10:30 AM Eastern delivery reads 10:30 AM EST everywhere", () =
 
   it("owner app (carrier): card line with an ETA in the stop's zone", () => {
     const l = owner({ eta: { target: "delivery", at: "2026-12-10T20:30:00.000Z", distanceM: 240_000, lateByMinutes: -1260, late: false } });
-    expect(loadLine(l).text).toMatch(/ETA 3:30\s?PM EST/);
+    expect(loadLine(l, NOW).text).toMatch(/ETA 3:30\s?PM EST/);
   });
 
   it("broker app: list and summary progress line in the stop's zone", () => {
@@ -148,7 +148,7 @@ describe("matrix: DST and multi-stop", () => {
   it("multi-stop: the ETA is for the middle stop (Chicago) in Central time", () => {
     const extra = [{ kind: "delivery" as const, name: CHICAGO.name, address: CHICAGO.address, latitude: CHICAGO.latitude, longitude: CHICAGO.longitude, radiusM: 500, appointmentAt: "2026-12-11T00:00:00.000Z" }];
     const l = owner({ intermediateStops: extra, stopIndex: 1, eta: { target: "delivery", at: "2026-12-10T23:00:00.000Z", distanceM: 200_000, lateByMinutes: -60, late: false } });
-    expect(loadLine(l).text).toMatch(/ETA 5:00\s?PM CST/);
+    expect(loadLine(l, NOW).text).toMatch(/ETA 5:00\s?PM CST/);
     expect(progressText(l, NOW, true).text).toMatch(/5:00\s?PM CST/);
     expect(routeLine(l).extra).toBe("+1 stop");
   });

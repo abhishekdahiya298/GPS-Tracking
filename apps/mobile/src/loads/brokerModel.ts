@@ -6,6 +6,7 @@
  * Pure (no React Native): unit-tested in brokerModel.test.ts. The window rule is the website's
  * (load-list-core windowStart): active loads always show; finished ones only from the window on.
  */
+import { loadInWindow, loadWindow, sortLoads, type LoadSort } from "@rio-gps/core/load-list";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { loadProgress } from "@rio-gps/core/load-progress";
 import { displayPhone } from "@rio-gps/core/phone";
@@ -17,16 +18,21 @@ import { deliveredAt, deliveredVerdict, isEnded, loadLook, missedText, stopTown,
 
 /* ---------- Filter chips (B1) ---------- */
 
-export type BrokerFilter = "all" | "road" | "pickup" | "late" | "off" | "later" | "done";
+export type BrokerFilter = "all" | "heading" | "pickup" | "transit" | "delivery" | "road" | "late" | "off" | "later" | "done" | "cancelled" | "archived";
 
 export const BROKER_FILTERS: { key: BrokerFilter; label: string; meaning: Meaning }[] = [
   { key: "all", label: "All", meaning: "all" },
-  { key: "road", label: "On the road", meaning: "in_transit" },
+  { key: "heading", label: "Heading to pickup", meaning: "to_pickup" },
   { key: "pickup", label: "At pickup", meaning: "at_pickup" },
+  { key: "transit", label: "In transit", meaning: "in_transit" },
+  { key: "delivery", label: "At delivery", meaning: "at_delivery" },
+  { key: "road", label: "On the road", meaning: "in_transit" },
   { key: "late", label: "Late", meaning: "late" },
   { key: "off", label: "Location off", meaning: "location_off" },
   { key: "later", label: "Not started", meaning: "starts_later" },
-  { key: "done", label: "Done", meaning: "done" }
+  { key: "done", label: "Done", meaning: "done" },
+  { key: "cancelled", label: "Cancelled", meaning: "cancelled" },
+  { key: "archived", label: "Archived", meaning: "docs" }
 ];
 
 /** Location is off (phone) or the truck stopped reporting, or the driver stopped sharing. */
@@ -34,11 +40,16 @@ export const locationOff = (l: Pick<LoadSummary, "status" | "stale" | "sharingSt
 
 /** Every chip a load belongs to ("all" always). A late load on the road counts under both. */
 export function brokerChipsOf(l: LoadSummary, now = Date.now()): BrokerFilter[] {
+  // An archived load is only under "Archived" (it left the everyday list).
+  if (l.archivedAt) return ["archived"];
   const out: BrokerFilter[] = ["all"];
   if (isEnded(l.status)) {
-    if (l.status === "delivered") out.push("done");
+    out.push(l.status === "delivered" ? "done" : "cancelled");
     return out;
   }
+  if (l.status === "tracking" && !l.startsLater) out.push("heading");
+  if (l.status === "in_transit") out.push("transit");
+  if (l.status === "at_delivery") out.push("delivery");
   if (l.status === "tracking" || l.status === "in_transit" || l.status === "at_delivery") out.push("road");
   if (l.status === "at_pickup") out.push("pickup");
   // Late wins, like the website (core loadLook): a late load with its location off is under both.
@@ -63,6 +74,9 @@ export const LOAD_WINDOWS: { key: LoadWindow; label: string }[] = [
   { key: "any", label: "All time" }
 ];
 
+/** [start, end) of today or of this week (Monday to Sunday) in the company's time zone; null for All time. */
+export const loadsWindow = (when: LoadWindow, timeZone: string, now = new Date()): { start: Date; end: Date } | null => loadWindow(when, timeZone, now);
+
 /** Start of today or of this week (Monday) in the company's time zone; null for All time. */
 export function windowStart(when: LoadWindow, timeZone: string, now = new Date()): Date | null {
   if (when === "any") return null;
@@ -75,10 +89,12 @@ export function windowStart(when: LoadWindow, timeZone: string, now = new Date()
   return startOfLocalDay(day, timeZone);
 }
 
-/** Active loads always; finished ones when they were delivered (ended) in the window, like the carrier list. */
-export function inWindow(l: Pick<LoadSummary, "status" | "endedAt" | "updatedAt">, since: Date | null): boolean {
-  if (!since || !isEnded(l.status)) return true;
-  return Date.parse(deliveredAt(l)) >= since.getTime();
+/**
+ * Is the load part of the day or week (core loadInWindow, the website's rule)? Under way: always.
+ * Not started: once its pickup falls in the period. Finished: when it ended in it.
+ */
+export function inWindow(l: Pick<LoadSummary, "status" | "endedAt" | "updatedAt" | "createdAt" | "pickup" | "startsLater">, w: { start: Date; end: Date } | null): boolean {
+  return loadInWindow({ status: l.status, startsLater: l.startsLater, pickup: l.pickup, endedAt: l.endedAt ?? (isEnded(l.status) ? l.updatedAt : null), createdAt: l.createdAt }, w);
 }
 
 const matches = (l: LoadSummary, q: string): boolean => {
@@ -95,9 +111,10 @@ export function sortBroker(list: LoadSummary[]): LoadSummary[] {
 }
 
 /** The loads in the window and the search (counted for the chips), and those under the chosen chip. */
-export function brokerList(loads: LoadSummary[], opts: { filter: BrokerFilter; q: string; since: Date | null }): { scoped: LoadSummary[]; rows: LoadSummary[]; counts: Record<BrokerFilter, number> } {
-  const scoped = loads.filter((l) => inWindow(l, opts.since) && matches(l, opts.q));
-  const rows = sortBroker(scoped.filter((l) => brokerChipsOf(l).includes(opts.filter)));
+export function brokerList(loads: LoadSummary[], opts: { filter: BrokerFilter; q: string; window: { start: Date; end: Date } | null; sort?: LoadSort }): { scoped: LoadSummary[]; rows: LoadSummary[]; counts: Record<BrokerFilter, number> } {
+  const scoped = loads.filter((l) => inWindow(l, opts.window) && matches(l, opts.q));
+  const under = scoped.filter((l) => brokerChipsOf(l).includes(opts.filter));
+  const rows = !opts.sort || opts.sort === "soonest" ? sortBroker(under) : sortLoads(under, opts.sort);
   return { scoped, rows, counts: countBroker(scoped) };
 }
 

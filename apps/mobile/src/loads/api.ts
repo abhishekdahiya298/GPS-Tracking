@@ -121,6 +121,8 @@ export const loadsApi = {
       rememberLoads(r.loads);
       return r.loads;
     }),
+  /** The archived loads (servers since 3.1; older servers ignore the flag, so only loads marked archived are kept). */
+  archived: () => api.get<{ loads: LoadSummary[] }>("loads", { archived: 1 }).then((r) => r.loads.filter((l) => !!l.archivedAt)),
   get: (id: string) =>
     api.get<LoadDetail>(`loads/${id}`).then((l) => {
       rememberLoad(l);
@@ -135,6 +137,10 @@ export const loadsApi = {
   create: (input: NewLoadInput) => api.post<{ id: string; driverLink: string | null; hasApp?: boolean; share?: { phone: string | null; message: string } | null }>("loads", input),
   shipperLink: (id: string) => api.post<{ shipperLink: string }>(`loads/${id}/shipper-link`),
   outcome: (id: string, action: "delivered" | "cancel") => api.post<unknown>(`loads/${id}/status`, { action }),
+  /** Archive a finished load (off the everyday lists, everything kept) or bring it back. */
+  archive: (id: string, archived: boolean) => api.post<unknown>(`loads/${id}/status`, { action: archived ? "archive" : "restore" }),
+  /** Delete for good: only a load that never started (the server refuses any other with 409). */
+  remove: (id: string) => api.send<unknown>(`loads/${id}`, { method: "DELETE" }).then((r) => r.data),
   paperwork: (id: string) => api.get<LoadPaperwork>(`loads/${id}/paperwork`),
   /** Emails the packet now (F4P): the whole packet, one stop's paperwork or chosen files, to the addresses given. */
   sendPacket: (id: string, body: { to: string[]; part: PacketPart; documentIds?: string[] }) =>

@@ -103,7 +103,7 @@ export function loadWindow(when: LoadWindow, timeZone: string, now = new Date())
  * - finished: it ended in the period (older loads without an end time: by pickup time, else when made).
  * Next week's load is not in "Today"; a load picked up last week and delivered today is.
  */
-export function loadInWindow(l: ListLoad, w: { start: Date; end: Date } | null): boolean {
+export function loadInWindow(l: Pick<ListLoad, "status" | "startsLater" | "pickup" | "endedAt" | "createdAt">, w: { start: Date; end: Date } | null): boolean {
   if (!w) return true;
   const start = w.start.getTime();
   const end = w.end.getTime();

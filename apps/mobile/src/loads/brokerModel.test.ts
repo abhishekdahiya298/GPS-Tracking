@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brokerChipsOf, brokerList, countBroker, docsChip, driverCarrier, endLabels, followedLine, initials, inWindow, progressText, progressTone, routeLine, whereLine, windowStart, loadMapPoint } from "./brokerModel";
+import { brokerChipsOf, brokerList, countBroker, docsChip, driverCarrier, endLabels, followedLine, initials, inWindow, loadsWindow, progressText, progressTone, routeLine, whereLine, windowStart, loadMapPoint } from "./brokerModel";
 import type { LoadSummary } from "./model";
 
 const TZ = "America/Toronto";
@@ -32,13 +32,13 @@ const mid = { kind: "delivery" as const, name: "Stop", address: "1 Main St, Guel
 
 describe("filter chips", () => {
   it("puts each load under the chips the canvas shows", () => {
-    expect(brokerChipsOf(load())).toEqual(["all", "road"]);
+    expect(brokerChipsOf(load())).toEqual(["all", "transit", "road"]);
     expect(brokerChipsOf(load({ status: "at_pickup" }))).toEqual(["all", "pickup"]);
-    expect(brokerChipsOf(load({ eta: { target: "delivery", at: "2026-12-10T21:55:00Z", distanceM: 1, lateByMinutes: 25, late: true } }))).toEqual(["all", "road", "late"]);
-    expect(brokerChipsOf(load({ stale: true }))).toEqual(["all", "road", "off"]);
+    expect(brokerChipsOf(load({ eta: { target: "delivery", at: "2026-12-10T21:55:00Z", distanceM: 1, lateByMinutes: 25, late: true } }))).toEqual(["all", "transit", "road", "late"]);
+    expect(brokerChipsOf(load({ stale: true }))).toEqual(["all", "transit", "road", "off"]);
     expect(brokerChipsOf(load({ status: "invited", lastPosition: null, eta: null }))).toEqual(["all", "later"]);
     expect(brokerChipsOf(load({ status: "delivered" }))).toEqual(["all", "done"]);
-    expect(brokerChipsOf(load({ status: "cancelled" }))).toEqual(["all"]);
+    expect(brokerChipsOf(load({ status: "cancelled" }))).toEqual(["all", "cancelled"]);
   });
   it("counts them", () => {
     const c = countBroker([load(), load({ status: "delivered" }), load({ stale: true })]);
@@ -46,8 +46,8 @@ describe("filter chips", () => {
   });
   it("a late load with its location off is under Late too, like the website (2026-12-11, MTZ-1002)", () => {
     const late = { target: "delivery" as const, at: "2026-12-10T21:55:00Z", distanceM: 1, lateByMinutes: 25, late: true };
-    expect(brokerChipsOf(load({ stale: true, eta: late }))).toEqual(["all", "road", "late", "off"]);
-    expect(brokerChipsOf(load({ sharingStopped: true, eta: late }))).toEqual(["all", "road", "late", "off"]);
+    expect(brokerChipsOf(load({ stale: true, eta: late }))).toEqual(["all", "transit", "road", "late", "off"]);
+    expect(brokerChipsOf(load({ sharingStopped: true, eta: late }))).toEqual(["all", "transit", "road", "late", "off"]);
     expect(countBroker([load({ stale: true, eta: late }), load({ stale: true })])).toMatchObject({ late: 1, off: 2 });
     expect(progressTone(load({ stale: true, eta: late }))).toBe("bad");
   });
@@ -67,23 +67,42 @@ describe("time window", () => {
     expect(windowStart("today", TZ, new Date(NOW))?.toISOString()).toBe("2026-12-10T05:00:00.000Z");
     expect(windowStart("any", TZ, new Date(NOW))).toBeNull();
   });
-  it("always keeps active loads; finished ones by when they were delivered (as the carrier list)", () => {
-    const since = new Date("2026-12-07T05:00:00Z");
-    expect(inWindow(load({ createdAt: "2026-11-01T00:00:00Z" }), since)).toBe(true);
-    expect(inWindow(load({ status: "delivered", endedAt: "2026-12-06T20:00:00Z", updatedAt: "2026-12-08T00:00:00Z" }), since)).toBe(false);
-    expect(inWindow(load({ status: "delivered", endedAt: "2026-12-08T14:00:00Z" }), since)).toBe(true);
+  it("a load under way always shows; a finished one when it ended in the period; next week's pickup waits (the website's rule)", () => {
+    const week = loadsWindow("week", TZ, new Date(NOW));
+    expect(week?.end.toISOString()).toBe("2026-12-14T05:00:00.000Z");
+    expect(inWindow(load({ createdAt: "2026-11-01T00:00:00Z" }), week)).toBe(true);
+    expect(inWindow(load({ status: "delivered", endedAt: "2026-12-06T20:00:00Z", updatedAt: "2026-12-08T00:00:00Z" }), week)).toBe(false);
+    expect(inWindow(load({ status: "delivered", endedAt: "2026-12-08T14:00:00Z" }), week)).toBe(true);
     // Older servers without endedAt: the last change.
-    expect(inWindow(load({ status: "delivered", updatedAt: "2026-12-01T00:00:00Z" }), since)).toBe(false);
+    expect(inWindow(load({ status: "delivered", updatedAt: "2026-12-01T00:00:00Z" }), week)).toBe(false);
+    // Not started, pickup next week: not in This week or Today; All time has it.
+    const next = load({ status: "invited", pickup: { ...load().pickup, appointmentAt: "2026-12-16T15:00:00Z" } });
+    expect(inWindow(next, week)).toBe(false);
+    expect(inWindow(next, loadsWindow("today", TZ, new Date(NOW)))).toBe(false);
+    expect(inWindow(next, null)).toBe(true);
   });
   it("filters, searches, counts in scope and sorts on the road first", () => {
     const a = load({ id: "a", status: "invited", eta: null, lastPosition: null });
     const b = load({ id: "b" });
     const c = load({ id: "c", status: "delivered", createdAt: "2026-10-01T00:00:00Z", endedAt: "2026-10-02T00:00:00Z" });
-    const r = brokerList([a, b, c], { filter: "all", q: "", since: new Date("2026-12-07T05:00:00Z") });
+    const r = brokerList([a, b, c], { filter: "all", q: "", window: loadsWindow("week", TZ, new Date(NOW)) });
     expect(r.rows.map((l) => l.id)).toEqual(["b", "a"]);
     expect(r.counts.done).toBe(0);
-    expect(brokerList([a, b, c], { filter: "all", q: "kitchener", since: null }).rows).toHaveLength(3);
-    expect(brokerList([a, b, c], { filter: "all", q: "nope", since: null }).rows).toHaveLength(0);
+    expect(brokerList([a, b, c], { filter: "all", q: "kitchener", window: null }).rows).toHaveLength(3);
+    expect(brokerList([a, b, c], { filter: "all", q: "nope", window: null }).rows).toHaveLength(0);
+  });
+  it("new chips: stage by stage, cancelled, and archived on its own", () => {
+    expect(brokerChipsOf(load({ status: "tracking" }))).toEqual(expect.arrayContaining(["heading", "road"]));
+    expect(brokerChipsOf(load({ status: "in_transit" }))).toEqual(expect.arrayContaining(["transit", "road"]));
+    expect(brokerChipsOf(load({ status: "at_delivery" }))).toEqual(expect.arrayContaining(["delivery", "road"]));
+    expect(brokerChipsOf(load({ status: "cancelled" }))).toEqual(["all", "cancelled"]);
+    expect(brokerChipsOf(load({ status: "delivered", archivedAt: "2026-12-09T00:00:00Z" }))).toEqual(["archived"]);
+  });
+  it("sorts by load number or newest when asked", () => {
+    const a = load({ id: "a", reference: "L-10", createdAt: "2026-12-01T00:00:00Z" });
+    const b = load({ id: "b", reference: "L-9", createdAt: "2026-12-03T00:00:00Z" });
+    expect(brokerList([a, b], { filter: "all", q: "", window: null, sort: "ref" }).rows.map((l) => l.id)).toEqual(["b", "a"]);
+    expect(brokerList([a, b], { filter: "all", q: "", window: null, sort: "newest" }).rows.map((l) => l.id)).toEqual(["b", "a"]);
   });
 });
 

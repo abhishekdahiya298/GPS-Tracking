@@ -19,6 +19,9 @@ export interface LoadStop {
   appointmentAt: string | null;
   /** Chosen on the web; null = from the address. */
   timeZone?: string | null;
+  /** No appointment (first come, first served): appointmentAt is when the place opens, windowEndAt when it closes. Servers since 3.1. */
+  fcfs?: boolean;
+  windowEndAt?: string | null;
 }
 
 export interface LoadSummary {
@@ -36,6 +39,9 @@ export interface LoadSummary {
   routeDistanceM: number | null;
   driverName: string | null;
   driverPhone: string | null;
+  /** Team load: the second driver; both are equal (servers since 3.1). */
+  coDriverName?: string | null;
+  coDriverPhone?: string | null;
   trackingMode: "phone" | "vehicle";
   vehicle: { id: string; name: string } | null;
   intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
@@ -56,6 +62,10 @@ export interface LoadSummary {
   late?: boolean;
   /** A phone load waiting its turn: the driver is on another load (servers since 2026-12-10). */
   startsLater?: boolean;
+  /** Archived: off the everyday lists, under "Archived" (servers since 3.1). */
+  archivedAt?: string | null;
+  /** It never started, so it can be deleted for good; any other load is archived (servers since 3.1). */
+  canDelete?: boolean;
   createdAt: string;
   updatedAt: string;
 }
