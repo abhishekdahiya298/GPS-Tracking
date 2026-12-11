@@ -77,6 +77,9 @@ Old manual way (kept for reference): `infra/postgres/register-device.sql`.
 - Sends Codec 8 Extended to 127.0.0.1:5027 for 7 made-up IMEIs (`35999000000xxxx`), one short TCP session per record. Trucks 101–104 drive real routes (OSRM, cached), 105 idles, trailer 501 is unhooked, 502 hooked to 101.
 - Logs `docker logs -f --tail 50 rio-demo-sim`. Stop / update: `bash /opt/rio-demo-sim/src/infra/demo-sim/install.sh [stop]`. Deploys don't touch it.
 - Demo login for App Review: `support+demo@riogps.com` (password with the owner).
+- **Demo accounts for app testing / review (one password for all):** after a deploy that has `scripts/demo-accounts.ts`, run on the server
+  `echo 'THE-PASSWORD' | docker compose --env-file .env -f infra/docker-compose.yml exec -T web pnpm admin:demo-accounts`.
+  It seeds the demo data (RIO GPS Demo team, drivers on Trucks 101–105, fleet loads; RIO Demo Brokerage with loads sent to the same drivers and to one driver with no company), puts the two demo companies on RIO Fleet / RIO Broker, and sets the password of every `support+…@riogps.com` demo user and every 555-01xx demo driver. It prints the full list. Safe to run again (changes the password, adds nothing twice). Real customers are never touched.
 
 ## Scaling path (agreed Nov 2)
 
