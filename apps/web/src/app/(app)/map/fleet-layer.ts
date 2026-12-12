@@ -3,10 +3,12 @@
  * no per-vehicle DOM. Updates are coalesced into one setData per animation
  * frame, and moves are interpolated on screen only (the data is untouched).
  */
-import type { GeoJSONSource, Map as MlMap, MapLayerMouseEvent } from "maplibre-gl";
+import type { FilterSpecification, GeoJSONSource, Map as MlMap, MapLayerMouseEvent } from "maplibre-gl";
 import { VEHICLE_TYPES, type VehicleType } from "@/lib/schemas/vehicle";
 import { VEHICLE_GLYPHS, WHEEL_Y } from "@/lib/vehicle-glyphs";
-import { DEFAULT_ICON_PREFS, bearing, catchUp, glideMs, iconName, iconNames, lerpLngLat, lineLngLat, shouldAnimate, type IconPrefs, type MapState } from "./fleet-model";
+import { fleetZoom, sizeFactor, type IconSize } from "./map-display";
+import { createVehicleRenderer } from "./vehicle-renderer";
+import { turnHeading, DEFAULT_ICON_PREFS, bearing, catchUp, glideMs, iconName, iconNames, lerpLngLat, lineLngLat, shouldAnimate, type IconPrefs, type MapState } from "./fleet-model";
 
 export interface FleetPoint {
   id: string;
@@ -31,12 +33,10 @@ const ANIM_MS = 900;
 const MAX_ANIMATING = 400;
 const MIN_FRAME_MS = 33; // ~30 fps is plenty for smooth marker glides
 
-export const STATE_COLORS: Record<MapState, string> = { moving: "#0f5c2c", idle: "#8f3d06", stopped: "#9c1818", power_cut: "#a16207", parked: "#5a1fc0", offline: "#6b7280" };
-/** Below this zoom nearby vehicles merge into one counted bubble, so a large fleet stays readable. */
-const CLUSTER_MAX_ZOOM = 8;
+export const STATE_COLORS: Record<MapState, string> = { moving: "#0f5c2c", idle: "#8f3d06", stopped: "#9c1818", parked: "#5a1fc0", offline: "#6b7280" };
 const NOT_CLUSTER = ["!", ["has", "point_count"]];
-const HALO_R = 18;
-/** Below this zoom every vehicle is a small status dot: with 50+ vehicles, detailed icons would pile up. */
+const HALO_R = 30;
+/** Minimum zoom for directional arrows and trails. */
 const DETAIL_ZOOM = 9;
 /**
  * Where a vehicle's name tag sits: beside a photo pin (like the phone app and Life360), under the
@@ -50,12 +50,15 @@ function labelPlace(style: IconPrefs["style"], k = 1): { "text-anchor": "left" |
 function labelPlaceBase(style: IconPrefs["style"]): { "text-anchor": "left" | "top"; "text-offset": [number, number] } {
   // Photo and pin icons stand on their tip (anchor bottom): the name goes below the point.
   // Badges and top-down icons are centred on it: the name goes below the icon, clear of it.
+  if (style === "top") return { "text-anchor": "top", "text-offset": [0, 4.4] };
   if (style === "photo") return { "text-anchor": "left", "text-offset": [2.6, -3.2] };
   if (style === "pin") return { "text-anchor": "top", "text-offset": [0, 0.6] };
   return { "text-anchor": "top", "text-offset": [0, 2.1] };
 }
 
 interface Anim {
+  fromHeading: number;
+  toHeading: number;
   from: [number, number];
   to: [number, number];
   start: number;
@@ -299,20 +302,44 @@ export class FleetLayer {
   /** Ids currently in the map source (filters are applied to the data, so cluster counts match the list). */
   private inSource = new Set<string>();
   private labels = true;
-  private clustering = true;
+  // The dashboard has no grouping switch and keeps individual small-fleet icons.
+  private clustering?: boolean;
   private small = false;
   private handlers: Array<() => void> = [];
+  private size: IconSize = "Auto";
+  private renderer: ReturnType<typeof createVehicleRenderer> = null;
   private prefs: IconPrefs = DEFAULT_ICON_PREFS;
 
   constructor(
     private map: MlMap,
     private opts: {
+      liveModels?: boolean;
       onSelect: (id: string) => void;
       onHover?: (id: string | null, lngLat?: [number, number]) => void;
       /** Bigger pins for a zoomed-out overview map (the dashboard card): 1 = live map size. */
       iconScale?: number;
     }
   ) {}
+
+  setSize(size: IconSize) {
+    if (this.size === size) return;
+    this.size = size;
+    this.applySize();
+  }
+
+  private applySize() {
+    const m = this.map;
+    if (!m.getLayer("fleet-icons")) return;
+    const k = (this.opts.iconScale ?? 1) * sizeFactor(this.size);
+    m.setLayoutProperty("fleet-icons", "icon-size", ["interpolate", ["linear"], ["zoom"], 3, 0.85 * k, 9, 0.95 * k, 14, k, 18, 1.1 * k]);
+    m.setLayoutProperty("fleet-icons", "icon-ignore-placement", this.prefs.style !== "top");
+    if (m.getLayer("fleet-labels")) {
+      const place = labelPlace(this.prefs.style, k);
+      m.setLayoutProperty("fleet-labels", "text-anchor", place["text-anchor"]);
+      m.setLayoutProperty("fleet-labels", "text-offset", place["text-offset"]);
+    }
+    m.triggerRepaint();
+  }
 
   /** How vehicles are drawn (Settings → Account → Map icons). Redraws at once. */
   setIconPrefs(prefs: IconPrefs) {
@@ -321,19 +348,64 @@ export class FleetLayer {
     const m = this.map;
     // Before install() there is no style yet; install() loads the icons then.
     if (!m.getSource(SRC)) return;
-    this.loadIcons();
+    this.prepareIcons();
     if (m.getLayer("fleet-icons")) {
       m.setLayoutProperty("fleet-icons", "icon-anchor", prefs.style === "pin" || prefs.style === "photo" ? "bottom" : "center");
       m.setLayoutProperty("fleet-icons", "icon-rotate", prefs.style === "top" ? ["to-number", ["get", "rot"]] : 0);
       m.setLayoutProperty("fleet-icons", "icon-rotation-alignment", prefs.style === "top" ? "map" : "viewport");
     }
-    if (m.getLayer("fleet-labels")) {
-      const place = labelPlace(prefs.style, this.opts.iconScale);
-      m.setLayoutProperty("fleet-labels", "text-anchor", place["text-anchor"]);
-      m.setLayoutProperty("fleet-labels", "text-offset", place["text-offset"]);
-    }
+    this.applySize();
     this.structural = true;
     this.schedule();
+  }
+
+  // Reuse MapLibre placement, visibility and hit testing, including count bubbles.
+  // Only the visible, unclustered symbols need geometry in the transparent 3D layer.
+  private drawVehicles = () => {
+    const renderer = this.renderer;
+    const m = this.map;
+    if (!renderer) return;
+    renderer.begin();
+    if (!m.getLayer("fleet-icons") || m.getZoom() < fleetZoom(this.small).icons) return;
+    const seen = new Set<string>();
+    for (const feature of m.queryRenderedFeatures({ layers: ["fleet-icons"] })) {
+      const id = feature.properties.id as string;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const p = this.points.get(id);
+      if (!p || !this.passes(p)) continue;
+      const { x, y } = m.project(this.display.get(id) ?? p.lngLat);
+      renderer.draw(p.type, p.state, x, y, p.heading ?? 0, id === this.selected, this.size);
+    }
+  };
+
+  private removeRenderer() {
+    this.map.off("render", this.drawVehicles);
+    this.renderer?.destroy();
+    this.renderer = null;
+  }
+
+  private prepareIcons() {
+    const m = this.map;
+    if (this.opts.liveModels && this.prefs.style === "top") {
+      if (!this.renderer) {
+        this.renderer = createVehicleRenderer(m, () => {
+          this.removeRenderer();
+          this.loadIcons();
+          if (m.getLayer("fleet-icons")) m.setLayoutProperty("fleet-icons", "icon-image", this.iconImage());
+        });
+        if (this.renderer) m.on("render", this.drawVehicles);
+      }
+    } else if (this.renderer) this.removeRenderer();
+    if (this.renderer) {
+      if (!m.hasImage("fleet-hit")) m.addImage("fleet-hit", { width: 52, height: 52, data: new Uint8Array(52 * 52 * 4) });
+    } else this.loadIcons();
+    if (m.getLayer("fleet-icons")) m.setLayoutProperty("fleet-icons", "icon-image", this.iconImage());
+  }
+
+  private iconImage() {
+    if (this.renderer) return "fleet-hit";
+    return ["coalesce", ["image", ["get", "pin"]], ["image", ["concat", "pin-", ["get", "type"], "-", ["get", "state"]]]] as const;
   }
 
   private loadIcons() {
@@ -358,7 +430,7 @@ export class FleetLayer {
   /** Call after the style has loaded. Safe to call again after a style change. */
   install() {
     const m = this.map;
-    for (const s of ["moving", "idle", "stopped", "power_cut", "parked", "offline"] as MapState[]) {
+    for (const s of ["moving", "idle", "stopped", "parked", "offline"] as MapState[]) {
       for (const t of VEHICLE_TYPES) {
         const id = `pin-${t}-${s}`;
         if (!m.hasImage(id)) {
@@ -381,7 +453,7 @@ export class FleetLayer {
     }
     // The 3D icons shared with the phone app (only the chosen style). They load in the background;
     // until one has arrived the layer falls back to the drawn pin above, so nothing is ever missing.
-    this.loadIcons();
+    this.prepareIcons();
     // History playback marker.
     if (!m.hasImage("veh-moving")) {
       const { img, ratio } = arrowIcon(STATE_COLORS.moving, true);
@@ -389,7 +461,8 @@ export class FleetLayer {
     }
     // promoteId lets live updates send only the vehicles that changed (updateData diff).
     if (!m.getSource(TRAILS)) m.addSource(TRAILS, { type: "geojson", data: { type: "FeatureCollection", features: [] }, lineMetrics: true });
-    if (!m.getSource(SRC)) m.addSource(SRC, { type: "geojson", data: this.collection(), promoteId: "id", cluster: this.clustering && !this.small, clusterMaxZoom: CLUSTER_MAX_ZOOM, clusterRadius: 48 });
+    const { clusterMaxZoom, clusterRadius } = fleetZoom(this.small);
+    if (!m.getSource(SRC)) m.addSource(SRC, { type: "geojson", data: this.collection(), promoteId: "id", cluster: this.clustering ?? !this.small, clusterMaxZoom, clusterRadius });
     this.structural = true;
     if (!m.getLayer("fleet-halo")) {
       // After a base-map switch the layers are re-added: drop the old listeners so clicks fire once.
@@ -459,7 +532,7 @@ export class FleetLayer {
         layout: { "circle-sort-key": ["match", ["get", "state"], "moving", 4, "idle", 3, "stopped", 2, 1] },
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 4, 10, 7],
-          "circle-color": ["match", ["get", "state"], "moving", STATE_COLORS.moving, "idle", STATE_COLORS.idle, "stopped", STATE_COLORS.stopped, "power_cut", STATE_COLORS.power_cut, "parked", STATE_COLORS.parked, STATE_COLORS.offline],
+          "circle-color": ["match", ["get", "state"], "moving", STATE_COLORS.moving, "idle", STATE_COLORS.idle, "stopped", STATE_COLORS.stopped, "parked", STATE_COLORS.parked, STATE_COLORS.offline],
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2
         }
@@ -493,7 +566,7 @@ export class FleetLayer {
         minzoom: DETAIL_ZOOM,
         filter: NOT_CLUSTER as never,
         layout: {
-          "icon-image": ["coalesce", ["image", ["get", "pin"]], ["image", ["concat", "pin-", ["get", "type"], "-", ["get", "state"]]]] as never,
+          "icon-image": this.iconImage() as never,
           "icon-size": ["interpolate", ["linear"], ["zoom"], 3, 0.85 * k, 9, 0.95 * k, 14, 1 * k, 18, 1.1 * k],
           "icon-anchor": this.prefs.style === "pin" || this.prefs.style === "photo" ? "bottom" : "center",
           "icon-rotate": this.prefs.style === "top" ? ["to-number", ["get", "rot"]] : 0,
@@ -525,7 +598,7 @@ export class FleetLayer {
             "symbol-sort-key": ["match", ["get", "state"], "moving", 1, "idle", 2, "stopped", 3, 4]
           },
           paint: { "text-color": "#0a2463" }
-        });
+        }, "fleet-icons"); // Reserve space for each model before placing labels, including a closely following trailer.
       }
       const click = (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties?.id as string | undefined;
@@ -566,7 +639,9 @@ export class FleetLayer {
         m.off("mouseenter", "fleet-clusters", clusterEnter);
         m.off("mouseleave", "fleet-clusters", clusterLeave);
       });
-      for (const layer of ["fleet-icons", "fleet-moving", "fleet-dots"]) {
+      const targets = ["fleet-icons", "fleet-moving", "fleet-dots"];
+      if (m.getLayer("fleet-labels")) targets.push("fleet-labels");
+      for (const layer of targets) {
         m.on("click", layer, click);
         m.on("mousemove", layer, enter);
         m.on("mouseleave", layer, leave);
@@ -579,6 +654,7 @@ export class FleetLayer {
     }
     this.ready = true;
     this.applyZoomRanges();
+    this.applySize();
     this.applySelection();
     this.applyLabels();
     this.schedule();
@@ -609,7 +685,10 @@ export class FleetLayer {
    */
   upsert(points: FleetPoint[]) {
     const now = performance.now();
-    const animate = !this.reduceMotion && this.map.getZoom() >= 9;
+    // Do not rebuild a clustered GeoJSON index every frame for distant trucks.
+    const zoom = this.map.getZoom();
+    const animate = !this.reduceMotion && zoom >= (this.small ? 9 : 15);
+    const bounds = animate && !this.small ? this.map.getBounds() : null;
     for (const p of points) {
       const shown = this.display.get(p.id);
       if (!this.points.has(p.id)) this.structural = true;
@@ -617,21 +696,22 @@ export class FleetLayer {
       const prevTarget = this.target.get(p.id);
       const samePlace = prevTarget && prevTarget.lngLat[0] === p.lngLat[0] && prevTarget.lngLat[1] === p.lngLat[1];
       const gliding = this.anims.has(p.id) || (this.legs.get(p.id)?.length ?? 0) > 0;
-      const heading = p.heading ?? (shown ? bearing(shown, p.lngLat) : null);
+      const previousHeading = this.points.get(p.id)?.heading;
+      const heading = p.heading ?? (shown && !samePlace ? bearing(shown, p.lngLat) : previousHeading ?? null);
       this.points.set(p.id, { ...p, heading: gliding ? (this.points.get(p.id)?.heading ?? heading) : heading });
       if (p.state !== "moving") this.trails.delete(p.id);
       this.trailsDirty = true;
       // A "seen" ping (reported, no new fix) or a status change repeats the same position.
       if (samePlace) continue;
       const from = prevTarget?.lngLat ?? shown;
-      if (from && shown && animate && this.anims.size < MAX_ANIMATING && shouldAnimate(from, p.lngLat)) {
+      if (from && shown && animate && (!bounds || p.id === this.followId || bounds.contains(p.lngLat) || bounds.contains(shown)) && this.anims.size < MAX_ANIMATING && shouldAnimate(from, p.lngLat)) {
         const gap = p.t != null && prevTarget?.t != null ? p.t - prevTarget.t : null;
         const legs = this.legs.get(p.id) ?? [];
         legs.push({ to: p.lngLat, dur: glideMs(gap, p.state === "moving") });
         const durs = catchUp(legs.map((l) => l.dur));
         legs.forEach((l, i) => (l.dur = durs[i]!));
         this.legs.set(p.id, legs);
-        if (!this.anims.has(p.id)) this.nextLeg(p.id, shown, now);
+        if (!this.anims.has(p.id)) this.nextLeg(p.id, shown, now, previousHeading);
       } else {
         this.anims.delete(p.id);
         this.legs.delete(p.id);
@@ -644,16 +724,17 @@ export class FleetLayer {
   }
 
   /** Start gliding to the next queued point (if any) from where the vehicle is drawn. */
-  private nextLeg(id: string, from: [number, number], now: number) {
+  private nextLeg(id: string, from: [number, number], now: number, previousHeading?: number | null) {
     const leg = this.legs.get(id)?.shift();
     if (!leg) {
       this.anims.delete(id);
       return;
     }
-    this.anims.set(id, { from, to: leg.to, start: now, dur: leg.dur });
-    // Face the direction of travel for this stretch.
     const p = this.points.get(id);
-    if (p && p.state === "moving") this.points.set(id, { ...p, heading: bearing(from, leg.to) });
+    const toHeading = p?.state === "moving" ? bearing(from, leg.to) : p?.heading ?? 0;
+    const fromHeading = previousHeading ?? p?.heading ?? toHeading;
+    if (p) p.heading = fromHeading;
+    this.anims.set(id, { from, to: leg.to, start: now, dur: leg.dur, fromHeading, toHeading });
   }
 
   /** Trail of real positions the vehicle has already passed (only while moving). */
@@ -698,22 +779,26 @@ export class FleetLayer {
 
   /** null = no filter. */
   filter(states: MapState[] | null, ids: Set<string> | null) {
+    const previous = this.filterIds;
+    if (this.filterStates?.join() === states?.join() &&
+      (previous === ids || (previous && ids && previous.size === ids.size && [...ids].every(id => previous.has(id))))) return;
     this.filterStates = states;
     this.filterIds = ids;
     this.structural = true;
     this.schedule();
   }
 
-  /** Merge nearby vehicles into counted bubbles when zoomed out (on by default; never for a small fleet). */
-  setClustering(on: boolean) {
+  /** Merge nearby vehicles into counted bubbles when zoomed out (on by default; the live map switch overrides the fleet-size default). */
+  setClustering(on: boolean | undefined) {
     this.clustering = on;
     if (!this.ready) return;
-    const cluster = on && !this.small;
-    (this.map.getSource(SRC) as GeoJSONSource | undefined)?.setClusterOptions({ cluster, clusterMaxZoom: CLUSTER_MAX_ZOOM, clusterRadius: 48 });
+    const cluster = on ?? !this.small;
+    const { clusterMaxZoom, clusterRadius } = fleetZoom(this.small);
+    (this.map.getSource(SRC) as GeoJSONSource | undefined)?.setClusterOptions({ cluster, clusterMaxZoom, clusterRadius });
   }
 
   /**
-   * A small fleet: its vehicle icons and names show at every zoom (no status dots or count bubbles),
+   * A small fleet: its vehicle icons and names show at every zoom for ungrouped points,
    * so the first view of the map shows the actual vehicles.
    */
   setSmallFleet(small: boolean) {
@@ -726,10 +811,11 @@ export class FleetLayer {
 
   private applyZoomRanges() {
     const m = this.map;
-    const iconMin = this.small ? 0 : DETAIL_ZOOM;
+    const { icons: iconMin, names } = fleetZoom(this.small);
     if (m.getLayer("fleet-icons")) m.setLayerZoomRange("fleet-icons", iconMin, 24);
-    if (m.getLayer("fleet-dots")) m.setLayerZoomRange("fleet-dots", 0, this.small ? 0 : DETAIL_ZOOM);
-    if (m.getLayer("fleet-labels")) m.setLayerZoomRange("fleet-labels", this.small ? 3 : 12, 24);
+    if (m.getLayer("fleet-dots")) m.setLayerZoomRange("fleet-dots", 0, iconMin);
+    if (m.getLayer("fleet-trails")) m.setLayerZoomRange("fleet-trails", this.small ? DETAIL_ZOOM : fleetZoom(false).clusterMaxZoom + 1, 24);
+    if (m.getLayer("fleet-labels")) m.setLayerZoomRange("fleet-labels", names, 24);
   }
 
   /** Show or hide vehicle names next to the markers. */
@@ -738,11 +824,16 @@ export class FleetLayer {
     this.applyLabels();
   }
 
+  displayedHeading(id: string) {
+    return this.points.get(id)?.heading;
+  }
+
   displayed(id: string): [number, number] | undefined {
     return this.display.get(id);
   }
 
   destroy() {
+    this.removeRenderer();
     cancelAnimationFrame(this.raf);
     this.handlers.forEach((h) => h());
     this.handlers = [];
@@ -751,7 +842,17 @@ export class FleetLayer {
 
   private applySelection() {
     if (!this.ready || !this.map.getLayer("fleet-halo")) return;
-    this.map.setFilter("fleet-halo", ["==", ["get", "id"], this.selected ?? ""]);
+    const selected: FilterSpecification = ["==", ["get", "id"], this.selected ?? ""];
+    this.map.setFilter("fleet-halo", selected);
+    // Coupled trucks and trailers can share a fix. Draw the selection last and place its label first.
+    this.map.setLayoutProperty("fleet-icons", "symbol-sort-key", [
+      "case", selected, 5, ["match", ["get", "state"], "moving", 4, "idle", 3, "stopped", 2, 1]
+    ]);
+    if (this.map.getLayer("fleet-labels")) {
+      this.map.setLayoutProperty("fleet-labels", "symbol-sort-key", [
+        "case", selected, 0, ["match", ["get", "state"], "moving", 1, "idle", 2, "stopped", 3, 4]
+      ]);
+    }
     if (this.selected && !this.reduceMotion) {
       // A short "ping": the ring grows out from the marker so the eye finds the selection.
       this.map.setPaintProperty("fleet-halo", "circle-radius-transition", { duration: 0, delay: 0 });
@@ -782,12 +883,15 @@ export class FleetLayer {
     this.raf = 0;
     if (!this.ready) return;
     const animating = this.anims.size > 0;
-    if (animating && !this.dirty && t - this.lastFrame < MIN_FRAME_MS) {
+    const smoothFollow = this.renderer && this.followId && this.anims.size <= 12;
+    if (animating && !this.dirty && t - this.lastFrame < (smoothFollow ? 15 : MIN_FRAME_MS)) {
       this.raf = requestAnimationFrame(this.frame);
       return;
     }
     for (const [id, a] of [...this.anims]) {
       const k = (t - a.start) / a.dur;
+      const vehicle = this.points.get(id);
+      if (vehicle) vehicle.heading = turnHeading(a.fromHeading, a.toHeading, (t - a.start) / Math.min(650, a.dur));
       if (k >= 1) {
         this.display.set(id, a.to);
         this.pushTrail(id, a.to);
@@ -797,9 +901,13 @@ export class FleetLayer {
       } else this.display.set(id, a.dur > ANIM_MS ? lineLngLat(a.from, a.to, k) : lerpLngLat(a.from, a.to, k));
       this.changed.add(id);
     }
-    if (this.followId && this.anims.has(this.followId)) {
+    if (this.followId && animating && this.changed.has(this.followId)) {
       const c = this.display.get(this.followId);
-      if (c && !this.map.isMoving()) this.map.jumpTo({ center: c });
+      const p = this.points.get(this.followId);
+      if (c && !this.map.isMoving() && this.inSource.has(this.followId) && p && this.passes(p)) {
+        const headingUp = this.map.getPitch() > 30 && p.state === "moving" && !this.reduceMotion;
+        this.map.jumpTo({ center: c, ...(headingUp && p.heading != null ? { bearing: p.heading } : {}) });
+      }
     }
     // A vehicle entering or leaving the active filter changes what is on the map: rebuild.
     if (!this.structural) {
@@ -828,7 +936,7 @@ export class FleetLayer {
                   { key: "type", value: p.type },
                   { key: "heading", value: p.heading ?? 0 },
                   { key: "pin", value: iconName(p.type, p.state, this.prefs) },
-                  { key: "rot", value: p.state === "moving" ? (p.heading ?? 0) : 0 },
+                  { key: "rot", value: p.heading ?? 0 },
                   { key: "name", value: p.name },
                   { key: "shape", value: SHAPE_OF[p.type] },
                   { key: "sub", value: p.sub ?? "" }

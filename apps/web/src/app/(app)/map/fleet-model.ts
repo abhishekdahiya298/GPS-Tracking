@@ -3,24 +3,23 @@
  * changes GPS data: interpolation only produces display coordinates.
  */
 import { isFixStale, isSilent, maxFixAgeFor } from "@rio-gps/core/freshness";
-import { isVehiclePowerCut, phoneVehicleState, trackerLiveState } from "@rio-gps/core/vehicle-status";
+import { isVehiclePowerCut } from "@rio-gps/core/vehicle-status";
 import { addDays, dateFormatter, startOfLocalDay } from "@rio-gps/core/timezones";
 import { splitTrips, type TrackPoint } from "@rio-gps/core/trips";
 import type { CurrentDeviceLocation, LocationPoint } from "@/lib/locations";
 import { deviceDisplayName } from "@/lib/device-name";
 
 /**
- * The same status as every other page (Vehicles, GPS devices, dashboard, console): core
- * vehicleLiveState for trackers, phoneVehicleState for vehicles followed by a driver's phone.
- * moving: travelling. idle: engine on, standing still. stopped: engine off (or no ignition wire).
- * power_cut: a truck whose power to the tracker is gone (standing, or silent after it).
- * parked: an unhooked trailer. offline ("No signal"): a powered vehicle that stopped reporting.
+ * moving: travelling. idle: engine on but standing still (burning fuel).
+ * stopped: standing still with the engine off, or the tracker has no ignition wire.
+ * offline (shown as "No signal"): silent longer than its state allows: 4 h 30 min when parked
+ * (trackers report every 4 h asleep), 15 min when it was driving (dead zone; data syncs later).
  */
-export type MapState = "moving" | "idle" | "stopped" | "power_cut" | "parked" | "offline";
-/** The filter chips; "parked" trailers are shown under Stopped. */
-export const MAP_STATES: Exclude<MapState, "parked">[] = ["moving", "idle", "stopped", "power_cut", "offline"];
+export type MapState = "moving" | "idle" | "stopped" | "parked" | "offline";
+/** The four filter chips; "parked" trailers are shown under Stopped. */
+export const MAP_STATES: MapState[] = ["moving", "idle", "stopped", "offline"];
 /** Sort order for the list (parked trailers after stopped vehicles). */
-export const STATE_ORDER: MapState[] = ["moving", "idle", "stopped", "parked", "power_cut", "offline"];
+export const STATE_ORDER: MapState[] = ["moving", "idle", "stopped", "parked", "offline"];
 /** The filter chip a state belongs to. */
 export function stateBucket(s: MapState): Exclude<MapState, "parked"> {
   return s === "parked" ? "stopped" : s;
@@ -31,26 +30,17 @@ export function deviceLabel(d: Pick<CurrentDeviceLocation, "vehicle" | "name" | 
   return d.vehicle?.name ?? deviceDisplayName(d.name, d.model);
 }
 
-type StateInput = Pick<CurrentDeviceLocation, "lastSeenAt" | "location"> & { vehicle?: { type: string } | null; kind?: string; powerV?: number | null };
-
-/** Presentation state, decided from last_seen so it stays right between snapshots. */
-export function mapState(d: StateInput, nowMs: number, offlineSeconds: number): MapState {
-  if (d.kind === "phone") {
-    if (!d.lastSeenAt) return "offline";
-    return phoneVehicleState({ lastCheckInAt: d.lastSeenAt, fix: d.location ? { recordedAt: d.location.recordedAt, speedKph: d.location.speedKph } : null }, nowMs);
+/** Presentation state. Offline is decided from last_seen so it stays right between snapshots. */
+export function mapState(d: Pick<CurrentDeviceLocation, "lastSeenAt" | "location"> & { vehicle?: { type: string } | null }, nowMs: number, offlineSeconds: number): MapState {
+  if (!d.lastSeenAt || isSilent(d.lastSeenAt, d.location, nowMs, offlineSeconds)) {
+    // A trailer's tracker is powered by the tractor: silence after reporting means unhooked.
+    return d.lastSeenAt && d.vehicle?.type === "trailer" ? "parked" : "offline";
   }
-  // Core trackerLiveState: the same rule as the dashboard tiles and donut (never reported = No signal).
-  const s = trackerLiveState(
-    {
-      towed: d.vehicle?.type === "trailer",
-      lastSeenAt: d.lastSeenAt,
-      fix: d.location ? { recordedAt: d.location.recordedAt, speedKph: d.location.speedKph, ignition: d.location.ignition } : null,
-      powerV: d.powerV ?? null
-    },
-    nowMs,
-    offlineSeconds
-  );
-  return s === "never_seen" ? "offline" : s;
+  // Online, but the newest position is old (backlog upload, or no GNSS fix): its speed and
+  // ignition are history, so the vehicle is never shown as Moving or Idling from it.
+  if (hasStaleFix(d, nowMs, offlineSeconds)) return "stopped";
+  if ((d.location?.speedKph ?? 0) >= MOVING_KPH) return "moving";
+  return d.location?.ignition === true ? "idle" : "stopped";
 }
 
 /**
@@ -68,14 +58,12 @@ export function isPowerCut(d: Pick<CurrentDeviceLocation, "powerV"> & { vehicle?
   return isVehiclePowerCut(d.powerV, d.vehicle?.type === "trailer");
 }
 
-/** The words on a vehicle's status pill (power cut is a status of its own now). */
-export function stateWords(_d: unknown, state: MapState, words: Record<MapState, string>): string {
-  return words[state];
-}
-
-/** Driving while the tracker gets no truck power: its wire or fuse is off (core isDrivingOnOwnBattery). */
-export function noTruckPower(d: StateInput, state: MapState): boolean {
-  return state === "moving" && isPowerCut(d as Pick<CurrentDeviceLocation, "powerV"> & { vehicle?: { type: string } | null });
+/**
+ * The words on a vehicle's status pill. A truck that is standing or silent with its power cut
+ * says "Power cut" (the same as the Vehicles list): the silence is explained, so it isn't "No signal".
+ */
+export function stateWords(d: Pick<CurrentDeviceLocation, "powerV"> & { vehicle?: { type: string } | null }, state: MapState, words: Record<MapState, string>): string {
+  return (state === "offline" || state === "stopped") && isPowerCut(d) ? "Power cut" : words[state];
 }
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
@@ -246,6 +234,21 @@ export function iconNames(prefs: IconPrefs): string[] {
   return KINDS.flatMap((k) => STATES.map((s) => `${prefs.style}-${prefs.color}-${k}-${s}`));
 }
 
+/** Pack off-screen vehicles from nearest first, keeping the accepted rows in map order. */
+export function edgeRows<T extends { p: { y: number } }>(nearest: T[], top: number, bottom: number) {
+  const height = 32;
+  const step = height + 6;
+  const capacity = Math.max(0, Math.floor((bottom - top + 6) / step));
+  const rows = nearest.slice(0, capacity).sort((a, b) => a.p.y - b.p.y);
+  let next = top;
+  return rows.map((row, i) => {
+    const last = bottom - height - (rows.length - i - 1) * step;
+    const y = Math.min(last, Math.max(next, row.p.y - height / 2));
+    next = y + step;
+    return { ...row, y };
+  });
+}
+
 /** One row of the trip timeline (and one coloured stretch of the 24-hour bar). */
 export interface TimelineEvent {
   kind: "trip" | "idle" | "stop";
@@ -337,6 +340,13 @@ export function catchUp(durations: number[]): number[] {
   if (total <= GLIDE_MAX_LAG_MS) return durations;
   const k = GLIDE_CATCHUP_MS / total;
   return durations.map((d) => Math.max(120, d * k));
+}
+
+/** Ease across the shortest arc, including turns through north. */
+export function turnHeading(from: number, to: number, progress: number) {
+  const t = Math.min(1, Math.max(0, progress));
+  const delta = ((to - from + 540) % 360) - 180;
+  return (from + delta * t * t * (3 - 2 * t) + 360) % 360;
 }
 
 /** Linear position between two points (constant speed while gliding). */

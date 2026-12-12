@@ -1,8 +1,8 @@
 "use client";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { CSV_BOM } from "@rio-gps/core/csv";
-import { readMapIcons, useMapIcons } from "@/lib/map-icons";
-import { isFleetIcon, isVehicleTracker } from "@/app/(app)/map/fleet-model";
+import { displayKey, displayOverrides, iconSizes, type MapDisplay } from "./map-display";
+import { readMapIcons, resetMapIcons, saveMapIcons, useMapIcons } from "@/lib/map-icons";
+import { edgeRows, isFleetIcon, isVehicleTracker } from "@/app/(app)/map/fleet-model";
 import { DEFAULT_ORG_MAP_PREFS, type OrgMapPrefs } from "@/lib/org-map-prefs";
 import { placeText, useAddressState } from "@/lib/use-address";
 import { mainCluster } from "@/lib/map-fit";
@@ -17,7 +17,7 @@ import { SearchInput } from "@/components/app/search-input";
 import { DriversMapPanel } from "./drivers-map-panel";
 import { EmptyState } from "@/components/app/states";
 import { Select } from "@/components/ui/input";
-import { pictureState, VehiclePicture, vehiclePictureSrc } from "@/components/app/vehicle-picture";
+import { VehiclePicture } from "@/components/app/vehicle-picture";
 import { asVehicleType, VEHICLE_TYPE_LABEL } from "@/lib/schemas/vehicle";
 import { PlateTag, VinTag, yearMakeModel } from "@/components/app/vehicle-tags";
 import { DriverAvatar } from "../drivers/drivers-view";
@@ -33,7 +33,7 @@ import { cn } from "@/lib/cn";
 import { availableStyles, MAP_STYLES, type MapStyleId, saveStyle, savedStyle, setBuildings3d, styleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import type { CurrentDeviceLocation } from "@/lib/locations";
 import { FleetLayer, STATE_COLORS, type FleetPoint } from "./fleet-layer";
-import { compass, csvSafe, deviceLabel, FALLBACK_VIEW, hasStaleFix, iconName, mapState, MAP_STATES, noTruckPower, STATE_ORDER, stateBucket, stateWords, type MapState } from "./fleet-model";
+import { compass, csvSafe, deviceLabel, FALLBACK_VIEW, hasStaleFix, iconName, isPowerCut, mapState, MAP_STATES, STATE_ORDER, stateBucket, stateWords, type MapState } from "./fleet-model";
 import { useFleetStream } from "./use-fleet-stream";
 
 // Loaded on first use: most sessions never open history.
@@ -42,19 +42,18 @@ const ShareDialog = dynamic(() => import("../vehicles/share-dialog").then((m) =>
 
 /** One list card: name/tags, driver/speed, address (up to two lines). */
 const ROW_H = 92;
-const STATE_LABEL: Record<MapState, string> = { moving: "Moving", idle: "Idling", stopped: "Stopped", power_cut: "Power cut", parked: "Parked (unhooked)", offline: "No signal" };
+const STATE_LABEL: Record<MapState, string> = { moving: "Moving", idle: "Idling", stopped: "Stopped", parked: "Parked (unhooked)", offline: "No signal" };
 const STATE_HINT: Record<MapState, string> = {
   moving: "Travelling",
   idle: "Engine on, not moving",
   stopped: "Parked, engine off",
-  power_cut: "The truck's power to the tracker is gone: battery flat or switched off, or a loose wire",
   parked: "Unhooked, at last known spot",
   offline: "Not reporting right now; stored data uploads when it is back in coverage"
 };
 /** Badge grounds: the status colour's soft tint (text uses the status colour itself). */
 /** Soft status fill that also works in dark mode (mixed with the page background). */
 const tint = (c: string, pct = 26) => `color-mix(in srgb, ${c} ${pct}%, var(--color-background))`;
-const STATE_TINT: Record<MapState, string> = { moving: tint("#0f5c2c"), idle: tint("#8f3d06"), stopped: tint("#9c1818"), power_cut: tint("#a16207"), parked: tint("#5a1fc0"), offline: tint("#6b7280") };
+const STATE_TINT: Record<MapState, string> = { moving: tint("#0f5c2c"), idle: tint("#8f3d06"), stopped: tint("#9c1818"), parked: tint("#5a1fc0"), offline: tint("#6b7280") };
 const PRIMARY = "#1d4ed8";
 /** A status colour used as text or an icon: a touch darker on light pages, brighter in dark mode, so it always reads. */
 const ink = (c: string) => `color-mix(in srgb, ${c} 62%, var(--color-foreground))`;
@@ -77,7 +76,7 @@ function Fact({ icon: Icon, label, value, color }: { icon: typeof Truck; label: 
     </div>
   );
 }
-const STATE_BADGE: Record<MapState, string> = { moving: "Moving", idle: "Idling", stopped: "Stopped", power_cut: "Power cut", parked: "Unhooked", offline: "No signal" };
+const STATE_BADGE: Record<MapState, string> = { moving: "Moving", idle: "Idling", stopped: "Stopped", parked: "Unhooked", offline: "No signal" };
 /** Floating map controls: white, raised, 40px targets. */
 const MAP_BTN =
   "grid size-10 cursor-pointer place-items-center border-0 bg-background text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50";
@@ -100,13 +99,11 @@ function ago(iso: string | null, now: number) {
   return `${Math.round(s / 86400)} d ago`;
 }
 
-const SUB: Record<MapState, string> = { moving: "", idle: "Idling", stopped: "Parked", power_cut: "Power cut", parked: "Unhooked", offline: "No signal" };
-
 function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, fmtSpeed?: (kph: number) => string): FleetPoint | null {
   if (!isVehicleTracker(d) || !d.location) return null;
   const state = mapState(d, now, offlineSeconds);
   return {
-    sub: hasStaleFix(d, now, offlineSeconds) ? "No GPS" : state === "moving" ? (fmtSpeed && d.location.speedKph !== null ? fmtSpeed(d.location.speedKph) : "") : SUB[state],
+    sub: hasStaleFix(d, now, offlineSeconds) ? "No GPS" : state !== "moving" && isPowerCut(d) ? "Power cut" : state === "moving" ? (fmtSpeed && d.location.speedKph !== null ? fmtSpeed(d.location.speedKph) : "") : STATE_BADGE[state],
     id: d.deviceId,
     name: deviceLabel(d),
     state,
@@ -117,13 +114,12 @@ function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, 
   };
 }
 
-/** The status pill, the same words as every page. stale (no GPS position lately) shows as a note beside it. */
+/** stale: online, but the newest position is old, so no status is claimed ("No GPS", grey). */
 function StatusBadge({ state, stale = false, words }: { state: MapState; stale?: boolean; words?: string }) {
-  const look: MapState = state;
+  const look: MapState = stale ? "offline" : state;
   return (
     <span className="inline-flex shrink-0 items-center rounded-full px-2 text-xs font-semibold leading-[18px]" style={{ background: STATE_TINT[look], color: ink(STATE_COLORS[look]) }}>
-      {words ?? STATE_BADGE[state]}
-      {stale ? " · No GPS" : ""}
+      {stale ? "No GPS" : (words ?? STATE_BADGE[state])}
     </span>
   );
 }
@@ -183,7 +179,7 @@ function ListRow({
       }}
     >
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={{ background: STATE_COLORS[look] }} />
-      <VehiclePicture type={d.vehicle?.type} state={pictureState(r.state)} className="h-12 w-16 rounded-[10px] bg-background/85 shadow-[inset_0_0_0_1px_white]" />
+      <VehiclePicture type={d.vehicle?.type} state={r.state} className="h-12 w-16 rounded-[10px] bg-background/85 shadow-[inset_0_0_0_1px_white]" />
       <span className="grid min-w-0 gap-[3px]">
         <span className="flex min-w-0 items-center gap-1 overflow-hidden">
           <span className="shrink-0 text-ui font-bold text-foreground">{nm.main}</span>
@@ -193,17 +189,13 @@ function ListRow({
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-foreground">
           <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-background/85 px-1.5 text-2xs font-bold" style={{ color: ink(STATE_COLORS[look]) }}>
-            {STATE_BADGE[r.state]}
+            {r.stale ? "No GPS" : stateWords(d, r.state, STATE_BADGE)}
             {speed ? ` · ${speed}` : ""}
           </span>
-          {r.stale && (
-            <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-muted px-1.5 text-2xs font-bold text-muted-foreground" title="Reporting, but without a new GPS position lately (covered, under metal, or a GPS fault).">
-              No GPS
-            </span>
-          )}
-          {noTruckPower(d, r.state) && (
-            <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-2xs font-bold text-danger-foreground" title="Driving, but the tracker gets no power from the truck: its wire or fuse is off. It runs on its own battery.">
-              <Zap className="size-3" aria-hidden="true" /> No truck power
+          {/* Standing or silent trucks already say "Power cut" in the pill; this chip is for the rest (idling, No GPS). */}
+          {r.state !== "moving" && isPowerCut(d) && (r.stale || stateWords(d, r.state, STATE_BADGE) !== "Power cut") && (
+            <span className="inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full bg-danger px-1.5 text-2xs font-bold text-white" title="The vehicle's power to the tracker is cut. It is running on its own battery.">
+              <Zap className="size-3" aria-hidden="true" /> Power cut
             </span>
           )}
           {driver ? (
@@ -226,8 +218,9 @@ function ListRow({
   );
 }
 
-/** Up to this many vehicles, icons show at every zoom instead of dots and count bubbles. */
+/** Up to this many vehicles, icons show at every zoom instead of dots. */
 const SMALL_FLEET = 60;
+const CONTROL_SPACE = 62;
 
 export function LiveMap({
   offlineSeconds,
@@ -278,8 +271,7 @@ export function LiveMap({
   const [map, setMap] = useState<MlMap | null>(null);
   const layer = useRef<FleetLayer | null>(null);
   const icons = useMapIcons();
-  useEffect(() => layer.current?.setIconPrefs(icons), [icons]);
-    const hover = useRef<Popup | null>(null);
+  const hover = useRef<Popup | null>(null);
   const fitted = useRef(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -292,13 +284,31 @@ export function LiveMap({
   const [search, setSearch] = useState("");
   const [groupId, setGroupId] = useState("");
   const [sort, setSort] = useState<"order" | "status" | "name" | "recent" | "speed">("order");
-  const [clustered, setClustered] = useState(mapPrefs.cluster);
+  const [overrides, setOverrides] = useState<Partial<MapDisplay>>({});
+  useEffect(() => {
+    try {
+      setOverrides(displayOverrides(JSON.parse(localStorage.getItem(displayKey) ?? "{}")));
+    } catch {
+      // Blocked storage or a stale preference. Keep company defaults.
+    }
+  }, []);
+  const saveDisplay = (next: Partial<MapDisplay>) => {
+    setOverrides(next);
+    try {
+      if (Object.keys(next).length) localStorage.setItem(displayKey, JSON.stringify(next));
+      else localStorage.removeItem(displayKey);
+    } catch {
+      // Session-only when storage is unavailable.
+    }
+  };
+  const display: MapDisplay = { ...mapPrefs, size: "Auto", follow: true, ...overrides };
+  const { cluster: clustered, labels: showLabels, nearby: showNearby, zones: showZones } = display;
+  useEffect(() => layer.current?.setSize(display.size), [map, display.size]);
   const [now, setNow] = useState(() => Date.now());
   const [sheetOpen, setSheetOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
-  const [showLabels, setShowLabels] = useState(mapPrefs.labels);
-  const [showZones, setShowZones] = useState(mapPrefs.zones);
-  const [showNearby, setShowNearby] = useState(mapPrefs.nearby);
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [nearbyOpen, setNearbyOpen] = useState(false);
   const showZonesRef = useRef(mapPrefs.zones);
   showZonesRef.current = showZones;
   const driverIds = useRef(new Set<string>());
@@ -313,6 +323,11 @@ export function LiveMap({
   const [bearing, setBearing] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [is3d, setIs3d] = useState(false);
+  // An explicit 2D choice takes precedence over automatic tilt on Live 3D selections.
+  const preferFlat = useRef(false);
+  useEffect(() => {
+    layer.current?.setIconPrefs(is3d ? { ...icons, style: "top" } : icons);
+  }, [icons, is3d]);
   const is3dRef = useRef(false);
   is3dRef.current = is3d;
   const styleRef = useRef<MapStyleId>("streets");
@@ -345,7 +360,10 @@ export function LiveMap({
       const f = followRef.current;
       const hit = f ? pts.find((p) => p.id === f) : undefined;
       // While gliding, the layer keeps the camera on the drawn marker every frame.
-      if (hit && !layer.current?.isGliding(hit.id)) mapRef.current?.easeTo({ center: hit.lngLat, duration: 900 });
+      if (hit && !layer.current?.isGliding(hit.id) && !mapRef.current?.isMoving()) {
+        const headingUp = is3dRef.current && hit.state === "moving" && hit.heading != null;
+        mapRef.current?.easeTo({ center: hit.lngLat, ...(headingUp ? { bearing: hit.heading! } : {}), duration: 900 });
+      }
     },
     onAlert: (a) => {
       toast.warning(`${a.vehicleName ?? "A vehicle"}: ${a.ruleName}`, {
@@ -357,23 +375,24 @@ export function LiveMap({
 
   // Fit to the fleet (first snapshot, or on demand). Fallback: North America.
   const fitFleet = useCallback(
-    (animate = true) => {
+    (animate = true, visibleIds?: Set<string>) => {
       const m = map ?? mapRef.current;
       if (!m) return;
       const b = new maplibregl.LngLatBounds();
       const pts: [number, number][] = [];
       for (const d of devices.current.values()) {
+        if (visibleIds && !visibleIds.has(d.deviceId)) continue;
         if (!d.location || (modeRef.current === "drivers" ? !driverIds.current.has(d.deviceId) : !isVehicleTracker(d))) continue;
         pts.push([d.location.longitude, d.location.latitude]);
       }
-      mainCluster(pts).forEach((p) => b.extend(p));
+      (animate ? pts : mainCluster(pts)).forEach((p) => b.extend(p));
       if (b.isEmpty()) return;
       if (!animate && fitted.current) return;
       const opening = !fitted.current;
       fitted.current = true;
       // Opening: one smooth flight from the wide view down onto the fleet (like the phone app);
       // afterwards "Fit all" is a short move.
-      m.fitBounds(b, { padding: { top: 90, bottom: 70, left: 80, right: 90 }, maxZoom: 13, duration: opening ? 1800 : 600, essential: true });
+      m.fitBounds(b, { pitch: 0, bearing: 0, padding: { top: 90, bottom: 70, left: 80, right: 90 }, maxZoom: pts.length === 1 ? 16 : 13, duration: opening ? 1800 : 600 });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [map]
@@ -400,14 +419,17 @@ export function LiveMap({
     });
     // Panning by hand means "let me look around": stop following.
     m.on("dragstart", () => setFollow(false));
-    m.on("rotate", () => setBearing(m.getBearing()));
+    m.on("rotatestart", (event) => {
+      if (event.originalEvent) setFollow(false);
+    });
+    m.on("rotate", () => setBearing(Math.round(m.getBearing())));
     m.on("error", (e) => {
       console.error("map error", e.error);
       if (!m.isStyleLoaded()) setMapError("Map tiles failed to load. Vehicle positions are still updating in the list.");
     });
     const fl = new FleetLayer(m, {
+      liveModels: true,
       onSelect: (id) => {
-        setSelected(id);
         centerOnRef.current(id);
       },
       onHover: (id, ll) => {
@@ -513,9 +535,17 @@ export function LiveMap({
     const m = mapRef.current;
     if (!m) return;
     const on = !is3d;
+    preferFlat.current = !on;
     setIs3d(on);
     setBuildings3d(m, on, mapStyle === "dark");
-    m.easeTo({ pitch: on ? 55 : 0, zoom: on ? Math.max(m.getZoom(), 15) : m.getZoom(), duration: 700 });
+    const center = selected && layer.current?.displayed(selected);
+    m.easeTo({
+      ...(center ? { center } : {}),
+      pitch: on ? 55 : 0,
+      bearing: on ? m.getBearing() : 0,
+      zoom: on && center ? Math.max(m.getZoom(), 16) : m.getZoom(),
+      duration: 700
+    });
   };
 
   // Full screen for the whole tracking view (list + map), not just the canvas.
@@ -557,7 +587,7 @@ export function LiveMap({
       layer.current?.upsert(pts.filter((p) => p.state === "offline"));
     }, 30_000);
     return () => clearInterval(t);
-  }, [devices, offlineSeconds]);
+  }, [devices, offlineSeconds, u.fmtSpeed]);
 
   // Deep link from trip reports: /map?device=<id>&from=<ISO>&to=<ISO>
   useEffect(() => {
@@ -577,6 +607,7 @@ export function LiveMap({
     if (!tripsParam || !loaded) return;
     if (devices.current.has(tripsParam)) {
       setSelected(tripsParam);
+      setPanelOpen(true);
       setHistoryFor(tripsParam);
     }
     setTripsParam(null);
@@ -593,6 +624,7 @@ export function LiveMap({
   useEffect(() => {
     if (deepLink && loaded && devices.current.has(deepLink.device)) {
       setSelected(deepLink.device);
+      setPanelOpen(true);
       setHistoryFor(deepLink.device);
     }
   }, [deepLink, loaded, devices, version]);
@@ -630,12 +662,10 @@ export function LiveMap({
   }, [groups, groupId]);
   const scoped = useMemo(() => (groupSet ? all.filter((r) => r.d.vehicle && groupSet.has(r.d.vehicle.id)) : all), [all, groupSet]);
   const counts = useMemo(() => {
-    const c = { all: scoped.length, moving: 0, idle: 0, stopped: 0, power_cut: 0, offline: 0 };
+    const c = { all: scoped.length, moving: 0, idle: 0, stopped: 0, offline: 0 };
     for (const r of scoped) c[stateBucket(r.state)]++;
     return c;
   }, [scoped]);
-  // Power cut gets its own chip only when a truck has it, so the usual five still fit.
-  const chipStates = MAP_STATES.filter((f) => f !== "power_cut" || counts.power_cut > 0 || filter === "power_cut");
   const q = search.trim().toLowerCase();
   const rows = useMemo(
     () => scoped.filter((r) => (filter === "all" || stateBucket(r.state) === filter) && (!q || r.name.toLowerCase().includes(q) || (r.d.vehicle?.licensePlate ?? "").toLowerCase().includes(q) || (r.d.vehicle ? (drivers[r.d.vehicle.id]?.name ?? "") : "").toLowerCase().includes(q) || (r.d.vehicle ? (vehicleInfo[r.d.vehicle.id]?.vin ?? "") : "").toLowerCase().includes(q))),
@@ -649,7 +679,10 @@ export function LiveMap({
       return;
     }
     layer.current?.filter(filter === "all" ? null : filter === "stopped" ? ["stopped", "parked"] : [filter], q || groupSet ? new Set(rows.map((r) => r.d.deviceId)) : null);
-  }, [filter, q, groupSet, rows, mode, map]);
+    if (selected && !historyFor && !sharing && (q || groupSet || filter !== "all") && !rows.some(r => r.d.deviceId === selected)) {
+      setSelected(null);
+    }
+  }, [filter, q, groupSet, rows, mode, map, selected, historyFor, sharing]);
   useEffect(() => {
     if (mode === "vehicles") fitFleet(false);
   }, [mode, fitFleet]);
@@ -660,8 +693,8 @@ export function LiveMap({
   useEffect(() => {
     layer.current?.setClustering(clustered);
   }, [clustered, map]);
-  // A small fleet shows its vehicle icons at every zoom (no dots or count bubbles on the first view).
-  const smallFleet = counts.all <= SMALL_FLEET;
+  // A small fleet shows its vehicle icons at every zoom for ungrouped vehicles.
+  const smallFleet = all.length <= SMALL_FLEET;
   useEffect(() => {
     layer.current?.setSmallFleet(smallFleet);
   }, [smallFleet, map]);
@@ -686,7 +719,7 @@ export function LiveMap({
         .map(csvSafe)
         .join(",");
     });
-    const blob = new Blob([CSV_BOM + [head.join(","), ...lines].join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([[head.join(","), ...lines].join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `fleet-positions-${time.dayKey(new Date().toISOString())}.csv`;
@@ -700,8 +733,9 @@ export function LiveMap({
   }, [showZones, map]);
   // Following only makes sense while one vehicle is selected.
   useEffect(() => {
-    if (!selected) setFollow(false);
-  }, [selected]);
+    if (!selected || historyFor) setFollow(false);
+    setNearbyOpen(false);
+  }, [selected, historyFor]);
 
   // Selection: halo on the map; details show in the floating card.
   const sel = selected ? devices.current.get(selected) : undefined;
@@ -713,7 +747,7 @@ export function LiveMap({
   useEffect(() => {
     if (!selected) return;
     const close = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !historyFor && !sharing) setSelected(null);
+      if (e.key === "Escape" && !e.defaultPrevented && !historyFor && !sharing) setSelected(null);
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -722,20 +756,58 @@ export function LiveMap({
   // Room for the vehicle card: beside it on wide screens, above it on phones. The padding stays on the
   // camera, so later centering (Follow, Center) also keeps the vehicle clear of the card.
   const paddedRef = useRef(false);
-  const cardPadding = () => {
+  const cardPadding = useCallback((expanded: boolean) => {
     paddedRef.current = true;
-    return window.matchMedia(WIDE).matches ? { top: 0, right: 0, bottom: 0, left: 480 } : { top: 0, right: 0, bottom: 480, left: 0 };
-  };
+    const viewport = mapRef.current?.getContainer();
+    const width = viewport?.clientWidth ?? 0;
+    const height = viewport?.clientHeight ?? 0;
+    const right = CONTROL_SPACE;
+    if (!expanded) return { top: 60, right: 0, bottom: 96, left: 0 };
+    return width >= 660
+      ? { top: 0, right, bottom: 0, left: 480 }
+      : { top: 120, right: 0, bottom: Math.min(360, Math.round(height * 0.55)), left: 0 };
+  }, []);
+  useEffect(() => {
+    if (!map || !selected || historyFor) return;
+    const reposition = () => {
+      if (paddedRef.current) map.setPadding(cardPadding(detailsOpen));
+    };
+    map.on("resize", reposition);
+    return () => { map.off("resize", reposition); };
+  }, [map, selected, historyFor, cardPadding, detailsOpen]);
   const focus = useCallback(
-    (id: string) => {
+    (id: string, startFollowing = false) => {
       setSelected(id);
+      setDetailsOpen(true);
       setSheetOpen(false);
       const d = devices.current.get(id);
-      if (d?.location) map?.flyTo({ center: [d.location.longitude, d.location.latitude], zoom: Math.max(map.getZoom(), 14), padding: cardPadding(), duration: 700 });
+      if (!map || !d?.location) {
+        setFollow(false);
+        return;
+      }
+      const tilted = is3d || (icons.style === "top" && !preferFlat.current);
+      if (tilted && !is3d) {
+        setIs3d(true);
+        setBuildings3d(map, true, styleRef.current === "dark");
+      }
+      const center = layer.current?.displayed(id) ?? [d.location.longitude, d.location.latitude] as [number, number];
+      const heading = layer.current?.displayedHeading(id) ?? d.location.headingDeg;
+      const moving = mapState(d, Date.now(), offlineSeconds) === "moving";
+      const autoFollow = display.follow && tilted && moving && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const driving = startFollowing || autoFollow;
+      setFollow(driving);
+      // Start just behind the cab in Follow. Otherwise show a three-quarter view
+      // on entry and preserve the dispatcher's orientation on subsequent picks.
+      const bearing = tilted && driving && moving && heading != null ? heading : tilted && !is3d ? 32 : map.getBearing();
+      map.flyTo({
+        center, bearing, pitch: tilted ? 55 : 0,
+        zoom: Math.max(map.getZoom(), tilted ? 16 : smallFleet ? 14 : 15.5),
+        padding: cardPadding(true), duration: 800
+      });
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [map, devices]
+    [map, devices, icons.style, is3d, offlineSeconds, display.follow, smallFleet, cardPadding]
   );
+  centerOnRef.current = focus;
   // Drivers view: fly to the driver; the docked driver panel replaces the vehicle card.
   const flyToDevice = useCallback(
     (id: string) => {
@@ -744,10 +816,6 @@ export function LiveMap({
     },
     [map, devices]
   );
-  centerOnRef.current = (id: string) => {
-    const d = devices.current.get(id);
-    if (d?.location) mapRef.current?.easeTo({ center: [d.location.longitude, d.location.latitude], padding: cardPadding(), duration: 500 });
-  };
   // Trip replay: the moving marker is the vehicle itself (its Live 3D picture, turned to its
   // heading), not a generic arrow. Re-applied after a base-map switch, which drops our layers.
   useEffect(() => {
@@ -782,6 +850,11 @@ export function LiveMap({
     mapRef.current?.easeTo({ padding: { top: 0, right: 0, bottom: 0, left: 0 }, duration: 300 });
   }, [selected, historyFor]);
 
+  const toggleDetails = () => {
+    setDetailsOpen(!detailsOpen);
+    if (sel?.location) map?.easeTo({ padding: cardPadding(!detailsOpen), duration: 300 });
+  };
+
   // Windowed list: only the visible rows are rendered.
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -792,7 +865,12 @@ export function LiveMap({
     const ro = new ResizeObserver(() => setViewH(el.clientHeight));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [mode, historyFor]);
+  // Filtering a long, scrolled fleet should immediately reveal the first result.
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+    setScrollTop(0);
+  }, [groupId, q, filter, sort, historyFor, mode]);
   // Keep the selected vehicle's row in view (selection can come from the map, a link or search).
   useEffect(() => {
     const el = listRef.current;
@@ -802,7 +880,7 @@ export function LiveMap({
     const top = i * ROW_H;
     if (top < el.scrollTop || top + ROW_H > el.scrollTop + el.clientHeight) el.scrollTo({ top: Math.max(0, top - el.clientHeight / 2 + ROW_H / 2) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected]);
+  }, [selected, panelOpen]);
   const start = Math.max(0, Math.floor(scrollTop / ROW_H) - 5);
   const end = Math.min(rows.length, Math.ceil((scrollTop + viewH) / ROW_H) + 5);
 
@@ -878,7 +956,7 @@ export function LiveMap({
         <DriversMapPanel onVisiblePhones={updateDriverIds} map={map} devices={devices} version={version} onFocus={flyToDevice} vehicleInfo={vehicleInfo} canAddDriver={canAddDriver} canLoads={canLoads} />
       ) : (
         <>
-          <div className="@container grid grid-cols-[minmax(0,1fr)] gap-2 border-b border-border bg-gradient-to-b from-background to-canvas px-3 pb-2.5">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-2 border-b border-border bg-gradient-to-b from-background to-canvas px-3 pb-2.5">
             <div className="flex min-w-0 gap-1.5">
               <div className="min-w-0 flex-1">
                 <SearchInput value={search} onChange={setSearch} placeholder="Vehicle, driver, plate, VIN" label="Search vehicles" debounceMs={150} className="sm:w-full" />
@@ -894,10 +972,8 @@ export function LiveMap({
                 <Download />
               </Button>
             </div>
-            {/* Always one row; each tile is as wide as its label ("Power cut" never wraps) and shares the rest.
-                On a very narrow screen the row scrolls sideways instead of wrapping. */}
-            <div role="radiogroup" aria-label="Filter by status" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {(["all", ...chipStates] as Filter[]).map((f) => {
+            <div role="radiogroup" aria-label="Filter by status" className="grid grid-cols-[repeat(5,minmax(0,1fr))] gap-1">
+              {(["all", ...MAP_STATES] as Filter[]).map((f) => {
                 const on = filter === f;
                 const n = counts[f];
                 const color = f === "all" ? PRIMARY : STATE_COLORS[f];
@@ -909,28 +985,37 @@ export function LiveMap({
                     aria-checked={on}
                     title={f === "all" ? "Every vehicle" : STATE_HINT[f]}
                     onClick={() => setFilter(f)}
-                    className={cn("grid flex-[1_0_auto] cursor-pointer justify-items-center gap-px rounded-lg border-0 px-1.5 py-1 transition-shadow", on ? "text-white" : "text-foreground hover:brightness-95")}
+                    className={cn("grid cursor-pointer justify-items-center gap-px rounded-lg border-0 px-0.5 py-1 transition-shadow", on ? "text-white" : "text-foreground hover:brightness-95")}
                     style={
                       on
                         ? { background: `linear-gradient(135deg, ${f === "all" ? "#1849c6" : color}, ${f === "all" ? "#0a2463" : ink(color)})`, boxShadow: `0 4px 10px -4px ${color}` }
                         : { background: tint(color, 12), boxShadow: `inset 0 0 0 1px ${tint(color, 40)}` }
                     }
                   >
-                    <span className="inline-flex items-center gap-1 text-[15px] font-extrabold leading-[18px] tabular-nums" style={on ? undefined : { color: f === "all" ? undefined : ink(color) }}>
-                      {f !== "all" && <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full" style={{ background: on ? "currentColor" : color }} />}
+                    <span className="text-[15px] font-extrabold leading-[18px] tabular-nums" style={on ? undefined : { color: f === "all" ? undefined : ink(color) }}>
                       {n}
                     </span>
-                    <span className="whitespace-nowrap text-2xs font-semibold leading-[14px]">{f === "all" ? "All" : STATE_LABEL[f]}</span>
+                    <span className="flex items-center gap-1 text-2xs font-semibold">
+                      {f !== "all" && !on && <span aria-hidden="true" className="inline-block size-1.5 rounded-full" style={{ background: color }} />}
+                      {f === "all" ? "All" : STATE_LABEL[f]}
+                    </span>
                   </button>
                 );
               })}
             </div>
             {groups.length > 0 && (
-              <div role="radiogroup" aria-label="Filter by group" className="flex flex-wrap items-center gap-1">
+              <div className="flex items-center gap-1">
+                {groups.length > 4 ? (
+                  <Select aria-label="Vehicle group" value={groupId} onChange={(event) => setGroupId(event.target.value)} className="min-w-0 flex-1 text-xs">
+                    <option value="">All groups ({all.length})</option>
+                    {groups.map(g => <option key={g.id} value={g.id}>{g.name} ({g.vehicleIds.length})</option>)}
+                  </Select>
+                ) : (
+                <div role="radiogroup" aria-label="Filter by group" className="flex flex-wrap items-center gap-1">
                 <span className="mr-0.5 inline-flex items-center gap-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">
                   <Layers className="size-3" aria-hidden="true" /> Groups
                 </span>
-                {[{ id: "", name: "All", n: all.length }, ...groups.map((g) => ({ id: g.id, name: g.name, n: all.filter((r) => r.d.vehicle && g.vehicleIds.includes(r.d.vehicle.id)).length }))].map((g) => {
+                {[{ id: "", name: "All", n: all.length }, ...groups.map((g) => ({ id: g.id, name: g.name, n: g.vehicleIds.length }))].map((g) => {
                   const on = groupId === g.id;
                   return (
                     <button
@@ -939,17 +1024,18 @@ export function LiveMap({
                       role="radio"
                       aria-checked={on}
                       onClick={() => setGroupId(g.id)}
-                      title={`${g.name} (${g.n})`}
                       className={cn(
-                        "inline-flex h-6 max-w-[11rem] cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border-0 px-2 text-2xs font-semibold transition-colors",
+                        "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border-0 px-2 text-2xs font-semibold transition-colors",
                         on ? "bg-primary text-primary-foreground" : "bg-background text-foreground shadow-[inset_0_0_0_1px_var(--color-border)] hover:bg-muted"
                       )}
                     >
-                      <span className="min-w-0 truncate">{g.name}</span>
-                      <span className={cn("shrink-0 tabular-nums", on ? "opacity-80" : "text-muted-foreground")}>{g.n}</span>
+                      {g.name}
+                      <span className={on ? "opacity-80" : "text-muted-foreground"}>{g.n}</span>
                     </button>
                   );
                 })}
+                </div>
+                )}
                 <Link href="/vehicles" title="Manage groups" aria-label="Manage groups" className="grid size-6 place-items-center rounded-md bg-background text-primary no-underline shadow-[inset_0_0_0_1px_var(--color-border)] hover:bg-muted">
                   <Plus className="size-3" aria-hidden="true" />
                 </Link>
@@ -1022,107 +1108,95 @@ export function LiveMap({
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      if (e.defaultPrevented || el?.closest("input,textarea,select,[role=menu],[role=dialog]") || el?.isContentEditable) return;
       if (e.key === "ArrowLeft") stepRef.current(-1);
       if (e.key === "ArrowRight") stepRef.current(1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selected]);
-  // Redraw the edge hints while the map moves (one update per frame at most).
+  // Edge hints do not need to re-render the entire sidebar at camera frame rate.
   const [, setViewTick] = useState(0);
   useEffect(() => {
     const m = map;
-    if (!m) return;
-    let raf = 0;
+    if (!m || !showNearby || (follow && !nearbyOpen)) return;
+    let timer = 0;
     const onMove = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
+      if (timer) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
         setViewTick((t) => t + 1);
-      });
+      }, 120);
     };
     m.on("move", onMove);
     return () => {
       m.off("move", onMove);
-      if (raf) cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
     };
-  }, [map]);
-  /**
-   * Nearby vehicles, the way the phone app shows them: every vehicle just off the screen gets a round
-   * chip on the left or right edge of the map (the side it is on, at the height it is), with its 3D
-   * picture in a ring of its status colour, a small arrow pointing at it and its name. Up to 6, nearest
-   * first. Zoomed out to a continent everything is on screen anyway, so none are shown.
-   */
+  }, [map, follow, nearbyOpen, showNearby]);
+  // Compact shortcuts only. Keep all vehicles searchable in the sidebar.
   const nearbyChips = () => {
     const m = mapRef.current;
-    if (!m || historyFor) return null;
-    const box = m.getContainer();
-    const w = box.clientWidth;
-    const h = box.clientHeight;
+    if (!m || historyFor || located.length < 2) return null;
+    const { clientWidth: w, clientHeight: h } = m.getContainer();
     const bounds = m.getBounds();
     if (bounds.getEast() - bounds.getWest() >= 60 || bounds.getNorth() - bounds.getSouth() >= 40) return null;
-    const cx = w / 2;
-    const cy = h / 2;
-    const top = 74;
-    const bottom = h - 48;
-    const card = sel && w >= 768 ? { right: 500, top: h - 440 } : null;
-    const GAP = 70;
-    const off = located
-      .filter((r) => r.d.deviceId !== selected)
-      .map((r) => ({ r, p: m.project([r.d.location!.longitude, r.d.location!.latitude]) }))
-      .filter(({ p }) => p.x < 0 || p.x > w || p.y < 0 || p.y > h)
-      .map((o) => ({ ...o, dist: Math.hypot(o.p.x - cx, o.p.y - cy) }))
-      .sort((x, y) => x.dist - y.dist)
-      .slice(0, 6);
-    const lay = (side: "left" | "right") => {
-      const list = off
-        .filter(({ p }) => (side === "left" ? p.x < cx : p.x >= cx))
-        .map((o) => ({ ...o, y: Math.min(Math.max(o.p.y, top), bottom - GAP) }))
-        .sort((x, y) => x.y - y.y);
-      for (let i = 1; i < list.length; i++) if (list[i]!.y - list[i - 1]!.y < GAP) list[i]!.y = list[i - 1]!.y + GAP;
-      const limit = side === "left" && card ? card.top - GAP : bottom - GAP + 10;
-      return list.filter((o) => o.y <= limit).map((o) => ({ ...o, side }));
+    const offscreen = (p: { x: number; y: number }) => p.x < 0 || p.x > w || p.y < 0 || p.y > h;
+    const project = (r: (typeof located)[number]) =>
+      m.project(layer.current?.displayed(r.d.deviceId) ?? [r.d.location!.longitude, r.d.location!.latitude]);
+    if (!located.some(r => r.d.deviceId !== selected && offscreen(project(r)))) return null;
+    const toggle = (
+      <Button
+        size="sm"
+        variant="secondary"
+        className={cn("absolute bottom-24 right-3 z-[2] gap-1 rounded-full border-0 px-2.5 text-xs shadow-pop", (sheetOpen || sel) && "hidden md:inline-flex")}
+        aria-expanded={nearbyOpen}
+        onClick={() => setNearbyOpen(v => !v)}
+      >
+        <Navigation2 className="!size-3" /> Nearby
+        <ChevronUp className={cn("!size-3", nearbyOpen && "rotate-180")} />
+      </Button>
+    );
+    if (!nearbyOpen || ((sheetOpen || sel) && !window.matchMedia(WIDE).matches)) return toggle;
+    const closest = located
+      .filter(r => r.d.deviceId !== selected)
+      .map(r => ({ r, p: project(r) }))
+      .filter(({ p }) => offscreen(p))
+      .map(o => ({ ...o, dist: Math.hypot(o.p.x - w / 2, o.p.y - h / 2) }))
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, 4);
+    const lay = (left: boolean) => {
+      const limit = sel && detailsOpen && (left || w < 660) ? h - 410 : h - 135;
+      const items = closest.filter(({ p }) => (p.x < w / 2) === left);
+      return edgeRows(items, 66, limit).map(o => ({ ...o, left }));
     };
-    return [...lay("left"), ...lay("right")].map(({ r, p, y, side }) => {
-      const x = side === "left" ? 40 : w - 104;
-      const deg = (Math.atan2(p.x - x, -(p.y - y)) * 180) / Math.PI;
-      const color = STATE_COLORS[r.state];
-      const src = vehiclePictureSrc(r.d.vehicle?.type, pictureState(r.state) ?? "offline");
-      const name = splitName(r.name).main;
-      return (
-        <button
-          key={`near-${r.d.deviceId}`}
-          type="button"
-          onClick={() => focus(r.d.deviceId)}
-          title={`${name}: ${STATE_BADGE[r.state]}. Show on the map`}
-          aria-label={`${name}, ${STATE_BADGE[r.state]}. Show on the map`}
-          className="group absolute z-[1] flex -translate-x-1/2 animate-in cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0"
-          style={{ left: x, top: y }}
-        >
-          <span className="relative grid size-[50px] place-items-center">
-            <span aria-hidden="true" className="absolute inset-[-8px] flex justify-center transition-transform" style={{ transform: `rotate(${deg}deg)` }}>
-              <span className="h-0 w-0 border-x-[6px] border-b-[8px] border-x-transparent" style={{ borderBottomColor: color }} />
-            </span>
-            <span
-              className="grid size-[50px] place-items-center overflow-hidden rounded-full border-[3px] bg-background shadow-pop transition-transform group-hover:scale-110"
-              style={{ borderColor: color, background: `radial-gradient(circle at 50% 35%, var(--color-background) 40%, ${tint(color, 30)} 100%)` }}
+    return (
+      <>
+        {toggle}
+        {[...lay(true), ...lay(false)].map(({ r, p, y, left }) => {
+          const x = left ? 66 : w - CONTROL_SPACE - 56;
+          const deg = Math.atan2(p.x - x, y + 16 - p.y) * 180 / Math.PI;
+          const name = splitName(r.name).main;
+          const status = r.stale ? "No GPS" : r.state === "moving" && r.d.location ? u.fmtSpeed(r.d.location.speedKph) : stateWords(r.d, r.state, STATE_BADGE);
+          return (
+            <button
+              key={r.d.deviceId}
+              type="button"
+              onClick={() => focus(r.d.deviceId)}
+              title={`${name} · ${status}`}
+              aria-label={`${name}, ${status}. Show on the map`}
+              className="absolute z-[1] flex h-8 max-w-[112px] cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-2 text-2xs font-bold text-foreground shadow-card hover:ring-2 hover:ring-primary focus-visible:ring-2 focus-visible:ring-primary"
+              style={{ top: y, ...(left ? { left: 10 } : { right: CONTROL_SPACE }) }}
             >
-              {src ? (
-                // eslint-disable-next-line @next/next/no-img-element -- small static picture from /public
-                <img src={src} alt="" className="w-[40px] object-contain" />
-              ) : (
-                <Truck className="size-5" style={{ color: ink(color) }} aria-hidden="true" />
-              )}
-            </span>
-          </span>
-          <span className="max-w-[112px] truncate rounded-full bg-background px-2 py-0.5 text-2xs font-bold leading-4 text-foreground shadow-card">{name}</span>
-          <span className="-mt-0.5 rounded-full px-1.5 text-3xs font-semibold leading-4" style={{ background: tint(color, 30), color: ink(color) }}>
-            {r.state === "moving" && r.d.location ? u.fmtSpeed(r.d.location.speedKph) : STATE_BADGE[r.state]}
-          </span>
-        </button>
-      );
-    });
+              <span className="grid size-4 shrink-0 place-items-center rounded-full text-white" style={{ background: STATE_COLORS[r.stale ? "offline" : r.state] }}>
+                <Navigation2 aria-hidden="true" className="size-3 fill-current" style={{ transform: `rotate(${deg}deg)` }} />
+              </span>
+              <span className="truncate">{name}</span>
+            </button>
+          );
+        })}
+      </>
+    );
   };
 
   const selAddr = useAddressState(sel?.location ? sel.location.latitude : null, sel?.location ? sel.location.longitude : null, selState === "moving" && addresses);
@@ -1133,8 +1207,34 @@ export function LiveMap({
   const selDriver = sel?.vehicle ? drivers[sel.vehicle.id] : undefined;
   const canStep = located.length > 1 && selIdx >= 0;
   const vehicleHref = sel?.vehicle ? `/vehicles/${sel.vehicle.id}` : null;
-  const vehicleCard = sel && !historyFor && (
-    <div className={cn("absolute inset-x-3 z-[2] bottom-[160px] md:inset-x-auto md:bottom-5 md:left-4 md:w-[468px]", sheetOpen && "hidden md:block")}>
+  const vehicleCard = sel && !historyFor && (!detailsOpen ? (
+    <section
+      aria-label="Selected vehicle"
+      className={cn("absolute inset-x-3 bottom-9 z-[2] flex items-center gap-1 rounded-2xl border border-border bg-background p-2 shadow-pop md:inset-x-auto md:bottom-5 md:left-4 md:w-[380px] md:max-w-[calc(100%-2rem)]", sheetOpen && "hidden md:flex")}
+    >
+      {canStep && <IconButton label="Previous vehicle" size="icon-sm" onClick={() => stepTo(-1)}><ChevronLeft /></IconButton>}
+      <button
+        type="button"
+        aria-expanded={false}
+        title="Show vehicle details"
+        onClick={toggleDetails}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl border-0 bg-transparent p-1 text-left hover:bg-primary-soft"
+      >
+        <VehiclePicture type={sel.vehicle?.type} state={selState} className="h-10 w-12 shrink-0 rounded-lg bg-white" />
+        <span className="grid min-w-0 flex-1">
+          <span className="truncate text-sm font-bold text-foreground">{splitName(deviceLabel(sel)).main}</span>
+          <span className="truncate text-xs font-semibold" style={{ color: ink(STATE_COLORS[selState]) }}>
+            {selStale ? "No GPS" : stateWords(sel, selState, STATE_BADGE)}
+            {!selStale && selState === "moving" && sel.location && ` · ${u.fmtSpeed(sel.location.speedKph)}`}
+          </span>
+        </span>
+        <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
+      </button>
+      {canStep && <IconButton label="Next vehicle" size="icon-sm" onClick={() => stepTo(1)}><ChevronRight /></IconButton>}
+      <IconButton label="Close vehicle details" size="icon-sm" onClick={() => setSelected(null)}><X /></IconButton>
+    </section>
+  ) : (
+    <div className={cn("absolute inset-x-3 z-[2] bottom-9 md:inset-x-auto md:bottom-5 md:left-4 md:w-[468px] md:max-w-[calc(100%-2rem)]", sheetOpen && "hidden md:block")}>
       {/* Previous / next vehicle: round arrows on the card's edges (also ← / → keys and swipe on phones). */}
       {canStep && (
         <>
@@ -1165,13 +1265,16 @@ export function LiveMap({
         <IconButton label="Close vehicle details" size="icon-sm" className="absolute right-2 top-2 z-[1] size-7 bg-background/70 text-muted-foreground hover:bg-background hover:text-foreground" onClick={() => setSelected(null)}>
           <X aria-hidden="true" />
         </IconButton>
+        <IconButton label="Collapse vehicle details" size="icon-sm" className="absolute right-10 top-2 z-[1] size-7 bg-background/70" onClick={toggleDetails}>
+          <ChevronDown />
+        </IconButton>
         {/* Header: opens the vehicle's full page. */}
         {(() => {
           const head = (
             <>
-              <VehiclePicture type={sel.vehicle?.type} state={pictureState(selState)} className="h-12 w-16 shrink-0 rounded-xl bg-background" />
+              <VehiclePicture type={sel.vehicle?.type} state={selState ?? undefined} className="h-12 w-16 shrink-0 rounded-xl bg-background" />
               <span className="grid min-w-0 flex-1 gap-1">
-                <span className="flex min-w-0 items-baseline gap-2 pr-7">
+                <span className="flex min-w-0 items-baseline gap-2 pr-14">
                   <span className="shrink-0 text-[17px] font-extrabold text-primary">{splitName(deviceLabel(sel)).main}</span>
                   {platformAdmin && splitName(deviceLabel(sel)).imei && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{splitName(deviceLabel(sel)).imei}</span>}
                   {selYmm && <span className="truncate text-xs text-muted-foreground">{selYmm}</span>}
@@ -1302,7 +1405,7 @@ export function LiveMap({
           {vehicleHref && (
             <Button asChild size="md" className="min-w-0 flex-1">
               <Link href={vehicleHref}>
-                <Truck /> Vehicle details
+                <Truck /> <span className="max-sm:hidden">Vehicle details</span><span className="sm:hidden">Details</span>
               </Link>
             </Button>
           )}
@@ -1311,11 +1414,12 @@ export function LiveMap({
             variant="secondary"
             className="min-w-0 flex-1"
             onClick={() => {
+              setPanelOpen(true);
               setHistoryFor(sel.deviceId);
               setSheetOpen(true);
             }}
           >
-            <History /> Trip history
+            <History /> <span className="max-sm:hidden">Trip history</span><span className="sm:hidden">History</span>
           </Button>
           <Button
             size="md"
@@ -1326,8 +1430,8 @@ export function LiveMap({
             aria-label={follow ? "Stop following" : "Follow on the map"}
             title={follow ? "Following: click to stop" : "Follow on the map"}
             onClick={() => {
-              if (!follow) focus(sel.deviceId);
-              setFollow((v) => !v);
+              if (follow) setFollow(false);
+              else focus(sel.deviceId, true);
             }}
           >
             <LocateFixed />
@@ -1350,13 +1454,13 @@ export function LiveMap({
         </div>
       )}
     </div>
-  );
+  ));
 
   return (
     <div ref={shellRef} className="absolute inset-0 flex bg-canvas">
-      <div className="relative order-2 min-w-0 flex-1">
+      <div className="relative isolate order-2 mb-11 min-w-0 flex-1 md:mb-0">
         {/* maplibre's CSS sets position:relative on the map element, so size it via a wrapper. */}
-        <div className="absolute inset-0">
+        <div className="absolute inset-0 isolate">
           <div ref={mapDiv} className="h-full w-full" />
         </div>
 
@@ -1372,36 +1476,87 @@ export function LiveMap({
               title={panelOpen ? "Hide list" : "Show list"}
               onClick={() => setPanelOpen((v) => !v)}
             >
-              {panelOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+              {panelOpen ? <PanelLeftClose /> : <><PanelLeftOpen /> {mode === "vehicles" ? `Vehicles (${counts.all})` : "Drivers"}</>}
             </Button>
-            <Button size="md" variant="secondary" className="border-0 shadow-pop" onClick={() => fitFleet(true)} disabled={mode === "vehicles" && counts.all === 0}>
-              <Maximize2 /> Fit all
+            <Button size="md" variant="secondary" className="border-0 shadow-pop" onClick={() => {
+              setFollow(false);
+              setSelected(null);
+              paddedRef.current = false;
+              map?.setPadding({ top: 0, right: 0, bottom: 0, left: 0 });
+              setIs3d(false);
+              if (map && is3d) setBuildings3d(map, false, mapStyle === "dark");
+              fitFleet(true, mode === "vehicles" ? new Set(located.map(r => r.d.deviceId)) : undefined);
+            }} disabled={mode === "vehicles" && !located.length}>
+              <Maximize2 className="hidden sm:block" /> {mode === "vehicles" && (q || groupSet || filter !== "all") ? "Fit results" : "Fit all"}
             </Button>
             <Menu.Root>
               <Menu.Trigger asChild>
                 <Button size="md" variant="secondary" className="border-0 shadow-pop data-[state=open]:bg-primary-soft data-[state=open]:text-primary">
-                  <Layers /> Layers <ChevronDown className="!size-3.5" />
+                  <Layers /> Map settings <ChevronDown className="hidden !size-3.5 sm:block" />
                 </Button>
               </Menu.Trigger>
               <Menu.Portal container={shellRef.current ?? undefined}>
-                <Menu.Content align="start" sideOffset={6} className="z-50 min-w-[220px] animate-in rounded-xl border border-border bg-background p-1.5 shadow-pop">
+                <Menu.Content align="start" sideOffset={6} className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] w-[280px] animate-in overflow-auto rounded-xl border border-border bg-background p-2 shadow-pop">
+                  <div className="xl:hidden">
+                    <Menu.Label className="px-2.5 py-1.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Map style</Menu.Label>
+                    <Menu.RadioGroup value={mapStyle} onValueChange={id => id !== mapStyle && switchStyle(id as MapStyleId)} className="mb-2 grid grid-cols-3 rounded-lg bg-muted p-1">
+                      {styles.map(style => (
+                        <Menu.RadioItem key={style.id} value={style.id} className="cursor-pointer rounded-md py-1.5 text-center text-xs font-semibold outline-none data-[highlighted]:text-primary data-[state=checked]:bg-background data-[state=checked]:text-primary data-[state=checked]:shadow-card">
+                          {style.label}
+                        </Menu.RadioItem>
+                      ))}
+                    </Menu.RadioGroup>
+                  </div>
+                  <Menu.Label className="px-2.5 py-1.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Vehicle icons</Menu.Label>
+                  <Menu.RadioGroup
+                    value={icons.style}
+                    onValueChange={(style) => {
+                      if (style !== "top" && is3d) toggle3d();
+                      preferFlat.current = false;
+                      saveMapIcons({ style: style as typeof icons.style });
+                    }}
+                    className="grid grid-cols-5 gap-1"
+                  >
+                    {([["top", "Live 3D"], ["photo", "Photo"], ["pin", "Pin"], ["circle", "Circle"], ["square", "Square"]] as const).map(([style, title]) => (
+                      <Menu.RadioItem key={style} value={style} onSelect={e => e.preventDefault()} className="flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-transparent py-1.5 text-2xs font-semibold outline-none data-[highlighted]:bg-muted data-[state=checked]:border-primary data-[state=checked]:bg-primary-soft data-[state=checked]:text-primary">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- previews use the local marker assets */}
+                        <img alt="" className="h-8 w-8 object-contain" src={`/fleet-art/map/icons/${iconName("semi", "moving", { ...icons, style })}.png`} />
+                        {title}
+                      </Menu.RadioItem>
+                    ))}
+                  </Menu.RadioGroup>
+                  <Menu.Label className="mt-2 px-2.5 py-1.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Icon size</Menu.Label>
+                  <Menu.RadioGroup value={display.size} onValueChange={size => saveDisplay({ ...overrides, size: size as MapDisplay["size"] })} className="grid grid-cols-3 rounded-lg bg-muted p-1">
+                    {iconSizes.map(size => (
+                      <Menu.RadioItem key={size} value={size} onSelect={e => e.preventDefault()} className="cursor-pointer rounded-md py-1.5 text-center text-xs font-semibold outline-none data-[highlighted]:text-primary data-[state=checked]:bg-background data-[state=checked]:text-primary data-[state=checked]:shadow-card">
+                        {size}
+                      </Menu.RadioItem>
+                    ))}
+                  </Menu.RadioGroup>
+                  <p className="mx-2 mt-1.5 text-xs text-muted-foreground">Auto keeps the fleet compact and enlarges the selected 3D vehicle as you zoom in.</p>
+                  <Menu.Separator className="my-2 h-px bg-border" />
                   <Menu.Label className="px-2.5 pb-1 pt-1.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Show on map</Menu.Label>
                   {(
                     [
-                      ["Vehicle names", showLabels, setShowLabels],
-                      ["Nearby vehicle chips", showNearby, setShowNearby],
-                      ["Group nearby vehicles", clustered, setClustered],
-                      ["Zones", showZones, setShowZones]
+                      ["Vehicle names", "labels"],
+                      ["Group nearby vehicles", "cluster"],
+                      ["Nearby shortcuts", "nearby"],
+                      ["Follow moving vehicles in 3D", "follow"],
+                      ["Zones", "zones"]
                     ] as const
-                  ).map(([label, on, set]) => (
+                  ).map(([label, key]) => (
                     <Menu.CheckboxItem
-                      key={label}
-                      checked={on}
-                      onCheckedChange={(v) => set(v === true)}
+                      key={key}
+                      checked={display[key]}
+                      onCheckedChange={(v) => {
+                        saveDisplay({ ...overrides, [key]: v === true });
+                        if (key === "follow" && !v) setFollow(false);
+                        if (key === "nearby" && !v) setNearbyOpen(false);
+                      }}
                       onSelect={(e) => e.preventDefault()}
                       className="flex cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-muted"
                     >
-                      <span aria-hidden="true" className={cn("grid size-4 place-items-center rounded border", on ? "border-primary bg-primary text-primary-foreground" : "border-input")}>
+                      <span aria-hidden="true" className={cn("grid size-4 place-items-center rounded border", display[key] ? "border-primary bg-primary text-primary-foreground" : "border-input")}>
                         <Menu.ItemIndicator>
                           <Check className="size-3" strokeWidth={3} />
                         </Menu.ItemIndicator>
@@ -1409,12 +1564,25 @@ export function LiveMap({
                       {label}
                     </Menu.CheckboxItem>
                   ))}
+                  <Menu.Separator className="my-2 h-px bg-border" />
+                  <Menu.Item className="cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-semibold text-primary outline-none data-[highlighted]:bg-muted"
+                    onSelect={() => {
+                      saveDisplay({});
+                      resetMapIcons();
+                      if (is3d) toggle3d();
+                      preferFlat.current = false;
+                    }}>
+                    Reset to defaults
+                  </Menu.Item>
                 </Menu.Content>
               </Menu.Portal>
             </Menu.Root>
           </div>
           <div className="flex-1" />
-          <Segmented label="Map style" size="md" solid className="pointer-events-auto p-1 shadow-pop" value={mapStyle} onChange={(id) => id !== mapStyle && switchStyle(id)} options={styles.map((st) => ({ value: st.id, label: st.label }))} />
+          <Segmented label="Map style" size="md" solid className="pointer-events-auto hidden p-1 shadow-pop xl:flex" value={mapStyle} onChange={(id) => id !== mapStyle && switchStyle(id)} options={styles.map((st) => ({ value: st.id, label: st.label }))} />
+          <Button size="md" variant={is3d ? "primary" : "secondary"} className="pointer-events-auto border-0 shadow-pop sm:hidden" aria-label={is3d ? "Switch to 2D view" : "Switch to 3D view"} onClick={toggle3d}>
+            {is3d ? "2D" : "3D"}
+          </Button>
         </div>
 
         {/* Right rail: zoom, north, my location, full screen. */}
@@ -1428,6 +1596,7 @@ export function LiveMap({
             </button>
           </div>
           <button type="button" aria-label="Reset bearing to north" title="Reset bearing to north" className={cn(MAP_BTN, "rounded-lg shadow-pop")} onClick={() => {
+              preferFlat.current = true;
               map?.resetNorthPitch();
               if (is3d) {
                 setIs3d(false);
@@ -1480,21 +1649,21 @@ export function LiveMap({
         data-map-list
         className={cn(
           "absolute inset-x-0 bottom-0 z-[2] flex flex-col rounded-t-xl border-t border-border bg-background shadow-pop transition-[height] duration-200",
-          sheetOpen || historyFor ? "h-[70%]" : "h-[148px]",
+          sheetOpen || historyFor ? "h-[70%]" : "h-11 overflow-hidden",
           "md:relative md:inset-auto md:order-1 md:h-auto md:w-[370px] md:shrink-0 md:rounded-none md:border-r md:border-t-0 md:shadow-none md:transition-none",
           !panelOpen && "md:hidden"
         )}
       >
         <button
           type="button"
-          className="flex shrink-0 cursor-pointer items-center justify-center gap-1 border-0 bg-transparent py-1.5 text-xs text-muted-foreground md:hidden"
+          className="flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1 border-0 bg-transparent py-1.5 text-xs text-muted-foreground md:hidden"
           aria-expanded={sheetOpen}
           onClick={() => setSheetOpen((v) => !v)}
         >
           <ChevronUp className={cn("size-4 transition-transform", sheetOpen && "rotate-180")} aria-hidden="true" />
-          {sheetOpen ? "Hide vehicle list" : "Show vehicle list"}
+          {sheetOpen ? "Hide vehicle list" : mode === "vehicles" ? `Show vehicle list (${counts.all})` : "Show drivers"}
         </button>
-        <div className="flex min-h-0 flex-1 flex-col">{panel}</div>
+        <div className={cn("min-h-0 flex-1 flex-col", sheetOpen || historyFor ? "flex" : "hidden md:flex")}>{panel}</div>
       </aside>
       {sharing && sel?.vehicle && <ShareDialog vehicle={{ id: sel.vehicle.id, name: sel.vehicle.name, hasDevice: true }} onClose={() => setSharing(false)} />}
     </div>
