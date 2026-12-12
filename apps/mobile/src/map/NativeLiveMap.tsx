@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from "react-native";
 import MapView, { AnimatedRegion, Marker, MarkerAnimated, Polyline, type Region } from "react-native-maps";
 import { colors, elevation, isDark, themed } from "@/theme";
@@ -58,8 +58,10 @@ export const NativeLiveMap = forwardRef<
     onReady: () => void;
     onZoom: (zoom: number) => void;
     onUserMove: () => void;
+    /** More markers drawn on the same map (the driver pins in Drivers). */
+    children?: ReactNode;
   }
->(function NativeLiveMap({ vehicles, trails, selectedId, prefs, bottomInset, topInset, initial, globe = false, mapType = "street", bubble, onBounds, onSelect, onMapPress, onReady, onZoom, onUserMove }, ref) {
+>(function NativeLiveMap({ vehicles, trails, selectedId, prefs, bottomInset, topInset, initial, globe = false, mapType = "street", bubble, onBounds, onSelect, onMapPress, onReady, onZoom, onUserMove, children }, ref) {
   const map = useRef<MapView>(null);
   const provider = useNativeProvider();
   const { width, height } = useWindowDimensions();
@@ -259,6 +261,7 @@ export const NativeLiveMap = forwardRef<
           </View>
         </Marker>
       ))}
+      {children}
     </MapView>
   );
 });

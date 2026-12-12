@@ -7,6 +7,13 @@ Update this file when an item closes. "Owner" items need someone with the accoun
 - Drivers' iPhones stop sharing when the app is swiped closed (TRUCK-201 on 9 Dec: last fix 106 km/h, then 5 h silent). The app now schedules a local reminder after highway-speed fixes and keeps pushing it back; if the app dies mid-drive the phone shows it and one tap restarts sharing. See 08-mobile-app.md.
 - Ships with store build 3.1.0.
 
+## App map: vehicles or drivers, and the Drivers list (canvas N10, N11, N12) · 2026-12-12 (PR open; app only, needs a store build)
+- **Map tab**: a Vehicles | Drivers switch beside the search box. The map, rail, search list and card are about one kind at a time. Drivers have their own pins (picture or initials in a ring of their status colour, first name under it; overlapping pins become a numbered circle that opens to just those drivers), rail (driving first), status chips and list. Rules in `apps/mobile/src/map/driverMapModel.ts`; pins, rail and list in `DriverLayer.tsx`; works on Apple / Google Maps (`NativeLiveMap` children) and OpenStreetMap (`ViewAnnotation`).
+- **One card** for the chosen vehicle or driver (`MapPanels.tsx`): low it shows name, status and one line; slid up, one row per fact with at most one button, then the actions. The sheet opens to exactly the height of its rows (`panelStops`), the round map buttons hide when they do not fit (`buttonsFit`), and the map slides so the chosen pin stays in view. Replaces the old card, which showed ignition, motion and the address twice and let the buttons cover the search box.
+- **Drivers list**: picture in a status ring, "On <load>" or "Free" beside the name, Call and Map one under the other; "On a load" and "Free" filters first. Map on a driver opens them in the app's map (Drivers), not another app.
+- Checked on the iPhone simulator on Apple Maps and OpenStreetMap, light mode. Not checked: dark mode on the simulator, Android, a driver with a photo on the map, a live moving driver.
+- Which map an iPhone draws is the platform setting Console → Maps & addresses → iPhone (default OpenStreetMap); not changed here.
+
 ## Loads, documents and team drivers (v3.1) · 2026-12-11 (PR #205, merged and deployed 2026-12-11; app store build not made yet)
 Owner's request of 2026-12-11; app screens approved on the mobile canvas page "6 · NEW for approval". Needs a web deploy (migration 0059, additive) and then a store build 3.1.0. Feature notes: `docs/LOADS_V31.md`.
 
@@ -26,7 +33,7 @@ Owner's request of 2026-12-11; app screens approved on the mobile canvas page "6
 **Website (built and tested 2026-12-11):** Drivers › Loads chips by stage and the new sorts; Team / FCFS / Archived tags on list rows; New load and Edit load dialog with "no appointment (FCFS)" per main stop (Closes time) and "+ Team driver"; a finished load's "Edit details" dialog; Archive / Bring back from the list menu and the load page; Delete only for a load that never started; Service & repairs on the vehicle page (Vehicle paperwork tab); driver photos on the Drivers list and driver page. Playwright: `e2e/loads-v31.spec.ts`.
 
 **Still to do:**
-- App live map: Vehicles | Drivers switch, driver pins, small card that slides up (canvas N11 / N12). App Vehicles filter sheet (N5b); cleaner app load and driver cards with Team / FCFS tags (N1, N1b, N10).
+- App Vehicles filter sheet (N5b); app load cards with Team / FCFS tags (N1, N1b).
 - Extra stops: the FCFS switch is on the first pickup and final delivery in the web dialog; extra stops keep it when set from the app.
 - Load packet PDF and customer tracking page: say "No appointment (FCFS)" with the open hours.
 - Store build 3.1.0 (owner). Must include the simulator fixes below.

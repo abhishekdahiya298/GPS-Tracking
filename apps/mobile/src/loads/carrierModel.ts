@@ -13,7 +13,7 @@ import { durationText } from "../trips/model";
 
 /* ---------- Drivers (F3) ---------- */
 
-export type DriverFilter = "all" | "driving" | "stopped" | "no_load" | "off" | "waiting" | "licence";
+export type DriverFilter = "all" | "on_load" | "driving" | "stopped" | "no_load" | "off" | "waiting" | "licence";
 
 export interface ChipOption<K extends string> {
   key: K;
@@ -57,6 +57,7 @@ export function changeDriverLine(d: Pick<DriverItem, "load" | "request" | "vehic
 
 function driverMatches(d: DriverItem, key: DriverFilter, now: number): boolean {
   if (key === "all") return true;
+  if (key === "on_load") return !!currentLoad(d);
   if (key === "no_load") return d.link.state !== "pending" && !currentLoad(d) && !pendingRequest(d);
   if (key === "licence") return licenceDue(d, new Date(now));
   const st = driverState(d, now).key;
@@ -68,9 +69,11 @@ function driverMatches(d: DriverItem, key: DriverFilter, now: number): boolean {
 
 const DRIVER_CHIPS: { key: DriverFilter; label: string; meaning: Meaning; tone?: ChipTone }[] = [
   { key: "all", label: "All", meaning: "all" },
+  // Who is busy and who can take a load: what a dispatcher looks for first (canvas N10).
+  { key: "on_load", label: "On a load", meaning: "driving", tone: "good" },
+  { key: "no_load", label: "Free", meaning: "no_load", tone: "brand" },
   { key: "driving", label: "Driving", meaning: "driving" },
   { key: "stopped", label: "Stopped", meaning: "stopped" },
-  { key: "no_load", label: "No load", meaning: "no_load" },
   { key: "off", label: "No signal or location off", meaning: "no_signal" },
   { key: "waiting", label: "Waiting for app", meaning: "waiting" },
   { key: "licence", label: "Licence due", meaning: "licence_due", tone: "bad" }
@@ -79,6 +82,14 @@ const DRIVER_CHIPS: { key: DriverFilter; label: string; meaning: Meaning; tone?:
 /** The F3 filter chips with how many drivers each would show; no counts until the list has loaded (never "All 0"). */
 export function driverChips(drivers: DriverItem[] | null | undefined, now = Date.now()): ChipOption<DriverFilter>[] {
   return DRIVER_CHIPS.map((c) => ({ ...c, count: drivers ? drivers.filter((d) => driverMatches(d, c.key, now)).length : undefined }));
+}
+
+/** The word beside a driver's name: "On PO-4460" with their load, "Free" when they can take one, nothing while a request waits. */
+export function loadTag(d: Pick<DriverItem, "load" | "request" | "link">): { label: string; tone: ChipTone; loadId: string | null } | null {
+  const load = currentLoad(d);
+  if (load) return { label: `On ${load.reference}`, tone: "brand", loadId: load.id };
+  if (d.link.state === "pending" || pendingRequest(d)) return null;
+  return { label: "Free", tone: "quiet", loadId: null };
 }
 
 /** Drivers for a chip and a search (name, phone, truck, load #). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine } from "./carrierModel";
+import { carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine, loadTag } from "./carrierModel";
 import type { DriverItem, LoadSummary } from "./model";
 
 const NOW = Date.parse("2026-12-10T17:00:00Z"); // Thu Dec 10, 12:00 PM in Toronto
@@ -58,8 +58,21 @@ describe("driver chips (F3)", () => {
     expect(c.off).toBe(1);
     expect(c.waiting).toBe(1);
     expect(c.licence).toBe(1);
-    // No load: everyone accepted without a load (not the pending invite).
+    // Free: everyone accepted without a load (not the pending invite).
     expect(c.no_load).toBe(2);
+    // On a load: the driver with an accepted load.
+    expect(c.on_load).toBe(list.filter((d) => d.load && d.load.status !== "invited").length);
+  });
+
+  it("orders the chips for a dispatcher: All, On a load, Free, then by movement", () => {
+    expect(driverChips(list, NOW).map((x) => x.label).slice(0, 5)).toEqual(["All", "On a load", "Free", "Driving", "Stopped"]);
+  });
+
+  it("tags a driver with their load, Free, or nothing while a request waits", () => {
+    const withLoad = list.find((d) => d.load && d.load.status !== "invited");
+    if (withLoad) expect(loadTag(withLoad)).toMatchObject({ label: `On ${withLoad.load!.reference}`, loadId: withLoad.load!.id });
+    expect(loadTag(driver({ id: "f" }))).toEqual({ label: "Free", tone: "quiet", loadId: null });
+    expect(loadTag(driver({ id: "p", link: { state: "pending", at: null } }))).toBeNull();
   });
 
   it("filters by chip and searches name, phone, truck and load", () => {

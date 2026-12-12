@@ -44,3 +44,22 @@ export function sheetStops({ areaHeight, insetTop, selected, silent, measuredPee
   const half = Math.min(full, Math.max(peek, silent ? 470 : 440));
   return { hidden, peek, half, full };
 }
+
+/**
+ * Where the sheet stops for the card of one vehicle or one driver (canvas N11 / N12). Low, it
+ * shows the card's top and one summary line; slid up, it is exactly as tall as its rows, so the
+ * map keeps every point of the screen the card does not need. There is no third, taller stop.
+ */
+export function panelStops({ areaHeight, insetTop, hidden, headHeight, peekLine, bodyHeight, bodyFallback }: { areaHeight: number; insetTop: number; hidden: number; /** Handle, hint and the card's top, measured. */ headHeight: number | null; peekLine: number; /** The rows and buttons, measured once slid up. */ bodyHeight: number | null; bodyFallback: number }): Record<SheetSnap, number> {
+  const full = Math.max(360, areaHeight - insetTop - 72);
+  const head = Math.max(96, Math.ceil(headHeight ?? 122));
+  const peek = Math.min(full, head + peekLine + 6);
+  const up = Math.min(full, Math.max(peek + 40, head + Math.ceil(bodyHeight ?? bodyFallback)));
+  return { hidden, peek, half: up, full: up };
+}
+
+/** True when the round map buttons fit between the search box and the sheet (else they are hidden, never on top of either). */
+export function buttonsFit({ areaHeight, sheetHeight, topEdge, buttons = 2, buttonSize = 44, gap = 8, margin = 12 }: { areaHeight: number; sheetHeight: number; /** Bottom of the search box. */ topEdge: number; buttons?: number; buttonSize?: number; gap?: number; margin?: number }): boolean {
+  const stack = buttons * buttonSize + (buttons - 1) * gap;
+  return areaHeight - sheetHeight - margin - stack >= topEdge + margin;
+}

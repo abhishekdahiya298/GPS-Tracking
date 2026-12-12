@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARD_PEEK_FALLBACK, pillDetail, sheetStops, todayDistanceText, updatedLine } from "./cardModel";
+import { CARD_PEEK_FALLBACK, pillDetail, sheetStops, todayDistanceText, updatedLine , buttonsFit, panelStops } from "./cardModel";
 
 describe("selected-vehicle card", () => {
   it("adds the speed to the status pill only while moving", () => {
@@ -44,5 +44,33 @@ describe("selected-vehicle card", () => {
 
   it("keeps the fleet list stops when no vehicle is chosen", () => {
     expect(sheetStops({ areaHeight: 760, insetTop: 47, selected: false, silent: false, measuredPeek: 300, hidden: 30 })).toEqual({ hidden: 30, peek: 114, half: 380, full: 641 });
+  });
+});
+
+describe("the card of one vehicle or driver", () => {
+  const base = { areaHeight: 760, insetTop: 59, hidden: 30, peekLine: 40, bodyFallback: 300 };
+  it("rests on its top and one line, and opens to exactly its rows", () => {
+    const s = panelStops({ ...base, headHeight: 110, bodyHeight: 286 });
+    expect(s.peek).toBe(156);
+    expect(s.half).toBe(396);
+    expect(s.full).toBe(s.half);
+  });
+  it("uses sensible heights before anything is measured", () => {
+    const s = panelStops({ ...base, headHeight: null, bodyHeight: null });
+    expect(s.peek).toBe(168);
+    expect(s.half).toBe(422);
+  });
+  it("never grows past the room under the search box", () => {
+    const s = panelStops({ ...base, areaHeight: 560, headHeight: 110, bodyHeight: 600 });
+    expect(s.half).toBe(560 - 59 - 72);
+    expect(s.peek).toBeLessThan(s.half);
+  });
+});
+
+describe("round map buttons", () => {
+  it("show while they fit between the search box and the sheet", () => {
+    expect(buttonsFit({ areaHeight: 760, sheetHeight: 400, topEdge: 115 })).toBe(true);
+    expect(buttonsFit({ areaHeight: 560, sheetHeight: 412, topEdge: 115 })).toBe(false);
+    expect(buttonsFit({ areaHeight: 760, sheetHeight: 114, topEdge: 115 })).toBe(true);
   });
 });
