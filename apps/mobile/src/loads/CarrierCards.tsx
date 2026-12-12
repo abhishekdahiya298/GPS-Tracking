@@ -9,13 +9,14 @@ import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { memo, useState } from "react";
-import { Linking, Modal, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { Linking, Modal, Pressable, Text, TextInput, View } from "react-native";
 import { InfoChip, StatusPill } from "../components/chips";
+import { TONES } from "../components/chipMeaning";
 import { VehiclePicture } from "../components/kit";
 import type { FleetState } from "../fleet/model";
 import { useAddress } from "../map/useAddress";
 import { colors, elevation, radius, space, themed } from "../theme";
-import { currentLoad, licencePill, loadLine, carrierLoadPill, pendingRequest, whereLine, WHEN_OPTIONS, type When } from "./carrierModel";
+import { currentLoad, licencePill, loadLine, loadTag, carrierLoadPill, pendingRequest, whereLine, WHEN_OPTIONS, type When } from "./carrierModel";
 import { driverMeaning, MEANINGS } from "../components/chipMeaning";
 import { LoadProgress } from "./LoadProgress";
 import { agoText, driverState, isEnded, stopTown, type DriverItem, type LoadSummary, type Tone } from "./model";
@@ -29,23 +30,19 @@ function truckState(d: DriverItem, key: string): FleetState {
   return "stopped";
 }
 
-/** Opens the driver's position: the live map for a truck tracker, the phone's maps app otherwise. */
-export function locate(router: ReturnType<typeof useRouter>, d: Pick<DriverItem, "name" | "where" | "vehicle">): void {
+/** Opens the driver on the live map, in Drivers: their truck's tracker or their phone, whichever says where they are. */
+export function locate(router: ReturnType<typeof useRouter>, d: Pick<DriverItem, "id" | "where">): void {
   if (!d.where) return;
-  if (d.where.source === "tracker" && d.vehicle?.deviceId) {
-    router.navigate({ pathname: "/(tabs)/map", params: { device: d.vehicle.deviceId } });
-    return;
-  }
-  const { latitude: la, longitude: lo } = d.where;
-  const label = encodeURIComponent(d.name);
-  void Linking.openURL(Platform.OS === "ios" ? `maps:?q=${label}&ll=${la},${lo}` : `geo:${la},${lo}?q=${la},${lo}(${label})`);
+  router.navigate({ pathname: "/(tabs)/map", params: { driver: d.id } });
 }
 
-/** A 24 px action icon in a 44 tap area (Call, Locate). */
+/** A round 40 px button in a 44 tap area (Call, Map). */
 export function CardAction({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} hitSlop={2} style={({ pressed }) => [styles.action, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={label}>
-      <Ionicons name={icon} size={24} color={colors.primary} />
+      <View style={styles.actionFace}>
+        <Ionicons name={icon} size={20} color={colors.primary} />
+      </View>
     </Pressable>
   );
 }
@@ -94,19 +91,23 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
   const load = currentLoad(d);
   const request = load ? null : pendingRequest(d);
   const line = load ? loadLine(load) : null;
+  const tag = loadTag(d);
   return (
     <View style={[styles.card, { backgroundColor: wash.bg, borderColor: wash.border }]}>
       <View style={[styles.edge, { backgroundColor: ink4(st.tone) }]} />
-      <Pressable onPress={() => onOpen(d.id)} style={({ pressed }) => [styles.cardBody, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}, ${st.label}`}>
+      <Pressable onPress={() => onOpen(d.id)} style={({ pressed }) => [styles.cardBody, (d.phone || d.where) && styles.withActions, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}, ${st.label}`}>
         <View style={styles.topRow}>
-          {/* The name comes first and gets the width (up to two lines); the pill wraps below it when both don't fit. */}
-          <Avatar name={d.name} size={40} photo={d.photoVersion ? { kind: "driver", driverId: d.id, version: d.photoVersion } : null} />
-          <View style={styles.nameWrap}>
-            <Text style={styles.driverName} numberOfLines={2}>{d.name}</Text>
-            <StatusPill label={label ?? st.label} detail={detail} meaning={meaning} />
+          <Avatar name={d.name} size={44} photo={d.photoVersion ? { kind: "driver", driverId: d.id, version: d.photoVersion } : null} ring={TONES[st.tone].color} />
+          <View style={styles.flex}>
+            <View style={styles.nameRow}>
+              <Text style={styles.driverName} numberOfLines={2}>{d.name}</Text>
+              {tag ? <StatusPill label={tag.label} tone={tag.tone} icon={null} style={styles.tag} /> : null}
+            </View>
+            <View style={styles.statusRow}>
+              <StatusPill label={label ?? st.label} detail={detail} meaning={meaning} />
+              {where?.ago ? <Text style={styles.seen} numberOfLines={1}>{where.ago}</Text> : null}
+            </View>
           </View>
-          {d.phone ? <CardAction icon="call-outline" label={`Call ${d.name}`} onPress={() => void Linking.openURL(`tel:${d.phone}`)} /> : null}
-          {d.where ? <CardAction icon="locate-outline" label={`Locate ${d.name} on the map`} onPress={() => locate(router, d)} /> : null}
         </View>
         <View style={styles.row}>
           {d.vehicle ? (
@@ -146,7 +147,7 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
             <LoadProgress load={load} system={system} text={line.text} after={line.after ? <Text style={[styles.after, { color: line.after.tone === "good" ? colors.success : colors.danger }]}>{` · ${line.after.label}`}</Text> : null} />
           </Pressable>
         ) : null}
-        {where ? <WhereNow text={where.text} ago={where.ago} source={where.source} /> : null}
+        {where ? <WhereNow text={where.text} source={where.source} /> : null}
         {lic ? (
           <Pressable onPress={() => onDocs(d)} style={styles.licHit} accessibilityRole="button" accessibilityLabel={`${lic.label}. Open ${d.name}'s documents`}>
             <StatusPill label={lic.label} tone={lic.tone} meaning={lic.meaning} />
@@ -154,6 +155,13 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
           </Pressable>
         ) : null}
       </Pressable>
+      {/* Call and Map, one under the other at the right edge (canvas N10): always in the same place. */}
+      {d.phone || d.where ? (
+        <View style={styles.actions}>
+          {d.phone ? <CardAction icon="call-outline" label={`Call ${d.name}`} onPress={() => void Linking.openURL(`tel:${d.phone}`)} /> : null}
+          {d.where ? <CardAction icon="map-outline" label={`Show ${d.name} on the map`} onPress={() => locate(router, d)} /> : null}
+        </View>
+      ) : null}
     </View>
   );
 });
@@ -285,13 +293,20 @@ const styles = themed(() => ({
   cardBody: { paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: space.md, gap: space.xs },
   edge: { position: "absolute", left: 0, top: 0, bottom: 0, width: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 24 },
-  topRow: { flexDirection: "row", alignItems: "flex-start", gap: space.xs, minHeight: 24 },
+  topRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 24 },
+  withActions: { paddingRight: space.md + 48 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  statusRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: space.sm, rowGap: 2, marginTop: 2 },
+  tag: { flexShrink: 0 },
+  seen: { fontSize: 12, lineHeight: 16, color: colors.mutedForeground },
+  actions: { position: "absolute", top: space.sm, right: space.sm, gap: 2 },
+  actionFace: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" },
   nameWrap: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, rowGap: 2 },
-  driverName: { maxWidth: "100%", fontSize: 15, lineHeight: 22, fontWeight: "600", color: colors.foreground },
+  driverName: { flexShrink: 1, fontSize: 16, lineHeight: 22, fontWeight: "700", color: colors.foreground },
   route: { fontSize: 13, lineHeight: 18, fontWeight: "600", color: colors.foreground },
   wrapRow: { flexWrap: "wrap", rowGap: space.xs },
   name: { flexShrink: 1, fontSize: 15, lineHeight: 22, fontWeight: "600", color: colors.foreground },
-  action: { width: 44, height: 44, marginVertical: -10, alignItems: "center", justifyContent: "center" },
+  action: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   loadText: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 18, color: colors.foreground },
   bold: { fontWeight: "700" },
   semi: { fontWeight: "600" },

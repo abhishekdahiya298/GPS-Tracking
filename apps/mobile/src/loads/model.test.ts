@@ -103,14 +103,16 @@ describe("filters and counts", () => {
 
 describe("stop times", () => {
   it("joins arrival and departure", () => {
-    // Today (UTC), so the times show without a weekday.
-    const day = new Date().toISOString().slice(0, 10);
+    // A fixed "today" at 3 PM UTC, the same day in Toronto, so the times show without a weekday
+    // whatever hour the tests run (with the real clock this failed between midnight and 5 AM UTC).
+    const day = "2026-12-10";
+    const today = new Date(`${day}T15:00:00Z`);
     const ev = [
       { type: "arrived_pickup", at: `${day}T14:02:00Z`, actorName: null, latitude: null, longitude: null },
       { type: "departed_pickup", at: `${day}T14:48:00Z`, actorName: null, latitude: null, longitude: null }
     ];
-    expect(stopTimes(ev, "pickup", "UTC")).toBe("Arrived 2:02 PM UTC · Left 2:48 PM UTC");
-    expect(stopTimes(ev, "pickup", "America/Toronto")).toMatch(/^Arrived 9:02 AM E[SD]T · Left 9:48 AM E[SD]T$/);
+    expect(stopTimes(ev, "pickup", "UTC", today)).toBe("Arrived 2:02 PM UTC · Left 2:48 PM UTC");
+    expect(stopTimes(ev, "pickup", "America/Toronto", today)).toMatch(/^Arrived 9:02 AM E[SD]T · Left 9:48 AM E[SD]T$/);
     // Another day at the stop: the day is named too.
     expect(stopTimes(ev, "pickup", "America/Toronto", new Date(Date.parse(`${day}T14:02:00Z`) + 3 * 86_400_000))).toMatch(/^Arrived \w{3}, \w{3} \d{1,2} · 9:02 AM E[SD]T · Left/);
     expect(stopTimes(ev, "delivery", "UTC")).toBeNull();
