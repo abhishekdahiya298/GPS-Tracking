@@ -98,6 +98,12 @@ describe("grouping pins that overlap", () => {
     const far = clusterPins([toronto, nextDoor, montreal], 6, null);
     expect(far.groups).toHaveLength(1);
     expect(far.groups[0]!.count).toBe(2);
+    // Tapping the circle shows just its two drivers.
+    const [w, so, e, n] = far.groups[0]!.bounds;
+    expect(w).toBeLessThanOrEqual(-79.381);
+    expect(e).toBeGreaterThanOrEqual(-79.38);
+    expect(so).toBeLessThanOrEqual(43.65);
+    expect(n).toBeGreaterThanOrEqual(43.651);
     expect(far.singles.map((p) => p.id)).toEqual(["m"]);
     const near = clusterPins([toronto, nextDoor, montreal], 17, null);
     expect(near.groups).toHaveLength(0);
@@ -108,6 +114,16 @@ describe("grouping pins that overlap", () => {
     const r = clusterPins([toronto, nextDoor, montreal], 6, "n");
     expect(r.groups).toHaveLength(0);
     expect(r.singles.map((p) => p.id).sort()).toEqual(["m", "n", "t"]);
+  });
+
+  it("groups pins that overlap even across a grid line", () => {
+    // Two pins 20 points apart at zoom 10, whatever grid they would fall in.
+    const a = { id: "a", lat: 43.65, lng: -79.4 };
+    const b = { id: "b", lat: 43.65, lng: -79.4 + (20 / (256 * 2 ** 10)) * 360 };
+    expect(clusterPins([a, b], 10, null).groups).toHaveLength(1);
+    // 80 points apart: two pins.
+    const c = { id: "c", lat: 43.65, lng: -79.4 + (80 / (256 * 2 ** 10)) * 360 };
+    expect(clusterPins([a, c], 10, null).groups).toHaveLength(0);
   });
 
   it("does not group before the zoom is known", () => {

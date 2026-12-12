@@ -233,7 +233,9 @@ export function DriverListSheet({ visible, drivers, filter, onFilter, now, fmtSp
         <View style={styles.sheetSearch}>
           <SearchBox value={search} onChangeText={setSearch} placeholder="Search name, phone or truck" label="Search drivers" />
         </View>
-        <FilterChipRow label="Show drivers" options={chips} value={filter} onChange={onFilter} />
+        <View>
+          <FilterChipRow label="Show drivers" options={chips} value={filter} onChange={onFilter} style={styles.sheetChips} />
+        </View>
         <FlatList
           data={rows}
           keyExtractor={(d) => d.id}
@@ -279,5 +281,6 @@ const styles = themed(() => ({
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: space.lg, paddingRight: space.sm, paddingTop: space.md },
   sheetClose: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   sheetSearch: { paddingHorizontal: space.lg, paddingVertical: space.sm },
+  sheetChips: { paddingHorizontal: space.lg, paddingBottom: space.sm },
   emptyList: { flexGrow: 1 }
 }));

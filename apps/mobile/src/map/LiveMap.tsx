@@ -27,7 +27,7 @@ import { RAIL_WIDTH, VehicleRail } from "./VehicleRail";
 import { useIconPrefs } from "./iconPrefs";
 import { useAddress } from "./useAddress";
 import { iconPrefix } from "./model";
-import { pillDetail, sheetStops, todayDistanceText, updatedLine } from "./cardModel";
+import { pillDetail, sheetStops, updatedLine } from "./cardModel";
 import { useTodayDistance } from "./useTodayDistance";
 import { displayPhone } from "@rio-gps/core/phone";
 import { Avatar } from "@/components/Avatar";
@@ -54,6 +54,9 @@ import { useGlide } from "./useGlide";
 
 // Left: room for the vehicle rail (F9).
 const FIT_PADDING = { top: 190, right: 50, bottom: 240, left: 50 + 64 };
+// The phone's own map already keeps its content clear of the search box and the sheet (its map
+// padding), so "show all" only needs room for the rail and the pins themselves.
+const NATIVE_FIT_PADDING = { top: 56, right: 56, bottom: 48, left: 50 + 64 };
 const FOLLOW_ZOOM = FOCUS_ZOOM;
 const STYLE_KEY = "rio.map-style";
 const MAP_TYPE_KEY = "rio.map-type";
@@ -81,6 +84,7 @@ export default function LiveMap() {
   const fmt = useMemo(() => dateFormatter(timeZone, timeFormat), [timeZone, timeFormat]);
   const now = useNow();
   const camera = useRef<CameraRef>(null);
+  const fitPad = useRef(FIT_PADDING);
   const source = useRef<GeoJSONSourceRef>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Vehicles or drivers: the map, the rail, the search and the card are about one of them at a time.
@@ -158,6 +162,7 @@ export default function LiveMap() {
   const visible = useMemo(() => (filter === "all" ? devices : selectDevices(devices, filter, "")), [devices, filter]);
   const prefs = useIconPrefs();
   const engine = useMapEngine();
+  fitPad.current = engine === "native" ? NATIVE_FIT_PADDING : FIT_PADDING;
   // Google Maps on iPhone (Google package) has no Apple 3D Earth: it uses the drawn globe intro instead.
   const nativeProvider = useNativeProvider();
   const images = useMemo(() => iconImages(iconPrefix(prefs)), [prefs]);
@@ -216,7 +221,7 @@ export default function LiveMap() {
 
   const fitAll = useCallback(() => {
     const bounds = mode === "drivers" ? pinBounds(pins) : boundsOf(visible);
-    if (bounds) camera.current?.fitBounds(bounds, { padding: FIT_PADDING, duration: 600 });
+    if (bounds) camera.current?.fitBounds(bounds, { padding: fitPad.current, duration: 600 });
   }, [visible, mode, pins]);
 
   // Switching between vehicles and drivers closes any card and shows all of the new kind.
@@ -228,7 +233,7 @@ export default function LiveMap() {
       setFollowing(false);
       setStyleMenu(false);
       const bounds = next === "drivers" ? pinBounds(driverPins(drivers, Date.now())) : boundsOf(devicesNow.current);
-      if (bounds) camera.current?.fitBounds(bounds, { padding: FIT_PADDING, duration: 600 });
+      if (bounds) camera.current?.fitBounds(bounds, { padding: fitPad.current, duration: 600 });
     },
     [drivers]
   );
@@ -312,8 +317,9 @@ export default function LiveMap() {
     },
     [drivers, focusPad]
   );
+  // A numbered circle: zoom to just the drivers in it, so they come apart in one tap.
   const openGroup = useCallback((g: PinGroup) => {
-    camera.current?.easeTo({ center: [g.lng, g.lat], zoom: Math.min(17, (zoomNow.current ?? 8) + 2), duration: 500 });
+    camera.current?.fitBounds(g.bounds, { padding: fitPad.current, duration: 500 });
   }, []);
   useEffect(() => {
     if (!mapReady || !params.driver) return;
@@ -418,6 +424,17 @@ export default function LiveMap() {
   const showButtons = buttonsFit({ areaHeight, sheetHeight: cardHeight, topEdge });
   const railRoom = areaHeight - cardHeight - space.md - (topEdge + space.sm) >= 120;
   const where = address?.label ?? address?.line1 ?? null;
+  // The card was slid open or shut over the chosen vehicle or driver: once it has settled, slide
+  // the map so they stay in the part of the map that is still showing.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current === open) return;
+    wasOpen.current = open;
+    if (!chosen || lng === undefined || lat === undefined) return;
+    const t = setTimeout(() => camera.current?.easeTo({ center: [lng, lat], duration: 350, padding: focusPad() }), 320);
+    return () => clearTimeout(t);
+    // Runs when the card moves; `chosen`, `lng` and `lat` are read as they are at that moment.
+  }, [open, chosen, lng, lat, focusPad]);
 
   return (
     <View style={styles.wrap} onLayout={(e) => {
@@ -735,7 +752,9 @@ export default function LiveMap() {
                   <Text style={styles.fleetTitle}>{driversData.data ? driversTitle(drivers.length) : "Drivers"}</Text>
                   {driversData.data ? <Text style={styles.fleetSub}>{dChips.find((c) => c.key === "driving")?.count ?? 0} driving</Text> : null}
                 </View>
-                <FilterChipRow label="Show drivers" options={dChips} value={driverFilter} onChange={setDriverFilter} style={styles.driverChips} />
+                <View style={styles.driverChipsWrap}>
+                  <FilterChipRow label="Show drivers" options={dChips} value={driverFilter} onChange={setDriverFilter} style={styles.driverChips} />
+                </View>
               </View>
             ) : (
               <View style={styles.sheetHead}>
@@ -779,7 +798,7 @@ export default function LiveMap() {
                     action={{ icon: "chevron-forward", label: "Open", a11y: `Open load ${vehicleDriver.load.reference}`, onPress: () => router.push({ pathname: "/load/[id]", params: { id: vehicleDriver.load!.id } }) }}
                   />
                 ) : null}
-                {todayDistanceText(todayKm, (km) => units.fmtDist(km)) ? <PanelRow icon="time-outline" label="Today" value={todayDistanceText(todayKm, (km) => units.fmtDist(km))!} /> : null}
+                {todayKm != null && Number.isFinite(todayKm) && todayKm >= 0 ? <PanelRow icon="time-outline" label="Today" value={`${units.fmtDist(todayKm)} driven`} /> : null}
                 <PanelRow icon="location-outline" label={silent ? "Last known location" : "Location"} value={where ?? coordsText(selected) ?? "No position yet"} valueLines={2} last />
                 <PanelActions
                   main={{ icon: following ? "navigate" : "navigate-outline", label: following ? "Following" : "Follow", onPress: toggleFollow, disabled: !!silent || !selectedAt, selected: following }}
@@ -920,7 +939,8 @@ const styles = themed(() => ({
   sheetHead: { paddingHorizontal: 14, paddingBottom: space.sm, gap: space.sm },
   panelBody: { paddingHorizontal: 14, paddingBottom: space.md },
   headPicture: { width: 62, height: 46, alignItems: "center", justifyContent: "center" },
-  driverChips: { marginHorizontal: -14 },
+  driverChipsWrap: { marginHorizontal: -14 },
+  driverChips: { paddingHorizontal: 14, paddingBottom: 6 },
   fleetHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2 },
   fleetTitle: { fontSize: 20, lineHeight: 26, fontWeight: "700", color: colors.foreground },
   fleetSub: { ...type.small, color: colors.success, fontWeight: "600" },

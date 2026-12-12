@@ -78,32 +78,37 @@ export interface PinGroup {
   lat: number;
   lng: number;
   count: number;
+  /** [west, south, east, north] around its drivers: where the map goes when the circle is tapped. */
+  bounds: [number, number, number, number];
 }
 
 /**
  * Pins that would sit on top of each other at this zoom become one numbered circle (tap it to
  * zoom in until they separate). The chosen driver always keeps their own pin.
- * `cellPt` is about one pin with its name tag.
+ * `reachPt` is about the width of one pin with its name tag: closer than that, two pins overlap.
  */
-export function clusterPins<T extends Pick<DriverPin, "id" | "lat" | "lng">>(pins: readonly T[], zoom: number | null, selectedId: string | null, cellPt = 56): { singles: T[]; groups: PinGroup[] } {
+export function clusterPins<T extends Pick<DriverPin, "id" | "lat" | "lng">>(pins: readonly T[], zoom: number | null, selectedId: string | null, reachPt = 48): { singles: T[]; groups: PinGroup[] } {
   if (zoom == null || !Number.isFinite(zoom) || pins.length < 2) return { singles: [...pins], groups: [] };
-  const cells = new Map<string, T[]>();
   const singles: T[] = [];
+  const heaps: { x: number; y: number; items: T[] }[] = [];
   for (const p of pins) {
     if (p.id === selectedId) {
       singles.push(p);
       continue;
     }
     const [x, y] = worldPoint(p.lat, p.lng, zoom);
-    const k = `${Math.floor(x / cellPt)}:${Math.floor(y / cellPt)}`;
-    const list = cells.get(k);
-    if (list) list.push(p);
-    else cells.set(k, [p]);
+    // Join the first heap within reach (measured from its middle), else start one.
+    const near = heaps.find((h) => Math.hypot(h.x - x, h.y - y) < reachPt);
+    if (near) {
+      near.items.push(p);
+      near.x += (x - near.x) / near.items.length;
+      near.y += (y - near.y) / near.items.length;
+    } else heaps.push({ x, y, items: [p] });
   }
   const groups: PinGroup[] = [];
-  for (const [k, list] of cells) {
-    if (list.length === 1) singles.push(list[0]!);
-    else groups.push({ key: `g${k}`, lat: list.reduce((t, p) => t + p.lat, 0) / list.length, lng: list.reduce((t, p) => t + p.lng, 0) / list.length, count: list.length });
+  for (const h of heaps) {
+    if (h.items.length === 1) singles.push(h.items[0]!);
+    else groups.push({ key: `g${h.items.map((p) => p.id).sort().join("+")}`, lat: h.items.reduce((t, p) => t + p.lat, 0) / h.items.length, lng: h.items.reduce((t, p) => t + p.lng, 0) / h.items.length, count: h.items.length, bounds: pinBounds(h.items, 0.01)! });
   }
   return { singles, groups };
 }

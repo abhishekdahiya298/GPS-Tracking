@@ -5,7 +5,7 @@
  * The card rests low (name, status and one summary line) so the map stays big; slid up it shows
  * one row per fact, each with at most one button. Nothing is said twice.
  */
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { PressableScale } from "../components/motion";
@@ -17,9 +17,9 @@ type IconName = keyof typeof Ionicons.glyphMap;
 
 /* ---------- Vehicles | Drivers ---------- */
 
-const MODES: ReadonlyArray<{ value: MapMode; icon: IconName; label: string }> = [
-  { value: "vehicles", icon: "bus-outline", label: "Vehicles" },
-  { value: "drivers", icon: "people-outline", label: "Drivers" }
+const MODES: ReadonlyArray<{ value: MapMode; label: string }> = [
+  { value: "vehicles", label: "Vehicles" },
+  { value: "drivers", label: "Drivers" }
 ];
 
 /** Two icon buttons beside the search box: the map shows vehicles or drivers, never both. */
@@ -42,7 +42,7 @@ export function ModeSwitch({ value, onChange }: { value: MapMode; onChange: (m: 
             accessibilityState={{ selected: on }}
             accessibilityLabel={m.label}
           >
-            <Ionicons name={m.icon} size={20} color={on ? colors.primaryForeground : colors.foreground} />
+            {m.value === "vehicles" ? <MaterialCommunityIcons name="truck-outline" size={22} color={on ? colors.primaryForeground : colors.foreground} /> : <Ionicons name="people-outline" size={20} color={on ? colors.primaryForeground : colors.foreground} />}
           </Pressable>
         );
       })}
@@ -131,14 +131,14 @@ export interface PanelAction {
 export function PanelActions({ main, items }: { main: PanelAction & { selected?: boolean }; items: PanelAction[] }) {
   return (
     <View style={styles.actions}>
-      <PressableScale onPress={main.onPress} disabled={main.disabled} scaleTo={0.96} style={[styles.actionMain, main.disabled && styles.off]} accessibilityRole="button" accessibilityState={{ selected: !!main.selected, disabled: !!main.disabled }} accessibilityLabel={main.label}>
+      <PressableScale onPress={main.onPress} disabled={main.disabled} scaleTo={0.96} outerStyle={styles.grow} style={[styles.actionMain, main.disabled && styles.off]} accessibilityRole="button" accessibilityState={{ selected: !!main.selected, disabled: !!main.disabled }} accessibilityLabel={main.label}>
         <Ionicons name={main.icon} size={18} color={colors.primaryForeground} />
         <Text style={styles.actionMainText} numberOfLines={1}>
           {main.label}
         </Text>
       </PressableScale>
       {items.map((a) => (
-        <PressableScale key={a.label} onPress={a.onPress} disabled={a.disabled} scaleTo={0.96} style={[styles.action, a.disabled && styles.off]} accessibilityRole="button" accessibilityState={{ disabled: !!a.disabled }} accessibilityLabel={a.label}>
+        <PressableScale key={a.label} onPress={a.onPress} disabled={a.disabled} scaleTo={0.96} outerStyle={styles.grow} style={[styles.action, a.disabled && styles.off]} accessibilityRole="button" accessibilityState={{ disabled: !!a.disabled }} accessibilityLabel={a.label}>
           <Ionicons name={a.icon} size={17} color={colors.foreground} />
           <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
             {a.label}
@@ -188,9 +188,10 @@ const styles = themed(() => ({
   rowBtn: { flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingHorizontal: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.background },
   rowBtnText: { fontSize: 13.5, fontWeight: "700", color: colors.foreground },
   actions: { flexDirection: "row", gap: 6, paddingTop: space.md },
-  actionMain: { flex: 1.25, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: size.controlSm, borderRadius: radius.lg, backgroundColor: colors.primary },
+  grow: { flex: 1, minWidth: 0 },
+  actionMain: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: size.controlSm, borderRadius: radius.lg, backgroundColor: colors.primary },
   actionMainText: { fontSize: 14.5, fontWeight: "700", color: colors.primaryForeground },
-  action: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, height: size.controlSm, paddingHorizontal: 4, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.background },
+  action: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, height: size.controlSm, paddingHorizontal: 4, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.background },
   actionText: { flexShrink: 1, fontSize: 13.5, fontWeight: "700", color: colors.foreground },
   off: { opacity: 0.45 },
   note: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.xl, marginTop: space.sm },

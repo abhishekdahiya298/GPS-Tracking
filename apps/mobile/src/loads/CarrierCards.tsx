@@ -10,7 +10,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { memo, useState } from "react";
 import { Linking, Modal, Pressable, Text, TextInput, View } from "react-native";
-import { InfoChip, StatusPill } from "../components/chips";
+import { InfoChip, StatusPill, toneColors } from "../components/chips";
 import { TONES } from "../components/chipMeaning";
 import { VehiclePicture } from "../components/kit";
 import type { FleetState } from "../fleet/model";
@@ -101,7 +101,11 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
           <View style={styles.flex}>
             <View style={styles.nameRow}>
               <Text style={styles.driverName} numberOfLines={2}>{d.name}</Text>
-              {tag ? <StatusPill label={tag.label} tone={tag.tone} icon={null} style={styles.tag} /> : null}
+              {tag ? (
+                <View style={[styles.tag, { backgroundColor: toneColors(tag.tone).bg }]}>
+                  <Text style={[styles.tagText, { color: toneColors(tag.tone).fg }]} numberOfLines={1}>{tag.label}</Text>
+                </View>
+              ) : null}
             </View>
             <View style={styles.statusRow}>
               <StatusPill label={label ?? st.label} detail={detail} meaning={meaning} />
@@ -132,7 +136,8 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
             <Text style={[styles.loadText, styles.muted]} numberOfLines={1}>{d.link.at ? `Request sent ${agoText(d.link.at, now)}` : "Request sent"}</Text>
           ) : (
             <>
-              <Text style={[styles.loadText, styles.muted]} numberOfLines={1}>No load</Text>
+              {/* "Free" is already beside the name. */}
+              <View style={styles.flex} />
               {canWrite ? (
                 <Pressable onPress={() => onNewLoad(d.id)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }} style={({ pressed }) => [styles.smallBtn, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`New load for ${d.name}`}>
                   <Ionicons name="add" size={16} color={colors.primary} />
@@ -149,7 +154,7 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
         ) : null}
         {where ? <WhereNow text={where.text} source={where.source} /> : null}
         {lic ? (
-          <Pressable onPress={() => onDocs(d)} style={styles.licHit} accessibilityRole="button" accessibilityLabel={`${lic.label}. Open ${d.name}'s documents`}>
+          <Pressable onPress={() => onDocs(d)} hitSlop={6} style={styles.licHit} accessibilityRole="button" accessibilityLabel={`${lic.label}. Open ${d.name}'s documents`}>
             <StatusPill label={lic.label} tone={lic.tone} meaning={lic.meaning} />
             <Ionicons name="chevron-forward" size={14} color={colors.mutedForeground} />
           </Pressable>
@@ -297,7 +302,8 @@ const styles = themed(() => ({
   withActions: { paddingRight: space.md + 48 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   statusRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: space.sm, rowGap: 2, marginTop: 2 },
-  tag: { flexShrink: 0 },
+  tag: { flexShrink: 0, height: 22, paddingHorizontal: 8, borderRadius: 11, justifyContent: "center" },
+  tagText: { fontSize: 12, lineHeight: 16, fontWeight: "700" },
   seen: { fontSize: 12, lineHeight: 16, color: colors.mutedForeground },
   actions: { position: "absolute", top: space.sm, right: space.sm, gap: 2 },
   actionFace: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" },
@@ -317,7 +323,7 @@ const styles = themed(() => ({
   whereIcon: { paddingTop: 2 },
   whereText: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 18, color: colors.foreground },
   ago: { color: colors.mutedForeground },
-  licHit: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", minHeight: 44, marginVertical: -10 },
+  licHit: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", minHeight: 32, marginTop: 2 },
   smallBtn: { flexDirection: "row", alignItems: "center", gap: 2, height: 32, paddingHorizontal: space.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   smallBtnText: { fontSize: 13, lineHeight: 18, fontWeight: "700", color: colors.primary },
   person: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "55%" },
