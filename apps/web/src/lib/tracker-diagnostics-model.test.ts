@@ -262,6 +262,7 @@ describe("why a tracker went silent (real cases, 9 Dec 2026)", () => {
     expect(c.detail).toContain("14 sessions");
     expect(c.detail).toContain("stuck");
     expect(c.action).toContain("cpureset");
+    expect(c.action).toContain("ONE space");
   });
 
   it("TRUCK-205: truck battery ran flat and died", () => {

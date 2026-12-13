@@ -13,12 +13,12 @@ Trailer wiring: tracker on the 7-way connector, **blue pin (auxiliary/ABS)**, wh
 
 ## SIM cards
 
-Hologram, pay as you go: $1/SIM/month + $0.03/MB, APN `hologram`, no auth. Hologram SIMs count as roaming on every carrier, so tracker configs set the same values for Home and Roaming. RIO syncs SIMs and daily usage read-only (`HOLOGRAM_API_KEY`, `HOLOGRAM_ORG_ID`) and shows cost per tracker. SMS config does **not** work on FTM880 via Hologram; it does work on Kingwo. Data per truck: ~2.5 MB per driving day on fast-record configs, ~0.3–0.8 MB on the low-data configs.
+Hologram, pay as you go: $1/SIM/month + $0.03/MB, APN `hologram`, no auth. Hologram SIMs count as roaming on every carrier, so tracker configs set the same values for Home and Roaming. RIO syncs SIMs and daily usage read-only (`HOLOGRAM_API_KEY`, `HOLOGRAM_ORG_ID`) and shows cost per tracker. SMS commands to Teltonika FTM units need the format `<password> <command>`: with no SMS password set, exactly **one** leading space (` cpureset`). Two leading spaces are ignored; that is why SMS "did not work" on FTM units until 2026-12-13. Kingwo takes its own SMS format. Data per truck: ~2.5 MB per driving day on fast-record configs, ~0.3–0.8 MB on the low-data configs.
 
 ## Teltonika FOTA WEB
 
 - https://fota.teltonika.lt, company **Rio GPS** (Basic level). Device groups **Trucks** (287346) and **Trailers** (287347).
-- Remote config: Files → upload `.cfg` → Create task "Upload configuration" for selected devices. The device applies it at its next FOTA check-in. Force it now with `web_connect` (console → tracker diagnostics → "Install FOTA task now", or SMS `  web_connect` with two leading spaces).
+- Remote config: Files → upload `.cfg` → Create task "Upload configuration" for selected devices. The device applies it at its next FOTA check-in. Force it now with `web_connect` (console → tracker diagnostics → "Install FOTA task now", or SMS ` web_connect` with ONE leading space).
 - Firmware: task type "Upload Firmware Bundle Container", file `FTx.Ver.3.7.3.tpack`. Needs ≥ 3.7.0-rc.22, so FTM880s (2.1.4) cannot use it; ask Teltonika for the FTM880 path.
 
 ## Standard config files (owner's laptop Downloads and FOTA Files)
@@ -67,4 +67,5 @@ FOTA also holds about 16 "Inactive" FTM164s in stock (never connected) with pend
 - **Parked unit reports every 4 h with GPS off** → normal sleep on v2 configs ("Asleep, parked").
 - **Trailer at 0 V** → unhooked (normal). **Truck below 6 V** → power cut; 6–11.8 V → weak truck battery.
 - **Silent** → no power and empty battery, no SIM, or a bad config (check Hologram sessions: tiny keep-alive traffic only = no server set).
-- Commands go through Traccar over GPRS (Codec 12); SMS replies from FTM units are unreliable.
+- Commands go through Traccar over GPRS (Codec 12) while the tracker is connected. When it is not, use SMS from Hologram (Manage SIM → Send message to SIM) with one leading space; no SMS reply has ever come back through Hologram, so judge by the result (new data session, reports in RIO).
+- **Stuck tracker** (driving, full power, then silent; SIM shows sessions with 0 B): SMS ` cpureset`. If the SMS shows no "delivered" event, pause and resume the SIM in Hologram first so the modem re-attaches, then send again. The tracker keeps recording while stuck and uploads the backlog after the restart (TRUCK-203, 13 Dec 2026: 23 h silent, 2,798 reports uploaded).

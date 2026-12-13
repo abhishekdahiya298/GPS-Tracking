@@ -302,7 +302,7 @@ export function silenceCause(input: DiagnoseInput): { level: Level; detail: stri
     return {
       level: "bad",
       detail: `${what} Its SIM is still connecting to the mobile network (${sim.sessions} session${sim.sessions === 1 ? "" : "s"} since${sim.network ? `, last on ${sim.network}` : ""}) but has sent ${sim.bytes === 0 ? "no data at all" : "almost no data"}: the tracker is switched on and stuck.`,
-      action: "Restart it by SMS from the SIM provider: send “cpureset” (with the SMS login and password in front if the settings file has them, otherwise two spaces). Pulling the fuse does not restart it: it has its own battery."
+      action: "Restart it by SMS from the SIM provider: send “ cpureset” with ONE space in front (or the SMS password, a space, then cpureset, if the settings file has a password). Two spaces do not work. It reconnects in about a minute and uploads the positions it stored. Pulling the fuse does not restart it: it has its own battery."
     };
   if (sim && sim.sessions > 0)
     return {
