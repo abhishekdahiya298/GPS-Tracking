@@ -93,6 +93,13 @@ If both machines have commits and the fast-forward fails, keep both histories. F
 
 Stacked PRs are fine for big work (the Nov 29 steps 3.1–3.6 were stacked, then merged as one PR #83).
 
+### One working folder (from 2026-12-13)
+
+- Keep **one** project folder per computer (`~/Projects/rio/GPS-Tracking`), and start every change from the latest `main`: `git fetch && git switch -c feat/<thing> origin/main`. Commit often to that branch, open the PR, merge, then `git switch --detach origin/main` (or pull) before the next change. A branch lives hours or a few days, not a week.
+- **Never leave work uncommitted for long.** If you must switch, commit to the branch ("WIP" is fine) or stash. On 2026-12-13 a week of uncommitted work on an old branch nearly undid newer work on `main` when it was copied into a branch; it is kept on `backup/local-work-2026-12-13`.
+- A **second folder** (git worktree) only while two things truly run at once, and remove it after. Codex keeps its own copies under `~/.codex/worktrees/`; `main` can be checked out in only one of them, so the project folder sits on `origin/main` detached between changes.
+- Store-build launch configs (iPhone TestFlight, Android .aab) run in the project folder and **stop unless it is clean and exactly on `origin/main`**, so a store build is always what was merged. `.vscode/launch.json` is excluded locally (`.git/info/exclude`), so the configs survive branch switches.
+
 ## Coding conventions
 
 - TypeScript strict. Zod for every input. Server-only modules import `server-only`.
