@@ -114,6 +114,20 @@ export function currentLoad(loads: DriverLoad[]): DriverLoad | null {
   return null;
 }
 
+/** How often the phone shares: "load" while the driver has a load, "idle" between loads (saves battery). */
+export type TrackingPace = "load" | "idle";
+export const trackingPace = (loads: DriverLoad[] | null): TrackingPace => (loads && !currentLoad(loads) ? "idle" : "load");
+
+/**
+ * Location settings for a pace. On a load: a fix every 50 m or every minute. Between loads: every
+ * 500 m or 5 minutes at city-block accuracy. Android can also report on time alone, so between
+ * loads a parked phone still checks in every 5 minutes; an iPhone only reports when it moves.
+ */
+export function paceSettings(pace: TrackingPace, android: boolean) {
+  if (pace === "load") return { precise: true, distanceM: 50, everyMs: 60_000, batchMs: 60_000, batchM: 200 };
+  return { precise: false, distanceM: android ? 0 : 500, everyMs: 300_000, batchMs: 300_000, batchM: 1_000 };
+}
+
 /** Plain words for a load's stage, and which stop comes next. */
 export function loadStage(status: string): { label: string; tone: "brand" | "warning" | "success" | "neutral"; next: "pickup" | "delivery" | null } {
   // One colour rule for every list (U1): green = on the way, blue = at a stop, amber = waiting, grey = done.

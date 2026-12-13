@@ -70,7 +70,7 @@ export function PasteImportDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
-      <DialogContent title={title} description={description} className="max-w-2xl">
+      <DialogContent size="lg" title={title} description={description}>
         {result ? (
           <div className="grid gap-4">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

@@ -67,7 +67,7 @@ export function DevicesView({ data, query, can, supportEmail = "support@riogps.c
       {
         id: "device",
         header: "Device",
-        meta: { sortKey: "name" } satisfies ColumnMeta,
+        meta: { sortKey: "name", width: "30%" } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => (
           <IconCell
             icon={Cpu}
@@ -77,11 +77,11 @@ export function DevicesView({ data, query, can, supportEmail = "support@riogps.c
           />
         )
       },
-      { id: "status", header: "Status", meta: { sortKey: "state" } satisfies ColumnMeta, cell: ({ row }) => <StatusChip status={row.original.state} label={STATE[row.original.state].label} /> },
+      { id: "status", header: "Status", meta: { sortKey: "state", width: "16%" } satisfies ColumnMeta, cell: ({ row }) => <StatusChip status={row.original.state} label={STATE[row.original.state].label} /> },
       {
         id: "vehicle",
         header: "Vehicle · driver",
-        meta: { sortKey: "vehicle" } satisfies ColumnMeta,
+        meta: { sortKey: "vehicle", width: "30%", hideBelow: 560 } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) =>
           d.vehicle ? (
             <Link href={`/map?focus=${d.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-3 text-foreground no-underline hover:underline">
@@ -120,7 +120,7 @@ export function DevicesView({ data, query, can, supportEmail = "support@riogps.c
       {
         id: "lastSeen",
         header: "Last seen",
-        meta: { sortKey: "lastSeen", hideable: true, label: "Last seen" } satisfies ColumnMeta,
+        meta: { sortKey: "lastSeen", hideable: true, label: "Last seen", hideBelow: 700 } satisfies ColumnMeta,
         cell: ({ row }) => (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
             <Clock className="size-3.5" aria-hidden="true" />
@@ -128,7 +128,7 @@ export function DevicesView({ data, query, can, supportEmail = "support@riogps.c
           </span>
         )
       },
-      { id: "actions", header: () => <span className="sr-only">Actions</span>, meta: { className: "w-0 whitespace-nowrap text-right" } satisfies ColumnMeta, cell: ({ row }) => <RowMenu d={row.original} /> }
+      { id: "actions", header: () => <span className="sr-only">Actions</span>, meta: { className: "text-right", width: "56px" } satisfies ColumnMeta, cell: ({ row }) => <RowMenu d={row.original} /> }
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [can]
@@ -166,6 +166,7 @@ export function DevicesView({ data, query, can, supportEmail = "support@riogps.c
       />
       <Card>
         <DataTable
+          fit
           columns={columns}
           data={data.items}
           getRowId={(d) => d.id}

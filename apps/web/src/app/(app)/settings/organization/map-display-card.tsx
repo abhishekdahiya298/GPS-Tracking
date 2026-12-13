@@ -14,17 +14,17 @@ import { refreshCompanyIcons } from "@/lib/map-icons";
 import type { OrgMapPrefs } from "@/lib/org-map-prefs";
 
 const STYLES: { value: OrgMapPrefs["iconStyle"]; label: string; hint: string }[] = [
-  { value: "photo", label: "3D photo", hint: "Recommended" },
+  { value: "photo", label: "Photo pin", hint: "Vehicle photo" },
   { value: "pin", label: "3D pin", hint: "Classic" },
   { value: "circle", label: "Circle", hint: "Compact" },
   { value: "square", label: "Square", hint: "Compact" },
-  { value: "top", label: "Top view", hint: "Turns with road" }
+  { value: "top", label: "Live 3D", hint: "Driving view" }
 ];
 
 const TOGGLES: { key: "labels" | "nearby" | "cluster" | "zones"; label: string; hint: string }[] = [
   { key: "labels", label: "Vehicle names", hint: "Name and speed under each icon" },
-  { key: "nearby", label: "Nearby vehicle chips", hint: "Off-screen vehicles at the map edges" },
-  { key: "cluster", label: "Group vehicles when zoomed out", hint: "Count bubbles for fleets over 60 vehicles" },
+  { key: "nearby", label: "Nearby shortcuts", hint: "Up to four off-screen vehicles" },
+  { key: "cluster", label: "Group vehicles when zoomed out", hint: "Show a count where vehicles are close together" },
   { key: "zones", label: "Zones", hint: "Your yards and customer sites" }
 ];
 
@@ -65,8 +65,8 @@ export function MapDisplayCard({ initial }: { initial: OrgMapPrefs }) {
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
                 <img src={`/fleet-art/map/icons/${iconName("semi", "moving", { style: s.value, color: v.iconColor })}.png`} alt="" className="h-14 w-auto" />
-                <span className={cn("text-[13px] font-semibold", on ? "text-primary" : "text-foreground")}>{s.label}</span>
-                <span className="text-[11px] text-muted-foreground">{s.hint}</span>
+                <span className={cn("text-ui font-semibold", on ? "text-primary" : "text-foreground")}>{s.label}</span>
+                <span className="text-2xs text-muted-foreground">{s.hint}</span>
               </button>
             );
           })}

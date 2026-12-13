@@ -245,6 +245,11 @@ export function useFleet(): FleetValue {
   return value;
 }
 
+/** The company's time zone, or null outside a signed-in company (never throws). */
+export function useCompanyTimeZone(): string | null {
+  return useContext(FleetContext)?.timeZone ?? null;
+}
+
 /** Re-renders on a slow tick so "5 min ago" keeps counting between refreshes. */
 export function useNow(everyMs = 30_000): number {
   const [now, setNow] = useState(() => Date.now());

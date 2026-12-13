@@ -163,7 +163,7 @@ export function isActive(pathname: string, item: NavItem): boolean {
 
 /** Pages inside one menu item, shown as tabs under the page header (see page-tabs.tsx). */
 type TabRule = { href: string; label: string; permission?: Permission; feature?: Feature };
-const TAB_GROUPS: Record<"fleet" | "alerts" | "reports", { title: string; icon: "truck" | "bell" | "reports"; tabs: TabRule[] }> = {
+const TAB_GROUPS: Record<"fleet" | "drivers" | "alerts" | "reports", { title: string; icon: "truck" | "users" | "bell" | "reports"; tabs: TabRule[] }> = {
   fleet: {
     title: "Vehicles",
     icon: "truck",
@@ -172,6 +172,15 @@ const TAB_GROUPS: Record<"fleet" | "alerts" | "reports", { title: string; icon: 
       { href: "/devices", label: "GPS devices", permission: "devices.read", feature: "gps_trackers" },
       { href: "/maintenance", label: "Maintenance", permission: "maintenance.read", feature: "maintenance" },
       { href: "/maintenance/renewals", label: "Renewals", permission: "maintenance.read", feature: "maintenance" }
+    ]
+  },
+  // Drivers and the loads of those drivers (RIO Fleet has no Loads item in the side menu).
+  drivers: {
+    title: "Drivers & loads",
+    icon: "users",
+    tabs: [
+      { href: "/drivers", label: "Drivers", permission: "vehicles.read" },
+      { href: "/drivers/loads", label: "Loads", permission: "loads.read", feature: "loads" }
     ]
   },
   alerts: {

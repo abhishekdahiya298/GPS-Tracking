@@ -10,3 +10,6 @@ for f in /tmp/map-icons/svg/*.svg; do rsvg-convert "$f" -o "/tmp/map-icons/png/$
 ```
 
 Then copy the PNGs to both folders. Names: `{pin|circle|square}-{status|type}-{kind}-{state}.png` and `top-{truck|trailer|car}-{state}.png` (the "Live 3D" style), drawn at 3×.
+
+For the web Live 3D set, run `node scripts/map-icons/live-web.cjs` after installing
+workspace dependencies. This replaces only the 20 web top-down PNGs at 3×.

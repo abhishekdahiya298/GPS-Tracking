@@ -66,7 +66,7 @@ export function TruckRoutePanel({ loadId, canWrite, ended, onRoute }: { loadId: 
           <Truck className="size-4" />
         </span>
         <div className="min-w-0 flex-1 leading-tight">
-          <b className="block text-[13px]">Truck route</b>
+          <b className="block text-ui">Truck route</b>
           <span className="block truncate text-[12px] text-muted-foreground">{route ? `${fmtDistanceM(route.distanceM, u.system === "imperial")} · about ${hours(route.durationS)}` : "Avoids low bridges, weight limits and truck bans"}</span>
         </div>
         {canWrite && !ended && (
@@ -81,13 +81,13 @@ export function TruckRoutePanel({ loadId, canWrite, ended, onRoute }: { loadId: 
         </p>
       )}
       {route?.warnings.map((w) => (
-        <p key={w} role="status" className="m-0 flex items-start gap-2 rounded-lg bg-warning-soft px-2.5 py-1.5 text-[12.5px] leading-snug text-warning">
+        <p key={w} role="status" className="m-0 flex items-start gap-2 rounded-lg bg-warning-soft px-2.5 py-1.5 text-ui leading-snug text-warning">
           <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
           {w}
         </p>
       ))}
       {err && (
-        <p role="alert" className="m-0 text-[12.5px] text-danger">
+        <p role="alert" className="m-0 text-ui text-danger">
           {err}
         </p>
       )}

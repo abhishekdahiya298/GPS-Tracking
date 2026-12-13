@@ -88,5 +88,9 @@ export function externalPowerVolts(attributes: Record<string, unknown> | null | 
   return null;
 }
 
-/** Vehicle power counts as cut below this (a 12/24 V truck reads 11.5 V+ even with the engine off). */
-export const POWER_CUT_VOLTS = 6;
+/**
+ * Vehicle power counts as cut below this. A 12 V truck reads 11.5 V+ with the engine off and
+ * trackers need about 10 V, so under 8 V the battery is flat, switched off (isolator) or the
+ * power wire is loose, and the tracker is living on its own small battery.
+ */
+export const POWER_CUT_VOLTS = 8;

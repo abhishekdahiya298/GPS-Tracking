@@ -7,6 +7,7 @@
  * keeping every ignition/motion change and reporting gap), with distance and top speed worked
  * out from all points, so a week or a month always shows from start to end.
  */
+import { ink } from "@/lib/ink";
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import maplibregl from "maplibre-gl";
 import { CalendarDays, ChevronLeft, ChevronRight, CircleStop, Clock, Gauge, History, Lock, Pause, Pencil, Play, Route, Timer, X } from "lucide-react";
@@ -17,7 +18,8 @@ import { DateRangeCalendar, daySpan, shortDay, type DayRange } from "@/component
 import { useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LocationPoint } from "@/lib/locations";
 import { placeText, useAddressState } from "@/lib/use-address";
@@ -49,9 +51,9 @@ function EventRow({ e, last, active, onPick }: { e: TimelineEvent; last: boolean
   const place = placeText(a, e.lat, e.lon);
   return (
     <li className={cn("grid grid-cols-[60px_24px_minmax(0,1fr)] gap-2 rounded-xl px-1", active && "bg-primary-soft shadow-[inset_0_0_0_1.5px_var(--color-primary)]")}>
-      <span className="pt-2 text-right text-[11.5px] leading-tight tabular-nums text-muted-foreground">
+      <span className="pt-2 text-right text-2xs leading-tight tabular-nums text-muted-foreground">
         {t.time(new Date(e.startMs).toISOString())}
-        <span className="block text-[10px]">{t.date(new Date(e.startMs).toISOString()).replace(/, \d{4}$/, "")}</span>
+        <span className="block text-3xs">{t.date(new Date(e.startMs).toISOString()).replace(/, \d{4}$/, "")}</span>
       </span>
       <span className="flex flex-col items-center">
         <span className="mt-1.5 grid size-6 shrink-0 place-items-center rounded-full text-white" style={{ background: k.color }}>
@@ -61,15 +63,15 @@ function EventRow({ e, last, active, onPick }: { e: TimelineEvent; last: boolean
       </span>
       <button type="button" onClick={onPick} className="min-w-0 cursor-pointer border-0 bg-transparent py-1.5 pr-1 text-left">
         <span className="flex items-baseline justify-between gap-2">
-          <b className="truncate text-[13px] text-foreground">{title}</b>
-          <span className="shrink-0 text-xs font-bold" style={{ color: k.color }}>
+          <b className="truncate text-ui text-foreground">{title}</b>
+          <span className="shrink-0 text-xs font-bold" style={{ color: ink(k.color) }}>
             {hm(e.endMs - e.startMs)}
           </span>
         </span>
         <span className="block truncate text-xs text-foreground/75" title={a.address?.label ?? place}>
           {e.kind === "trip" ? `to ${place}` : place}
         </span>
-        <span className="block text-[11px] tabular-nums text-muted-foreground">
+        <span className="block text-2xs tabular-nums text-muted-foreground">
           until {t.time(new Date(e.endMs).toISOString())}
           {e.kind === "trip" && ` · ${u.fmtDist(e.distanceM / 1000, 0)} · max ${u.fmtSpeed(e.maxSpeedKph)}`}
         </span>
@@ -410,35 +412,26 @@ export function HistoryPanel({
           <h2 className="m-0 flex items-center gap-1.5 text-sm font-bold text-primary">
             <History className="size-4" aria-hidden="true" /> Trip history
           </h2>
-          <p className="m-0 truncate text-[13px] text-muted-foreground">{deviceName}</p>
+          <p className="m-0 truncate text-ui text-muted-foreground">{deviceName}</p>
         </div>
         <Button variant="ghost" size="icon-sm" aria-label="Close trip history" onClick={onClose}>
           <X />
         </Button>
       </div>
 
-      <div role="radiogroup" aria-label="Time range" className="grid grid-cols-5 gap-0.5 rounded-lg bg-muted p-0.5">
-        {(
-          [
-            ["24h", "24 h"],
-            ["today", "Today"],
-            ["yesterday", "Yesterday"],
-            ["7d", "7 days"],
-            ["custom", "Custom"]
-          ] as [Range, string][]
-        ).map(([v, l]) => (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={range === v}
-            onClick={() => pickRange(v)}
-            className={cn("h-7 cursor-pointer rounded-md border-0 px-0.5 text-xs font-semibold", range === v ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground hover:text-foreground")}
-          >
-            {l}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Time range"
+        fill
+        value={range === "day" ? "custom" : range}
+        onChange={pickRange}
+        options={[
+          { value: "24h", label: "24 h" },
+          { value: "today", label: "Today" },
+          { value: "yesterday", label: "Yesterday" },
+          { value: "7d", label: "7 days" },
+          { value: "custom", label: "Custom" }
+        ]}
+      />
 
       {editing ? (
         <DateRangeCalendar
@@ -461,8 +454,8 @@ export function HistoryPanel({
             </Button>
           )}
           <div className="min-w-0 flex-1 text-center">
-            <div className="text-[13.5px] font-bold leading-tight tabular-nums text-foreground">{rangeTitle}</div>
-            <div className="truncate text-[11.5px] tabular-nums text-muted-foreground">
+            <div className="text-ui font-bold leading-tight tabular-nums text-foreground">{rangeTitle}</div>
+            <div className="truncate text-2xs tabular-nums text-muted-foreground">
               {rangeSub}
               {rangeSub ? " · " : ""}times in {t.abbr()}
             </div>
@@ -486,9 +479,9 @@ export function HistoryPanel({
           <span className="flex-1">
             {plan?.planName ?? "Your plan"} shows {plan?.limits.historyDays && plan.limits.historyDays > 1 ? `the last ${plan.limits.historyDays} days` : "today only"}. Earlier trips come with a paid plan.
           </span>
-          <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-bold text-primary" onClick={() => requestUpgrade(["trip_history"])}>
+          <Button variant="link" size="text" className="font-bold" onClick={() => requestUpgrade(["trip_history"])}>
             Upgrade
-          </button>
+          </Button>
         </div>
       )}
 
@@ -527,8 +520,8 @@ export function HistoryPanel({
                     <Icon className="size-3" aria-hidden="true" />
                   </span>
                   <span className="grid min-w-0 leading-tight">
-                    <b className="truncate text-[13px] tabular-nums">{v}</b>
-                    <span className="text-[10.5px] text-muted-foreground">{l}</span>
+                    <b className="truncate text-ui tabular-nums">{v}</b>
+                    <span className="text-2xs text-muted-foreground">{l}</span>
                   </span>
                 </div>
               ))}
@@ -543,7 +536,7 @@ export function HistoryPanel({
                   if (!playing && cursor >= track.length - 1) setCursor(0);
                   setPlaying((v) => !v);
                 }}
-                className="row-span-2 grid size-10 cursor-pointer place-items-center rounded-full border-0 bg-gradient-to-br from-[#1849c6] to-[#0a2463] text-white shadow-[0_6px_14px_-6px_#0a2463]"
+                className="row-span-2 grid size-10 cursor-pointer place-items-center rounded-full border-0 bg-gradient-to-br from-[#1849c6] to-navy text-white shadow-[0_6px_14px_-6px_#0a2463]"
               >
                 {playing ? <Pause className="size-4" aria-hidden="true" /> : <Play className="ml-0.5 size-4" aria-hidden="true" />}
               </button>
@@ -556,7 +549,7 @@ export function HistoryPanel({
                 {p && (
                   <span className="pointer-events-none absolute top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2" style={{ left: `${pct(Date.parse(p.recordedAt))}%` }}>
                     <span className="block size-4 rounded-full border-[3px] border-primary bg-background shadow" />
-                    <span className="absolute bottom-[calc(100%+6px)] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-primary px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-primary-foreground">
+                    <span className="absolute bottom-[calc(100%+6px)] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-primary px-1.5 py-0.5 text-2xs font-bold tabular-nums text-primary-foreground">
                       {t.time(p.recordedAt)} · {u.fmtSpeed(p.speedKph)}
                     </span>
                   </span>
@@ -575,7 +568,7 @@ export function HistoryPanel({
                   aria-valuetext={p ? `${t.dateTimeSec(p.recordedAt)}, ${u.fmtSpeed(p.speedKph)}` : undefined}
                 />
               </div>
-              <div className="relative h-3.5 text-[10px] text-muted-foreground">
+              <div className="relative h-3.5 text-3xs text-muted-foreground">
                 {ticks.map((ms, i) => (
                   <span key={i} className="absolute -translate-x-1/2 whitespace-nowrap tabular-nums" style={{ left: `${pct(ms)}%` }}>
                     {t.time(new Date(ms).toISOString())}
@@ -584,29 +577,16 @@ export function HistoryPanel({
                 <span className="absolute right-0 font-bold text-foreground">{to ? t.time(new Date(window_!.end).toISOString()) : "Now"}</span>
               </div>
               <div className="col-span-2 mt-1 flex items-center gap-2">
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-2xs text-muted-foreground">
                   {u.fmtDist((stats.cumKm[cursor] ?? 0) * kmScale, 0)} of {u.fmtDist(km, 0)}
                 </span>
-                <div role="radiogroup" aria-label="Replay speed" className="ml-auto flex gap-0.5 rounded-md bg-muted p-0.5">
-                  {SPEEDS.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      role="radio"
-                      aria-checked={speed === s}
-                      onClick={() => setSpeed(s)}
-                      className={cn("h-6 cursor-pointer rounded border-0 px-2 text-[11px] font-bold", speed === s ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}
-                    >
-                      {s}×
-                    </button>
-                  ))}
-                </div>
+                <Segmented label="Replay speed" size="xs" className="ml-auto" value={speed} onChange={setSpeed} options={SPEEDS.map((s) => ({ value: s, label: `${s}×` }))} />
               </div>
             </div>
 
             {/* Trips and stops */}
             <section aria-labelledby="trip-list">
-              <h3 id="trip-list" className="m-0 mb-1 flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+              <h3 id="trip-list" className="m-0 mb-1 flex items-center justify-between text-2xs font-bold uppercase tracking-wide text-muted-foreground">
                 Trips and stops
                 <span className="font-semibold normal-case tracking-normal">
                   {totals.trips} trip{totals.trips === 1 ? "" : "s"} · {events.length - totals.trips} stop{events.length - totals.trips === 1 ? "" : "s"}
@@ -627,7 +607,7 @@ export function HistoryPanel({
                   />
                 ))}
               </ol>
-              <p className="m-0 mt-1 text-[11px] text-muted-foreground">
+              <p className="m-0 mt-1 text-2xs text-muted-foreground">
                 {track.length.toLocaleString("en-US")} GPS points
                 {overview ? ` shown of ${overview.totalPoints.toLocaleString("en-US")}` : track.length >= MAX_HISTORY_POINTS ? " · pick a shorter range to see everything" : ""}
               </p>
@@ -691,33 +671,23 @@ function TripHistoryPage(P: PageProps) {
       {/* Toolbar: vehicle, range, the window in words. */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-background p-2.5 shadow-card">
         {P.vehiclePicker}
-        <div role="radiogroup" aria-label="Time range" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
-          {(
-            [
-              ["24h", "Last 24 hours"],
-              ["today", "Today"],
-              ["yesterday", "Yesterday"],
-              ["7d", "Last 7 days"],
-              ["custom", "Custom"]
-            ] as [Range, string][]
-          ).map(([v, l]) => (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={P.range === v || (v === "custom" && P.range === "day")}
-              onClick={() => {
-                setOpenTrip(null);
-                setOpenDay(null);
-                P.pickRange(v);
-              }}
-              className={cn("inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border-0 px-3 text-[13px] font-semibold", P.range === v || (v === "custom" && P.range === "day") ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground hover:text-foreground")}
-            >
-              {v === "custom" && <CalendarDays className="size-3.5" aria-hidden="true" />}
-              {l}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Time range"
+          size="md"
+          value={P.range === "day" ? "custom" : P.range}
+          onChange={(v: Range) => {
+            setOpenTrip(null);
+            setOpenDay(null);
+            P.pickRange(v);
+          }}
+          options={[
+            { value: "24h", label: "Last 24 hours" },
+            { value: "today", label: "Today" },
+            { value: "yesterday", label: "Yesterday" },
+            { value: "7d", label: "Last 7 days" },
+            { value: "custom", label: "Custom", icon: CalendarDays }
+          ]}
+        />
         {P.steppable && (
           <span className="flex items-center gap-1">
             <Button variant="secondary" size="icon-sm" aria-label="Previous day" onClick={() => P.showDay(addDays(P.range === "today" ? P.todayKey : P.shownDay, -1))}>
@@ -728,7 +698,7 @@ function TripHistoryPage(P: PageProps) {
             </Button>
           </span>
         )}
-        <span className="min-w-0 text-[13px] tabular-nums text-muted-foreground">
+        <span className="min-w-0 text-ui tabular-nums text-muted-foreground">
           <b className="text-foreground">{P.rangeTitle}</b>
           {P.rangeSub ? ` · ${P.rangeSub}` : ""}
         </span>
@@ -747,9 +717,9 @@ function TripHistoryPage(P: PageProps) {
           <span className="flex-1">
             {P.plan?.planName ?? "Your plan"} shows {P.plan?.limits.historyDays && P.plan.limits.historyDays > 1 ? `the last ${P.plan.limits.historyDays} days` : "today only"}. Earlier trips come with a paid plan.
           </span>
-          <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-bold text-primary" onClick={() => P.requestUpgrade(["trip_history"])}>
+          <Button variant="link" size="text" className="font-bold" onClick={() => P.requestUpgrade(["trip_history"])}>
             Upgrade
-          </button>
+          </Button>
         </div>
       )}
       {P.error && <Alert tone="warning">{P.error}</Alert>}
@@ -785,25 +755,25 @@ function TripHistoryPage(P: PageProps) {
                 {l}
               </span>
             ))}
-            <button type="button" onClick={P.fitAll} className="pointer-events-auto inline-flex h-7 cursor-pointer items-center rounded-full border-0 bg-background/95 px-2.5 text-xs font-semibold text-primary shadow-card hover:bg-background">
+            <Button variant="secondary" size="sm" onClick={P.fitAll} className="pointer-events-auto h-7 rounded-full px-2.5 text-xs text-primary">
               Fit all
-            </button>
+            </Button>
             {P.overview && <span className="inline-flex h-7 items-center rounded-full bg-primary-soft px-2.5 text-xs font-semibold text-primary shadow-card">Simplified line · {track.length.toLocaleString("en-US")} of {P.overview.totalPoints.toLocaleString("en-US")} points</span>}
           </div>
 
           {trip && (
             <div className="absolute right-3 top-14 z-[2] w-[320px] animate-in rounded-2xl border border-border bg-background shadow-pop slide-in-from-right-4">
               <div className="flex items-start gap-2.5 border-b border-border px-4 py-3">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#1d4ed8] text-xs font-bold text-white">{trip.n}</span>
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-status-progress text-xs font-bold text-white">{trip.n}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="m-0 text-[15px] font-bold text-[#0a2463] dark:text-foreground">
+                  <p className="m-0 text-[15px] font-bold text-navy dark:text-foreground">
                     Trip {trip.n} · {t.time(new Date(trip.startMs).toISOString())}–{t.time(new Date(trip.endMs).toISOString())}
                   </p>
                   <TripPlaces track={track} e={trip} />
                 </div>
-                <button type="button" aria-label="Close trip" onClick={() => setOpenTrip(null)} className="grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-muted">
-                  <X className="size-4" aria-hidden="true" />
-                </button>
+                <IconButton label="Close trip" size="icon-sm" onClick={() => setOpenTrip(null)}>
+                  <X aria-hidden="true" />
+                </IconButton>
               </div>
               <div className="grid grid-cols-3 gap-2 p-3">
                 {[
@@ -812,7 +782,7 @@ function TripHistoryPage(P: PageProps) {
                   ["Top speed", u.fmtSpeed(trip.maxSpeedKph)]
                 ].map(([l, v]) => (
                   <div key={l} className="rounded-lg border border-border px-2 py-1.5">
-                    <p className="m-0 text-[11px] text-muted-foreground">{l}</p>
+                    <p className="m-0 text-2xs text-muted-foreground">{l}</p>
                     <p className="m-0 text-sm font-bold tabular-nums">{v}</p>
                   </div>
                 ))}
@@ -840,7 +810,7 @@ function TripHistoryPage(P: PageProps) {
                   if (!P.playing && P.cursor >= track.length - 1) P.setCursor(0);
                   P.setPlaying((v: boolean) => !v);
                 }}
-                className="row-span-2 grid size-11 cursor-pointer place-items-center rounded-full border-0 bg-gradient-to-br from-[#1849c6] to-[#0a2463] text-white shadow-[0_6px_14px_-6px_#0a2463]"
+                className="row-span-2 grid size-11 cursor-pointer place-items-center rounded-full border-0 bg-gradient-to-br from-[#1849c6] to-navy text-white shadow-[0_6px_14px_-6px_#0a2463]"
               >
                 {P.playing ? <Pause className="size-4" aria-hidden="true" /> : <Play className="ml-0.5 size-4" aria-hidden="true" />}
               </button>
@@ -853,7 +823,7 @@ function TripHistoryPage(P: PageProps) {
                 {p && (
                   <span className="pointer-events-none absolute top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2" style={{ left: `${P.pct(Date.parse(p.recordedAt))}%` }}>
                     <span className="block size-4 rounded-full border-[3px] border-primary bg-background shadow" />
-                    <span className="absolute bottom-[calc(100%+6px)] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0a2463] px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
+                    <span className="absolute bottom-[calc(100%+6px)] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-navy px-1.5 py-0.5 text-2xs font-bold tabular-nums text-white">
                       {t.time(p.recordedAt)} · {u.fmtSpeed(p.speedKph)}
                     </span>
                   </span>
@@ -872,14 +842,8 @@ function TripHistoryPage(P: PageProps) {
                   aria-valuetext={p ? `${t.dateTimeSec(p.recordedAt)}, ${u.fmtSpeed(p.speedKph)}` : undefined}
                 />
               </div>
-              <div role="radiogroup" aria-label="Replay speed" className="row-span-2 flex gap-0.5 rounded-lg bg-muted p-0.5">
-                {SPEEDS.map((sp) => (
-                  <button key={sp} type="button" role="radio" aria-checked={P.speed === sp} onClick={() => P.setSpeed(sp)} className={cn("h-7 cursor-pointer rounded-md border-0 px-2.5 text-xs font-bold", P.speed === sp ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}>
-                    {sp}×
-                  </button>
-                ))}
-              </div>
-              <div className="relative h-3.5 text-[10.5px] text-muted-foreground">
+              <Segmented label="Replay speed" className="row-span-2 self-center" value={P.speed} onChange={P.setSpeed} options={SPEEDS.map((sp) => ({ value: sp, label: `${sp}×` }))} />
+              <div className="relative h-3.5 text-2xs text-muted-foreground">
                 {P.ticks.map((ms: number, i: number) => (
                   <span key={i} className="absolute -translate-x-1/2 whitespace-nowrap tabular-nums" style={{ left: `${P.pct(ms)}%` }}>
                     {multiDay ? t.date(new Date(ms).toISOString()).replace(/, \d{4}$/, "") : t.time(new Date(ms).toISOString())}
@@ -895,7 +859,7 @@ function TripHistoryPage(P: PageProps) {
         {/* Right column: trips and stops, or days for long windows. */}
         <section aria-labelledby="trips-title" className="flex h-[460px] min-w-0 flex-col overflow-hidden lg:h-full rounded-2xl border border-border bg-background shadow-card">
           <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-            <span className="grid size-8 place-items-center rounded-lg bg-[#ede5fd] text-[#5a1fc0] dark:bg-white/10 dark:text-foreground">
+            <span className="grid size-8 place-items-center rounded-lg bg-[#ede5fd] text-accent-purple dark:bg-white/10 dark:text-foreground">
               <Route className="size-4" aria-hidden="true" />
             </span>
             <h2 id="trips-title" className="m-0 text-base font-semibold">
@@ -920,12 +884,12 @@ function TripHistoryPage(P: PageProps) {
                   return (
                     <li key={d.day} className={cn("overflow-hidden rounded-xl border", open ? "border-primary shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-primary)_20%,transparent)]" : "border-border")}>
                       <button type="button" onClick={() => setOpenDay(open ? null : d.day)} className="flex w-full cursor-pointer items-center gap-3 border-0 bg-transparent p-2.5 text-left">
-                        <span className={cn("grid w-11 shrink-0 justify-items-center rounded-lg py-1 leading-tight", open ? "bg-[#0a2463] text-white" : "bg-muted")}>
+                        <span className={cn("grid w-11 shrink-0 justify-items-center rounded-lg py-1 leading-tight", open ? "bg-navy text-white" : "bg-muted")}>
                           <b className="text-base tabular-nums">{d.day.slice(8)}</b>
-                          <span className="text-[10px] font-bold uppercase">{wd.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })}</span>
+                          <span className="text-3xs font-bold uppercase">{wd.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })}</span>
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[13px]">
+                          <span className="block text-ui">
                             <b className="text-sm">{u.fmtDist(d.km, 0)}</b> <span className="text-muted-foreground">{d.trips} trips · {hm(d.drivingMs)} driving · {d.stops} stops</span>
                           </span>
                           <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted">
@@ -941,7 +905,7 @@ function TripHistoryPage(P: PageProps) {
                             .map((e) => (
                               <li key={e.startMs}>
                                 <button type="button" onClick={() => pick(events.indexOf(e))} className="flex w-full cursor-pointer items-center gap-2.5 border-0 border-b border-border/60 bg-transparent px-3 py-2 text-left last:border-b-0 hover:bg-primary-soft/40">
-                                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#16a34a] text-[11px] font-bold text-white">{e.n}</span>
+                                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#16a34a] text-2xs font-bold text-white">{e.n}</span>
                                   <span className="min-w-0 flex-1 text-xs">
                                     <TripPlaces track={track} e={e} bold />
                                     <span className="text-muted-foreground">
@@ -956,9 +920,9 @@ function TripHistoryPage(P: PageProps) {
                               </li>
                             ))}
                           <li className="px-3 py-2">
-                            <button type="button" onClick={() => P.showDay(d.day)} className="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-primary hover:underline">
+                            <Button variant="link" size="text" onClick={() => P.showDay(d.day)} className="text-xs font-semibold">
                               See every point for this day →
-                            </button>
+                            </Button>
                           </li>
                         </ol>
                       )}
@@ -976,7 +940,7 @@ function TripHistoryPage(P: PageProps) {
               </ol>
             )}
           </div>
-          <p className="m-0 border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
+          <p className="m-0 border-t border-border px-4 py-2 text-2xs text-muted-foreground">
             {track.length.toLocaleString("en-US")} GPS points{P.overview ? ` shown of ${P.overview.totalPoints.toLocaleString("en-US")}` : ""}
           </p>
         </section>

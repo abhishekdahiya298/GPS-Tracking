@@ -24,7 +24,7 @@ const FALLBACK = { center: [-85, 43] as [number, number], zoom: 4 };
 const LOOK: Record<LoadLook, { label: string; color: string; chipOn: string; chipOff: string }> = {
   on_time: { label: "On time", color: "#15803d", chipOn: "bg-[#166534] text-white border-[#166534]", chipOff: "border-success/30 bg-success-soft text-success" },
   late: { label: "Late", color: "#c81e2b", chipOn: "bg-[#991b1b] text-white border-[#991b1b]", chipOff: "border-danger/30 bg-danger-soft text-danger" },
-  off: { label: "Location off", color: "#ea580c", chipOn: "bg-[#c2410c] text-white border-[#c2410c]", chipOff: "border-[#c2410c]/30 bg-[#fff1e6] text-[#c2410c] dark:bg-[#c2410c]/15 dark:text-[#fb923c]" },
+  off: { label: "Location off", color: "#ea580c", chipOn: "bg-status-idle text-white border-status-idle", chipOff: "border-status-idle/30 bg-[#fff1e6] text-status-idle dark:bg-status-idle/15 dark:text-[#fb923c]" },
   waiting: { label: "Waiting", color: "#64748b", chipOn: "bg-[#3b4558] text-white border-[#3b4558]", chipOff: "border-border bg-muted text-muted-foreground" }
 };
 
@@ -104,7 +104,7 @@ export function LoadsGlance({ initial, className }: { initial: LoadSummaryDto[];
             <MapPin className="size-4" aria-hidden="true" />
           </span>
           <CardTitle>Live loads map</CardTitle>
-          <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
+          <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">
             <span className="size-1.5 animate-pulse rounded-full bg-success motion-reduce:animate-none" aria-hidden="true" /> Live
           </span>
         </div>
@@ -119,13 +119,13 @@ export function LoadsGlance({ initial, className }: { initial: LoadSummaryDto[];
                 onClick={() => setFilter(c)}
                 className={cn(
                   "h-7 rounded-full border px-2.5 text-xs font-semibold tabular-nums transition-colors",
-                  c === "all" ? (filter === c ? "border-[#0a2463] bg-[#0a2463] text-white" : "border-border text-foreground") : filter === c ? LOOK[c].chipOn : LOOK[c].chipOff
+                  c === "all" ? (filter === c ? "border-navy bg-navy text-white" : "border-border text-foreground") : filter === c ? LOOK[c].chipOn : LOOK[c].chipOff
                 )}
               >
                 {c === "all" ? "All" : LOOK[c].label} {count(c)}
               </button>
             ))}
-          <Link href="/loads/map" className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-[#0a2463] no-underline hover:bg-primary-soft/60 dark:text-foreground">
+          <Link href="/loads/map" className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-navy no-underline hover:bg-primary-soft/60 dark:text-foreground">
             <Maximize2 className="size-3.5" aria-hidden="true" /> Full screen
           </Link>
         </div>
@@ -145,8 +145,8 @@ export function LoadsGlance({ initial, className }: { initial: LoadSummaryDto[];
           {shown.slice(0, 24).map(({ l, look }) => (
             <li key={l.id} className="shrink-0">
               <Link href={`/loads/${l.id}`} className="flex w-40 flex-col rounded-lg border border-border border-l-4 bg-card px-2.5 py-1.5 text-foreground no-underline shadow-sm transition-transform hover:-translate-y-0.5" style={{ borderLeftColor: LOOK[look].color }}>
-                <span className="truncate text-xs font-semibold text-[#0a2463] dark:text-foreground">{l.reference}</span>
-                <span className="truncate text-[11px] text-muted-foreground">
+                <span className="truncate text-xs font-semibold text-navy dark:text-foreground">{l.reference}</span>
+                <span className="truncate text-2xs text-muted-foreground">
                   {shortPlace(l.pickup.name, l.pickup.address).split(",")[0]} → {shortPlace(l.delivery.name, l.delivery.address).split(",")[0]}
                 </span>
               </Link>

@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/app/date-field";
 /**
  * Renewal reminders: registration, insurance, inspection, permits… with a fixed expiry
  * date. The server computes the state from the organization's calendar day and re-checks
@@ -22,7 +23,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Checkbox, Input, Select } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
@@ -265,7 +266,7 @@ function RenewalDialog({ item, vehicles, members, myUserId, onClose, onSaved }: 
               <Input id="r-title" name="title" required maxLength={120} defaultValue={item?.title ?? ""} placeholder={type === "insurance" ? "e.g. Fleet insurance policy" : type === "registration" ? "e.g. Plate sticker" : "What needs renewing"} />
             </Field>
             <Field id="r-due" label="Expires on" required description="The last day it is valid.">
-              <Input id="r-due" name="dueDate" type="date" required defaultValue={item?.dueDate ?? addDays(today, 30)} min="2000-01-01" max="2100-12-31" />
+              <DateField id="r-due" name="dueDate" title="Due date" required defaultValue={item?.dueDate ?? addDays(today, 30)} min="2000-01-01" max="2100-12-31" />
             </Field>
             <Field id="r-remind" label="Remind me" required>
               <Select id="r-remind" name="remindDays" defaultValue={String(item?.remindDays ?? 30)}>
@@ -284,9 +285,9 @@ function RenewalDialog({ item, vehicles, members, myUserId, onClose, onSaved }: 
               <legend className="mb-1 text-sm font-medium">Email when due soon or expired</legend>
               <div className="grid max-h-36 gap-1.5 overflow-auto rounded-md border border-border p-2">
                 {members.map((m) => (
-                  <label key={m.id} className="flex items-center gap-2 text-sm">
+                  <CheckLabel key={m.id}>
                     <Checkbox name="notify" value={m.id} defaultChecked={item ? item.notifyUserIds.includes(m.id) : m.id === myUserId} /> {m.label}
-                  </label>
+                  </CheckLabel>
                 ))}
               </div>
             </fieldset>
@@ -335,7 +336,7 @@ function RenewDialog({ item, suggested, onClose, onSaved }: { item: RenewalDto; 
           }}
         >
           <Field id="rn-due" label="New expiry date" required description={`Currently ${item.dueDate}. Suggested: one year later.`}>
-            <Input id="rn-due" name="dueDate" type="date" required defaultValue={suggested} min={addDays(item.dueDate, 1)} max="2100-12-31" />
+            <DateField id="rn-due" name="dueDate" title="New due date" required defaultValue={suggested} min={addDays(item.dueDate, 1)} max="2100-12-31" />
           </Field>
           {error && <Alert tone="danger">{error}</Alert>}
           <DialogFooter>

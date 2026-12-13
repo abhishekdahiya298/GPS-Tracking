@@ -43,6 +43,30 @@
   --color-info-soft: #d6eaf7;
   --color-offline: #6b7280;
 
+  /*
+   * Type scale. Use these names instead of one-off sizes (text-[11px], text-[12.5px]…):
+   * text-3xs 10 · text-2xs 11 · text-xs 12 · text-ui 13 · text-sm 14 · text-base 16.
+   * text-ui is the default for dense screens (tables, lists, forms).
+   */
+  --text-3xs: 0.625rem;
+  --text-2xs: 0.6875rem;
+  --text-ui: 0.8125rem;
+
+  /* One colour per live status, shared by chips, pins, progress bars and tables. */
+  --color-status-moving: #15803d;
+  --color-status-idle: #c2410c;
+  --color-status-stopped: #b91c1c;
+  --color-status-offline: #64748b;
+  --color-status-progress: #1d4ed8;
+  --color-stop-pickup: #15803d;
+  --color-stop-delivery: #b91c1c;
+
+  /* Brand navy (sidebar, headers, chips on light) and the two accent purples (at delivery, history). */
+  --color-navy: #0a2463;
+  --color-navy-2: #12357f;
+  --color-accent-purple: #5a1fc0;
+  --color-accent-violet: #6d28d9;
+
   --radius-sm: 4px;
   /* Controls (buttons, inputs) 8px; cards and panels 10px; sheets and dialogs 12px. */
   --radius-md: 8px;
@@ -101,6 +125,7 @@
   --color-offline: #9ca3af;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+  --ink-strength: 58%;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -130,6 +155,7 @@
   --color-offline: #9ca3af;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+  --ink-strength: 58%;
   color-scheme: dark;
   }
 }

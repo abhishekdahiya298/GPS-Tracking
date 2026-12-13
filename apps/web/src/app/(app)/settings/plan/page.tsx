@@ -83,7 +83,7 @@ export default async function PlanPage() {
           <span className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-foreground shadow-sm">
             <CalendarDays className="size-5 text-primary" aria-hidden="true" />
             <span className="leading-tight">
-              <span className="block text-[11px] text-muted-foreground">Billing period</span>
+              <span className="block text-2xs text-muted-foreground">Billing period</span>
               <span className="block text-sm font-semibold">
                 {mon} 1 – {mon} {lastDay}, {py}
               </span>
@@ -109,7 +109,7 @@ export default async function PlanPage() {
                 </div>
                 <div className="flex items-center gap-4">
                   <div className="min-w-0 flex-1">
-                    <p className="m-0 text-2xl font-bold tracking-tight text-[#0a2463] dark:text-foreground">{plan.planName}</p>
+                    <p className="m-0 text-2xl font-bold tracking-tight text-navy dark:text-foreground">{plan.planName}</p>
                     <p className="m-0 mt-0.5 text-sm text-muted-foreground">
                       Since {new Date(plan.startedAt).toLocaleDateString("en-US", { timeZone: rc.timeZone, dateStyle: "medium" })} · Renews {nextMon} 1, {nextYear}
                     </p>
@@ -132,9 +132,9 @@ export default async function PlanPage() {
                         <t.icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
                         <span className="min-w-0 leading-tight">
                           <span className="block text-sm font-bold tabular-nums">
-                            {t.value} <span className="text-[11px] font-medium text-muted-foreground">{t.unit}</span>
+                            {t.value} <span className="text-2xs font-medium text-muted-foreground">{t.unit}</span>
                           </span>
-                          <span className="block truncate text-[11px] text-muted-foreground">{t.hint}</span>
+                          <span className="block truncate text-2xs text-muted-foreground">{t.hint}</span>
                         </span>
                       </div>
                     ))}
@@ -152,7 +152,7 @@ export default async function PlanPage() {
                 <span className="grid size-12 place-items-center rounded-full bg-primary-soft text-primary">
                   <Crown className="size-6" aria-hidden="true" />
                 </span>
-                <p className="m-0 mt-3 text-base font-semibold text-[#0a2463] dark:text-foreground">No plan on record yet</p>
+                <p className="m-0 mt-3 text-base font-semibold text-navy dark:text-foreground">No plan on record yet</p>
                 <p className="m-0 mt-1 max-w-sm text-sm text-muted-foreground">Your plan and prices appear here once RIO GPS sets them up for your company.</p>
                 <a href={`mailto:${supportEmail}`} className="mt-3 text-sm font-medium text-primary no-underline hover:underline">
                   Contact RIO GPS
@@ -169,7 +169,7 @@ export default async function PlanPage() {
           <CardContent className="grid gap-3">
             {gps && (
               <div className="flex items-center gap-3 rounded-xl border border-border p-3">
-                <Radio className="size-5 text-[#15803d]" aria-hidden="true" />
+                <Radio className="size-5 text-status-moving" aria-hidden="true" />
                 <span className="w-20 text-sm font-medium">Trackers</span>
                 <span className="text-lg font-bold tabular-nums">{cur.trackers}</span>
                 <span aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
@@ -180,14 +180,14 @@ export default async function PlanPage() {
             )}
             {loads && (
               <div className="flex items-center gap-3 rounded-xl border border-border p-3">
-                <Layers className="size-5 text-[#6d28d9]" aria-hidden="true" />
+                <Layers className="size-5 text-accent-violet" aria-hidden="true" />
                 <span className="w-20 text-sm font-medium">Loads</span>
                 <span className="text-lg font-bold tabular-nums">
                   {cur.loadsUsed}
                   {cur.plan!.includedLoads > 0 && <span className="text-sm font-medium text-muted-foreground"> / {cur.plan!.includedLoads}</span>}
                 </span>
                 <span aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                  <span className={`block h-full rounded-full ${loadPct >= 100 ? "bg-[#c2410c]" : "bg-[#6d28d9]"}`} style={{ width: `${loadPct}%` }} />
+                  <span className={`block h-full rounded-full ${loadPct >= 100 ? "bg-status-idle" : "bg-accent-violet"}`} style={{ width: `${loadPct}%` }} />
                 </span>
                 <span className="w-16 text-right text-xs text-muted-foreground">{cur.plan!.includedLoads > 0 ? `${loadPct}%` : "used"}</span>
               </div>
@@ -242,7 +242,7 @@ export default async function PlanPage() {
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-[#dbe6f7] text-left text-xs font-semibold uppercase tracking-wide text-[#12357f] dark:bg-muted dark:text-foreground">
+                <tr className="bg-[#dbe6f7] text-left text-xs font-semibold uppercase tracking-wide text-navy-2 dark:bg-muted dark:text-foreground">
                   <th className="px-5 py-2.5">Month</th>
                   {loads && <th className="px-3 py-2.5 text-right">Loads</th>}
                   {gps && <th className="px-3 py-2.5 text-right">Trackers</th>}

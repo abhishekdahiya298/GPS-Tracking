@@ -34,7 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import type { GeofenceDto } from "@/lib/alerts";
 import { api, errorMessage } from "@/lib/client/api";
@@ -560,9 +560,9 @@ export function GeofenceEditor({
                             {canAlerts && (
                               <span
                                 className={cn(
-                                  "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                                  "shrink-0 rounded-full px-2 py-0.5 text-2xs font-semibold",
                                   watch
-                                    ? "bg-[color-mix(in_srgb,#7c3aed_14%,transparent)] text-[#6d28d9] dark:text-[#c4b5fd]"
+                                    ? "bg-[color-mix(in_srgb,#7c3aed_14%,transparent)] text-accent-violet dark:text-[#c4b5fd]"
                                     : "bg-muted text-muted-foreground",
                                 )}
                                 title={
@@ -615,7 +615,7 @@ export function GeofenceEditor({
                 <strong>
                   {mode.kind === "polygon" ? "New area" : "New circle"}
                 </strong>
-                <p className="m-0 mt-1 text-[13px]">
+                <p className="m-0 mt-1 text-ui">
                   {mode.kind === "polygon"
                     ? `Click the map to add corners (${mode.points.length} so far, at least 3).`
                     : mode.center
@@ -638,7 +638,7 @@ export function GeofenceEditor({
                 <ColorPicker value={color} onChange={setColor} />
               </div>
               {mode.kind === "circle" && (
-                <label className="grid gap-1.5 text-sm font-medium">
+                <Label className="grid gap-1.5">
                   Radius: {fmtRadius(radius)}
                   <input
                     type="range"
@@ -650,7 +650,7 @@ export function GeofenceEditor({
                     className="accent-[var(--color-primary)]"
                     aria-valuetext={fmtRadius(radius)}
                   />
-                </label>
+                </Label>
               )}
               <div className="flex flex-wrap gap-2">
                 <Button disabled={!canSave} loading={busy} onClick={save}>
@@ -755,7 +755,7 @@ export function GeofenceEditor({
                     </dt>
                     <dd className="m-0">
                       {alertsLabel(rulesBy.get(selectedZone.id) ?? []) ? (
-                        <span className="rounded-full bg-[color-mix(in_srgb,#7c3aed_14%,transparent)] px-2 py-0.5 text-xs font-semibold text-[#6d28d9] dark:text-[#c4b5fd]">
+                        <span className="rounded-full bg-[color-mix(in_srgb,#7c3aed_14%,transparent)] px-2 py-0.5 text-xs font-semibold text-accent-violet dark:text-[#c4b5fd]">
                           {alertsLabel(rulesBy.get(selectedZone.id) ?? [])}
                         </span>
                       ) : (

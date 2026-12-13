@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { colors, radius, size, space, themed, type } from "../theme";
 import { loadsApi, type PlaceHit } from "./api";
+import { pastedStop } from "./model";
 
 export interface PickedPlace {
   name: string | null;
@@ -43,8 +44,8 @@ export function PlaceField({ label, value, onChange, near, placeholder = "Compan
     return () => clearTimeout(t);
   }, [q, focused, value, near?.latitude, near?.longitude]);
 
-  async function fullSearch() {
-    const s = q.trim();
+  async function fullSearch(text: string = q) {
+    const s = text.trim();
     setBusy(true);
     const r = await loadsApi.search(s).catch(() => [] as PlaceHit[]);
     setHits(r);
@@ -53,7 +54,8 @@ export function PlaceField({ label, value, onChange, near, placeholder = "Compan
   }
 
   function pick(h: PlaceHit) {
-    onChange({ name: h.kind === "place" || h.kind === "saved" ? h.name : null, address: h.label, latitude: h.latitude, longitude: h.longitude });
+    // A site name (business, saved place, or the name pasted with a rate-con address) stays the stop name.
+    onChange({ name: h.kind === "town" ? null : (h.name ?? null), address: h.label, latitude: h.latitude, longitude: h.longitude });
     setFocused(false);
     setQ("");
     setHits([]);
@@ -87,14 +89,18 @@ export function PlaceField({ label, value, onChange, near, placeholder = "Compan
         <Ionicons name="search" size={18} color={focused ? colors.primary : colors.mutedForeground} />
         <TextInput
           value={q}
-          onChangeText={setQ}
+          onChangeText={(next) => {
+            setQ(next);
+            // A whole stop pasted from a rate confirmation: run the full address search at once.
+            if (pastedStop(q, next)) void fullSearch(next);
+          }}
           placeholder={placeholder}
           placeholderTextColor={colors.offline}
           style={styles.input}
           accessibilityLabel={label}
           autoCorrect={false}
           returnKeyType="search"
-          onSubmitEditing={() => s.length >= 3 && void fullSearch()}
+          onSubmitEditing={() => s.length >= 3 && void fullSearch(s)}
           onFocus={() => {
             setFocused(true);
             onFocus?.();
@@ -116,7 +122,7 @@ export function PlaceField({ label, value, onChange, near, placeholder = "Compan
           ))}
           {searched === s && !busy && hits.length === 0 ? <Text style={[type.small, styles.none]}>Nothing found. Try the street and town.</Text> : null}
           {showSearch ? (
-            <Pressable onPress={() => void fullSearch()} style={({ pressed }) => [styles.item, hits.length > 0 && styles.itemLine, pressed && styles.pressed]} accessibilityRole="button">
+            <Pressable onPress={() => void fullSearch(s)} style={({ pressed }) => [styles.item, hits.length > 0 && styles.itemLine, pressed && styles.pressed]} accessibilityRole="button">
               <Ionicons name="search" size={18} color={colors.primary} />
               <Text style={[styles.itemTitle, { color: colors.primary }]} numberOfLines={1}>{`Search addresses for “${s}”`}</Text>
             </Pressable>

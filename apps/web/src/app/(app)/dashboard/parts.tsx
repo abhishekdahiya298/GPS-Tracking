@@ -26,14 +26,14 @@ export function Hero({ greeting, orgName, dateLabel, summary, action }: { greeti
       </svg>
       <div className="relative flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="m-0 text-[13px] font-medium text-white/75">
+          <p className="m-0 text-ui font-medium text-white/75">
             {dateLabel} · {orgName}
           </p>
           <h1 className="m-0 mt-0.5 text-xl font-semibold tracking-tight sm:text-2xl">{greeting} 👋</h1>
           <p className="m-0 mt-1.5 text-sm text-white/85">{summary}</p>
         </div>
         {action && (
-          <Link href={action.href} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-md bg-white px-4 text-sm font-semibold text-[#0a2463] no-underline shadow-card transition-transform duration-150 hover:bg-white/90 active:scale-[0.97]">
+          <Link href={action.href} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-md bg-white px-4 text-sm font-semibold text-navy no-underline shadow-card transition-transform duration-150 hover:bg-white/90 active:scale-[0.97]">
             {(() => {
               const Icon = action.icon ?? MapIcon;
               return <Icon className="size-4" aria-hidden="true" />;
@@ -80,7 +80,7 @@ export function Tile({ label, value, total, icon: Icon, look, hint, badge, href,
         <Icon className="size-5" />
       </span>
       <span className="relative min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold text-white/95">{label}</span>
+        <span className="block truncate text-ui font-semibold text-white/95">{label}</span>
         <span className="mt-0.5 flex min-w-0 items-center justify-between gap-2">
           <span className="truncate text-[28px] font-bold leading-8 tabular-nums">{value}</span>
           {pill && shortPill && <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-white/25">{pill}</span>}
@@ -101,7 +101,7 @@ export function DashHeader({ greeting, sub, actions }: { greeting: string; sub: 
   return (
     <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="m-0 text-2xl font-bold tracking-tight text-[#0a2463] dark:text-foreground">{greeting}</h1>
+        <h1 className="m-0 text-2xl font-bold tracking-tight text-navy dark:text-foreground">{greeting}</h1>
         <p className="m-0 mt-0.5 text-sm text-muted-foreground">{sub}</p>
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
@@ -116,7 +116,7 @@ export function HeaderLink({ href, icon: Icon, children, primary }: { href: stri
       href={href}
       className={cn(
         "inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold no-underline shadow-card transition-transform duration-150 active:scale-[0.97]",
-        primary ? "bg-[#0a2463] text-white hover:bg-[#12357f] dark:bg-primary" : "border border-border bg-card text-[#0a2463] hover:bg-primary-soft/50 dark:text-foreground"
+        primary ? "bg-navy text-white hover:bg-navy-2 dark:bg-primary" : "border border-border bg-card text-navy hover:bg-primary-soft/50 dark:text-foreground"
       )}
     >
       <Icon className="size-4" aria-hidden="true" />
@@ -128,7 +128,7 @@ export function HeaderLink({ href, icon: Icon, children, primary }: { href: stri
 export const QA_TONE = {
   navy: "bg-primary-soft text-primary group-hover:bg-primary group-hover:text-white",
   green: "bg-success-soft text-success group-hover:bg-success group-hover:text-white",
-  purple: "bg-[#e3d6fb] text-[#5a1fc0] dark:bg-white/10 dark:text-foreground group-hover:bg-[#5a1fc0] group-hover:text-white",
+  purple: "bg-[#e3d6fb] text-accent-purple dark:bg-white/10 dark:text-foreground group-hover:bg-accent-purple group-hover:text-white",
   amber: "bg-warning-soft text-warning group-hover:bg-warning group-hover:text-white",
   red: "bg-danger-soft text-danger group-hover:bg-danger group-hover:text-white"
 } as const;
@@ -139,7 +139,7 @@ export function QuickAction({ href, icon: Icon, label, hint, tone }: { href: str
       <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl transition-colors duration-200", QA_TONE[tone])}>
         <Icon className="size-5" aria-hidden="true" />
       </span>
-      <span className="block w-full truncate text-[13px] font-semibold text-[#0a2463] dark:text-foreground">{label}</span>
+      <span className="block w-full truncate text-ui font-semibold text-navy dark:text-foreground">{label}</span>
     </Link>
   );
 }

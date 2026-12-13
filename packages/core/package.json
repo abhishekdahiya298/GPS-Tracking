@@ -33,6 +33,7 @@
     "./loads": "./src/loads.ts",
     "./app-version": "./src/app-version.ts",
     "./freshness": "./src/freshness.ts",
+    "./vehicle-status": "./src/vehicle-status.ts",
     "./gps": "./src/gps.ts",
     "./trips": "./src/trips.ts",
     "./plan-features": "./src/plan-features.ts",

@@ -24,7 +24,7 @@ const SHAPES: Record<string, VehicleShape> = { car: "car", pickup: "car", other:
 export const shapeOf = (type: string | null | undefined): VehicleShape => SHAPES[type ?? ""] ?? "car";
 
 /** The picture's colour group: parked trailers look like stopped vehicles, never-seen like offline. */
-const spriteState = (s: FleetState): "moving" | "idle" | "stopped" | "offline" => (s === "parked" ? "stopped" : s === "never_seen" ? "offline" : s);
+const spriteState = (s: FleetState): "moving" | "idle" | "stopped" | "offline" => (s === "parked" || s === "power_cut" ? "stopped" : s === "never_seen" ? "offline" : s);
 /** Name of the map image for a vehicle, e.g. "veh-truck-moving". The files are in assets/map. */
 export const spriteName = (type: string | null | undefined, state: FleetState): string => `veh-${shapeOf(type)}-${spriteState(state)}`;
 /** How vehicles are drawn on the map: "top" is Live 3D (the vehicle from above, in its status colour, turned to its heading); or a 3D pin, a round or a square badge. */
@@ -101,7 +101,7 @@ export function hitchedTrailers(devices: FleetDevice[]): Map<string, string> {
   }
   return out;
 }
-const iconState = (s: FleetState): "moving" | "idle" | "stopped" | "parked" | "offline" => (s === "never_seen" ? "offline" : s);
+const iconState = (s: FleetState): "moving" | "idle" | "stopped" | "parked" | "offline" => (s === "never_seen" ? "offline" : s === "power_cut" ? "stopped" : s);
 
 /**
  * Name of the map icon for a vehicle, e.g. "pin-status-truck-idle" or "top-trailer-moving".
@@ -150,7 +150,7 @@ export type VehicleFeature = GeoJSON.Feature<GeoJSON.Point, VehicleProps>;
 const hasFix = (d: FleetDevice): d is FleetDevice & { location: NonNullable<FleetDevice["location"]> } =>
   !!d.location && Number.isFinite(d.location.latitude) && Number.isFinite(d.location.longitude) && !(d.location.latitude === 0 && d.location.longitude === 0);
 
-const SUB: Record<FleetState, string> = { moving: "Moving", idle: "Idling", stopped: "Stopped", parked: "Parked", offline: "Offline", never_seen: "No data" };
+const SUB: Record<FleetState, string> = { moving: "Moving", idle: "Idling", stopped: "Stopped", power_cut: "Power cut", parked: "Parked", offline: "No signal", never_seen: "No data" };
 
 /**
  * One point per tracker that has ever reported a real position.

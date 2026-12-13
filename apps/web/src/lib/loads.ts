@@ -277,7 +277,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
 
 const ENDED: LoadStatus[] = ["delivered", "cancelled", "declined"];
 
-export async function listLoads(organizationId: string, opts: { filter?: (typeof LOAD_LIST_FILTERS)[number]; q?: string } = {}, now = new Date()): Promise<LoadSummaryDto[]> {
+export async function listLoads(organizationId: string, opts: { filter?: (typeof LOAD_LIST_FILTERS)[number]; q?: string; /** Finished loads must be from this time on (pickup time, else when made); active loads always count. */ endedSince?: Date; limit?: number } = {}, now = new Date()): Promise<LoadSummaryDto[]> {
   const l = schema.loads;
   const q = opts.q?.trim().slice(0, 80);
   const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
@@ -289,11 +289,12 @@ export async function listLoads(organizationId: string, opts: { filter?: (typeof
       and(
         eq(l.organizationId, organizationId),
         opts.filter === "ended" ? inArray(l.status, ENDED) : opts.filter === "all" ? undefined : notInArray(l.status, ENDED),
+        opts.endedSince ? or(notInArray(l.status, ENDED), sql`coalesce(${l.pickupAppointmentAt}, ${l.createdAt}) >= ${opts.endedSince.toISOString()}::timestamptz`) : undefined,
         like ? or(ilike(l.reference, like), ilike(l.driverName, like), ilike(l.carrierName, like), ilike(l.customerName, like), sql`exists (select 1 from jsonb_array_elements(${l.intermediateStops}) x where x->>'address' ilike ${like} or x->>'name' ilike ${like})`, ilike(l.pickupAddress, like), ilike(l.deliveryAddress, like), ilike(l.driverPhone, like), ilike(schema.vehicles.name, like)) : undefined
       )
     )
     .orderBy(desc(l.createdAt))
-    .limit(300);
+    .limit(opts.limit ?? 300);
   return withPaperwork(organizationId, rows.map((r) => ({ row: r.l, dto: toLoadSummary(r.l, now, r.vehicleName) })));
 }
 

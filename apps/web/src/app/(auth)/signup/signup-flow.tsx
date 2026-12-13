@@ -232,7 +232,7 @@ export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialC
               <span className="min-w-0">
                 <b className="block text-[15px]">{r.title}</b>
                 <span className="block text-xs text-muted-foreground">{r.hint}</span>
-                {r.key !== "driver" && plans[r.key] && <span className="mt-1 inline-block rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary">Starts on {plans[r.key]}</span>}
+                {r.key !== "driver" && plans[r.key] && <span className="mt-1 inline-block rounded-full bg-primary-soft px-2 py-0.5 text-2xs font-semibold text-primary">Starts on {plans[r.key]}</span>}
               </span>
             </button>
           ))}
@@ -316,7 +316,7 @@ export function SignupFlow({ open, phoneCheck, emailCheck, initialRole, initialC
             {SIZES.map((s, i) => (
               <label key={s} className="cursor-pointer">
                 <input type="radio" name="fleetSize" value={s} defaultChecked={role === "operator" ? i === 0 : i === 1} className="peer sr-only" />
-                <span className="inline-flex h-8 items-center rounded-full border border-border px-3 text-[13px] font-semibold peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                <span className="inline-flex h-8 items-center rounded-full border border-border px-3 text-ui font-semibold peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                   {s}
                 </span>
               </label>
@@ -408,11 +408,11 @@ function SentChip({ icon: Icon, label, value }: { icon: typeof Mail; label: stri
         <Icon className="size-4" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1 leading-tight">
-        <b className="block text-[13px]">{label}</b>
+        <b className="block text-ui">{label}</b>
         <span className="block truncate text-xs text-muted-foreground">{value ?? "Not sent"}</span>
       </span>
       {value && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
+        <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-2xs font-semibold text-success">
           <Check className="size-3" aria-hidden="true" />
           Sent
         </span>

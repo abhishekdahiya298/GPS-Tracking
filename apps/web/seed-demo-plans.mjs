@@ -210,8 +210,10 @@ function dailyStats(pts, moves) {
     days.set(k, d);
   }
   const out = [];
+  // Step back by calendar day (not 24h) so a DST change can't repeat or skip a day.
+  const today = Date.parse(dayKey(NOW) + "T12:00:00Z");
   for (let g = 0; g <= 60; g++) {
-    const k = dayKey(NOW - g * 24 * H);
+    const k = new Date(today - g * 86400000).toISOString().slice(0, 10);
     const d = days.get(k);
     if (d) out.push({ day: k, ...d });
     else if (moves && new Date(k + "T12:00:00Z").getUTCDay() !== 0) out.push({ day: k, distance: 380000 + ((g * 7919) % 160000), driving: 16000 + ((g * 131) % 4000), idle: 1800, trips: 3, max: 103 });

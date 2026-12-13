@@ -86,7 +86,7 @@ export function SimsView({ data, query, hologram, usage }: { data: Data; query: 
       {
         id: "iccid",
         header: "SIM",
-        meta: { sortKey: "iccid" } as ColumnMeta,
+        meta: { sortKey: "iccid", width: "24%" } as ColumnMeta,
         cell: ({ row }) => {
           const r = row.original;
           return (
@@ -114,14 +114,14 @@ export function SimsView({ data, query, hologram, usage }: { data: Data; query: 
       {
         id: "status",
         header: "Status",
-        meta: { sortKey: "status" } as ColumnMeta,
+        meta: { sortKey: "status", width: "13%" } as ColumnMeta,
         cell: ({ row }) => {
           const m = SIM_STATUS[row.original.status];
           return (
             <div className="flex items-center gap-1.5">
               <StatusBadge tone={m.tone} label={m.label} />
               {row.original.attention && (
-                <span title={ATTENTION[row.original.attention]} className="inline-flex items-center gap-1 rounded-md bg-danger/10 px-1.5 py-0.5 text-[11px] font-semibold text-danger">
+                <span title={ATTENTION[row.original.attention]} className="inline-flex items-center gap-1 rounded-md bg-danger/10 px-1.5 py-0.5 text-2xs font-semibold text-danger">
                   <AlertTriangle className="size-3" aria-hidden="true" /> Check
                 </span>
               )}
@@ -137,7 +137,7 @@ export function SimsView({ data, query, hologram, usage }: { data: Data; query: 
       {
         id: "customer",
         header: "Customer / tracker",
-        meta: { sortKey: "customer" } as ColumnMeta,
+        meta: { sortKey: "customer", width: "20%", hideBelow: 640 } as ColumnMeta,
         cell: ({ row }) => {
           const d = row.original.device;
           if (!d) return <span className="text-sm text-muted-foreground">Not in a tracker</span>;
@@ -158,7 +158,7 @@ export function SimsView({ data, query, hologram, usage }: { data: Data; query: 
       {
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
-        meta: { className: "w-0 whitespace-nowrap text-right" } as ColumnMeta,
+        meta: { className: "text-right", width: "56px" } as ColumnMeta,
         cell: ({ row }) => (
           <RowActions
             actions={[
@@ -223,6 +223,7 @@ export function SimsView({ data, query, hologram, usage }: { data: Data; query: 
       <UsagePanel usage={usage} />
       <Card>
         <DataTable<SimRow>
+          fit
           columns={columns}
           data={data.items}
           getRowId={(s) => s.id}
@@ -240,12 +241,12 @@ export function SimsView({ data, query, hologram, usage }: { data: Data; query: 
           toolbar={
             <>
               <SearchInput value={query.search} onChange={(v) => set({ search: v })} placeholder="ICCID, phone, carrier, IMEI, customer…" label="Search SIMs" className="sm:w-64" />
-              <div className="flex items-center gap-2 text-[13px] text-muted-foreground sm:ml-auto">
+              <div className="flex items-center gap-2 text-ui text-muted-foreground sm:ml-auto">
                 <span
                   className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-3"
                   title={hologram.configured ? "Status, plan and tracker come from Hologram; manage SIMs there. Put the tracker's IMEI in the SIM's name in Hologram and it links on its own." : "Add a Hologram API key to the server settings and this list fills itself in."}
                 >
-                  <span className={hologram.configured ? "size-2 rounded-full bg-[#15803d]" : "size-2 rounded-full bg-[#c2410c]"} aria-hidden="true" />
+                  <span className={hologram.configured ? "size-2 rounded-full bg-status-moving" : "size-2 rounded-full bg-status-idle"} aria-hidden="true" />
                   {hologram.configured ? <>Hologram · synced {hologram.lastSync ? <RelativeTime iso={hologram.lastSync} /> : "not yet"}</> : "Hologram not connected"}
                 </span>
                 {hologram.configured && (
@@ -425,7 +426,7 @@ function UsagePanel({ usage }: { usage: UsageOverview }) {
         </p>
       </div>
       {usage.errors.map((e) => (
-        <p key={e} className="m-0 mt-2 rounded-md bg-warning-soft p-2 text-[13px]">{e}</p>
+        <p key={e} className="m-0 mt-2 rounded-md bg-warning-soft p-2 text-ui">{e}</p>
       ))}
       {usage.totals.sims > 0 && (
         <div className="mt-3 grid gap-4 lg:grid-cols-[1fr_1.4fr]">

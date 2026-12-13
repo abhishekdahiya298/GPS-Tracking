@@ -8,6 +8,7 @@ import { ingestPosition } from "@/lib/ingest";
 import { GET as vehicleGET } from "@/app/api/vehicles/[id]/route";
 import { GET as devicesGET } from "@/app/api/devices/route";
 import { GET as vehiclesGET } from "@/app/api/vehicles/route";
+import { vehicleLiveState } from "@rio-gps/core/vehicle-status";
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
@@ -115,6 +116,65 @@ describe("vehicles list (server-side)", () => {
     } finally {
       await db.update(schema.vehicles).set({ type: "truck" }).where(eq(schema.vehicles.id, vid["Truck 02"]!));
       await db.update(schema.gpsDevices).set({ lastSeenAt: new Date() }).where(eq(schema.gpsDevices.imei, "860000000000022"));
+    }
+  });
+
+  it("Power cut, No signal and old driving fixes: the list uses the shared status rule (packages/core vehicle-status)", async () => {
+    const db = getDb();
+    const imei = "860000000000022"; // Truck 02
+    const [dev] = await db.select({ id: schema.gpsDevices.id }).from(schema.gpsDevices).where(eq(schema.gpsDevices.imei, imei));
+    const [before] = await db.select().from(schema.currentLocations).where(eq(schema.currentLocations.deviceId, dev!.id));
+    const min = 60_000;
+    // [type, last seen (min ago), fix age (min), speed, ignition, vehicle voltage]
+    const cases: [string, number, number, number, boolean, number | null | "text"][] = [
+      ["truck", 1, 1, 90, true, 14.3],
+      ["truck", 1, 1, 0, true, 14.1],
+      ["truck", 1, 1, 0, false, 12.6],
+      ["truck", 200, 200, 0, false, 12.6], // parked, between 4-hourly reports
+      ["truck", 300, 300, 0, false, 12.6], // parked and silent with power: No signal
+      ["truck", 20, 20, 99, true, 14.3], // was driving, silent 20 min: No signal (TRUCK-202)
+      ["truck", 10, 10, 99, true, 14.3],
+      ["truck", 5, 5, 0, false, 5.7], // reporting on its own battery
+      ["truck", 2880, 2880, 0, false, 0], // battery ran out two days ago (TRUCK-15)
+      ["truck", 7200, 7200, 0, false, 6.0], // truck battery died (TRUCK-205)
+      ["truck", 7200, 7200, 0, false, null], // voltage unknown: don't guess
+      ["truck", 7200, 7200, 0, false, "text"], // junk in the payload never breaks the list
+      ["truck", 5, 5, 0, false, 10.6], // weak battery, not cut
+      ["truck", 1, 120, 80, true, 14], // reporting, but the driving fix is 2 h old
+      ["truck", 1, 1, 60, true, 7], // moving wins over a low reading
+      ["trailer", 600, 600, 0, false, 0],
+      ["trailer", 5, 5, 0, false, 0]
+    ];
+    const expected = ["moving", "idle", "stopped", "stopped", "offline", "offline", "moving", "power_cut", "power_cut", "power_cut", "offline", "offline", "stopped", "stopped", "moving", "parked", "stopped"];
+    try {
+      const got: string[] = [];
+      for (const [type, seen, fixAge, speed, ignition, power] of cases) {
+        const now = Date.now();
+        const recordedAt = new Date(now - fixAge * min);
+        await db.update(schema.vehicles).set({ type }).where(eq(schema.vehicles.id, vid["Truck 02"]!));
+        await db.update(schema.gpsDevices).set({ lastSeenAt: new Date(now - seen * min) }).where(eq(schema.gpsDevices.imei, imei));
+        await db.update(schema.currentLocations).set({ speedKph: speed, ignition, recordedAt, rawPayload: { externalPowerV: power } }).where(eq(schema.currentLocations.deviceId, dev!.id));
+        const d = await json(await get((r) => vehicleGET(r, { params: Promise.resolve({ id: vid["Truck 02"]! }) }), "/", "viewer"));
+        got.push(d.state);
+        // The SQL and the shared rule must give the same answer for every case.
+        expect([type, seen, speed, power, d.state]).toEqual([type, seen, speed, power, vehicleLiveState({ towed: type === "trailer", lastSeenAt: new Date(now - seen * min), fix: { recordedAt, speedKph: speed, ignition }, powerV: typeof power === "number" ? power : null }, now, 16_200)]);
+      }
+      expect(got).toEqual(expected);
+
+      // Left as the last case's sibling: a truck whose battery ran out is under "Power cut", not "No signal".
+      await db.update(schema.vehicles).set({ type: "truck" }).where(eq(schema.vehicles.id, vid["Truck 02"]!));
+      await db.update(schema.gpsDevices).set({ lastSeenAt: new Date(Date.now() - 2880 * min) }).where(eq(schema.gpsDevices.imei, imei));
+      await db.update(schema.currentLocations).set({ speedKph: 0, ignition: false, rawPayload: { externalPowerV: 0 } }).where(eq(schema.currentLocations.deviceId, dev!.id));
+      const cut = await json(await get(vehiclesGET, "/api/vehicles?state=power_cut", "viewer"));
+      expect(cut.items.map((v: { name: string; state: string }) => [v.name, v.state])).toEqual([["Truck 02", "power_cut"]]);
+      expect(cut.counts).toMatchObject({ power_cut: 1 });
+      expect(cut.counts.offline ?? 0).toBe(0);
+      const silent = await json(await get(vehiclesGET, "/api/vehicles?state=offline", "viewer"));
+      expect(silent.items.map((v: { name: string }) => v.name)).not.toContain("Truck 02");
+    } finally {
+      await db.update(schema.vehicles).set({ type: "truck" }).where(eq(schema.vehicles.id, vid["Truck 02"]!));
+      await db.update(schema.gpsDevices).set({ lastSeenAt: new Date() }).where(eq(schema.gpsDevices.imei, imei));
+      await db.update(schema.currentLocations).set({ speedKph: before!.speedKph, ignition: before!.ignition, recordedAt: before!.recordedAt, rawPayload: before!.rawPayload }).where(eq(schema.currentLocations.deviceId, dev!.id));
     }
   });
 

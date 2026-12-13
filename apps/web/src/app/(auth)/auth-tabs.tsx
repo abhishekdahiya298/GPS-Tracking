@@ -31,10 +31,10 @@ export function AuthTabs({ active, next }: { active: "signin" | "signup"; next?:
             </span>
             <span className="min-w-0 leading-tight">
               <b className="block truncate text-sm">{label}</b>
-              <span className={cn("block truncate text-[11.5px] font-medium", on ? "text-white/75" : "text-muted-foreground")}>{hint}</span>
+              <span className={cn("block truncate text-2xs font-medium", on ? "text-white/75" : "text-muted-foreground")}>{hint}</span>
             </span>
             {key === "signup" && (
-              <span className="absolute -top-2 right-2 rounded-full bg-[linear-gradient(90deg,#22c55e,#15803d)] px-1.5 py-px text-[10px] font-extrabold tracking-wide text-white shadow-sm">FREE</span>
+              <span className="absolute -top-2 right-2 rounded-full bg-[linear-gradient(90deg,#22c55e,#15803d)] px-1.5 py-px text-3xs font-extrabold tracking-wide text-white shadow-sm">FREE</span>
             )}
           </Link>
         );

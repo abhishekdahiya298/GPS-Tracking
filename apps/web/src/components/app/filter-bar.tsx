@@ -18,7 +18,7 @@ export function SegmentedFilter<T extends string>({ value, onChange, options, la
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border-0 px-2.5 text-[13px] font-medium",
+            "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border-0 px-2.5 text-ui font-medium",
             value === o.value ? "bg-background font-semibold text-primary shadow-card" : "bg-transparent text-muted-foreground hover:text-foreground"
           )}
         >

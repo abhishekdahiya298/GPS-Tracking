@@ -42,7 +42,7 @@ export function LicenceDialog({ driver, docs, canEdit, onEdit, onClose }: { driv
         </div>
         {docs && <DriverDocsCard plain driverId={driver.id} driverName={driver.name} canWrite={canEdit} />}
         <div className="flex items-center justify-between gap-2 border-t border-border bg-canvas/40 px-5 py-3">
-          <Link href={`/drivers/${driver.id}`} className="text-[13px] font-semibold text-primary no-underline hover:underline">
+          <Link href={`/drivers/${driver.id}`} className="text-ui font-semibold text-primary no-underline hover:underline">
             Open driver profile
           </Link>
           <Button size="sm" variant="secondary" onClick={onClose}>

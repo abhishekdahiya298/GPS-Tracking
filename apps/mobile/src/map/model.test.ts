@@ -84,7 +84,7 @@ describe("vehicle pictures and labels", () => {
     const f = toFeatures([dev("1", 43.5, -79.6)], (k) => `${Math.round(k ?? 0)} km/h`).features[0]!;
     expect(f.properties.icon).toBe("veh-truck-moving");
     expect(f.properties.sub).toBe("60 km/h · E");
-    expect(toFeatures([dev("1", 43.5, -79.6, { connectivity: "offline" })]).features[0]!.properties.sub).toBe("Offline");
+    expect(toFeatures([dev("1", 43.5, -79.6, { connectivity: "offline" })]).features[0]!.properties.sub).toBe("No signal");
   });
   it("draws a gliding vehicle where it is shown, and points it along its movement when the tracker sends no heading", () => {
     const d = dev("1", 43.5, -79.6);

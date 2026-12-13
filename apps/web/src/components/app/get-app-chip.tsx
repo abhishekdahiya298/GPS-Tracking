@@ -29,15 +29,15 @@ export function GetAppChip({ ios, android, label = "Drivers use the RIO GPS app"
         <Smartphone className="size-[18px]" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1 leading-tight">
-        <b className="block truncate text-[13px]">RIO GPS app</b>
-        <span className="block truncate text-[11.5px] text-muted-foreground">{label}</span>
+        <b className="block truncate text-ui">RIO GPS app</b>
+        <span className="block truncate text-2xs text-muted-foreground">{label}</span>
       </span>
       {appLink && (
-        <a href={appLink} className="inline-flex h-8 shrink-0 items-center rounded-full border border-border px-3 text-[12.5px] font-semibold text-primary no-underline">
+        <a href={appLink} className="inline-flex h-8 shrink-0 items-center rounded-full border border-border px-3 text-ui font-semibold text-primary no-underline">
           Open
         </a>
       )}
-      <a href={store} target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center rounded-full bg-primary px-3.5 text-[12.5px] font-semibold text-primary-foreground no-underline">
+      <a href={store} target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center rounded-full bg-primary px-3.5 text-ui font-semibold text-primary-foreground no-underline">
         Get
       </a>
       <button

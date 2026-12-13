@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverStatus, sinceText } from "./driver-status.js";
+import { driverStatus, noSignalReason, sinceText } from "./driver-status.js";
 
 const NOW = Date.parse("2026-12-08T12:00:00Z");
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -25,6 +25,23 @@ describe("driverStatus", () => {
   });
 });
 
+describe("driverStatus with a reporting truck tracker", () => {
+  it("a live truck is never no signal, even when the phone went quiet", () => {
+    const s = driverStatus({ appState: "stale", lastReportAt: ago(233), position: { at: ago(240), speedKph: 0 }, truck: { moving: false, at: ago(1) } }, NOW);
+    expect(s).toMatchObject({ key: "stopped", since: ago(1), source: "tracker" });
+  });
+  it("a moving truck makes the driver driving", () => {
+    expect(driverStatus({ appState: "sharing", lastReportAt: ago(1), position: null, truck: { moving: true, at: ago(0) } }, NOW)).toMatchObject({ key: "driving", source: "tracker" });
+  });
+  it("the truck wins over phone states too (no app, location off)", () => {
+    expect(driverStatus({ appState: "no_app", lastReportAt: null, position: null, truck: { moving: true, at: ago(0) } }, NOW).key).toBe("driving");
+    expect(driverStatus({ appState: "location_off", lastReportAt: ago(1), position: null, truck: { moving: false, at: ago(5) } }, NOW).key).toBe("stopped");
+  });
+  it("without a reporting truck the phone decides", () => {
+    expect(driverStatus({ appState: "stale", lastReportAt: ago(200), position: null, truck: null }, NOW)).toMatchObject({ key: "no_signal", source: "phone" });
+  });
+});
+
 describe("sinceText", () => {
   it.each([
     [0, "just now"],
@@ -34,4 +51,26 @@ describe("sinceText", () => {
     [600, "10 h"],
     [3000, "2 d"]
   ])("%i min", (min, text) => expect(sinceText(ago(min), NOW)).toBe(text));
+});
+
+describe("noSignalReason", () => {
+  const base = { permission: "always", batteryPct: 65, charging: false, platform: "ios", lastSpeedKph: 106 } as const;
+  it("iPhone on Always, good battery, was driving: swiped closed / off / no internet", () => {
+    const r = noSignalReason(base);
+    expect(r.reason).toBe("App stopped while driving");
+    expect(r.action).toContain("swiped closed");
+  });
+  it("a flat battery comes first", () => {
+    expect(noSignalReason({ ...base, batteryPct: 5 }).reason).toBe("Phone battery was at 5%");
+    expect(noSignalReason({ ...base, batteryPct: 5, charging: true }).reason).not.toContain("battery");
+  });
+  it("While using: ask for Always, in the phone's own words", () => {
+    expect(noSignalReason({ ...base, permission: "while_using" }).action).toContain("“Always”");
+    expect(noSignalReason({ ...base, permission: "while_using", platform: "android" }).action).toContain("“Allow all the time”");
+  });
+  it("Android: battery saver advice; parked phone says 'on the phone'", () => {
+    const r = noSignalReason({ ...base, platform: "android", lastSpeedKph: 0 });
+    expect(r.reason).toBe("App stopped on the phone");
+    expect(r.action).toContain("Unrestricted");
+  });
 });

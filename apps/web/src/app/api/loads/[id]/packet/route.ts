@@ -10,7 +10,7 @@ import { parseOrThrow } from "@/lib/vehicles";
 export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string }> };
 
-/** GET: the load packet PDF (details, timeline, every document). */
+/** GET: the load packet PDF (summary page, then every document). */
 export async function GET(request: Request, { params }: Params) {
   try {
     const ctx = await requireTenantContext(request);

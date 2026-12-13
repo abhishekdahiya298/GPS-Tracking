@@ -4,7 +4,7 @@ import {
   zoneLabel,
   type TimeFormat,
 } from "@rio-gps/core/timezones";
-import { Clock, KeyRound, LocateFixed } from "lucide-react";
+import { Clock, KeyRound, LocateFixed, Palette, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { SegmentedFilter } from "@/components/app/filter-bar";
@@ -13,11 +13,12 @@ import {
   deviceTimeZone,
 } from "@/components/app/time-zone-select";
 import { PageHeader } from "@/components/app/page-header";
+import { SettingsSections } from "@/components/app/settings-sections";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import {
   MIN_PASSWORD_LENGTH,
   PasswordInput,
@@ -92,8 +93,15 @@ export function AccountForm({
         description="Your profile, sign-in and how RIO GPS looks for you."
         breadcrumbs={[{ label: "Settings" }, { label: "My account" }]}
       />
-      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
-        <div className="grid min-w-0 gap-4">
+      <SettingsSections
+        label="My account"
+        sections={[
+          {
+            id: "profile",
+            title: "Profile",
+            summary: email,
+            icon: UserRound,
+            content: (
           <Card>
             <CardHeader>
               <CardTitle>Profile</CardTitle>
@@ -120,12 +128,35 @@ export function AccountForm({
               </dl>
             </div>
           </Card>
-          <TimePreferences initial={prefs} orgDefaults={orgDefaults} />
-          <AppearanceCard initial={theme} />
-          <MenuStyleCard initial={prefs.navTheme ?? null} />
-        </div>
-        <div className="grid min-w-0 gap-4">
-          <MapIconsCard />
+            )
+          },
+          {
+            id: "time",
+            title: "Time zone & clock",
+            summary: prefs.timeZone || prefs.timeFormat ? "Your own choice" : "Same as your company",
+            icon: Clock,
+            content: <TimePreferences initial={prefs} orgDefaults={orgDefaults} />
+          },
+          {
+            id: "look",
+            title: "Look & feel",
+            summary: `${theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Same as this computer"} · menu · map icons`,
+            icon: Palette,
+            content: (
+              <>
+                <AppearanceCard initial={theme} />
+                <MenuStyleCard initial={prefs.navTheme ?? null} />
+                <MapIconsCard />
+              </>
+            )
+          },
+          {
+            id: "security",
+            title: "Password & sign-in",
+            summary: twoStep ? "Two-step sign-in on" : "Two-step sign-in off",
+            icon: ShieldCheck,
+            content: (
+              <>
           <Card>
             <CardHeader>
               <CardTitle>Change password</CardTitle>
@@ -179,10 +210,13 @@ export function AccountForm({
               </p>
             </form>
           </Card>
-          <TwoStepCard enabled={twoStep} />
-          <DeleteAccountCard />
-        </div>
-      </div>
+                <TwoStepCard enabled={twoStep} />
+              </>
+            )
+          },
+          { id: "delete", title: "Delete account", summary: "Remove your sign-in", icon: Trash2, tone: "danger", content: <DeleteAccountCard /> }
+        ]}
+      />
     </>
   );
 }
@@ -228,9 +262,9 @@ function TimePreferences({
       </CardHeader>
       <div className="grid min-w-0 gap-4 p-4 pt-0">
         <div className="grid min-w-0 gap-1.5">
-          <label htmlFor="acc-tz" className="text-sm font-medium">
+          <Label htmlFor="acc-tz">
             Time zone
-          </label>
+          </Label>
           <TimeZoneSelect
             id="acc-tz"
             aria-describedby="acc-tz-help"

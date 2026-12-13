@@ -183,7 +183,7 @@ export function AppShell({
                 <Link href="/alerts" aria-label={unackAlerts > 0 ? `Alerts, ${unackAlerts} unacknowledged` : "Alerts"}>
                   <Bell aria-hidden="true" />
                   {unackAlerts > 0 && (
-                    <span aria-hidden="true" className="absolute right-1 top-1 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white">
+                    <span aria-hidden="true" className="absolute right-1 top-1 min-w-4 rounded-full bg-danger px-1 text-center text-3xs font-semibold leading-4 text-white">
                       {unackAlerts > 99 ? "99+" : unackAlerts}
                     </span>
                   )}
@@ -292,7 +292,7 @@ function SidebarContent({ nav, pathname, orgName, user, home, hideBrand, theme, 
           if (section.kind === "more") return <MoreMenu key="more" items={section.items} pathname={pathname} theme={theme} />;
           return (
             <div key={section.title ?? si} className={cn(si > 0 && "mt-2")}>
-              {section.title && <p className={cn("m-0 mb-1 px-1.5 text-[11px] font-semibold uppercase tracking-[0.09em]", t.sectionTitle)}>{section.title}</p>}
+              {section.title && <p className={cn("m-0 mb-1 px-1.5 text-2xs font-semibold uppercase tracking-[0.09em]", t.sectionTitle)}>{section.title}</p>}
               {/* Titled sections are one group; the items above them stand on their own. */}
               <ul className={cn("m-0 list-none p-0", section.title ? cn("overflow-hidden rounded-xl p-1", t.group) : "space-y-1")}>
                 {section.items.map((item, ii) => (
@@ -316,7 +316,7 @@ function SidebarContent({ nav, pathname, orgName, user, home, hideBrand, theme, 
             {user.name} · {user.roleLabel}
           </p>
           {planName && !planCard && (
-            <Link href="/settings/plan" className="mt-1 inline-flex h-5 max-w-full items-center truncate rounded-full bg-white/15 px-2 text-[11px] font-bold text-current no-underline ring-1 ring-white/25 hover:bg-white/25">
+            <Link href="/settings/plan" className="mt-1 inline-flex h-5 max-w-full items-center truncate rounded-full bg-white/15 px-2 text-2xs font-bold text-current no-underline ring-1 ring-white/25 hover:bg-white/25">
               {planName}
             </Link>
           )}
@@ -348,9 +348,9 @@ function NavRow({ item, pathname, theme, grouped = false, sub = false }: { item:
         <Icon className="size-4 transition-transform duration-200 group-hover:scale-110" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {item.isNew && <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-[#ffd166] px-1.5 text-[10px] font-extrabold uppercase tracking-wide text-[#0a2463]">New</span>}
+      {item.isNew && <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-[#ffd166] px-1.5 text-3xs font-extrabold uppercase tracking-wide text-navy">New</span>}
       {item.locked && (
-        <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-orange-400/20 px-1.5 text-[10.5px] font-bold text-orange-300 ring-1 ring-orange-400/45" title="Not in your plan">
+        <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-orange-400/20 px-1.5 text-2xs font-bold text-orange-300 ring-1 ring-orange-400/45" title="Not in your plan">
           <Lock className="size-3" aria-label="Not in your plan" />
         </span>
       )}
@@ -406,7 +406,7 @@ function MoreMenu({ items, pathname, theme }: { items: NavSection["items"]; path
         </span>
         <span className="min-w-0 flex-1 truncate">{open ? "Less" : "More"}</span>
         {!open && locked.length > 0 && (
-          <span className="inline-flex h-5 items-center gap-1 rounded-full bg-orange-400/20 px-1.5 text-[11px] font-bold text-orange-300 ring-1 ring-orange-400/45" title={`${locked.length} more in another plan`}>
+          <span className="inline-flex h-5 items-center gap-1 rounded-full bg-orange-400/20 px-1.5 text-2xs font-bold text-orange-300 ring-1 ring-orange-400/45" title={`${locked.length} more in another plan`}>
             <Lock className="size-3" aria-hidden="true" />
             {locked.length}
           </span>

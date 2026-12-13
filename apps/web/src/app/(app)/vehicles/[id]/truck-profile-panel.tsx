@@ -107,8 +107,8 @@ export function TruckProfilePanel({ vehicleId, canEdit }: { vehicleId: string; c
         <dl className="m-0 grid grid-cols-4 gap-1.5">
           {facts.map(([k, v]) => (
             <div key={k} className="rounded-lg bg-muted/60 px-2 py-1.5">
-              <dd className="m-0 truncate text-[13px] font-semibold tabular-nums">{v}</dd>
-              <dt className="text-[11px] text-muted-foreground">{k}</dt>
+              <dd className="m-0 truncate text-ui font-semibold tabular-nums">{v}</dd>
+              <dt className="text-2xs text-muted-foreground">{k}</dt>
             </div>
           ))}
         </dl>
@@ -166,7 +166,7 @@ export function TruckProfilePanel({ vehicleId, canEdit }: { vehicleId: string; c
                   })}
                 </div>
               </fieldset>
-              {!ok && <p className="m-0 text-[12.5px] text-danger">Check the numbers: they look too small or too large for a road vehicle.</p>}
+              {!ok && <p className="m-0 text-ui text-danger">Check the numbers: they look too small or too large for a road vehicle.</p>}
             </div>
           )}
           <DialogFooter>

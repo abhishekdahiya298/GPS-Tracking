@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { Cctv, Lock, Send, Truck } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/app/page-header";
@@ -40,7 +41,7 @@ export function CamerasView({ vehicles }: { vehicles: { id: string; name: string
   return (
     <>
       <PageHeader icon={Cctv} title="Cameras" description={vehicles.length ? `Dash cams on your trucks, next to the live map. 0 of ${vehicles.length} connected.` : "Dash cams on your trucks, next to the live map."} />
-      <div role="status" className="mb-4 flex items-start gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-[13.5px] text-warning">
+      <div role="status" className="mb-4 flex items-start gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-ui text-warning">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-background/70" aria-hidden="true">
           <Lock className="size-4" />
         </span>
@@ -62,7 +63,7 @@ export function CamerasView({ vehicles }: { vehicles: { id: string; name: string
                 </span>
                 <b className="min-w-0 flex-1 truncate text-sm">{v.name}</b>
               </div>
-              <div className="grid h-28 place-items-center content-center gap-1.5 rounded-lg border-[1.5px] border-dashed border-border bg-muted/40 text-[12.5px] text-muted-foreground">
+              <div className="grid h-28 place-items-center content-center gap-1.5 rounded-lg border-[1.5px] border-dashed border-border bg-muted/40 text-ui text-muted-foreground">
                 <Cctv className="size-5" aria-hidden="true" />
                 No camera yet
               </div>
@@ -74,7 +75,7 @@ export function CamerasView({ vehicles }: { vehicles: { id: string; name: string
         <Card className="p-4">
           {sent ? (
             <div className="grid gap-2 text-sm">
-              <b className="text-base text-[#0a2463] dark:text-foreground">Thanks, we have it.</b>
+              <b className="text-base text-navy dark:text-foreground">Thanks, we have it.</b>
               <p className="m-0 text-muted-foreground">We&apos;ll contact you within one working day to connect your cameras.</p>
               <Button variant="secondary" size="sm" className="justify-self-start" onClick={() => setSent(false)}>
                 Send another
@@ -87,37 +88,37 @@ export function CamerasView({ vehicles }: { vehicles: { id: string; name: string
                   <Cctv className="size-5" />
                 </span>
                 <span className="min-w-0">
-                  <b className="block text-[15px] text-[#0a2463] dark:text-foreground">Connect your dash cams</b>
-                  <span className="block text-[12.5px] text-muted-foreground">Tell us which cameras you use; we connect them to your trucks.</span>
+                  <b className="block text-[15px] text-navy dark:text-foreground">Connect your dash cams</b>
+                  <span className="block text-ui text-muted-foreground">Tell us which cameras you use; we connect them to your trucks.</span>
                 </span>
               </div>
               <div className="grid gap-1">
-                <label htmlFor="cam-brand" className="text-[13px] font-semibold">
+                <Label htmlFor="cam-brand">
                   Camera brand
-                </label>
+                </Label>
                 <Input id="cam-brand" value={brand} onChange={(e) => setBrand(e.target.value)} maxLength={80} placeholder="The name on the camera or its app" aria-invalid={(!!error && !brand.trim()) || undefined} />
               </div>
               <div className="grid gap-1">
-                <label htmlFor="cam-trucks" className="text-[13px] font-semibold">
+                <Label htmlFor="cam-trucks">
                   Trucks with a camera
-                </label>
+                </Label>
                 <Input id="cam-trucks" type="number" min={1} inputMode="numeric" value={trucks} onChange={(e) => setTrucks(e.target.value)} placeholder={vehicles.length ? String(vehicles.length) : "6"} />
               </div>
               <div className="grid gap-1">
-                <label htmlFor="cam-notes" className="text-[13px] font-semibold">
+                <Label htmlFor="cam-notes">
                   Anything else? <span className="font-normal text-muted-foreground">(optional)</span>
-                </label>
+                </Label>
                 <Input id="cam-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Front and driver-facing cameras" />
               </div>
               {error && (
-                <p role="alert" className="m-0 text-[12.5px] text-danger">
+                <p role="alert" className="m-0 text-ui text-danger">
                   {error}
                 </p>
               )}
               <Button type="submit" loading={busy}>
                 <Send /> Send to RIO GPS
               </Button>
-              <p className="m-0 text-[11.5px] text-muted-foreground">We reply within one working day.</p>
+              <p className="m-0 text-2xs text-muted-foreground">We reply within one working day.</p>
             </form>
           )}
         </Card>

@@ -99,7 +99,7 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={`Assign a load to ${driver.name}`} description="Your own driver doesn't need to accept: the load shows in their app right away." className="sm:max-w-lg">
+      <DialogContent size="md" title={`Assign a load to ${driver.name}`} description="Your own driver doesn't need to accept: the load shows in their app right away." className="sm:">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search load number or place…" aria-label="Search loads" className="pl-9" />
@@ -121,7 +121,7 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
             const label = i === 0 && open.length ? `Needs a driver${driver.position ? " · nearest pickup first" : ""}` : i === open.length && shown.length > open.length ? "With another driver" : null;
             return (
               <div key={l.id} className="grid gap-1.5">
-                {label && <p className="m-0 mt-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>}
+                {label && <p className="m-0 mt-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>}
               <button
                 type="button"
                 role="radio"
@@ -131,8 +131,8 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
               >
                 <span className="flex items-center gap-2">
                   <span className="font-semibold text-foreground">{l.reference}</span>
-                  <span className="inline-flex h-5 items-center rounded-full bg-muted px-2 text-[11px] font-semibold text-muted-foreground">{STATUS[l.status] ?? l.status}</span>
-                  <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                  <span className="inline-flex h-5 items-center rounded-full bg-muted px-2 text-2xs font-semibold text-muted-foreground">{STATUS[l.status] ?? l.status}</span>
+                  <span className="ml-auto inline-flex items-center gap-1 text-2xs text-muted-foreground">
                     {l.trackingMode === "vehicle" ? <Truck className="size-3.5" aria-hidden="true" /> : <Smartphone className="size-3.5" aria-hidden="true" />}
                     {dist !== null && !taken ? <b className="text-primary">{u.fmtDist(dist / 1000, 0)} away</b> : l.trackingMode === "vehicle" ? "Truck tracker" : "Driver's phone"}
                   </span>
@@ -140,7 +140,7 @@ export function AssignLoadDialog({ driver, onClose, onDone }: { driver: AssignTa
                 <span className="truncate text-xs text-muted-foreground">
                   {l.pickup.name ?? l.pickup.address} → {l.delivery.name ?? l.delivery.address}
                 </span>
-                {taken && <span className="text-[11px] font-semibold text-warning">Now with {l.driverName}. Assigning moves it.</span>}
+                {taken && <span className="text-2xs font-semibold text-warning">Now with {l.driverName}. Assigning moves it.</span>}
               </button>
               </div>
             );

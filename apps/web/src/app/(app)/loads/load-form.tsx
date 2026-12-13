@@ -1,4 +1,5 @@
 "use client";
+import { DateTimeField } from "@/components/app/date-field";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
 import { AddDeliveryButton, useStops } from "./intermediate-stops";
 import { LOAD_RADIUS_DEFAULT_M } from "@rio-gps/core/loads";
@@ -17,7 +18,7 @@ import { Checkbox, Input, Select, Textarea } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { PaperworkPicker } from "./paperwork-picker";
 import { DriverLookupNote } from "./driver-lookup";
-import { Field, Label } from "@/components/ui/label";
+import { Field, Label, CheckLabel } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import type { GeocodeResult } from "@/lib/geocode";
@@ -50,8 +51,8 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
 
   const fmtRadius = (m: number) => (u.system === "imperial" ? (m < 1609 ? `${Math.round((m * 3.28084) / 50) * 50} ft` : `${(m / 1609.344).toFixed(1)} mi`) : m < 1000 ? `${m} m` : `${m / 1000} km`);
 
-  async function search() {
-    const q = query.trim();
+  async function search(text?: string) {
+    const q = (text ?? query).trim();
     if (q.length < 3) return;
     setSearching(true);
     setSearchError(null);
@@ -74,7 +75,7 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
 
   return (
     <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0">
-      <legend className="mb-1 flex items-center gap-2 p-0 text-sm font-semibold text-[#0a2463] dark:text-foreground">
+      <legend className="mb-1 flex items-center gap-2 p-0 text-sm font-semibold text-navy dark:text-foreground">
         <span aria-hidden="true" className="inline-block size-2.5 rounded-full" style={{ background: color }} />
         {title}
       </legend>
@@ -91,6 +92,16 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
             value={query}
             placeholder={stop.address ? "Search again to change…" : "Street, city, or 43.65, -79.38"}
             onChange={(e) => setQuery(e.target.value)}
+            onPaste={(e) => {
+              // A stop copied from a rate confirmation (name, street, town on separate lines): keep the
+              // lines apart and look it up straight away; the site's name fills Name.
+              const text = e.clipboardData.getData("text");
+              if (!/[\r\n]/.test(text)) return;
+              e.preventDefault();
+              const joined = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(", ").slice(0, 300);
+              setQuery(joined);
+              void search(joined);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -156,7 +167,7 @@ function StopFields({ id, title, color, stop, onChange, error }: { id: string; t
           </Select>
         </Field>
         <Field id={`${id}-appt`} label={`Appointment (${stopAbbr(stop, stop.appointment, t.timeZone)})`} description="Used for on-time / late.">
-          <Input id={`${id}-appt`} type="datetime-local" value={stop.appointment} onChange={(e) => onChange({ ...stop, appointment: e.target.value })} />
+          <DateTimeField id={`${id}-appt`} title="Appointment" zone={stopAbbr(stop, stop.appointment, t.timeZone)} placeholder="Appointment" value={stop.appointment} onChange={(e) => onChange({ ...stop, appointment: e.target.value })} />
         </Field>
         <Field id={`${id}-tz`} label="Time zone" description="The appointment is in this stop's local time.">
           <Select id={`${id}-tz`} value={stop.timeZone ?? ""} onChange={(e) => onChange({ ...stop, timeZone: e.target.value || undefined })}>
@@ -514,18 +525,18 @@ export function LoadForm({ initial, prefill, smsAvailable, vehicles, fleet = tru
             <span className="text-sm text-muted-foreground">{initial ? "Changes apply to tracking right away." : "Tracking starts as soon as you create the load."}</span>
           ) : (
             <div className="grid gap-2">
-              <label className="flex items-center gap-2 text-sm">
+              <CheckLabel>
                 <Checkbox checked={sendInvite} disabled={!smsAvailable} onChange={(e) => setSendInvite(e.target.checked)} />
                 {smsAvailable ? "Also text the driver a link to the app" : "Drivers with the app get a notification. Others: send the app link by WhatsApp after creating the load"}
-              </label>
+              </CheckLabel>
               {smsAvailable && sendInvite && (
-                <label className="flex items-start gap-2 text-sm">
+                <CheckLabel className="items-start">
                   <Checkbox required checked={driverConsent} onChange={(e) => setDriverConsent(e.target.checked)} className="mt-0.5" />
                   <span>
                     The driver agreed to receive a text from us about this load.
                     <span className="block text-xs text-muted-foreground">One text with a link to the RIO GPS app. They can reply STOP to opt out.</span>
                   </span>
-                </label>
+                </CheckLabel>
               )}
             </div>
           )}

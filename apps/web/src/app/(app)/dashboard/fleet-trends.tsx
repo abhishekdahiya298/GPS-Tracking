@@ -114,7 +114,7 @@ export async function FleetTrends({ organizationId, u, canSeeAlerts, now, days =
                 <div className="mt-3">
                   <Meter value={c.idling.ratio!} label="Share of engine-on time spent idling" tone="warning" />
                 </div>
-                <p className="m-0 mt-2 text-[13px] text-muted-foreground">
+                <p className="m-0 mt-2 text-ui text-muted-foreground">
                   {hm(c.idling.idleMin)} idling · {hm(c.idling.drivingMin)} driving
                 </p>
               </>

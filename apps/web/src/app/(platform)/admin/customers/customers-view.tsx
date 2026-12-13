@@ -3,8 +3,7 @@ import { LocalDate, RelativeTime } from "@/components/app/local-time";
 import { PlanChip } from "@/components/app/plan-chip";
 import { cn } from "@/lib/cn";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Archive, ArchiveRestore, Building2, Eye, Layers, MoreHorizontal, PauseCircle, Pencil, PlayCircle, Plus, Power, Settings2, Users } from "lucide-react";
-import Link from "next/link";
+import { Archive, ArchiveRestore, Building2, Eye, Layers, PauseCircle, PlayCircle, Plus, Power, Settings2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { DataTable, type ColumnMeta } from "@/components/app/data-table";
@@ -14,9 +13,8 @@ import { EmptyState } from "@/components/app/states";
 import { StatusBadge } from "@/components/app/status-badge";
 import { useListParams } from "@/components/app/use-list-params";
 import { ACTION_COLOR, FilterTiles, RowActions } from "@/components/app/list-kit";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { CustomerListQuery, CustomerRow } from "@/lib/customers";
 import dynamic from "next/dynamic";
 import { viewAs } from "./_shared/view-as";
@@ -41,7 +39,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
       {
         id: "name",
         header: "Customer",
-        meta: { sortKey: "name" } as ColumnMeta,
+        meta: { sortKey: "name", width: "26%" } as ColumnMeta,
         cell: ({ row }) => {
           const c = row.original;
           return (
@@ -70,7 +68,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
       {
         id: "devices",
         header: "Trackers",
-        meta: { sortKey: "devices", className: "whitespace-nowrap" } as ColumnMeta,
+        meta: { sortKey: "devices", width: "13%" } as ColumnMeta,
         cell: ({ row }) => {
           const c = row.original;
           const pct = c.devices ? Math.round((c.activeDevices / c.devices) * 100) : 0;
@@ -96,7 +94,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
       {
         id: "drivers",
         header: "Drivers",
-        meta: { sortKey: "drivers", className: "whitespace-nowrap" } as ColumnMeta,
+        meta: { sortKey: "drivers", width: "9%", hideBelow: 760 } as ColumnMeta,
         cell: ({ row }) => (
           <span className="grid leading-tight">
             <b className="tabular-nums">{row.original.drivers}</b>
@@ -107,7 +105,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
       {
         id: "loads",
         header: "Loads",
-        meta: { sortKey: "loads", className: "whitespace-nowrap" } as ColumnMeta,
+        meta: { sortKey: "loads", width: "9%", hideBelow: 860 } as ColumnMeta,
         cell: ({ row }) => (
           <span className="grid leading-tight">
             <b className="tabular-nums">{row.original.loadsThisMonth}</b>
@@ -120,7 +118,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
       {
         id: "active",
         header: "Last active",
-        meta: { sortKey: "active", className: "whitespace-nowrap text-muted-foreground" } as ColumnMeta,
+        meta: { sortKey: "active", className: "text-muted-foreground", width: "11%", hideBelow: 660 } as ColumnMeta,
         cell: ({ row }) => (row.original.lastActiveAt ? <RelativeTime iso={row.original.lastActiveAt} /> : <span className={row.original.members ? "font-semibold text-danger" : ""}>never</span>)
       },
       {
@@ -143,51 +141,21 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
       {
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
-        meta: { className: "w-0 text-right" } as ColumnMeta,
+        meta: { className: "text-right", width: "56px" } as ColumnMeta,
         cell: ({ row }) => {
           const c = row.original;
           return (
             <RowActions
+              label={`Manage ${c.name}`}
               actions={[
+                { icon: Settings2, label: "Manage customer", color: ACTION_COLOR.edit, href: `/admin/customers/${c.id}` },
                 { icon: Eye, label: "View as customer", color: ACTION_COLOR.map, onClick: () => void viewAs(c.id) },
-                { icon: Pencil, label: "Manage", color: ACTION_COLOR.edit, href: `/admin/customers/${c.id}` }
+                { icon: PauseCircle, label: "Suspend…", color: ACTION_COLOR.unlink, hidden: c.status !== "active", onClick: () => setChanging({ customer: c, action: "suspend" }) },
+                { icon: PlayCircle, label: "Reactivate…", color: ACTION_COLOR.link, hidden: c.status !== "suspended", onClick: () => setChanging({ customer: c, action: "reactivate" }) },
+                { icon: ArchiveRestore, label: "Restore…", color: ACTION_COLOR.link, hidden: c.status !== "archived", onClick: () => setChanging({ customer: c, action: "restore" }) },
+                { icon: Archive, label: "Archive…", tone: "danger", hidden: c.status === "archived", onClick: () => setChanging({ customer: c, action: "archive" }) }
               ]}
-            >
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <IconButton label={`More for ${c.name}`} size="icon-sm" variant="ghost">
-                    <MoreHorizontal aria-hidden="true" />
-                  </IconButton>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  <DropdownMenuItem asChild>
-                    <Link href={`/admin/customers/${c.id}`}>
-                      <Settings2 aria-hidden="true" /> Manage
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {c.status === "active" && (
-                    <DropdownMenuItem onSelect={() => setChanging({ customer: c, action: "suspend" })}>
-                      <PauseCircle aria-hidden="true" /> Suspend…
-                    </DropdownMenuItem>
-                  )}
-                  {c.status === "suspended" && (
-                    <DropdownMenuItem onSelect={() => setChanging({ customer: c, action: "reactivate" })}>
-                      <PlayCircle aria-hidden="true" /> Reactivate…
-                    </DropdownMenuItem>
-                  )}
-                  {c.status === "archived" ? (
-                    <DropdownMenuItem onSelect={() => setChanging({ customer: c, action: "restore" })}>
-                      <ArchiveRestore aria-hidden="true" /> Restore…
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem className="text-danger" onSelect={() => setChanging({ customer: c, action: "archive" })}>
-                      <Archive aria-hidden="true" /> Archive…
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </RowActions>
+            />
           );
         }
       }
@@ -222,6 +190,7 @@ export function CustomersView({ data, query, startCreating, plans, hideDemo }: {
       />
       <Card className="min-w-0 overflow-hidden">
         <DataTable<CustomerRow>
+          fit
           columns={columns}
           data={data.items}
           getRowId={(c) => c.id}

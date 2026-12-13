@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { FEATURE_LABEL, LIMIT_NOUN, isFeature, type Feature, type LimitKey } from "@rio-gps/core/plan-features";
 import { CheckCircle2, Lock, Mail, MessageCircle, Phone, Sparkles } from "lucide-react";
 
@@ -172,12 +173,12 @@ export function RequestUpgradeDialog({ preset, contact, onClose }: { preset: Nee
             }}
           >
             <fieldset className="m-0 grid gap-1.5 border-0 p-0">
-              <legend className="mb-1 text-[13px] font-semibold">What do you need?</legend>
+              <legend className="mb-1 text-ui font-semibold">What do you need?</legend>
               <div className="flex flex-wrap gap-1.5">
                 {NEEDS.map((n) => {
                   const on = needs.includes(n);
                   return (
-                    <button key={n} type="button" aria-pressed={on} onClick={() => toggle(n)} className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary/50")}>
+                    <button key={n} type="button" aria-pressed={on} onClick={() => toggle(n)} className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-ui font-semibold transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary/50")}>
                       {on && <CheckCircle2 className="size-3.5" aria-hidden="true" />}
                       {NEED_LABEL[n]}
                     </button>
@@ -187,20 +188,20 @@ export function RequestUpgradeDialog({ preset, contact, onClose }: { preset: Nee
             </fieldset>
             <div className="grid gap-3 sm:grid-cols-[110px_minmax(0,1fr)]">
               <div className="grid content-start gap-1">
-                <label htmlFor="up-trucks" className="text-[13px] font-semibold">
+                <Label htmlFor="up-trucks">
                   Trucks
-                </label>
+                </Label>
                 <Input id="up-trucks" type="number" min={1} inputMode="numeric" value={trucks} onChange={(e) => setTrucks(e.target.value)} placeholder="12" />
               </div>
               <div className="grid content-start gap-1">
-                <label htmlFor="up-phone" className="text-[13px] font-semibold">
+                <Label htmlFor="up-phone">
                   Your phone <span className="font-normal text-muted-foreground">(optional if we have it)</span>
-                </label>
+                </Label>
                 <PhoneInput id="up-phone" value={phone} onChange={setPhone} />
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Best way to reach you">
-              <span className="text-[13px] font-semibold">Reach me by</span>
+              <span className="text-ui font-semibold">Reach me by</span>
               {(
                 [
                   ["whatsapp", "WhatsApp", MessageCircle],
@@ -214,16 +215,16 @@ export function RequestUpgradeDialog({ preset, contact, onClose }: { preset: Nee
                   role="radio"
                   aria-checked={way === v}
                   onClick={() => setWay(v)}
-                  className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold", way === v ? "border-primary bg-primary-soft text-primary" : "border-border bg-background text-foreground")}
+                  className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-ui font-semibold", way === v ? "border-primary bg-primary-soft text-primary" : "border-border bg-background text-foreground")}
                 >
                   <Icon className="size-3.5" aria-hidden="true" /> {l}
                 </button>
               ))}
             </div>
             <div className="grid gap-1">
-              <label htmlFor="up-msg" className="text-[13px] font-semibold">
+              <Label htmlFor="up-msg">
                 Anything else? <span className="font-normal text-muted-foreground">(optional)</span>
-              </label>
+              </Label>
               <Input id="up-msg" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={1000} placeholder="Adding 7 trucks in January, trackers on the trailers" />
             </div>
             {error && (
@@ -267,7 +268,7 @@ export function RequestUpgradeButton({ need, children = "Request upgrade", ...pr
 /** Small lock chip for a feature that isn't in the plan. */
 export function LockChip({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex h-6 items-center gap-1 rounded-full bg-muted px-2 text-[11px] font-bold text-muted-foreground", className)}>
+    <span className={cn("inline-flex h-6 items-center gap-1 rounded-full bg-muted px-2 text-2xs font-bold text-muted-foreground", className)}>
       <Lock className="size-3" aria-hidden="true" /> Locked
     </span>
   );

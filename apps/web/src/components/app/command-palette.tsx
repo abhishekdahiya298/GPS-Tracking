@@ -1,4 +1,5 @@
 "use client";
+import { DialogOverlay } from "@/components/ui/dialog";
 import { useTime } from "./time-context";
 import * as D from "@radix-ui/react-dialog";
 import { Bell, Building2, Cpu, CornerDownLeft, Hexagon, Loader2, Search, Truck, Users, type LucideIcon } from "lucide-react";
@@ -47,7 +48,7 @@ export function CommandPalette({ nav }: { nav: NavSection[] }) {
       >
         <Search className="size-4" aria-hidden="true" />
         <span className="flex-1 text-left">Search…</span>
-        <kbd className="rounded border border-border bg-background px-1.5 font-sans text-[11px]">{mac ? "⌘" : "Ctrl"} K</kbd>
+        <kbd className="rounded border border-border bg-background px-1.5 font-sans text-2xs">{mac ? "⌘" : "Ctrl"} K</kbd>
       </button>
       <button
         type="button"
@@ -59,7 +60,7 @@ export function CommandPalette({ nav }: { nav: NavSection[] }) {
       </button>
       <D.Root open={open} onOpenChange={setOpen}>
         <D.Portal>
-          <D.Overlay className="fixed inset-0 z-50 bg-black/30" />
+          <DialogOverlay />
           <D.Content className="fixed left-1/2 top-[12vh] z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-background shadow-pop focus:outline-none" aria-describedby={undefined}>
             <D.Title className="sr-only">Search</D.Title>
             {open && <Palette nav={nav} onDone={() => setOpen(false)} />}
@@ -171,7 +172,7 @@ function Palette({ nav, onDone }: { nav: NavSection[]; onDone: () => void }) {
           return (
             <div key={it.key}>
               {header && (
-                <div role="presentation" className="px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <div role="presentation" className="px-2.5 pb-1 pt-2.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                   {header}
                 </div>
               )}
@@ -197,7 +198,7 @@ function Palette({ nav, onDone }: { nav: NavSection[]; onDone: () => void }) {
         {q.trim().length >= 2 && !loading && !failed && hits.length === 0 && <p className="m-0 px-3 py-6 text-center text-sm text-muted-foreground">No matches for “{q.trim()}”.</p>}
         {failed && <p className="m-0 px-3 py-6 text-center text-sm text-danger">Search is unavailable right now. Try again.</p>}
       </div>
-      <div className="flex items-center gap-3 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
+      <div className="flex items-center gap-3 border-t border-border px-3 py-2 text-2xs text-muted-foreground">
         <span>↑↓ to move</span>
         <span>Enter to open</span>
         <span>Esc to close</span>

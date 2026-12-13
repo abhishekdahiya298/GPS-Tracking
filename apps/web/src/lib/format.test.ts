@@ -25,6 +25,12 @@ describe("format", () => {
     expect(fleetState({ connectivity: "offline", location: { speedKph: 0, ignition: false }, vehicle: { type: "trailer" } })).toBe("parked");
     expect(fleetState({ connectivity: "offline", location: { speedKph: 0, ignition: false }, vehicle: { type: "truck" } })).toBe("offline");
     expect(fleetState({ connectivity: "never_seen", location: null, vehicle: { type: "trailer" } })).toBe("never_seen");
+    // Power cut: a truck standing or silent with no power from the truck (never a trailer, never while moving).
+    expect(fleetState({ connectivity: "offline", location: { speedKph: 0, ignition: false }, vehicle: { type: "truck" }, powerV: 0 })).toBe("power_cut");
+    expect(fleetState({ connectivity: "online", location: { speedKph: 0, ignition: false }, vehicle: { type: "truck" }, powerV: 5.7 })).toBe("power_cut");
+    expect(fleetState({ connectivity: "online", location: { speedKph: 0, ignition: false }, vehicle: { type: "truck" }, powerV: 10.6 })).toBe("stopped");
+    expect(fleetState({ connectivity: "online", location: { speedKph: 60, ignition: true }, vehicle: { type: "truck" }, powerV: 5 })).toBe("moving");
+    expect(fleetState({ connectivity: "offline", location: { speedKph: 0, ignition: false }, vehicle: { type: "trailer" }, powerV: 0 })).toBe("parked");
     // Online, but uploading a two-day-old backlog record at 79 km/h: not "Moving" now.
     const nowMs = Date.parse("2026-11-18T17:00:00Z");
     const backlog = { speedKph: 79, ignition: true, recordedAt: "2026-11-16T17:54:00Z" };

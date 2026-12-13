@@ -1,7 +1,7 @@
 "use client";
 import { VehicleDocumentsDialog } from "./[id]/vehicle-documents-panel";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleStop, Clock, Cpu, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck, UserPlus } from "lucide-react";
+import { CircleStop, Clock, Cpu, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Trash2, Truck, UserPlus, ZapOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -49,13 +49,13 @@ function LocationCell({ lat, lon, moving }: { lat: number; lon: number; moving: 
   return (
     <span className="flex min-w-0 items-start gap-1 text-xs leading-4 text-foreground/80" title={a.address?.label ?? text}>
       <MapPin className="mt-px size-3.5 shrink-0 text-[#2563eb]" aria-hidden="true" />
-      <span className="line-clamp-2 [overflow-wrap:anywhere]">{text}</span>
+      <span className="[overflow-wrap:anywhere]">{text}</span>
     </span>
   );
 }
 
 /** States whose last reading is old: no live speed is shown for them. */
-const SILENT = new Set<string>(["offline", "never_seen", "inactive", "parked"]);
+const SILENT = new Set<string>(["offline", "never_seen", "inactive", "parked", "power_cut"]);
 
 type Can = { create: boolean; update: boolean; remove: boolean; assign: boolean; unassign: boolean; map: boolean };
 
@@ -111,7 +111,7 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
           <>
             <div className="grid gap-1 pb-1.5" style={{ gridTemplateColumns: `repeat(${quick.length}, minmax(0, 1fr))` }}>
               {quick.map((q) => (
-                <DropdownMenuItem key={q.label} asChild={Boolean(q.href)} onSelect={q.onSelect} className="flex-col justify-center gap-0.5 rounded-lg bg-muted/60 px-0 py-1.5 text-[10.5px] font-semibold text-primary">
+                <DropdownMenuItem key={q.label} asChild={Boolean(q.href)} onSelect={q.onSelect} className="flex-col justify-center gap-0.5 rounded-lg bg-muted/60 px-0 py-1.5 text-2xs font-semibold text-primary">
                   {q.href ? (
                     <Link href={q.href}>
                       <q.icon className="size-4" aria-hidden="true" />
@@ -210,7 +210,7 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
         cell: ({ row: { original: v } }) => (
           <div className="grid min-w-0 gap-0.5">
             {v.driver ? (
-              <Link href={`/drivers?search=${encodeURIComponent(v.driver.name)}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-foreground no-underline hover:underline">
+              <Link href={`/drivers?search=${encodeURIComponent(v.driver.name)}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-1.5 text-ui font-semibold text-foreground no-underline hover:underline">
                 <DriverAvatar name={v.driver.name} className="size-5 text-[9px]" />
                 <span className="truncate">{v.driver.name}</span>
               </Link>
@@ -237,28 +237,28 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
       {
         id: "lastSeen",
         header: "Last seen · tracker",
-        meta: { sortKey: "lastSeen", hideable: true, label: "Last seen", width: "16%" } satisfies ColumnMeta,
+        meta: { sortKey: "lastSeen", hideable: true, label: "Last seen", width: "16%", hideBelow: 820 } satisfies ColumnMeta,
         // A04: when it last reported, which tracker is on it, and that tracker's IMEI.
         cell: ({ row: { original: v } }) => (
           <div className="grid min-w-0 gap-0.5">
             <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-foreground">
-              <Clock className="size-3.5 shrink-0 text-[#64748b]" aria-hidden="true" />
+              <Clock className="size-3.5 shrink-0 text-status-offline" aria-hidden="true" />
               {v.device ? <RelativeTime iso={v.lastSeenAt} /> : "—"}
             </span>
             {v.device ? (
               <>
-                <span className="inline-flex w-fit min-w-0 max-w-full items-center gap-1 rounded-md bg-muted px-1.5 py-px text-[11px] font-semibold text-foreground/80" title={deviceDisplayName(v.device.name, v.device.model)}>
+                <span className="inline-flex w-fit min-w-0 max-w-full items-center gap-1 rounded-md bg-muted px-1.5 py-px text-2xs font-semibold text-foreground/80" title={deviceDisplayName(v.device.name, v.device.model)}>
                   <Cpu className="size-3 shrink-0" aria-hidden="true" />
                   <span className="truncate">{deviceDisplayName(v.device.name, v.device.model)}</span>
                 </span>
                 {v.device.imei && (
-                  <span className="whitespace-nowrap font-mono text-[10.5px] tracking-tight text-muted-foreground" title={`IMEI ${v.device.imei}`}>
+                  <span className="whitespace-nowrap font-mono text-2xs tracking-tight text-muted-foreground" title={`IMEI ${v.device.imei}`}>
                     IMEI <b className="font-semibold text-foreground/80">{v.device.imei}</b>
                   </span>
                 )}
               </>
             ) : (
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 text-2xs text-muted-foreground">
                 <Cpu className="size-3 shrink-0" aria-hidden="true" /> No device
               </span>
             )}
@@ -327,6 +327,7 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
           { value: "moving", label: "Moving", count: c.moving ?? 0, icon: Navigation, color: "#15803d" },
           { value: "idle", label: "Idling", count: c.idle ?? 0, icon: Timer, color: "#c2410c" },
           { value: "stopped", label: "Stopped", count: (c.stopped ?? 0) + (c.parked ?? 0), icon: CircleStop, color: "#b91c1c" },
+          { value: "power_cut", label: "Power cut", count: c.power_cut ?? 0, icon: ZapOff, color: "#a16207" },
           { value: "offline", label: "No signal", count: (c.offline ?? 0) + (c.never_seen ?? 0) + (c.inactive ?? 0), icon: WifiOff, color: "#64748b" },
           { value: "no_device", label: "No device", count: c.no_device ?? 0, icon: Unplug, color: "#0369a1" }
         ]}
@@ -347,8 +348,7 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
           onRowClick={(v) => router.push(`/vehicles/${v.id}`)}
           rowLabel={(v) => `Open ${v.name}`}
           loading={pending}
-          layout="fixed"
-          minWidth={1000}
+          fit
           density={density}
           toolbar={
             <>

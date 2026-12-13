@@ -175,5 +175,5 @@ const styles = themed(() => ({
   content: { padding: space.lg, gap: space.md },
   pair: { flexDirection: "row", gap: space.sm },
   flex: { flex: 1 },
-  cancel: { fontSize: 16, color: colors.primary }
+  cancel: { fontSize: 15, color: colors.foreground, fontWeight: "600", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, overflow: "hidden", backgroundColor: colors.muted }
 }));

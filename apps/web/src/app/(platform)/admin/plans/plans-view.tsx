@@ -79,7 +79,7 @@ export function PlansView({ plans, rules, signup, contact }: { plans: PlanDto[];
                   role="tab"
                   aria-selected={view === v}
                   onClick={() => setView(v)}
-                  className={`h-8 cursor-pointer rounded-md border-0 px-3 text-sm font-semibold capitalize ${view === v ? "bg-background text-[#0a2463] shadow-sm dark:text-foreground" : "bg-transparent text-muted-foreground hover:text-foreground"}`}
+                  className={`h-8 cursor-pointer rounded-md border-0 px-3 text-sm font-semibold capitalize ${view === v ? "bg-background text-navy shadow-sm dark:text-foreground" : "bg-transparent text-muted-foreground hover:text-foreground"}`}
                 >
                   {v === "trial" ? "Plans & trial" : v}
                 </button>

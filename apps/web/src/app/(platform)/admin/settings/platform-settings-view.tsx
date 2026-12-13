@@ -21,7 +21,7 @@ function Section({ icon: Icon, color, title, hint, children }: { icon: typeof Sa
           <Icon className="size-[18px]" aria-hidden="true" />
         </span>
         <span className="min-w-0">
-          <b className="block text-[15px] text-[#0a2463] dark:text-foreground">{title}</b>
+          <b className="block text-[15px] text-navy dark:text-foreground">{title}</b>
           <span className="block text-xs text-muted-foreground">{hint}</span>
         </span>
       </div>

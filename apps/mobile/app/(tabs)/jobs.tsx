@@ -1,3 +1,4 @@
+import { TrialNotice } from "@/loads/TrialNotice";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FlatList, RefreshControl, ScrollView, Text, View } from "react-native";
@@ -49,7 +50,8 @@ function NewButton({ onPress }: { onPress: () => void }) {
 
 function DriverAndLoad() {
   const router = useRouter();
-  const { orgName } = useFleet();
+  const { can } = useRole();
+  const { orgName, units } = useFleet();
   const params = useLocalSearchParams<{ side?: string }>();
   const [side, setSide] = useState<Side>("drivers");
   const [pulling, setPulling] = useState(false);
@@ -73,13 +75,13 @@ function DriverAndLoad() {
   }
 
   const header = (
-    <ScreenHeader org={orgName} title="Driver + Load" brandRight={<AlertsBell />} right={side === "loads" ? <NewButton onPress={() => router.push("/load/new")} /> : undefined}>
+    <ScreenHeader org={orgName} title="Driver + Load" brandRight={<AlertsBell />} right={side === "loads" && can("loads.write") ? <NewButton onPress={() => router.push("/load/new")} /> : undefined}>
       <BigSwitch label="Drivers or loads" value={side} onChange={setSide} options={[{ value: "drivers", label: "Drivers" }, { value: "loads", label: "Load" }]} />
     </ScreenHeader>
   );
 
   const driverRow = ({ item }: { item: DriverItem }) => {
-    const st = driverState(item);
+    const st = driverState(item, Date.now(), (k) => units.fmtSpeed(k));
     const lic = licenceChip(item.licenseExpiresOn);
     return (
       <PlainRow
@@ -114,7 +116,7 @@ function DriverAndLoad() {
       <EmptyState icon="person-outline" tone="brand" title="No drivers yet" note="Add drivers on the website: Drivers & loads › Add driver." />
     ) : (
       <EmptyState icon="cube-outline" tone="brand" title="No open loads" note="Create a load and send it to a driver.">
-        <Button title="New load" icon="add" onPress={() => router.push("/load/new")} />
+        {can("loads.write") ? <Button title="New load" icon="add" onPress={() => router.push("/load/new")} /> : null}
       </EmptyState>
     );
 
@@ -122,6 +124,7 @@ function DriverAndLoad() {
     <View style={styles.wrap}>
       {header}
       <LoadingBar active={current.loading} />
+      <TrialNotice />
       {current.error && current.data ? <Banner text={`Showing the last update. ${current.error}`} /> : null}
       {current.loading && !current.data ? (
         <ListSkeleton />
@@ -166,6 +169,7 @@ function DriverAndLoad() {
 
 function BrokerLoads() {
   const router = useRouter();
+  const { can } = useRole();
   const { orgName } = useFleet();
   const now = useNow();
   const [filter, setFilter] = useState<LoadFilter>("active");
@@ -184,7 +188,7 @@ function BrokerLoads() {
   }
 
   const header = (
-    <ScreenHeader org={orgName} title="Loads" badge={loads.data ? String(counts.active) : undefined} brandRight={<AlertsBell />} right={<NewButton onPress={() => router.push("/load/new")} />}>
+    <ScreenHeader org={orgName} title="Loads" badge={loads.data ? String(counts.active) : undefined} brandRight={<AlertsBell />} right={can("loads.write") ? <NewButton onPress={() => router.push("/load/new")} /> : undefined}>
       <View style={styles.tiles}>
         <CountTile value={counts.onTime} label="On time" tone="good" onPress={() => setFilter("active")} />
         <CountTile value={counts.late} label="Late" tone="bad" onPress={() => setFilter("attention")} />
@@ -204,6 +208,7 @@ function BrokerLoads() {
     <View style={styles.wrap}>
       {header}
       <LoadingBar active={loads.loading} />
+      <TrialNotice />
       {loads.error && loads.data ? <Banner text={`Showing the last update. ${loads.error}`} /> : null}
       {loads.loading && !loads.data ? (
         <ListSkeleton />
@@ -224,7 +229,7 @@ function BrokerLoads() {
             ListEmptyComponent={
               all.length === 0 ? (
                 <EmptyState icon="cube-outline" tone="brand" title="No loads yet" note="Send a load to any driver by their mobile number.">
-                  <Button title="New load" icon="add" onPress={() => router.push("/load/new")} />
+                  {can("loads.write") ? <Button title="New load" icon="add" onPress={() => router.push("/load/new")} /> : null}
                 </EmptyState>
               ) : (
                 <EmptyState icon="search" title="Nothing here" note="Try another filter or search." />

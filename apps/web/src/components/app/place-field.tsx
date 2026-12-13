@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { Building2, Check, History, Loader2, MapPin, PenLine, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -116,14 +117,16 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
   }, [open]);
 
   const s = q.trim();
+  // A pasted map link is not something to "search" or "use as typed": the place read from it is the only choice.
+  const link = /^https?:\/\//i.test(s);
   const options: Option[] = [
     ...saved.map((p, i) => ({ key: `s${i}`, kind: "saved" as const, name: p.name, label: p.address, latitude: p.latitude, longitude: p.longitude })),
     ...(found ?? []).filter((r) => !saved.some((p) => p.address === r.label)).map((r, i) => ({ key: `a${i}`, kind: "address" as const, what: r.kind, name: r.name ?? null, label: r.label, latitude: r.latitude, longitude: r.longitude })),
     ...google.filter((g) => !saved.some((p) => p.address === g.label)).map((g, i) => ({ key: `g${i}`, kind: "google" as const, what: g.kind, name: g.name ?? null, label: g.label, googlePlaceId: g.googlePlaceId })),
     // Search the full address (like pressing Enter) when type-ahead has no street for it, e.g. a
     // house number the suggestion index doesn't know ("6300 kennedy rd").
-    ...(s.length >= 3 && !google.length && (!live || (!busy && !(found ?? []).some((r) => r.kind !== "town"))) ? [{ key: "search", kind: "search" as const, name: null, label: s }] : []),
-    ...(s.length >= 3 ? [{ key: "typed", kind: "typed" as const, name: s, label: s }] : [])
+    ...(s.length >= 3 && !link && !google.length && (!live || (!busy && !(found ?? []).some((r) => r.kind !== "town"))) ? [{ key: "search", kind: "search" as const, name: null, label: s }] : []),
+    ...(s.length >= 3 && !link ? [{ key: "typed", kind: "typed" as const, name: s, label: s }] : [])
   ];
 
   function pickPlace(p: Place) {
@@ -167,7 +170,7 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
         setFound(r.results);
         setOpen(true);
         setActive(saved.length);
-        if (r.results.length === 0) setErr(keepName ? "No address matches. Add the street or city, or type coordinates (43.65, -79.38)." : "No match. Add the city, or type coordinates.");
+        if (r.results.length === 0) setErr(keepName ? "No address matches. Add the street or city, or paste the place's Google Maps link." : "No match. Add the city, or paste the place's Google Maps link.");
       }
     } catch (e) {
       setErr(errorMessage(e));
@@ -187,9 +190,9 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
   if (value) {
     return (
       <div className="grid min-w-0 gap-0.5">
-        <label htmlFor={id} className="sr-only">
+        <Label htmlFor={id} className="sr-only">
           {label} name
-        </label>
+        </Label>
         <div className="relative">
           <PenLine className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input id={id} value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value.slice(0, 120) })} placeholder={value.address.split(",")[0]} className="pl-8 pr-9 font-semibold" autoComplete="off" title="Name on the load. Change it freely; the map spot stays." />
@@ -206,9 +209,10 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <p className="m-0 flex min-w-0 items-center gap-1 text-[11.5px] text-muted-foreground">
-          <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />
-          <span className="truncate" title={value.address}>
+        <p className="m-0 flex min-w-0 items-start gap-1 text-2xs text-muted-foreground">
+          <Check className="mt-px size-3.5 shrink-0 text-success" aria-hidden="true" />
+          {/* The whole address, wrapped: a cut-off street or postal code is how wrong stops get booked. */}
+          <span className="min-w-0 break-words" title={value.address}>
             {value.address}
           </span>
         </p>
@@ -218,9 +222,9 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
 
   return (
     <div ref={box} className="relative grid min-w-0 gap-0.5">
-      <label htmlFor={id} className="sr-only">
+      <Label htmlFor={id} className="sr-only">
         {label}
-      </label>
+      </Label>
       <div className="relative">
         {busy ? <Loader2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden="true" /> : <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />}
         <Input
@@ -257,20 +261,31 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
               setOpen(false);
             }
           }}
+          onPaste={(e) => {
+            // A stop copied from a rate confirmation comes on several lines; a text box would glue them
+            // together ("TEB32651 Oldmans…"), so the lines are kept apart with commas.
+            const text = e.clipboardData.getData("text");
+            if (!/[\r\n]/.test(text)) return;
+            e.preventDefault();
+            const joined = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(", ");
+            setQ(joined.slice(0, 2_000));
+            setOpen(true);
+            setActive(0);
+          }}
           placeholder={placeholder}
           aria-invalid={invalid || undefined}
           className="pl-9"
           autoComplete="off"
         />
       </div>
-      {err && <p className="m-0 text-[11.5px] text-danger">{err}</p>}
+      {err && <p className="m-0 text-2xs text-danger">{err}</p>}
       {open && options.length > 0 && (
         <ul id={`${id}-list`} role="listbox" aria-label={`${label} suggestions`} className="absolute left-0 right-0 top-11 z-20 m-0 max-h-72 list-none overflow-auto rounded-xl border border-border bg-background p-1 shadow-pop">
           {options.map((o, i) => {
             const head = (o.kind === "saved" && i === 0) || ((o.kind === "address" || o.kind === "google") && options[i - 1]?.kind !== o.kind);
             return (
               <li key={o.key} role="presentation">
-                {head && <p className="m-0 px-2.5 pb-0.5 pt-1.5 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">{o.kind === "saved" ? "Your places" : "Places"}</p>}
+                {head && <p className="m-0 px-2.5 pb-0.5 pt-1.5 text-2xs font-bold uppercase tracking-wide text-muted-foreground">{o.kind === "saved" ? "Your places" : "Places"}</p>}
                 {(o.kind === "search" || o.kind === "typed") && options[i - 1] && (o.kind === "search" || options[i - 1]!.kind !== "search") && <hr className="my-1 border-0 border-t border-border" />}
                 <button
                   id={`${id}-${o.key}`}
@@ -279,16 +294,16 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
                   aria-selected={i === active}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => choose(o)}
-                  className={cn("flex w-full cursor-pointer items-start gap-2 rounded-lg border-0 px-2.5 py-1.5 text-left text-[13px]", i === active ? "bg-primary-soft" : "bg-transparent")}
+                  className={cn("flex w-full cursor-pointer items-start gap-2 rounded-lg border-0 px-2.5 py-1.5 text-left text-ui", i === active ? "bg-primary-soft" : "bg-transparent")}
                 >
-                  {o.kind === "saved" ? <History className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.kind === "search" ? <Search className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.kind === "typed" ? <PenLine className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.what === "town" ? <Building2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" /> : <MapPin className="mt-0.5 size-4 shrink-0 text-[#b91c1c]" aria-hidden="true" />}
+                  {o.kind === "saved" ? <History className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.kind === "search" ? <Search className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.kind === "typed" ? <PenLine className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : o.what === "town" ? <Building2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" /> : <MapPin className="mt-0.5 size-4 shrink-0 text-status-stopped" aria-hidden="true" />}
                   <span className="min-w-0 flex-1">
                     {o.kind === "search" ? (
                       <span className="block font-semibold text-primary">Search addresses for “{o.label}”</span>
                     ) : o.kind === "typed" ? (
                       <>
                         <span className="block font-semibold text-primary">Use “{o.label}” as typed</span>
-                        <span className="block text-[11.5px] text-muted-foreground">Keeps your words as the name, pins the best address match</span>
+                        <span className="block text-2xs text-muted-foreground">Keeps your words as the name, pins the best address match</span>
                       </>
                     ) : (
                       <TwoLines o={o} q={s} />
@@ -299,7 +314,7 @@ export function PlaceField({ id, label, value, onChange, invalid, placeholder = 
             );
           })}
           {google.length > 0 && (
-            <li role="presentation" className="px-2.5 pb-1 pt-1.5 text-right text-[10.5px] text-muted-foreground">
+            <li role="presentation" className="px-2.5 pb-1 pt-1.5 text-right text-2xs text-muted-foreground">
               Powered by Google
             </li>
           )}
@@ -350,7 +365,7 @@ function TwoLines({ o, q }: { o: Option; q: string }) {
       <span className="block truncate font-medium text-foreground/90">
         <Marked text={main} q={q} />
       </span>
-      {rest && <span className="block truncate text-[11.5px] text-muted-foreground">{rest}</span>}
+      {rest && <span className="block break-words text-2xs text-muted-foreground">{rest}</span>}
     </>
   );
 }

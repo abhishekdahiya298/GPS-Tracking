@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 import { SegmentedFilter } from "@/components/app/filter-bar";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { iconName, type IconStyle } from "@/app/(app)/map/fleet-model";
@@ -56,13 +57,13 @@ export function MapIconsCard() {
         ) : null}
         <p className="text-sm text-muted-foreground">
           {own ? "Your own choice in this browser. " : "Using your company's default (Settings → Map display). "}
-          Zoomed out, vehicles show as status dots. The phone app has its own setting.
+          On the live map, use Map settings to change icon size, names and grouping. The phone app has its own setting.
           {own && (
             <>
               {" "}
-              <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-primary underline-offset-2 hover:underline" onClick={() => resetMapIcons()}>
+              <Button variant="link" size="text" className="font-semibold" onClick={() => resetMapIcons()}>
                 Use the default
-              </button>
+              </Button>
             </>
           )}
         </p>

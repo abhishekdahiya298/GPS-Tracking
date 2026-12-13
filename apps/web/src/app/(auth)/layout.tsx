@@ -1,3 +1,4 @@
+import { ink } from "@/lib/ink";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/app/brand-mark";
 import { StoreBadges } from "@/components/app/store-badges";
@@ -71,8 +72,8 @@ function FloatCard({ className, color, title, detail, delay = "0s" }: { classNam
         <span className="relative size-2.5 rounded-full" style={{ background: color }} />
       </span>
       <span className="leading-tight">
-        <span className="block text-[11.5px] font-semibold text-white">{title}</span>
-        <span className="block text-[10.5px] text-white/65">{detail}</span>
+        <span className="block text-2xs font-semibold text-white">{title}</span>
+        <span className="block text-2xs text-white/65">{detail}</span>
       </span>
     </div>
   );
@@ -118,7 +119,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
                   <path d={ICON[icon]} />
                 </svg>
               </span>
-              <span className="text-[13px] font-medium">{label}</span>
+              <span className="text-ui font-medium">{label}</span>
             </li>
           ))}
         </ul>
@@ -134,10 +135,10 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
           <div className="mt-2.5 grid shrink-0 grid-cols-4 gap-2">
             {STATS.map(([label, n, color]) => (
               <div key={label} className="rounded-lg bg-white/[0.06] py-1.5 text-center">
-                <div className="text-base font-semibold leading-5 tabular-nums" style={{ color }}>
+                <div className="text-base font-semibold leading-5 tabular-nums" style={{ color: ink(color) }}>
                   {n}
                 </div>
-                <div className="text-[10px] font-medium uppercase tracking-wide text-white/60">{label}</div>
+                <div className="text-3xs font-medium uppercase tracking-wide text-white/60">{label}</div>
               </div>
             ))}
           </div>

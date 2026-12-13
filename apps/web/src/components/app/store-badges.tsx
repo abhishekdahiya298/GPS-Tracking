@@ -12,7 +12,7 @@ function Badge({ href, label, small, big, children }: { href: string; label: str
     >
       {children}
       <span className="flex flex-col leading-none">
-        <span className="text-[10px] font-medium tracking-wide text-white/85">{small}</span>
+        <span className="text-3xs font-medium tracking-wide text-white/85">{small}</span>
         <span className="mt-0.5 text-[17px] font-semibold tracking-tight">{big}</span>
       </span>
     </a>

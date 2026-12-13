@@ -1,4 +1,6 @@
 "use client";
+import { Segmented } from "@/components/ui/segmented";
+import { DateField } from "@/components/app/date-field";
 import { addonCharges, type MapAccess, type OrgMapSettings } from "@rio-gps/core/map-packages";
 import { MAP_ITEM_LABEL, MAP_PROVIDER_LABEL, type UsageTotal } from "@rio-gps/core/map-usage";
 import { Map as MapIcon } from "lucide-react";
@@ -10,7 +12,6 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
-import { cn } from "@/lib/cn";
 
 export interface CustomerMaps {
   settings: OrgMapSettings;
@@ -36,22 +37,7 @@ const toCents = (v: string) => (v.trim() === "" ? undefined : Math.round(Number(
 const toInt = (v: string) => (v.trim() === "" ? undefined : Math.round(Number(v)));
 
 function Choice<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1 rounded-lg bg-muted p-1">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn("h-7 flex-1 cursor-pointer rounded-md border-0 px-2.5 text-[13px] font-semibold", value === o.value ? "bg-background text-foreground shadow-sm" : "bg-transparent text-muted-foreground hover:text-foreground")}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <Segmented label={label} fill value={value} options={options} onChange={onChange} />;
 }
 
 /** Console → Customer → Maps: map package, truck routing, free-until, caps and add-on prices. */
@@ -139,7 +125,7 @@ export function CustomerMapsCard({ customerId, maps }: { customerId: string; map
           </span>
         </div>
         <Field id="maps-free-until" label="Add-ons free until" description="Leave empty while they're free for everyone. After this day the prices below apply.">
-          <Input id="maps-free-until" type="date" value={freeUntil} onChange={(e) => setFreeUntil(e.target.value)} className="w-48" />
+          <DateField id="maps-free-until" title="Free until" value={freeUntil} onChange={(e) => setFreeUntil(e.target.value)} className="w-48" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field id="maps-truck-fee" label="Truck routes, monthly ($)">
@@ -149,7 +135,7 @@ export function CustomerMapsCard({ customerId, maps }: { customerId: string; map
             <Input id="maps-google-fee" inputMode="decimal" value={googleFee} onChange={(e) => setGoogleFee(e.target.value)} placeholder="e.g. 25" />
           </Field>
         </div>
-        <table className="w-full border-collapse text-[13px]">
+        <table className="w-full border-collapse text-ui">
           <thead>
             <tr className="text-left text-xs text-muted-foreground">
               <th className="py-1 font-semibold">This month</th>

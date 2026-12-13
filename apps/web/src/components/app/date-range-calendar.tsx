@@ -117,7 +117,7 @@ export function DateRangeCalendar({
         </div>
         <div role="grid" aria-label="Pick days" className="grid grid-cols-7 gap-x-0.5 gap-y-1">
           {WEEKDAYS.map((w) => (
-            <span key={w} className="text-center text-[11px] font-bold text-muted-foreground/80">
+            <span key={w} className="text-center text-2xs font-bold text-muted-foreground/80">
               {w}
             </span>
           ))}
@@ -135,7 +135,7 @@ export function DateRangeCalendar({
                 aria-label={shortDay(day)}
                 onClick={() => pick(day)}
                 className={cn(
-                  "grid h-8 cursor-pointer place-items-center border-0 text-[13px] font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:text-muted-foreground/40",
+                  "grid h-8 cursor-pointer place-items-center border-0 text-ui font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:text-muted-foreground/40",
                   edge ? "rounded-full bg-primary font-extrabold text-primary-foreground" : inRange ? "rounded-lg bg-primary/15 text-foreground" : "rounded-lg bg-transparent text-foreground hover:bg-background",
                   day === today && !edge && "shadow-[inset_0_0_0_1.5px_var(--color-primary)]"
                 )}
@@ -160,9 +160,9 @@ export function DateRangeCalendar({
               ] as const
             ).map(([label, day, time, set]) => (
               <label key={label} className="grid gap-1">
-                <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{label}</span>
+                <span className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">{label}</span>
                 <span className="flex h-10 min-w-0 items-center gap-1 rounded-[10px] bg-background pl-2.5 pr-1 shadow-[inset_0_0_0_1px_var(--color-border)]">
-                  <span className="whitespace-nowrap text-[13px] font-bold">{shortDay(day)}</span>
+                  <span className="whitespace-nowrap text-ui font-bold">{shortDay(day)}</span>
                   <span className="flex-1" />
                   <span className="relative inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 text-primary">
                     <Clock className="size-3.5" />
@@ -171,7 +171,7 @@ export function DateRangeCalendar({
                       aria-label={`${label} time`}
                       value={time}
                       onChange={(e) => e.target.value && set(e.target.value)}
-                      className="w-[68px] cursor-pointer border-0 bg-transparent p-0 font-sans text-[13px] font-bold tabular-nums text-primary outline-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-datetime-edit]:p-0"
+                      className="w-[68px] cursor-pointer border-0 bg-transparent p-0 font-sans text-ui font-bold tabular-nums text-primary outline-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-datetime-edit]:p-0"
                     />
                   </span>
                 </span>
@@ -202,7 +202,7 @@ export function DateRangeCalendar({
       )}
 
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-[12.5px] text-muted-foreground">
+        <span className="flex-1 text-ui text-muted-foreground">
           <b className="text-foreground">
             {span} day{span === 1 ? "" : "s"}
           </b>{" "}

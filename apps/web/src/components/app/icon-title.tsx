@@ -8,7 +8,7 @@ const TONES = {
   amber: "bg-warning-soft text-warning",
   red: "bg-danger-soft text-danger",
   blue: "bg-info-soft text-info",
-  purple: "bg-[#e3d6fb] text-[#5a1fc0] dark:bg-white/10 dark:text-foreground"
+  purple: "bg-[#e3d6fb] text-accent-purple dark:bg-white/10 dark:text-foreground"
 } as const;
 
 /** Card title with a small tinted icon, so every dashboard card reads the same way. */
@@ -19,7 +19,7 @@ export function IconTitle({ icon: Icon, tone = "navy", children, sub }: { icon: 
         <Icon className="size-4" aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <h2 className="m-0 text-[15px] font-semibold leading-6 text-[#0a2463] dark:text-foreground">{children}</h2>
+        <h2 className="m-0 text-[15px] font-semibold leading-6 text-navy dark:text-foreground">{children}</h2>
         {sub && <div className="m-0 text-xs text-muted-foreground">{sub}</div>}
       </div>
     </div>

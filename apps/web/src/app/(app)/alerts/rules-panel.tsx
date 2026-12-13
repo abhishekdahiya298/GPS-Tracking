@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Checkbox, Input, Select } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toaster";
 import type { AlertRuleDto } from "@/lib/alerts";
@@ -156,7 +156,7 @@ export function RulesPanel({
   const list = compact ? (
     <Card className="overflow-hidden xl:sticky xl:top-4">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <h2 className="m-0 flex items-center gap-2 text-base font-semibold text-[#0a2463] dark:text-foreground">
+        <h2 className="m-0 flex items-center gap-2 text-base font-semibold text-navy dark:text-foreground">
           <span className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary">
             <SlidersHorizontal className="size-4" aria-hidden="true" />
           </span>
@@ -465,7 +465,7 @@ function NewRuleDialog({
                     role="radio"
                     aria-checked={on}
                     onClick={() => setType(k)}
-                    className="grid cursor-pointer justify-items-center gap-1.5 rounded-xl border-2 bg-background px-1 py-2.5 text-[11.5px] font-semibold text-foreground"
+                    className="grid cursor-pointer justify-items-center gap-1.5 rounded-xl border-2 bg-background px-1 py-2.5 text-2xs font-semibold text-foreground"
                     style={{ borderColor: on ? color : "var(--color-border)", background: on ? `color-mix(in srgb, ${color} 9%, var(--color-background))` : undefined }}
                   >
                     <span className="grid size-8 place-items-center rounded-lg text-white" style={{ background: color }}>
@@ -552,9 +552,9 @@ function NewRuleDialog({
               </Field>
             )}
           </div>
-          <label className="flex items-center gap-2 text-sm">
+          <CheckLabel>
             <Checkbox name="notifyEmail" /> Also send an email
-          </label>
+          </CheckLabel>
           {error && <Alert tone="danger">{error}</Alert>}
           <DialogFooter>
             <Button

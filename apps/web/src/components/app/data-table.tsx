@@ -1,7 +1,7 @@
 "use client";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type VisibilityState } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, Columns3 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, ListChecks } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -19,8 +19,23 @@ export interface ColumnMeta {
   /** Column can be hidden via the Columns menu. */
   hideable?: boolean;
   label?: string;
-  /** Share of the table width (e.g. "30%"); used with layout="fixed" so long text wraps inside its column. */
+  /** Share of the table width (e.g. "30%" or "112px"); used with layout="fixed" / fit so long text stays inside its column. */
   width?: string;
+  /** With `fit`: the column is dropped while the table is narrower than this many pixels (least important columns first). */
+  hideBelow?: number;
+}
+
+/** Width of an element, kept up to date (null until measured, so the server render shows every column). */
+function useElementWidth<T extends HTMLElement>() {
+  const [el, ref] = useState<T | null>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => e && setWidth(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [ref, width] as const;
 }
 
 /** Row height: compact fits more rows on screen; comfortable gives more air. */
@@ -46,7 +61,11 @@ export function DataTable<T>({
   onPageSize,
   layout = "auto",
   minWidth,
-  density = "comfortable"
+  density = "comfortable",
+  fit = false,
+  rowClassName,
+  footer,
+  selection
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -73,8 +92,43 @@ export function DataTable<T>({
   /** Below this width the table scrolls sideways instead of squeezing columns. */
   minWidth?: number;
   density?: TableDensity;
+  /**
+   * Never scroll sideways: columns keep their meta.width, text is cut with "…" inside its cell and
+   * columns with meta.hideBelow drop out on narrow screens. Use on every list page.
+   */
+  fit?: boolean;
+  rowClassName?: (row: T) => string | false | undefined;
+  /** A short note under the rows, left of the page controls. */
+  footer?: ReactNode;
+  /**
+   * Lets people pick rows for bulk actions. There is no permanent checkbox column: a "Select"
+   * button in the toolbar turns picking on, and only then a slim checkbox column appears.
+   */
+  selection?: { selected: Set<string>; onChange: (next: Set<string>) => void; label?: (row: T) => string };
 }) {
-  const [visibility, setVisibility] = useState<VisibilityState>({});
+  const [selectMode, setSelectMode] = useState(false);
+  const selecting = !!selection && (selectMode || selection.selected.size > 0);
+  const pageIds = data.map(getRowId);
+  const allPicked = pageIds.length > 0 && pageIds.every((id) => selection?.selected.has(id));
+  const pick = (id: string) => {
+    if (!selection) return;
+    const next = new Set(selection.selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    selection.onChange(next);
+  };
+  const [userVisibility, setVisibility] = useState<VisibilityState>({});
+  const [wrapRef, wrapWidth] = useElementWidth<HTMLDivElement>();
+  const visibility = useMemo(() => {
+    if (!fit || wrapWidth === null) return userVisibility;
+    const v: VisibilityState = { ...userVisibility };
+    for (const c of columns) {
+      const below = (c.meta as ColumnMeta | undefined)?.hideBelow;
+      if (below && wrapWidth < below && c.id) v[c.id] = false;
+    }
+    return v;
+  }, [fit, wrapWidth, userVisibility, columns]);
+  if (fit) layout = "fixed";
   const table = useReactTable({
     data,
     columns,
@@ -89,33 +143,48 @@ export function DataTable<T>({
 
   return (
     <div aria-busy={loading || undefined} className={cn("transition-opacity", loading && "opacity-60")}>
-      {(toolbar || hideable.length > 0) && (
+      {(toolbar || hideable.length > 0 || selection) && (
         <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center">
           {toolbar}
-          {hideable.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="secondary" size="sm" className="hidden md:inline-flex sm:ml-auto">
-                  <Columns3 aria-hidden="true" /> Columns
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuLabel>Show columns</DropdownMenuLabel>
-                {hideable.map((c) => (
-                  <DropdownMenuItem
-                    key={c.id}
-                    onSelect={(e) => {
-                      e.preventDefault();
-                      c.toggleVisibility();
-                    }}
-                  >
-                    <input type="checkbox" readOnly checked={c.getIsVisible()} className="size-4 accent-primary" aria-hidden="true" tabIndex={-1} />
-                    {(c.columnDef.meta as ColumnMeta | undefined)?.label ?? c.id}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+          <div className="hidden items-center gap-2 sm:ml-auto md:flex">
+            {selection && (
+              <Button
+                variant={selecting ? "primary" : "secondary"}
+                size="sm"
+                aria-pressed={selecting}
+                onClick={() => {
+                  if (selecting) selection.onChange(new Set());
+                  setSelectMode(!selecting);
+                }}
+              >
+                <ListChecks aria-hidden="true" /> {selecting ? "Done" : "Select"}
+              </Button>
+            )}
+            {hideable.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="secondary" size="sm">
+                    <Columns3 aria-hidden="true" /> Columns
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+                  {hideable.map((c) => (
+                    <DropdownMenuItem
+                      key={c.id}
+                      onSelect={(e) => {
+                        e.preventDefault();
+                        c.toggleVisibility();
+                      }}
+                    >
+                      <input type="checkbox" readOnly checked={c.getIsVisible()} className="size-4 accent-primary" aria-hidden="true" tabIndex={-1} />
+                      {(c.columnDef.meta as ColumnMeta | undefined)?.label ?? c.id}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
         </div>
       )}
 
@@ -124,11 +193,16 @@ export function DataTable<T>({
       ) : (
         <>
           {/* Desktop / tablet: table */}
-          <div className={cn("w-full overflow-x-auto", mobileRow && "hidden md:block")}>
-            <table className={cn("w-full border-collapse text-sm", layout === "fixed" && "table-fixed")} style={minWidth ? { minWidth } : undefined}>
+          <div ref={wrapRef} className={cn("w-full", fit ? "overflow-hidden" : "overflow-x-auto", mobileRow && "hidden md:block")}>
+            <table className={cn("w-full border-collapse text-sm", layout === "fixed" && "table-fixed")} style={minWidth && !fit ? { minWidth } : undefined}>
               <thead className="bg-primary-soft/70">
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id} className="group/row">
+                    {selecting && (
+                      <th scope="col" style={{ width: 36 }} className="h-10 border-b border-border pl-4 pr-0 text-left align-middle">
+                        <input type="checkbox" aria-label="Select all rows on this page" className="size-4 cursor-pointer accent-[var(--primary)]" checked={allPicked} onChange={() => { const next = new Set(selection!.selected); pageIds.forEach((id) => (allPicked ? next.delete(id) : next.add(id))); selection!.onChange(next); }} />
+                      </th>
+                    )}
                     {hg.headers.map((h) => {
                       const meta = h.column.columnDef.meta as ColumnMeta | undefined;
                       const active = meta?.sortKey && meta.sortKey === sort;
@@ -138,7 +212,7 @@ export function DataTable<T>({
                           scope="col"
                           aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : undefined}
                           style={meta?.width ? { width: meta.width } : undefined}
-                          className={cn("h-10 whitespace-nowrap border-b border-border px-3 text-left text-xs font-semibold uppercase tracking-wide text-primary first:pl-4 last:pr-4", meta?.className)}
+                          className={cn("h-10 overflow-hidden text-ellipsis whitespace-nowrap border-b border-border px-3 text-left text-xs font-semibold uppercase tracking-wide text-primary first:pl-4 last:pr-4", meta?.className, "align-middle")}
                         >
                           {h.isPlaceholder ? null : meta?.sortKey ? (
                             <button
@@ -165,10 +239,17 @@ export function DataTable<T>({
                     onClick={onRowClick ? (e) => {
                       // Don't hijack clicks on buttons/links/menus inside the row.
                       if ((e.target as HTMLElement).closest("button, a, input, [role=menuitem]")) return;
-                      onRowClick(row.original);
+                      // While picking rows, a click on the row picks it.
+                      if (selecting) pick(row.id);
+                      else onRowClick(row.original);
                     } : undefined}
-                    className={cn("group/row border-b border-border last:border-b-0", "hover:bg-primary-soft/40", onRowClick && "cursor-pointer")}
+                    className={cn("group/row border-b border-border last:border-b-0", "hover:bg-primary-soft/40", onRowClick && "cursor-pointer", rowClassName?.(row.original), selection?.selected.has(row.id) && "bg-primary-soft/50")}
                   >
+                    {selecting && (
+                      <td className="pl-4 pr-0 align-top" style={{ paddingTop: density === "compact" ? 8 : 12 }}>
+                        <input type="checkbox" aria-label={selection!.label ? `Select ${selection!.label(row.original)}` : "Select row"} className="size-4 cursor-pointer accent-[var(--primary)]" checked={selection!.selected.has(row.id)} onChange={() => pick(row.id)} />
+                      </td>
+                    )}
                     {row.getVisibleCells().map((cell) => (
                       <td
                         key={cell.id}
@@ -208,6 +289,7 @@ export function DataTable<T>({
           )}
         </>
       )}
+      {footer && data.length > 0 && <p className="m-0 border-t border-border px-4 py-2 text-xs text-muted-foreground">{footer}</p>}
       {total > 0 && <Pagination page={page} pageSize={pageSize} total={total} onPageChange={onPage} onPageSizeChange={onPageSize} />}
     </div>
   );

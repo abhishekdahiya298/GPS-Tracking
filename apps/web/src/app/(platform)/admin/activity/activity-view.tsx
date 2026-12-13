@@ -35,14 +35,14 @@ export function ActivityView({ data, query }: { data: Data; query: ActivityQuery
   const { set, pending } = useListParams();
   const columns = useMemo<ColumnDef<ActivityRow, unknown>[]>(
     () => [
-      { id: "at", header: "When", meta: { className: "whitespace-nowrap" } as ColumnMeta, cell: ({ row }) => <LocalTime iso={row.original.at} /> },
+      { id: "at", header: "When", meta: { width: "15%" } as ColumnMeta, cell: ({ row }) => <LocalTime iso={row.original.at} /> },
       {
         id: "action",
         header: "What",
         cell: ({ row }) => (
           <div className="min-w-0">
             <div className="font-medium">{actionLabel(row.original.action)}</div>
-            {details(row.original) && <div className="max-w-md truncate text-xs text-muted-foreground">{details(row.original)}</div>}
+            {details(row.original) && <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{details(row.original)}</div>}
           </div>
         )
       },
@@ -68,7 +68,7 @@ export function ActivityView({ data, query }: { data: Data; query: ActivityQuery
           </span>
         )
       },
-      { id: "ip", header: "IP address", meta: { className: "whitespace-nowrap text-xs text-muted-foreground", hideable: true } as ColumnMeta, cell: ({ row }) => row.original.ipAddress ?? "—" }
+      { id: "ip", header: "IP address", meta: { className: "text-xs text-muted-foreground", hideable: true, width: "12%", hideBelow: 820 } as ColumnMeta, cell: ({ row }) => row.original.ipAddress ?? "—" }
     ],
     []
   );
@@ -81,6 +81,7 @@ export function ActivityView({ data, query }: { data: Data; query: ActivityQuery
       />
       <Card>
         <DataTable<ActivityRow>
+          fit
           columns={columns}
           data={data.items}
           getRowId={(r) => r.id}

@@ -17,7 +17,7 @@ import { CustomerMapsCard, type CustomerMaps } from "./customer-maps";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
-import { Field } from "@/components/ui/label";
+import { Field, CheckLabel } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
@@ -471,10 +471,10 @@ function RegisterDeviceDialog({ open, onOpenChange, customerId, onDone }: { open
           {unchecked && (
             <Alert tone="warning" title="This number does not look like a valid IMEI">
               <p className="m-0">One digit is probably mistyped. Compare all 15 digits with the label on the device. A tracker registered under the wrong number never shows on the map.</p>
-              <label className="mt-2 flex cursor-pointer items-start gap-2 text-sm font-medium">
+              <CheckLabel className="mt-2 items-start font-medium">
                 <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
                 <span>I checked it against the label and it matches exactly. Register it anyway.</span>
-              </label>
+              </CheckLabel>
             </Alert>
           )}
           {error && <Alert tone="danger">{error}</Alert>}

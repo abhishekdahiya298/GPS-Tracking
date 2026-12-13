@@ -55,10 +55,10 @@ export function StatusDonut({ total, noun, parts }: { total: number; noun: [stri
 
 const TONE = {
   red: { row: "border-danger/25 bg-danger-soft/60 before:bg-danger", icon: "bg-danger text-white", word: "text-danger" },
-  orange: { row: "border-[#c2410c]/25 bg-[#fff1e6] dark:bg-[#c2410c]/15 before:bg-[#c2410c]", icon: "bg-[#ea580c] text-white", word: "text-[#c2410c] dark:text-[#fb923c]" },
+  orange: { row: "border-status-idle/25 bg-[#fff1e6] dark:bg-status-idle/15 before:bg-status-idle", icon: "bg-[#ea580c] text-white", word: "text-status-idle dark:text-[#fb923c]" },
   amber: { row: "border-warning/25 bg-warning-soft/60 before:bg-warning", icon: "bg-warning text-white", word: "text-warning" },
-  gray: { row: "border-border bg-muted/50 before:bg-[#526079]", icon: "bg-[#64748b] text-white", word: "text-muted-foreground" },
-  purple: { row: "border-[#6d28d9]/20 bg-[#f3edff] dark:bg-[#6d28d9]/15 before:bg-[#6d28d9]", icon: "bg-[#7c3aed] text-white", word: "text-[#6d28d9] dark:text-[#c4b5fd]" },
+  gray: { row: "border-border bg-muted/50 before:bg-[#526079]", icon: "bg-status-offline text-white", word: "text-muted-foreground" },
+  purple: { row: "border-accent-violet/20 bg-[#f3edff] dark:bg-accent-violet/15 before:bg-accent-violet", icon: "bg-[#7c3aed] text-white", word: "text-accent-violet dark:text-[#c4b5fd]" },
   blue: { row: "border-primary/20 bg-primary-soft/50 before:bg-primary", icon: "bg-primary text-white", word: "text-primary" }
 } as const;
 
@@ -95,7 +95,7 @@ export function AttentionList({ items, empty }: { items: AttentionItem[]; empty:
                 {it.sub ? ` · ${it.sub}` : ""}
               </span>
             </Link>
-            <Link href={it.action.href} className="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-card px-3 text-xs font-semibold text-[#0a2463] no-underline shadow-sm hover:bg-primary-soft/60 dark:text-foreground">
+            <Link href={it.action.href} className="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-card px-3 text-xs font-semibold text-navy no-underline shadow-sm hover:bg-primary-soft/60 dark:text-foreground">
               {it.action.label}
             </Link>
           </li>

@@ -12,8 +12,8 @@ export function DriverAvatarChip({ driverName, companyName }: { driverName: stri
         {initials}
       </span>
       <span className="min-w-0 leading-tight">
-        <b className="block truncate text-[13px] text-foreground">{driverName}</b>
-        <span className="block truncate text-[11.5px] text-success">Joining {companyName}</span>
+        <b className="block truncate text-ui text-foreground">{driverName}</b>
+        <span className="block truncate text-2xs text-success">Joining {companyName}</span>
       </span>
     </div>
   );

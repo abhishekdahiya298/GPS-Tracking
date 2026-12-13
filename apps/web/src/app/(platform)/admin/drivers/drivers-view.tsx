@@ -35,7 +35,7 @@ function Where({ d }: { d: PlatformDriverRow }) {
         <span className="line-clamp-2">{placeText(a, d.latitude, d.longitude)}</span>
       </span>
       {d.lastAt && (
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-2xs text-muted-foreground">
           Phone · <RelativeTime iso={d.lastAt} />
         </span>
       )}
@@ -84,7 +84,7 @@ export function PlatformDriversView({ data, filter, search, pageSize }: { data: 
       {data.items.length === 0 ? (
         <EmptyState icon={Package} title="No drivers here" description="Try another filter or search." />
       ) : (
-        <Table className="min-w-[1100px] table-fixed">
+        <Table className="table-fixed [&_td]:[overflow-wrap:anywhere]">
           <THead>
             <TR>
               <TH style={{ width: "18%" }}>Driver</TH>
@@ -104,7 +104,7 @@ export function PlatformDriversView({ data, filter, search, pageSize }: { data: 
                   <span className="flex min-w-0 items-center gap-2.5">
                     <DriverAvatar name={d.name} className="size-8 text-xs" />
                     <span className="grid min-w-0">
-                      <b className="truncate text-[13.5px]">{d.name}</b>
+                      <b className="truncate text-ui">{d.name}</b>
                       <span className="text-xs text-muted-foreground">{d.phone ? displayPhone(d.phone) : "No phone"}</span>
                     </span>
                   </span>
@@ -112,14 +112,14 @@ export function PlatformDriversView({ data, filter, search, pageSize }: { data: 
                 <TD className="py-2">
                   <span className="flex flex-wrap gap-1">
                     {d.companies.map((co) => (
-                      <Link key={co.id} href={co.independent ? "#" : `/admin/customers/${co.id}`} className={cn("inline-flex h-5 items-center rounded-full px-2 text-[11px] font-semibold no-underline", co.independent ? "bg-muted text-muted-foreground" : co.link === "pending" ? "bg-warning-soft text-warning" : "bg-primary-soft text-primary")}>
+                      <Link key={co.id} href={co.independent ? "#" : `/admin/customers/${co.id}`} className={cn("inline-flex h-5 items-center rounded-full px-2 text-2xs font-semibold no-underline", co.independent ? "bg-muted text-muted-foreground" : co.link === "pending" ? "bg-warning-soft text-warning" : "bg-primary-soft text-primary")}>
                         {co.independent ? "Independent" : `${co.name}${co.link === "pending" ? " · invited" : co.link === "left" ? " · left" : ""}`}
                       </Link>
                     ))}
                   </span>
                 </TD>
                 <TD className="py-2">
-                  <span className={cn("inline-flex h-5 items-center rounded-full px-2 text-[11px] font-bold", APP[d.app].cls)}>
+                  <span className={cn("inline-flex h-5 items-center rounded-full px-2 text-2xs font-bold", APP[d.app].cls)}>
                     {APP[d.app].label}
                     {d.app === "on" && d.device?.batteryPct != null ? ` · ${d.device.batteryPct}%` : ""}
                   </span>
@@ -149,7 +149,7 @@ export function PlatformDriversView({ data, filter, search, pageSize }: { data: 
               {open.device && <span className="inline-flex h-6 items-center rounded-full bg-muted px-2.5 text-xs font-semibold text-muted-foreground">{deviceText(open)}</span>}
             </div>
             <div>
-              <p className="m-0 mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Companies ({open.companies.length})</p>
+              <p className="m-0 mb-1.5 text-2xs font-bold uppercase tracking-wide text-muted-foreground">Companies ({open.companies.length})</p>
               <ul className="m-0 grid list-none gap-2 p-0">
                 {open.companies.map((co) => (
                   <li key={co.id} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
@@ -165,7 +165,7 @@ export function PlatformDriversView({ data, filter, search, pageSize }: { data: 
               </ul>
             </div>
             <div>
-              <p className="m-0 mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Now</p>
+              <p className="m-0 mb-1.5 text-2xs font-bold uppercase tracking-wide text-muted-foreground">Now</p>
               <div className="grid gap-1.5 rounded-lg bg-muted px-3 py-2.5">
                 <Where d={open} />
                 <span className="text-xs">

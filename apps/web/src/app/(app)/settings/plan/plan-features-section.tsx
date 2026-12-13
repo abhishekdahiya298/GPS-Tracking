@@ -120,7 +120,7 @@ export function PlanFeaturesSection({ access, plans, trialDaysLeft }: { access: 
               <Card key={p.id} className={cn("flex flex-col gap-3 p-4", p.current && "border-primary ring-2 ring-primary/20")}>
                 <div className="flex items-center justify-between gap-2">
                   <b className="text-[15px]">{p.name}</b>
-                  {p.current ? <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">Your plan</span> : <span className="text-xs text-muted-foreground">Ask us</span>}
+                  {p.current ? <span className="rounded-full bg-primary px-2 py-0.5 text-2xs font-bold text-primary-foreground">Your plan</span> : <span className="text-xs text-muted-foreground">Ask us</span>}
                 </div>
                 <p className="m-0 text-xl font-bold tabular-nums">{p.priceText}</p>
                 <ul className="m-0 grid flex-1 list-none content-start gap-1 p-0 text-sm">

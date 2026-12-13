@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/app/date-field";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
@@ -72,7 +73,7 @@ export function DriverFormDialog({ open, onOpenChange, driver, vehicles, onSaved
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent title={editing ? `Edit ${driver!.name}` : "Add driver"} description={editing ? undefined : "Their name shows on the live map, the vehicle and its trips."} className="max-w-2xl">
+      <DialogContent size="lg" title={editing ? `Edit ${driver!.name}` : "Add driver"} description={editing ? undefined : "Their name shows on the live map, the vehicle and its trips."}>
         <form noValidate onSubmit={submit} className="grid gap-4">
           <div className="grid items-start gap-x-4 gap-y-3 sm:grid-cols-2">
             <Field id="d-name" label="Full name" required error={errors.name}>
@@ -100,7 +101,7 @@ export function DriverFormDialog({ open, onOpenChange, driver, vehicles, onSaved
               <Input id="d-license" maxLength={60} {...field("licenseNumber")} />
             </Field>
             <Field id="d-expiry" label="Licence expires">
-              <Input id="d-expiry" type="date" {...field("licenseExpiresOn")} />
+              <DateField id="d-expiry" title="Licence expiry" {...field("licenseExpiresOn")} />
             </Field>
             <Field id="d-notes" label="Notes" className="sm:col-span-2">
               <Textarea id="d-notes" rows={2} maxLength={2000} {...field("notes")} />

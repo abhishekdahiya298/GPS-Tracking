@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { isVehicleTracker, bearing, catchUp, compass, csvSafe, GLIDE_MIN_MS, glideMs, hasStaleFix, iconName, iconNames, indexAtTime, isPowerCut, lerpLngLat, lineLngLat, mapState, quickRange, shouldAnimate, stateBucket, timeline, trackStats } from "./fleet-model";
+import { turnHeading, edgeRows, isVehicleTracker, bearing, catchUp, compass, csvSafe, GLIDE_MIN_MS, glideMs, hasStaleFix, iconName, iconNames, indexAtTime, isPowerCut, lerpLngLat, lineLngLat, mapState, quickRange, shouldAnimate, stateBucket, timeline, trackStats } from "./fleet-model";
 
 const now = Date.parse("2026-09-25T12:00:00Z");
 const loc = (speedKph: number | null, ignition: boolean | null = null) => ({ latitude: 0, longitude: 0, speedKph, headingDeg: 0, altitudeM: null, ignition, motion: null, recordedAt: "2026-09-25T11:59:00Z", receivedAt: "2026-09-25T11:59:00Z" });
 
 describe("fleet-model", () => {
+  it("keeps the nearest edge markers apart and inside the available space", () => {
+    const rows = [900, 800, -30, 400].map(y => ({ p: { y } }));
+    expect(edgeRows(rows, 60, 168).map(r => [r.p.y, r.y])).toEqual([[-30, 60], [800, 98], [900, 136]]);
+    expect(edgeRows(rows, 60, 91)).toEqual([]);
+    expect(edgeRows(rows.slice(2), 60, 500).map(r => r.y)).toEqual([60, 384]);
+  });
   it("keeps phone locations and unassigned devices out of the vehicle layer", () => {
     const vehicle = { id: "truck" };
     expect(isVehicleTracker({ kind: "phone", vehicle })).toBe(false);
@@ -65,6 +71,12 @@ describe("fleet-model", () => {
     expect(Math.round(bearing([0, 0], [0, 1]))).toBe(0);
     expect(Math.round(bearing([0, 0], [1, 0]))).toBe(90);
     expect(Math.round(bearing([0, 0], [0, -1]))).toBe(180);
+  });
+  it("steers across north in either direction without spinning", () => {
+    expect(turnHeading(350, 10, 0.5)).toBe(0);
+    expect(turnHeading(10, 350, 0.5)).toBe(0);
+    expect(turnHeading(90, 180, -1)).toBe(90);
+    expect(turnHeading(180, 90, 2)).toBe(90);
   });
   it("lerp endpoints and animation guard", () => {
     expect(lerpLngLat([0, 0], [10, 20], 0)).toEqual([0, 0]);

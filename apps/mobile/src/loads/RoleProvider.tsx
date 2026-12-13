@@ -4,7 +4,7 @@
  * so the right tabs show at once on the next start.
  */
 import * as SecureStore from "expo-secure-store";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadsApi, type PlanInfo } from "./api";
 
 export type Role = "fleet" | "broker";
@@ -16,6 +16,8 @@ interface RoleValue {
   /** Days left in the free trial, or null when not on a trial. */
   trialDays: number | null;
   locked: (feature: string) => boolean;
+  /** The person's role allows this ("loads.write"). True until the plan has loaded, and on older servers. */
+  can: (permission: string) => boolean;
   refresh(): Promise<void>;
 }
 
@@ -47,8 +49,16 @@ export function RoleProvider({ children }: { children: ReactNode }) {
         // stays as it is for this run
       }
     } catch {
-      // No connection: keep the last known role.
+      // No connection (or the server was slow to answer): keep the last known role and try again
+      // shortly, so the plan's locks and trial reminder still arrive without restarting the app.
+      retry.current = setTimeout(() => void refreshRef.current(), 15_000);
     }
+  }, []);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useEffect(() => () => {
+    if (retry.current) clearTimeout(retry.current);
   }, []);
 
   useEffect(() => {
@@ -58,7 +68,7 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   const value = useMemo<RoleValue>(() => {
     const end = plan?.trialEndsAt ? new Date(plan.trialEndsAt).getTime() : null;
     const trialDays = end && end > Date.now() ? Math.ceil((end - Date.now()) / 86_400_000) : null;
-    return { role, plan, trialDays, locked: (f) => !!plan?.lockedFeatures.includes(f), refresh };
+    return { role, plan, trialDays, locked: (f) => !!plan?.lockedFeatures.includes(f), can: (p) => !plan?.permissions || plan.permissions.includes(p), refresh };
   }, [role, plan, refresh]);
 
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>;

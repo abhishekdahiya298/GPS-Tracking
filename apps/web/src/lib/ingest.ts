@@ -1,6 +1,6 @@
 import { CLOCK_AHEAD_TOLERANCE_MS, isUsableFix, type NormalizedPosition } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, sql } from "drizzle-orm";
 import { getOrganizationStatus } from "./organization-status";
 
 export type IngestOutcome =
@@ -54,7 +54,18 @@ export async function ingestPosition(position: NormalizedPosition, options: Inge
   // Deactivated by the customer: keep last_seen (the hardware is alive) but store no location.
   if (device.status !== "active") return { status: "device_inactive", ...ids };
   if ((await getOrganizationStatus(organizationId)) === "archived") return { status: "customer_archived", ...ids };
-  if (!isUsableFix(position)) return { status: "no_fix", ...ids };
+  if (!isUsableFix(position)) {
+    // A sleeping tracker reports without a position. Its vehicle voltage still says whether the
+    // truck's power is cut, so keep that one value current (position and time stay as they are).
+    // Stored backlog (older than the current fix) is skipped.
+    if (touchLastSeen && typeof position.externalPowerV === "number" && Number.isFinite(position.externalPowerV)) {
+      await db
+        .update(schema.currentLocations)
+        .set({ rawPayload: sql`jsonb_set(coalesce(${schema.currentLocations.rawPayload}, '{}'::jsonb), '{externalPowerV}', ${String(position.externalPowerV)}::jsonb)` })
+        .where(and(eq(schema.currentLocations.deviceId, device.id), eq(schema.currentLocations.organizationId, organizationId), lte(schema.currentLocations.recordedAt, position.recordedAt)));
+    }
+    return { status: "no_fix", ...ids };
+  }
 
   return db.transaction(async (tx) => {
     const [assignment] = await tx

@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import type { UnitSystem } from "@rio-gps/core";
 import { dateFormatter, type TimeFormat } from "@rio-gps/core/timezones";
 import { useRouter } from "next/navigation";
@@ -50,9 +51,9 @@ export function OrgSettingsForm({ name, initial }: { name: string; initial: Sett
           </div>
 
           <div>
-            <label htmlFor="org-tz" className="m-0 text-sm font-medium">
+            <Label htmlFor="org-tz">
               Time zone
-            </label>
+            </Label>
             <p id="org-tz-help" className="m-0 mb-2 text-sm text-muted-foreground">
               The default for everyone in your organization: screens, &quot;Today&quot; and date filters, trip reports, CSV exports and emails. People can choose their own
               under My account. Daylight saving time is applied automatically.

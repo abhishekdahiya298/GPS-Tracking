@@ -7,7 +7,7 @@
  * sat = satellites in use, hdop/pdop = GPS accuracy, io69 = GNSS state, power = external
  * voltage (V), battery = internal battery (V), rssi = cell signal 0..5, result = command reply.
  */
-import { externalPowerVolts } from "@rio-gps/core/freshness";
+import { POWER_CUT_VOLTS, externalPowerVolts } from "@rio-gps/core/freshness";
 import { correctClock } from "@rio-gps/core/gps";
 import { z } from "zod";
 
@@ -185,7 +185,7 @@ export interface DiagnoseInput {
 }
 
 /** Voltage under which a vehicle's external power counts as cut. */
-export const EXTERNAL_POWER_MIN_V = 6;
+export const EXTERNAL_POWER_MIN_V = POWER_CUT_VOLTS;
 /** 12 V vehicle battery: below this with the engine off it is low (a healthy one rests at 12.4–12.7 V). */
 export const VEHICLE_BATTERY_LOW_V = 11.8;
 /** At or above this the engine is running and charging the battery. */

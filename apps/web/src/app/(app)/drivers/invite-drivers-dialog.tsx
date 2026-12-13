@@ -1,4 +1,6 @@
 "use client";
+import { Segmented } from "@/components/ui/segmented";
+import { CheckLabel } from "@/components/ui/label";
 import { Check, Copy, Link2, MessageSquareText, Plus, Send, ShieldCheck, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { encode } from "uqr";
@@ -9,7 +11,6 @@ import { Checkbox, Input, Select } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
-import { cn } from "@/lib/cn";
 import type { VehicleOption } from "./driver-form-dialog";
 
 type Row = { name: string; phone: string; vehicleId: string };
@@ -93,10 +94,10 @@ export function InviteDriversDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
+      <DialogContent size="lg"
         title="Invite drivers"
         description={`Drivers get the RIO GPS app, sign in with their personal link and join ${companyName}.`}
-        className="max-w-2xl"
+       
       >
         {sent ? (
           <div className="grid gap-3 px-5 py-4">
@@ -141,20 +142,14 @@ export function InviteDriversDialog({
         ) : (
           <>
             <div className="grid gap-4 px-5 py-4">
-              <div role="tablist" aria-label="How to invite" className="inline-flex w-fit gap-1 rounded-xl bg-muted p-1">
-                {(
-                  [
-                    ["text", smsReady ? "Text an invite" : "Invite by name"],
-                    ["share", "Share link or code"]
-                  ] as const
-                ).map(([k, label]) =>
-                  k === "share" && !code ? null : (
-                    <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("h-8 cursor-pointer rounded-lg border-0 px-3 text-[13px] font-semibold", tab === k ? "bg-background text-primary shadow-card" : "bg-transparent text-muted-foreground")}>
-                      {label}
-                    </button>
-                  )
-                )}
-              </div>
+              <Segmented
+                label="How to invite"
+                size="md"
+                className="w-fit"
+                value={tab}
+                onChange={setTab}
+                options={[{ value: "text" as const, label: smsReady ? "Text an invite" : "Invite by name" }, ...(code ? [{ value: "share" as const, label: "Share link or code" }] : [])]}
+              />
 
               {tab === "text" ? (
                 <div className="grid gap-2">
@@ -167,7 +162,7 @@ export function InviteDriversDialog({
                     </div>
                   ))}
                   {rows.length > 0 && (
-                    <div className="hidden grid-cols-[1fr_1fr_1fr_32px] gap-2 text-[13px] font-medium sm:grid">
+                    <div className="hidden grid-cols-[1fr_1fr_1fr_32px] gap-2 text-ui font-medium sm:grid">
                       <span>Driver name</span>
                       <span>Mobile number</span>
                       <span>Truck (optional)</span>
@@ -195,13 +190,13 @@ export function InviteDriversDialog({
                     <Plus className="size-4" aria-hidden="true" /> Add {rows.length || prefill?.length ? "another" : "a"} driver
                   </button>
                   {smsReady && count > 0 && (
-                    <label className="mt-1 flex items-start gap-2 text-sm">
+                    <CheckLabel className="mt-1 items-start">
                       <Checkbox checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
                       <span>
                         {count === 1 ? "This driver" : "These drivers"} agreed to receive a text from us with their app link.
                         <span className="block text-xs text-muted-foreground">One text per driver. Msg &amp; data rates may apply. They can reply STOP to opt out or HELP for help.</span>
                       </span>
-                    </label>
+                    </CheckLabel>
                   )}
                   {!smsReady && <p className="m-0 text-xs text-muted-foreground">You&apos;ll get each driver&apos;s link to send from your own WhatsApp or phone.</p>}
                 </div>
@@ -221,7 +216,7 @@ export function InviteDriversDialog({
                         </Button>
                       </div>
                       <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
-                        Company code <b className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-base tracking-wider text-[#0a2463] dark:text-foreground">{code}</b>
+                        Company code <b className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-base tracking-wider text-navy dark:text-foreground">{code}</b>
                       </p>
                       <p className="m-0 text-xs text-muted-foreground">Drivers who join with the code confirm their phone, then appear on your Drivers list.</p>
                     </div>

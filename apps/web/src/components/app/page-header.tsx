@@ -53,7 +53,7 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
               <Breadcrumbs items={breadcrumbs} />
             </div>
           )}
-          <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-[#0a2463] dark:text-foreground">
+          <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-navy dark:text-foreground">
             <GroupTitle title={title} />
           </h1>
           {description && (

@@ -1,6 +1,8 @@
 "use client";
+import { Label } from "@/components/ui/label";
+import { DialogOverlay } from "@/components/ui/dialog";
 import { appointmentUtc, missingHour, stopZone, stopAbbr } from "@rio-gps/core/stop-time";
-import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, StopLabel, useStops, zoned } from "./intermediate-stops";
+import { AddDeliveryButton, NUMBER_INPUT, STOP_GRID, STOP_PLACE, StopLabel, useStops, zoned } from "./intermediate-stops";
 /**
  * Quick new load (A09): one 760 px popup, no scrolling on a 1366×768 laptop. Load # and
  * customer, then one row per stop (type-ahead place + calendar time), then how we follow it,
@@ -22,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
-import { DateTimeButton, DateTimePanel } from "@/components/app/date-time-panel";
+import { DateTimeButton, DateTimePopup } from "@/components/app/date-time-panel";
 import { PlaceField, type Place } from "@/components/app/place-field";
 import { PaperworkPicker } from "./paperwork-picker";
 import { DriverLookupNote } from "./driver-lookup";
@@ -167,11 +169,10 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     }
   }
 
-  const label = "text-[12.5px] font-semibold";
   const followHint =
     follow === "vehicle" ? "The phone is the backup if the tracker goes quiet." : noPhone ? `${first} has no mobile number yet. Add it on the driver's profile.` : canTracker ? "Use the phone for a rental or a truck without a tracker." : `${driver.vehicle ? `${driver.vehicle.name} has no tracker, so` : "No truck yet, so"} the load follows ${first}'s phone.`;
   const textBox = (who: string, why: string) => (
-    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background px-3 py-2 text-[12.5px]">
+    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background px-3 py-2 text-ui">
       <input type="checkbox" checked={text} onChange={(e) => setText(e.target.checked)} className="mt-0.5 accent-primary" />
       <span>
         Text {who} the link. <span className="text-muted-foreground">{why}</span>
@@ -190,17 +191,17 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
     return (
       <div className={STOP_GRID}>
         <StopLabel kind={key} title={title} zone={place ? stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt) : null} />
-        <div className="min-w-0">
+        <div className={STOP_PLACE}>
           <PlaceField id={`nl-${key}`} label={title} value={raw} onChange={isPickup ? setPickup : setDelivery} invalid={tried && !place} near={isPickup ? (driver.position ?? delivery) : (pickup ?? driver.position)} />
         </div>
-        <label htmlFor={`nl-${key}-no`} className="sr-only">
+        <Label htmlFor={`nl-${key}-no`} className="sr-only">
           {isPickup ? "Pickup number" : "Delivery number"} (optional)
-        </label>
+        </Label>
         <input id={`nl-${key}-no`} className={NUMBER_INPUT} value={isPickup ? pickupNumber : deliveryNumber} onChange={(e) => (isPickup ? setPickupNumber : setDeliveryNumber)(e.target.value)} maxLength={40} placeholder={isPickup ? "Pickup #" : "Delivery #"} />
-        <div className="sm:col-span-2">
-          <label htmlFor={`nl-${key}-at`} className="sr-only">
+        <div className="@md:col-span-2">
+          <Label htmlFor={`nl-${key}-at`} className="sr-only">
             {isPickup ? "Pickup time" : "Delivery appointment"} ({stopAbbr(place, at, t.timeZone, edit?.[key].appointmentAt)})
-          </label>
+          </Label>
           <DateTimeButton id={`nl-${key}-at`} value={at} today={todayAt(place)} h24={h24} placeholder={isPickup ? "Pickup time" : "Appointment"} onOpen={() => setPicking(key)} onClear={() => (isPickup ? setPickupAt("") : setDeliveryAt(""))} />
         </div>
       </div>
@@ -217,7 +218,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                   <Package className="size-[18px]" />
                 </span>
               ) : (
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-[13px] font-bold text-white" aria-hidden="true">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-ui font-bold text-white" aria-hidden="true">
                   {driver.name
                     .split(/\s+/)
                     .slice(0, 2)
@@ -226,7 +227,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 </span>
               )}
               <div className="min-w-0 flex-1">
-                <D.Title className="m-0 truncate text-[17px] font-bold text-[#0a2463] dark:text-foreground">{edit ? `Edit load ${edit.reference}` : broker ? "New load" : `New load for ${driver.name}`}</D.Title>
+                <D.Title className="m-0 truncate text-[17px] font-bold text-navy dark:text-foreground">{edit ? `Edit load ${edit.reference}` : broker ? "New load" : `New load for ${driver.name}`}</D.Title>
                 <p className="m-0 truncate text-xs text-muted-foreground">{broker && !edit ? `${broker.orgName} · shows on the map once the driver accepts` : [driver.vehicle?.name ?? "No truck", driver.status].filter(Boolean).join(" · ")}</p>
               </div>
               <D.Close aria-label="Close" className="grid size-8 cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-muted">
@@ -238,21 +239,21 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
             <div className="grid min-h-0 flex-1 content-start gap-3 px-5 py-4 overflow-y-auto">
               <div className="grid gap-3 sm:grid-cols-[150px_minmax(0,1fr)]">
                 <div className="grid gap-1">
-                  <label htmlFor="nl-ref" className={label}>
+                  <Label htmlFor="nl-ref">
                     Load #
-                  </label>
+                  </Label>
                   <Input id="nl-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={40} placeholder="L-2062" aria-invalid={(tried && !reference.trim()) || undefined} autoFocus />
                 </div>
                 <div className="grid gap-1">
-                  <label htmlFor="nl-customer" className={label}>
+                  <Label htmlFor="nl-customer">
                     Customer <span className="font-normal text-muted-foreground">(optional)</span>
-                  </label>
+                  </Label>
                   <Input id="nl-customer" value={customer} onChange={(e) => setCustomer(e.target.value)} maxLength={120} placeholder="Metro Foods" />
                 </div>
               </div>
 
               {/* Where and when: one row per stop. */}
-              <section aria-label="Stops" className="grid gap-2 rounded-xl border border-border bg-canvas/40 p-3">
+              <section aria-label="Stops" className="@container grid gap-2 rounded-xl border border-border bg-canvas/40 p-3">
                 {extra.locked ? (
                   <>
                     <p className="m-0 text-sm">1 · Pickup · {pickup?.address}{pickupNumber ? ` · #${pickupNumber}` : ""}</p>
@@ -315,22 +316,22 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 <>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="grid content-start gap-1">
-                      <label htmlFor="nl-phone" className={label}>
+                      <Label htmlFor="nl-phone">
                         Driver&apos;s mobile
-                      </label>
+                      </Label>
                       <PhoneInput id="nl-phone" name="driverPhone" autoComplete="off" onChange={setBPhone} />
                       <DriverLookupNote phone={bPhone} onName={(n) => setBName((cur) => cur || n)} />
                     </div>
                     <div className="grid content-start gap-1">
-                      <label htmlFor="nl-dname" className={label}>
+                      <Label htmlFor="nl-dname">
                         Driver name <span className="font-normal text-muted-foreground">(optional)</span>
-                      </label>
+                      </Label>
                       <Input id="nl-dname" value={bName} onChange={(e) => setBName(e.target.value)} maxLength={80} />
                     </div>
                     <div className="grid content-start gap-1">
-                      <label htmlFor="nl-carrier" className={label}>
+                      <Label htmlFor="nl-carrier">
                         Carrier <span className="font-normal text-muted-foreground">(optional)</span>
-                      </label>
+                      </Label>
                       <Input id="nl-carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} maxLength={120} placeholder="Singh Freight" />
                     </div>
                   </div>
@@ -340,7 +341,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                   </div>
                 </>
               ) : edit ? (
-                <p className="m-0 flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-[12.5px]">
+                <p className="m-0 flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-ui">
                   {edit.trackingMode === "vehicle" ? <Cpu className="size-4 shrink-0 text-primary" aria-hidden="true" /> : <Smartphone className="size-4 shrink-0 text-primary" aria-hidden="true" />}
                   <span>
                     <b>{driver.name}</b> · {edit.trackingMode === "vehicle" ? `${edit.vehicle?.name ?? "truck"} tracker` : "driver's phone"}. <span className="text-muted-foreground">Change driver gives it to someone else; paperwork is on the load.</span>
@@ -350,7 +351,7 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                 <>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="grid content-start gap-1">
-                      <span className={label} id="nl-follow">
+                      <span className="text-sm font-medium" id="nl-follow">
                         How we follow this load
                       </span>
                       <div role="radiogroup" aria-labelledby="nl-follow" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
@@ -372,18 +373,18 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
                           >
                             <Icon className="size-4 shrink-0" aria-hidden="true" />
                             <span className="min-w-0 leading-tight">
-                              <span className="block whitespace-nowrap text-[12.5px] font-semibold">{title}</span>
-                              <span className="block truncate text-[11px] font-normal text-muted-foreground">{sub}</span>
+                              <span className="block whitespace-nowrap text-ui font-semibold">{title}</span>
+                              <span className="block truncate text-2xs font-normal text-muted-foreground">{sub}</span>
                             </span>
                           </button>
                         ))}
                       </div>
-                      <p className={cn("m-0 text-[11.5px]", noPhone ? "text-danger" : "text-muted-foreground")}>{followHint}</p>
+                      <p className={cn("m-0 text-2xs", noPhone ? "text-danger" : "text-muted-foreground")}>{followHint}</p>
                     </div>
                     <div className="grid content-start gap-1">
-                      <label htmlFor="nl-notes" className={label}>
+                      <Label htmlFor="nl-notes">
                         Note for {first} <span className="font-normal text-muted-foreground">(optional)</span>
-                      </label>
+                      </Label>
                       <Input id="nl-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Dock 4, call 15 min before" />
                       <PaperworkPicker compact onChange={setPaperwork} />
                     </div>
@@ -394,21 +395,21 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
             </div>
             {/* The error sits above the buttons so it is never hidden. */}
             {error && (
-              <p role="alert" className="m-0 mx-5 mb-2 flex items-start gap-1.5 rounded-lg bg-danger-soft px-3 py-2 text-[12.5px] text-danger">
+              <p role="alert" className="m-0 mx-5 mb-2 flex items-start gap-1.5 rounded-lg bg-danger-soft px-3 py-2 text-ui text-danger">
                 <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
                 {error}
               </p>
             )}
 
             <footer className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
-              <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-muted-foreground">
+              <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground">
                 <Package className="size-4 shrink-0 text-primary" aria-hidden="true" />
                 <span className="truncate">{edit ? `${first} sees the changes in the app.` : broker ? "The driver gets a request in the app and taps Accept." : driver.hasApp ? `Shows in ${first}'s app right away.` : follow === "vehicle" ? "Tracking starts on the truck's tracker." : `${first} doesn't have the app yet.`}</span>
               </span>
               <span className="flex-1" />
               {edit && (
-                <Link href={`/loads/${edit.id}/edit`} className="text-[12.5px] font-semibold text-primary no-underline hover:underline">
-                  All fields
+                <Link href={inline ? `/loads/${edit.id}/edit?full=1` : `/loads/${edit.id}/edit`} className="text-ui font-semibold text-primary no-underline hover:underline">
+                  {inline ? "All fields" : "Full page & documents"}
                 </Link>
               )}
               <Button type="button" variant="secondary" onClick={onClose}>
@@ -420,30 +421,29 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
             </footer>
           </form>
 
-          {picking && (
-            <div className="absolute inset-0 z-30 grid place-items-center bg-[#0a1838]/20 backdrop-blur-[1px]" onMouseDown={(e) => e.target === e.currentTarget && setPicking(null)}>
-              <DateTimePanel
-                title={pickedStop ? `${pickedStop.kind === "pickup" ? "Pickup" : "Delivery"} appointment (${zone})` : picking === "pickup" ? `Pickup time (${zone})` : `Delivery appointment (${zone})`}
-                value={atForTime}
-                today={today}
-                zone={zone}
-                zonePick={{
-                  auto: stopZone(rawForTime, t.timeZone),
-                  chosen: tzForTime,
-                  viewer: t.timeZone,
-                  onChange: (tz) => (pickedStop ? extra.setZone(pickedStop.id, tz) : picking === "pickup" ? setPickupTz(tz) : setDeliveryTz(tz))
-                }}
-                h24={h24}
-                minDay={edit ? undefined : today}
-                defaultTime={(pickedStop ? pickedStop.kind : picking) === "pickup" ? "08:00" : "14:00"}
-                onCancel={() => setPicking(null)}
-                onApply={(v) => {
-                  if (pickedStop) extra.setTime(pickedStop.id, v);
-                  else (picking === "pickup" ? setPickupAt : setDeliveryAt)(v);
-                  setPicking(null);
-                }}
-              />
-            </div>
+          {/* Extra stops are numbered from 0, so test for null, not for a truthy value. */}
+          {picking !== null && (
+            <DateTimePopup
+              title={pickedStop ? `${pickedStop.kind === "pickup" ? "Pickup" : "Delivery"} appointment (${zone})` : picking === "pickup" ? `Pickup time (${zone})` : `Delivery appointment (${zone})`}
+              value={atForTime}
+              today={today}
+              zone={zone}
+              zonePick={{
+                auto: stopZone(rawForTime, t.timeZone),
+                chosen: tzForTime,
+                viewer: t.timeZone,
+                onChange: (tz) => (pickedStop ? extra.setZone(pickedStop.id, tz) : picking === "pickup" ? setPickupTz(tz) : setDeliveryTz(tz))
+              }}
+              h24={h24}
+              minDay={edit ? undefined : today}
+              defaultTime={(pickedStop ? pickedStop.kind : picking) === "pickup" ? "08:00" : "14:00"}
+              onCancel={() => setPicking(null)}
+              onApply={(v) => {
+                if (pickedStop) extra.setTime(pickedStop.id, v);
+                else (picking === "pickup" ? setPickupAt : setDeliveryAt)(v);
+                setPicking(null);
+              }}
+            />
           )}
     </>
   );
@@ -451,10 +451,10 @@ export function NewLoadDialog({ driver: givenDriver, edit, broker, onClose, onCr
   return (
     <D.Root open onOpenChange={(o) => !o && onClose()}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-[#0a1838]/45 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <DialogOverlay />
         <D.Content
           aria-describedby={undefined}
-          onEscapeKeyDown={(e) => picking && e.preventDefault()}
+          onEscapeKeyDown={(e) => picking !== null && e.preventDefault()}
           className="fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[880px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-pop focus:outline-none data-[state=open]:animate-in data-[state=open]:zoom-in-95"
         >
           {body}

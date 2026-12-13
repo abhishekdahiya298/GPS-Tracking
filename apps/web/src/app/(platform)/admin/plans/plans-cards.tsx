@@ -1,4 +1,5 @@
 "use client";
+import { ink } from "@/lib/ink";
 import { FEATURE_LABEL, LIMIT_LABEL, LIMITS, type PlanMenu } from "@rio-gps/core/plan-features";
 import { Boxes, Layers, Package, Pencil, Truck, Users } from "lucide-react";
 import { StatusBadge } from "@/components/app/status-badge";
@@ -58,7 +59,7 @@ export function PlansCards({ plans, onEdit }: { plans: PlanDto[]; onEdit: (p: Pl
                     <f.Icon className="size-5" aria-hidden="true" />
                   </span>
                   <span className="min-w-0">
-                    <b className="block text-lg" style={{ color: f.color }}>
+                    <b className="block text-lg" style={{ color: ink(f.color) }}>
                       {f.title}
                     </b>
                     <span className="block text-xs text-muted-foreground">{f.tag}</span>

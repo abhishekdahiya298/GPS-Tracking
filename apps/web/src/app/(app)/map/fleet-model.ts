@@ -2,7 +2,8 @@
  * Pure, framework-free helpers for the live map (unit-tested). Nothing here
  * changes GPS data: interpolation only produces display coordinates.
  */
-import { POWER_CUT_VOLTS, isFixStale, isSilent, maxFixAgeFor } from "@rio-gps/core/freshness";
+import { isFixStale, isSilent, maxFixAgeFor } from "@rio-gps/core/freshness";
+import { isVehiclePowerCut } from "@rio-gps/core/vehicle-status";
 import { addDays, dateFormatter, startOfLocalDay } from "@rio-gps/core/timezones";
 import { splitTrips, type TrackPoint } from "@rio-gps/core/trips";
 import type { CurrentDeviceLocation, LocationPoint } from "@/lib/locations";
@@ -54,7 +55,15 @@ export function hasStaleFix(d: Pick<CurrentDeviceLocation, "lastSeenAt" | "locat
 
 /** True when the vehicle's own power is cut (not for trailers, whose power comes from the tractor). */
 export function isPowerCut(d: Pick<CurrentDeviceLocation, "powerV"> & { vehicle?: { type: string } | null }): boolean {
-  return d.vehicle?.type !== "trailer" && typeof d.powerV === "number" && d.powerV < POWER_CUT_VOLTS;
+  return isVehiclePowerCut(d.powerV, d.vehicle?.type === "trailer");
+}
+
+/**
+ * The words on a vehicle's status pill. A truck that is standing or silent with its power cut
+ * says "Power cut" (the same as the Vehicles list): the silence is explained, so it isn't "No signal".
+ */
+export function stateWords(d: Pick<CurrentDeviceLocation, "powerV"> & { vehicle?: { type: string } | null }, state: MapState, words: Record<MapState, string>): string {
+  return (state === "offline" || state === "stopped") && isPowerCut(d) ? "Power cut" : words[state];
 }
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
@@ -225,6 +234,21 @@ export function iconNames(prefs: IconPrefs): string[] {
   return KINDS.flatMap((k) => STATES.map((s) => `${prefs.style}-${prefs.color}-${k}-${s}`));
 }
 
+/** Pack off-screen vehicles from nearest first, keeping the accepted rows in map order. */
+export function edgeRows<T extends { p: { y: number } }>(nearest: T[], top: number, bottom: number) {
+  const height = 32;
+  const step = height + 6;
+  const capacity = Math.max(0, Math.floor((bottom - top + 6) / step));
+  const rows = nearest.slice(0, capacity).sort((a, b) => a.p.y - b.p.y);
+  let next = top;
+  return rows.map((row, i) => {
+    const last = bottom - height - (rows.length - i - 1) * step;
+    const y = Math.min(last, Math.max(next, row.p.y - height / 2));
+    next = y + step;
+    return { ...row, y };
+  });
+}
+
 /** One row of the trip timeline (and one coloured stretch of the 24-hour bar). */
 export interface TimelineEvent {
   kind: "trip" | "idle" | "stop";
@@ -316,6 +340,13 @@ export function catchUp(durations: number[]): number[] {
   if (total <= GLIDE_MAX_LAG_MS) return durations;
   const k = GLIDE_CATCHUP_MS / total;
   return durations.map((d) => Math.max(120, d * k));
+}
+
+/** Ease across the shortest arc, including turns through north. */
+export function turnHeading(from: number, to: number, progress: number) {
+  const t = Math.min(1, Math.max(0, progress));
+  const delta = ((to - from + 540) % 360) - 180;
+  return (from + delta * t * t * (3 - 2 * t) + 360) % 360;
 }
 
 /** Linear position between two points (constant speed while gliding). */

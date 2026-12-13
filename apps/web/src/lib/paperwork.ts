@@ -1,7 +1,9 @@
 import type { TenantContext } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { stopTime } from "@rio-gps/core/stop-time";
+import { dateFormatter } from "@rio-gps/core/timezones";
+import { displayPhone } from "@rio-gps/core/phone";
 import { z } from "zod";
 import { carrierIds, FUEL_RECEIPT } from "./fuel-receipts";
 import { writeAudit } from "./audit";
@@ -10,6 +12,8 @@ import { notifyDriverPhone } from "./driver-loads";
 import { sendEmail, isEmailEnabled } from "./email";
 import { getServerEnv } from "./env";
 import { NotFoundError, ValidationError } from "./errors";
+import { LOAD_STATUS_META } from "./load-meta";
+import { renderLoadPacket, type PacketData } from "./load-packet-pdf";
 import { logger } from "./logger";
 
 /**
@@ -42,6 +46,22 @@ export const DEFAULT_PAPERWORK: PaperworkItem[] = [
   { key: "delivery_empty", stop: "delivery", label: "Empty trailer photo", kind: "photo", mode: "optional" },
   { key: "delivery_freight", stop: "delivery", label: "Freight photo", kind: "photo", mode: "off" }
 ];
+
+/**
+ * Company documents: files the office keeps with a load (rate confirmation, invoice...). The driver
+ * never sees them, in the app or anywhere else. Each file can be added to the load packet.
+ */
+export const OFFICE_STOP = "office";
+export const OFFICE_DOCUMENT_TYPES = [
+  { key: "office_rate_con", label: "Rate confirmation" },
+  { key: "office_carrier_packet", label: "Carrier packet" },
+  { key: "office_invoice", label: "Invoice" },
+  { key: "office_other", label: "Other company document" }
+] as const;
+const OFFICE_LABEL: Record<string, string> = Object.fromEntries(OFFICE_DOCUMENT_TYPES.map((t) => [t.key, t.label]));
+export const isOfficeKey = (key: string) => key in OFFICE_LABEL;
+/** Driver paperwork and company documents never mix in one list. */
+const NOT_SHIPMENT = ["fuel", OFFICE_STOP];
 
 export const SEND_WHEN = ["delivered", "complete", "manual"] as const;
 
@@ -104,7 +124,10 @@ const REACHED: Record<PaperworkStop, string[]> = { pickup: ["at_pickup", "in_tra
 export interface LoadDocumentDto {
   id: string;
   itemKey: string;
-  stop: PaperworkStop | "fuel";
+  stop: PaperworkStop | "fuel" | "office";
+  /** Company documents only: what it is ("Rate confirmation") and whether it goes into the packet. */
+  label?: string;
+  includeInPacket?: boolean;
   contentType: string;
   bytes: number;
   fileName: string | null;
@@ -121,6 +144,8 @@ export interface LoadPaperworkDto {
   /** Documents for items no longer on the list (kept, still shown). */
   other: LoadDocumentDto[];
   fuelReceipts?: LoadDocumentDto[];
+  /** Company documents (rate confirmation...). Only ever sent to the load's own team, never to a driver. */
+  office?: LoadDocumentDto[];
   requiredCount: number;
   requiredDone: number;
   /** Required items whose stop was reached and that nothing was sent for. */
@@ -142,7 +167,7 @@ async function loadFor(organizationId: string, loadId: string): Promise<LoadForP
   return l;
 }
 
-async function documentsOf(organizationId: string, loadIds: string[], fuel = false, driverId?: string): Promise<(LoadDocumentDto & { loadId: string; fileKey: string })[]> {
+async function documentsOf(organizationId: string, loadIds: string[], only: false | true | "office" = false, driverId?: string): Promise<(LoadDocumentDto & { loadId: string; fileKey: string })[]> {
   if (!loadIds.length) return [];
   const d = schema.loadDocuments;
   const rows = await getDb()
@@ -150,7 +175,7 @@ async function documentsOf(organizationId: string, loadIds: string[], fuel = fal
     .from(d)
     .leftJoin(schema.drivers, eq(schema.drivers.id, d.driverId))
     .leftJoin(schema.users, eq(schema.users.id, d.userId))
-    .where(and(eq(d.organizationId, organizationId), inArray(d.loadId, loadIds), fuel ? eq(d.stop, "fuel") : ne(d.stop, "fuel"), driverId ? eq(d.driverId, driverId) : undefined, isNull(d.deletedAt)))
+    .where(and(eq(d.organizationId, organizationId), inArray(d.loadId, loadIds), only === "office" ? eq(d.stop, OFFICE_STOP) : only ? eq(d.stop, "fuel") : notInArray(d.stop, NOT_SHIPMENT), driverId ? eq(d.driverId, driverId) : undefined, isNull(d.deletedAt)))
     .orderBy(asc(d.createdAt));
   return rows.map(({ doc, driverName, userName }) => ({
     id: doc.id,
@@ -158,6 +183,7 @@ async function documentsOf(organizationId: string, loadIds: string[], fuel = fal
     fileKey: doc.fileKey,
     itemKey: doc.itemKey,
     stop: doc.stop as LoadDocumentDto["stop"],
+    ...(doc.stop === OFFICE_STOP ? { label: OFFICE_LABEL[doc.itemKey] ?? "Company document", includeInPacket: doc.includeInPacket } : {}),
     contentType: doc.contentType,
     bytes: doc.bytes,
     fileName: doc.fileName,
@@ -206,6 +232,8 @@ export async function loadPaperwork(organizationId: string, loadId: string, rece
   if ((await carrierIds([organizationId])).has(organizationId)) {
     result.fuelReceipts = (await documentsOf(organizationId, [loadId], true, receiptDriverId)).map(publicDoc);
   }
+  // The driver app calls this with receiptDriverId: company documents are for the team only.
+  if (!receiptDriverId) result.office = (await documentsOf(organizationId, [loadId], "office")).map(publicDoc);
   if (!receiptDriverId && settings.toCreator) result.packet.recipients = await packetRecipients(organizationId, load.createdBy, settings);
   return result;
 }
@@ -248,6 +276,8 @@ export interface NewDocument {
   capturedAt?: Date | null;
   driverId?: string | null;
   userId?: string | null;
+  /** Company documents only. */
+  includeInPacket?: boolean;
 }
 
 export async function addLoadDocument(input: NewDocument): Promise<LoadDocumentDto> {
@@ -258,11 +288,14 @@ export async function addLoadDocument(input: NewDocument): Promise<LoadDocumentD
   if (!type) throw new ValidationError("Send a photo (JPG, PNG, HEIC) or a PDF");
   const settings = await getPaperworkSettings(input.organizationId);
   const fuel = input.itemKey === FUEL_RECEIPT;
+  const office = isOfficeKey(input.itemKey);
+  // Only a signed-in team member adds company documents; a driver's upload can never become one.
+  if (office && (input.driverId || !input.userId)) throw new ValidationError("That paperwork item isn't on this load");
   if (fuel && (!input.driverId || !(await carrierIds([input.organizationId])).has(input.organizationId)))
     throw new NotFoundError("Fuel receipts are only available for your carrier loads");
   const item = itemsForLoad(settings.items, load.paperwork).find((i) => i.key === input.itemKey);
   const stop: PaperworkStop = item?.stop ?? (input.itemKey.startsWith("pickup") ? "pickup" : "delivery");
-  if (!fuel && !item && input.itemKey !== "other") throw new ValidationError("That paperwork item isn't on this load");
+  if (!fuel && !office && !item && input.itemKey !== "other") throw new ValidationError("That paperwork item isn't on this load");
   const count = await getDb()
     .select({ n: sql<number>`count(*)::int` })
     .from(schema.loadDocuments)
@@ -276,9 +309,10 @@ export async function addLoadDocument(input: NewDocument): Promise<LoadDocumentD
       organizationId: input.organizationId,
       loadId: input.loadId,
       itemKey: input.itemKey,
-      stop: fuel ? "fuel" : stop,
+      stop: fuel ? "fuel" : office ? OFFICE_STOP : stop,
+      includeInPacket: office && input.includeInPacket === true,
       fileKey: key,
-      fileName: (input.fileName?.replace(/[^\w .()-]/g, "").slice(0, 80) || `${item?.label ?? "Document"}.${ext}`).trim(),
+      fileName: (input.fileName?.replace(/[^\w .()-]/g, "").slice(0, 80) || `${item?.label ?? OFFICE_LABEL[input.itemKey] ?? "Document"}.${ext}`).trim(),
       contentType: type,
       bytes: input.data.length,
       method: input.method ?? null,
@@ -291,6 +325,8 @@ export async function addLoadDocument(input: NewDocument): Promise<LoadDocumentD
     .returning();
   // A private expense must never trigger a packet or appear in the shipment timeline.
   if (fuel) return publicDoc((await documentsOf(input.organizationId, [input.loadId], true)).find(d => d.id === row!.id)!);
+  // Company documents stay out of the shipment timeline (drivers and shippers read it) and don't trigger a packet.
+  if (office) return publicDoc((await documentsOf(input.organizationId, [input.loadId], "office")).find((d) => d.id === row!.id)!);
   await getDb()
     .insert(schema.loadEvents)
     .values({ organizationId: input.organizationId, loadId: input.loadId, type: "paperwork_added", actorUserId: input.userId ?? null, latitude: input.latitude ?? null, longitude: input.longitude ?? null, detail: { item: input.itemKey, label: item?.label ?? "Other document", by: input.driverId ? "driver" : "team" } });
@@ -312,6 +348,19 @@ export async function removeLoadDocument(ctx: TenantContext, loadId: string, doc
   await writeAudit({ action: "paperwork.document_removed", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: loadId, metadata: { documentId }, ...meta });
 }
 
+/** Company documents: put this file in the load packet, or keep it out. */
+export async function setDocumentInPacket(ctx: TenantContext, loadId: string, documentId: string, include: boolean, meta: { ipAddress: string | null; userAgent: string | null }): Promise<void> {
+  await loadFor(ctx.organizationId, loadId);
+  if (!z.string().uuid().safeParse(documentId).success) throw new NotFoundError("Document not found");
+  const [row] = await getDb()
+    .update(schema.loadDocuments)
+    .set({ includeInPacket: include })
+    .where(and(eq(schema.loadDocuments.id, documentId), eq(schema.loadDocuments.loadId, loadId), eq(schema.loadDocuments.organizationId, ctx.organizationId), eq(schema.loadDocuments.stop, OFFICE_STOP), isNull(schema.loadDocuments.deletedAt)))
+    .returning({ id: schema.loadDocuments.id });
+  if (!row) throw new NotFoundError("Document not found");
+  await writeAudit({ action: "paperwork.document_in_packet", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: loadId, metadata: { documentId, include }, ...meta });
+}
+
 export async function documentFile(organizationId: string, loadId: string, documentId: string): Promise<{ data: Buffer; contentType: string; fileName: string }> {
   if (!z.string().uuid().safeParse(documentId).success) throw new NotFoundError("Document not found");
   const [row] = await getDb()
@@ -324,98 +373,76 @@ export async function documentFile(organizationId: string, loadId: string, docum
 
 // ---------- the load packet ----------
 
-/** Helvetica only knows Western European characters: keep the text readable in the PDF. */
-function pdfText(s: string): string {
-  return s
-    .replace(/[→⟶]/g, "->")
-    .replace(/[·•]/g, "-")
-    .replace(/[“”]/g, '"')
-    .replace(/[‘’]/g, "'")
-    .replace(/[–—]/g, "-")
-    .replace(/[^\x20-\x7e\xa0-\xff]/g, "");
-}
-
+/** Gathers one load's facts and files; the layout lives in load-packet-pdf.ts. */
 export async function buildLoadPacket(organizationId: string, loadId: string): Promise<{ pdf: Buffer; filename: string; reference: string }> {
   const db = getDb();
   const [l] = await db
-    .select({ l: schema.loads, org: schema.organizations.name, tz: schema.organizations.timeZone, vehicle: schema.vehicles.name })
+    .select({ l: schema.loads, org: schema.organizations.name, tz: schema.organizations.timeZone, timeFormat: schema.organizations.timeFormat, units: schema.organizations.unitSystem, vehicle: schema.vehicles.name })
     .from(schema.loads)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.loads.organizationId))
     .leftJoin(schema.vehicles, eq(schema.vehicles.id, schema.loads.vehicleId))
     .where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
   if (!l) throw new NotFoundError("Load not found");
   const pw = await loadPaperwork(organizationId, loadId);
-  const docs = await documentsOf(organizationId, [loadId]);
-  const events = await db.select().from(schema.loadEvents).where(eq(schema.loadEvents.loadId, loadId)).orderBy(asc(schema.loadEvents.at));
+  const officeDocs = (await documentsOf(organizationId, [loadId], "office")).filter((d) => d.includeInPacket);
+  // Company documents the team chose to include come first, then what the driver sent.
+  const docs = [...officeDocs, ...(await documentsOf(organizationId, [loadId]))];
   const tz = l.tz ?? "America/Toronto";
-  const when = (d: Date | string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(d));
-
-  const pdf = await PDFDocument.create();
-  pdf.setTitle(`Load ${l.l.reference}`);
-  pdf.setProducer("RIO GPS");
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const W = 612;
-  const H = 792;
-  let page = pdf.addPage([W, H]);
-  let y = H - 56;
-  const line = (text: string, opts: { f?: PDFFont; size?: number; color?: [number, number, number]; x?: number; gap?: number } = {}) => {
-    const size = opts.size ?? 11;
-    if (y < 60) {
-      page = pdf.addPage([W, H]);
-      y = H - 56;
-    }
-    page.drawText(pdfText(text), { x: opts.x ?? 48, y, size, font: opts.f ?? font, color: rgb(...(opts.color ?? [0.06, 0.09, 0.16])), maxWidth: W - 96 });
-    y -= opts.gap ?? size + 7;
-  };
-  page.drawRectangle({ x: 0, y: H - 8, width: W, height: 8, color: rgb(0.04, 0.14, 0.39) });
-  line(l.org, { f: bold, size: 12, color: [0.36, 0.39, 0.46] });
-  line(`Load ${l.l.reference}`, { f: bold, size: 22, gap: 30 });
-  line(`Pickup: ${[l.l.pickupName, l.l.pickupAddress].filter(Boolean).join(", ")}`);
-  l.l.intermediateStops.forEach((stop, i) => line(`Stop ${i + 2} (${stop.kind}): ${[stop.name, stop.address].filter(Boolean).join(", ")}`));
-  line(`Delivery: ${[l.l.deliveryName, l.l.deliveryAddress].filter(Boolean).join(", ")}`);
-  line(`Driver: ${l.l.driverName ?? "-"}${l.l.driverPhone ? ` (${l.l.driverPhone})` : ""}${l.vehicle ? `   Truck: ${l.vehicle}` : ""}`);
-  line(`Status: ${l.l.status.replace(/_/g, " ")}${l.l.endedAt ? ` (${when(l.l.endedAt)})` : ""}`, { gap: 26 });
-
-  line("Timeline", { f: bold, size: 14, gap: 20 });
-  for (const e of events.filter((e) => !["updated"].includes(e.type))) line(`${when(e.at)}   ${e.type.replace(/_/g, " ")}`, { size: 10, gap: 15 });
-  y -= 10;
-  line("Paperwork", { f: bold, size: 14, gap: 20 });
-  for (const i of pw.items) {
-    const status = i.docs.length ? `${i.docs.length} file${i.docs.length > 1 ? "s" : ""}` : i.missing ? "MISSING" : i.mode === "required" ? "not yet" : "not sent";
-    line(`${i.stop === "pickup" ? "Pickup" : "Delivery"} - ${i.label}${i.mode === "required" ? " (required)" : ""}: ${status}`, { size: 10, gap: 15, color: i.missing ? [0.73, 0.11, 0.11] : undefined });
-  }
-
-  // Each document on its own page(s), with what it is and when/where it was taken.
+  const company = dateFormatter(tz, l.timeFormat);
+  const when = (d: Date | string) => `${company.dateTime(d)} ${company.abbr(d)}`;
+  /** Appointments read in the stop's own local time, as on the load page. */
+  const appt = (place: { latitude: number; longitude: number; timeZone?: string | null }, at: Date | string | null) => (at ? stopTime({ ...place, timeZone: place.timeZone ?? undefined }, at, l.timeFormat) : null);
+  const load = l.l;
+  const stops: PacketData["stops"] = [
+    { kind: "pickup", name: load.pickupName, address: load.pickupAddress, appointment: appt({ latitude: load.pickupLat, longitude: load.pickupLon, timeZone: load.pickupTimeZone }, load.pickupAppointmentAt), number: load.pickupNumber },
+    ...load.intermediateStops.map((s) => ({ kind: s.kind, name: s.name, address: s.address, appointment: appt(s, s.appointmentAt), number: s.number ?? null })),
+    { kind: "delivery", name: load.deliveryName, address: load.deliveryAddress, appointment: appt({ latitude: load.deliveryLat, longitude: load.deliveryLon, timeZone: load.deliveryTimeZone }, load.deliveryAppointmentAt), number: load.deliveryNumber }
+  ];
+  const meta = LOAD_STATUS_META[load.status];
+  const distance = load.routeDistanceM ? (l.units === "metric" ? `${Math.round(load.routeDistanceM / 1000).toLocaleString("en-US")} km` : `${Math.round(load.routeDistanceM / 1609.344).toLocaleString("en-US")} mi`) : null;
+  const files: PacketData["documents"] = [];
   for (const d of docs) {
-    const label = pw.items.find((i) => i.key === d.itemKey)?.label ?? "Other document";
-    const caption = `${label} - ${when(d.at)}${d.byName ? ` - ${d.byName}` : ""}${d.latitude != null && d.longitude != null ? ` - ${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}` : ""}`;
+    const title = d.label ?? pw.items.find((i) => i.key === d.itemKey)?.label ?? "Other document";
+    const metaLine = [d.stop === "pickup" ? "Pickup" : d.stop === "delivery" ? "Delivery" : d.stop === OFFICE_STOP ? "Company document" : null, when(d.at), d.byName ? `by ${d.byName}` : null, d.latitude != null && d.longitude != null ? `at ${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}` : null].filter(Boolean).join(" - ");
+    let data: Uint8Array | null = null;
     try {
-      const data = await getDocument(d.fileKey);
-      if (d.contentType === "application/pdf") {
-        const src = await PDFDocument.load(data, { ignoreEncryption: true });
-        const pages = await pdf.copyPages(src, src.getPageIndices().slice(0, 20));
-        pages.forEach((p, i) => {
-          pdf.addPage(p);
-          if (i === 0) p.drawText(pdfText(caption), { x: 24, y: 12, size: 8, font, color: rgb(0.36, 0.39, 0.46) });
-        });
-      } else if (d.contentType === "image/jpeg" || d.contentType === "image/png") {
-        const img = d.contentType === "image/jpeg" ? await pdf.embedJpg(data) : await pdf.embedPng(data);
-        const p = pdf.addPage([W, H]);
-        const scale = Math.min((W - 72) / img.width, (H - 110) / img.height, 1);
-        p.drawText(pdfText(caption), { x: 36, y: H - 40, size: 10, font: bold, color: rgb(0.06, 0.09, 0.16) });
-        p.drawImage(img, { x: (W - img.width * scale) / 2, y: (H - 60 - img.height * scale) / 2 + 10, width: img.width * scale, height: img.height * scale });
-      } else {
-        const p: PDFPage = pdf.addPage([W, H]);
-        p.drawText(pdfText(`${caption}: ${d.contentType.split("/")[1]?.toUpperCase()} photo, open it in RIO GPS.`), { x: 36, y: H - 40, size: 10, font });
-      }
+      data = await getDocument(d.fileKey);
     } catch (err) {
       logger.error("paperwork.packet_file_failed", { loadId, documentId: d.id }, err);
     }
+    files.push({ title, meta: metaLine, contentType: d.contentType, data });
   }
-  const bytes = Buffer.from(await pdf.save());
-  const safeRef = l.l.reference.replace(/[^\w.-]+/g, "-");
-  return { pdf: bytes, filename: `${safeRef}-packet.pdf`, reference: l.l.reference };
+  const pdf = await renderLoadPacket({
+    org: l.org,
+    reference: load.reference,
+    status: {
+      label: meta?.label ?? load.status,
+      tone: load.status === "cancelled" ? "neutral" : load.status === "delivered" || load.status === "in_transit" ? "success" : "info",
+      detail: load.endedAt ? `${load.status === "cancelled" ? "Cancelled" : "Completed"} ${when(load.endedAt)}` : null
+    },
+    details: [
+      { label: "Customer", value: load.customerName },
+      { label: "Carrier", value: load.carrierName },
+      { label: "Driver", value: load.driverName },
+      { label: "Driver phone", value: load.driverPhone ? displayPhone(load.driverPhone) : null },
+      { label: "Truck", value: l.vehicle },
+      { label: "Route distance", value: distance }
+    ],
+    notes: load.notes,
+    stops,
+    paperwork: pw.items.map((i) => ({
+      stop: i.stop === "pickup" ? "Pickup" : "Delivery",
+      label: i.label,
+      required: i.mode === "required",
+      status: i.docs.length ? "received" : i.missing ? "missing" : i.mode === "required" ? "waiting" : "not_sent",
+      files: i.docs.length
+    })),
+    companyDocuments: officeDocs.map((d) => ({ label: d.label ?? "Company document", fileName: d.fileName, added: when(d.at) })),
+    documents: files,
+    generatedAt: when(new Date())
+  });
+  const safeRef = load.reference.replace(/[^\w.-]+/g, "-");
+  return { pdf: Buffer.from(pdf), filename: `${safeRef}-packet.pdf`, reference: load.reference };
 }
 
 /** Who gets the packet: the company's list, plus the person who created the load when chosen. */
@@ -537,7 +564,7 @@ export async function driverDocuments(organizationId: string, driverId: string, 
     .select({ id: d.id, loadId: d.loadId, reference: schema.loads.reference })
     .from(d)
     .innerJoin(schema.loads, eq(schema.loads.id, d.loadId))
-    .where(and(eq(d.organizationId, organizationId), eq(d.driverId, driverId), ne(d.stop, "fuel"), isNull(d.deletedAt)))
+    .where(and(eq(d.organizationId, organizationId), eq(d.driverId, driverId), notInArray(d.stop, NOT_SHIPMENT), isNull(d.deletedAt)))
     .orderBy(desc(d.createdAt))
     .limit(limit);
   if (!rows.length) return [];

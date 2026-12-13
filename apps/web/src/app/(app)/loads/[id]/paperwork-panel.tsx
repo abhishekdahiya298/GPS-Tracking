@@ -1,4 +1,5 @@
 "use client";
+import { Label } from "@/components/ui/label";
 import { Bell, Camera, Check, Download, Eye, FileText, Mail, Send, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RelativeTime } from "@/components/app/local-time";
@@ -10,6 +11,7 @@ import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import type { LoadDocumentDto, LoadPaperworkDto } from "@/lib/paperwork";
+import { CompanyDocuments } from "./company-documents";
 
 /**
  * Load details → Paperwork (A40): what was sent at pickup and delivery, what's missing, the team's
@@ -169,7 +171,7 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
                                 <Trash2 className="size-3.5" aria-hidden="true" />
                               </button>
                             )}
-                            <span className="flex items-center gap-1 px-2 py-1 text-[11px] text-success">
+                            <span className="flex items-center gap-1 px-2 py-1 text-2xs text-success">
                               <Check className="size-3" aria-hidden="true" />
                               {d.method === "scan" ? "Scanned" : d.method === "camera" ? <Camera className="size-3" aria-hidden="true" /> : null} {t.time(d.at)}
                               {d.by === "team" && <span className="text-muted-foreground"> · team</span>}
@@ -187,13 +189,14 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
                         {i.missing ? "Missing" : i.mode === "required" ? (i.due ? "Missing" : "Required") : "Optional"}
                       </button>
                     )}
-                    <b className="truncate text-[12.5px]">{i.label}</b>
-                    {i.missing && <span className="text-[11px] font-semibold text-danger">Required</span>}
+                    <b className="truncate text-ui">{i.label}</b>
+                    {i.missing && <span className="text-2xs font-semibold text-danger">Required</span>}
                   </li>
                 ))}
               </ul>
             </section>
           ))}
+          {pw?.office && <CompanyDocuments loadId={loadId} docs={pw.office} canWrite={canWrite} onChange={setPw} />}
           {pw && pw.missing > 0 && (
             <p className="m-0 flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
               <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
@@ -220,7 +223,10 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
             </span>
             <span className="grid min-w-0 flex-1">
               <b className="break-all">{reference.replace(/[^\w.-]+/g, "-")}-packet.pdf</b>
-              <span className="text-xs text-muted-foreground">Shipment details, timeline and paperwork</span>
+              <span className="text-xs text-muted-foreground">
+                Shipment details and paperwork
+                {pw?.office?.some((d) => d.includeInPacket) ? ` · ${pw.office.filter((d) => d.includeInPacket).length} company document${pw.office.filter((d) => d.includeInPacket).length === 1 ? "" : "s"}` : ""}
+              </span>
             </span>
             <Button asChild size="sm" variant="secondary">
               <a href={`/api/loads/${loadId}/packet`} target="_blank" rel="noreferrer">
@@ -238,13 +244,13 @@ export function PaperworkPanel({ loadId, canWrite, reference, compact = false }:
             </div>
           )}
           {pw && canWrite && (
-            <label className="grid gap-1.5 text-sm font-semibold">
+            <Label className="grid gap-1.5">
               Send this packet to
               <textarea rows={2} className="w-full resize-y rounded-lg border border-border bg-background p-2 text-sm font-normal text-foreground"
                 placeholder="billing@example.com, customer@example.com" value={recipientText}
                 onChange={e => setAddresses(e.target.value)} />
               <span className="text-xs font-normal text-muted-foreground">Only the addresses above will receive this email. Separate addresses with commas.</span>
-            </label>
+            </Label>
           )}
           {pw?.packet.sentAt ? (
             <p className="m-0 flex items-center gap-1.5 text-success">

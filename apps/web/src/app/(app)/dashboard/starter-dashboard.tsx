@@ -110,7 +110,7 @@ export async function StarterDashboard({
                 <div className="absolute inset-0 grid place-items-center p-6">
                   <div className="max-w-sm rounded-2xl bg-background/95 p-5 text-center shadow-pop">
                     <MapIcon className="mx-auto size-8 text-primary" aria-hidden="true" />
-                    <p className="m-0 mt-2 font-semibold text-[#0a2463] dark:text-foreground">Your trucks show up here</p>
+                    <p className="m-0 mt-2 font-semibold text-navy dark:text-foreground">Your trucks show up here</p>
                     <p className="m-0 mt-1 text-sm text-muted-foreground">Add a truck and invite its driver. The driver&apos;s phone puts the truck on the map.</p>
                     <div className="mt-3 flex flex-wrap justify-center gap-2">
                       {can("vehicles.create") && (
