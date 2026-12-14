@@ -32,7 +32,7 @@ export const FORM_INVENTORY: { file: string; forms: number; dialogs: number; inp
   { file: "app/(app)/settings/places/places-view.tsx", forms: 0, dialogs: 2, inputs: 5, spec: "forms-fleet (Add place paint), visual-matrix" },
   { file: "app/(app)/settings/team/team-view.tsx", forms: 2, dialogs: 6, inputs: 4, spec: "forms-fleet, roles-plans" },
   { file: "app/(app)/vehicles/[id]/truck-profile-panel.tsx", forms: 0, dialogs: 1, inputs: 8, spec: "-" },
-  { file: "app/(app)/vehicles/[id]/vehicle-service-panel.tsx", forms: 1, dialogs: 0, inputs: 8, spec: "forms-fleet (Add a repair or service)" },
+  { file: "app/(app)/vehicles/[id]/vehicle-service-panel.tsx", forms: 1, dialogs: 0, inputs: 8, spec: "forms-fleet (Add a receipt, invoice or repair)" },
   { file: "app/(app)/vehicles/[id]/vehicle-documents-panel.tsx", forms: 1, dialogs: 1, inputs: 3, spec: "forms-fleet (Add a document paint)" },
   { file: "app/(app)/vehicles/assign-driver-dialog.tsx", forms: 0, dialogs: 1, inputs: 1, spec: "-" },
   { file: "app/(app)/vehicles/groups-dialog.tsx", forms: 1, dialogs: 2, inputs: 3, spec: "-" },

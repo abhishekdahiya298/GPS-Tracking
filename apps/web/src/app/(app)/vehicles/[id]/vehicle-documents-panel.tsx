@@ -77,7 +77,7 @@ export function VehicleDocumentsPanel({ vehicleId, canWrite, inDialog = false }:
   return (
     <Card id="vehicle-paperwork" className={inDialog ? "border-0 shadow-none" : "my-4"}>
       {!inDialog && <CardHeader>
-        <CardTitle className="flex items-center gap-2"><FileText className="size-5 text-primary" /> Vehicle paperwork</CardTitle>
+        <CardTitle className="flex items-center gap-2"><FileText className="size-5 text-primary" /> Company documents</CardTitle>
         <p className="m-0 text-sm text-muted-foreground">The assigned driver can open these files in Truck documents.</p>
       </CardHeader>}
       <CardContent className="grid gap-4">
@@ -132,7 +132,7 @@ export function VehicleDocumentsDialog({ vehicle, canWrite, onClose }: {
 }) {
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent size="lg" title={`Vehicle paperwork · ${vehicle.name}`} description="The assigned driver can open these files in Truck documents." className="max-h-[85vh] overflow-auto sm:">
+      <DialogContent size="lg" title={`Company documents · ${vehicle.name}`} description="The assigned driver can open these files in Truck documents." className="max-h-[85vh] overflow-auto sm:">
         <VehicleDocumentsPanel vehicleId={vehicle.id} canWrite={canWrite} inDialog />
       </DialogContent>
     </Dialog>

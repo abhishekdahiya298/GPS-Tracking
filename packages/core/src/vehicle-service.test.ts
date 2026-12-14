@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverCanDeleteServiceRecord, formatServiceCost, parseServiceCost, serviceTotals } from "./vehicle-service";
+import { driverCanDeleteServiceRecord, formatServiceCost, parseServiceCost, serviceTotals, SERVICE_KINDS, SERVICE_KIND_WORDS, VEHICLE_COMPANY_DOCS_TITLE, VEHICLE_RECEIPTS_TITLE } from "./vehicle-service";
 
 describe("driverCanDeleteServiceRecord", () => {
   const now = new Date("2026-12-11T12:00:00Z");
@@ -38,5 +38,15 @@ describe("service cost", () => {
   });
   it("totals per currency, skipping records without an amount", () => {
     expect(serviceTotals([{ costCents: 100, currency: "CAD" }, { costCents: null, currency: "CAD" }, { costCents: 250, currency: "CAD" }, { costCents: 40, currency: "USD" }])).toEqual({ CAD: 350, USD: 40 });
+  });
+});
+
+describe("receipts and invoices", () => {
+  it("are kinds of their own, listed first, next to repairs and services", () => {
+    expect(SERVICE_KINDS.slice(0, 2)).toEqual(["receipt", "invoice"]);
+    expect(SERVICE_KIND_WORDS.receipt).toBe("Receipt");
+    expect(SERVICE_KIND_WORDS.invoice).toBe("Invoice");
+    expect(SERVICE_KINDS).toContain("repair");
+    expect(VEHICLE_COMPANY_DOCS_TITLE).not.toBe(VEHICLE_RECEIPTS_TITLE);
   });
 });

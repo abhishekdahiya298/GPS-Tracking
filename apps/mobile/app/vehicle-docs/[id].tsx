@@ -1,5 +1,5 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { ApiError } from "@/api";
 import { Banner, Card, EmptyState, Loading, SectionLabel } from "@/components/kit";
@@ -12,9 +12,14 @@ import { ToneChip } from "@/loads/parts";
 import { usePolled } from "@/loads/useLoads";
 import { useRole } from "@/loads/RoleProvider";
 import { ServiceRecords } from "@/docs/ServiceRecords";
+import { VEHICLE_COMPANY_DOCS_TITLE } from "@rio-gps/core/vehicle-service";
 import { colors, space, themed } from "@/theme";
 
-/** M9B: a vehicle's paperwork (registration, insurance, inspection, permits). View only; adding is on the website. */
+/**
+ * M9B: a vehicle's paperwork in two separate groups: company documents (registration, insurance,
+ * inspection, permits; added by the team here or on the website) and receipts, invoices and repairs
+ * (added by the team or by the vehicle's driver).
+ */
 export default function VehicleDocuments() {
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const { timeZone } = useFleet();
@@ -28,14 +33,17 @@ export default function VehicleDocuments() {
       throw e;
     }
   }, [id]);
+  const docsRefresh = useRef<(() => Promise<unknown>) | null>(null);
+  docsRefresh.current = docs.refresh;
   const { opening, open } = useOpenDocument("vehicles", id);
   const [pulling, setPulling] = useState(false);
   const router = useRouter();
   const { can } = useRole();
   // Read the service records again when coming back from the add screen.
   const [seen, setSeen] = useState(0);
-  useFocusEffect(useCallback(() => setSeen((n) => n + 1), []));
+  useFocusEffect(useCallback(() => (setSeen((n) => n + 1), void docsRefresh.current?.()), []));
   const label = name || "Vehicle";
+  const canAdd = can("vehicles.update");
   const list = docs.data ? sortByUrgency(docs.data) : null;
   const counts = list ? expiryCounts(list) : null;
 
@@ -58,7 +66,10 @@ export default function VehicleDocuments() {
             <Loading text="Loading documents…" />
           )
         ) : list.length === 0 ? (
-          <EmptyState icon="document-text-outline" title="No documents yet" note={`Add registration, insurance and permits on the website: Vehicles › ${label} › Vehicle paperwork.`} />
+          <>
+            <SectionLabel text={VEHICLE_COMPANY_DOCS_TITLE} />
+            <EmptyState icon="document-text-outline" title="No company documents yet" note={canAdd ? "Add registration, insurance and permits here or on the website. The driver of this vehicle can open them." : "Your company adds registration, insurance and permits."} />
+          </>
         ) : (
           <>
             <View style={docStyles.summary}>
@@ -66,7 +77,7 @@ export default function VehicleDocuments() {
               <ToneChip label={`${counts!.expired} expired`} tone={counts!.expired ? "bad" : "neutral"} />
               <Text style={docStyles.note}>{`${list.length} document${list.length === 1 ? "" : "s"}`}</Text>
             </View>
-            <SectionLabel text={`${label} paperwork`} />
+            <SectionLabel text={VEHICLE_COMPANY_DOCS_TITLE} />
             <Card style={docStyles.card}>
               {list.map((doc, i) => (
                 <DocRow
@@ -83,8 +94,8 @@ export default function VehicleDocuments() {
             </Card>
           </>
         )}
-        {/* With no documents the empty note above already says where they are added. */}
-        {list && list.length > 0 ? <Text style={docStyles.note}>{`Registration, insurance and permits are added on the website: Vehicles › ${label} › Vehicle paperwork. Drivers on this vehicle can open them.`}</Text> : null}
+        {list && list.length > 0 ? <Text style={docStyles.note}>Registration, insurance and permits, added by your team here or on the website. The driver of this vehicle can open them.</Text> : null}
+        {list && canAdd ? <Button variant="outline" title="Add a company document" icon="add" onPress={() => router.push({ pathname: "/vehicle-doc-new/[id]", params: { id, name: label } })} /> : null}
         {unavailable ? null : <ServiceRecords side="owner" vehicleId={id} canAdd={can("vehicles.update")} canRemoveAny={can("vehicles.update")} refreshKey={seen} onAdd={() => router.push({ pathname: "/vehicle-service/[id]", params: { id, name: label } })} />}
       </ScrollView>
     </View>
