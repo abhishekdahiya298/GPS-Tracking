@@ -174,6 +174,8 @@ export const loadsApi = {
     form.append("file", f, file.name);
     return api.upload<LoadPaperwork>(`loads/${id}/documents`, form);
   },
+  /** The driver's newest loads (current, delivered, cancelled), for the load history on their page. Empty when the plan or role has no loads. */
+  driverLoads: (driverId: string) => api.get<{ loads?: LoadSummary[] }>(`drivers/${driverId}/record`).then((r) => r.loads ?? []),
   driverDocs: (driverId: string) => api.get<{ documents: DriverDocument[] }>(`drivers/${driverId}/documents`).then((r) => r.documents),
   /** Every active driver (up to 2,000), for pickers: the first page tells how many more to ask for at once. */
   async drivers(): Promise<DriverItem[]> {

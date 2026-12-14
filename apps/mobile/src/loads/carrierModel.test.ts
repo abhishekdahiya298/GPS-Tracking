@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine, loadTag } from "./carrierModel";
+import { driverLoadHistory, carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine, loadTag } from "./carrierModel";
 import type { DriverItem, LoadSummary } from "./model";
 
 const NOW = Date.parse("2026-12-10T17:00:00Z"); // Thu Dec 10, 12:00 PM in Toronto
@@ -269,5 +269,19 @@ describe("missed appointment on the carrier's cards (2026-12-10)", () => {
     const after = Date.parse("2026-12-10T16:42:00Z");
     expect(loadLine(l, after)).toEqual({ text: "Stop 2 of 2", after: { label: "Missed 10:30 AM EST appt · 1 h 12 min ago", tone: "bad" } });
     expect(carrierLoadPill(l, after).meaning).toBe("late");
+  });
+});
+
+describe("driver page: load history", () => {
+  it("lists the driver's other loads newest first, without the one shown as their load now", () => {
+    const rows = [
+      { id: "a", createdAt: "2026-12-01T10:00:00Z" },
+      { id: "now", createdAt: "2026-12-12T10:00:00Z" },
+      { id: "b", createdAt: "2026-12-08T10:00:00Z" }
+    ];
+    expect(driverLoadHistory(rows, "now").map((l) => l.id)).toEqual(["b", "a"]);
+    expect(driverLoadHistory(rows, null).map((l) => l.id)).toEqual(["now", "b", "a"]);
+    expect(driverLoadHistory(rows, null, 1)).toHaveLength(1);
+    expect(driverLoadHistory(undefined, "now")).toEqual([]);
   });
 });

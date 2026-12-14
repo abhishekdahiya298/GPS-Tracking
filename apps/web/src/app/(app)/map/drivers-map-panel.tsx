@@ -763,6 +763,10 @@ function DriverDock({ inList, r, info, position, canLoads, onPrev, onNext, onClo
               Driver record
             </Link>
           )}
+          {/* Every load this driver had (delivered, cancelled, current), on their profile. */}
+          <Link href={`/drivers/${d.id}?tab=loads`} className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-navy no-underline hover:bg-muted dark:text-foreground">
+            <Package className="size-4" aria-hidden="true" /> Load history
+          </Link>
         </div>
       )}
     </aside>
