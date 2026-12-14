@@ -327,3 +327,8 @@ export function changeDriverPlan(l: Pick<LoadSummary, "status" | "trackingMode" 
   const note = follow === "vehicle" ? `${d.vehicle!.name}'s tracker follows the load from now on.` : `${first} gets the load in the RIO GPS app and taps Accept.`;
   return { patch, follow, note };
 }
+
+/** The driver page's load history: every load of the driver except the one shown above as their load now, newest first. */
+export function driverLoadHistory<T extends { id: string; createdAt: string }>(loads: readonly T[] | null | undefined, currentId: string | null | undefined, limit = 20): T[] {
+  return [...(loads ?? [])].filter((l) => l.id !== currentId).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, limit);
+}

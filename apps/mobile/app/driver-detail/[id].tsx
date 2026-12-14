@@ -11,11 +11,11 @@ import { useRole } from "@/loads/RoleProvider";
 import { attentionPill } from "@/docs/model";
 import { DocumentsEntry } from "@/docs/parts";
 import { driverState, licenceChip, licenceDays } from "@/loads/model";
-import { toneColors } from "@/loads/parts";
+import { LoadCard, toneColors } from "@/loads/parts";
 import { InfoChip, StatusPill } from "@/components/chips";
 import { driverMeaning } from "@/components/chipMeaning";
 import { CarrierLoadCard, locate, WhereNow } from "@/loads/CarrierCards";
-import { licencePill, whereLine } from "@/loads/carrierModel";
+import { driverLoadHistory, licencePill, whereLine } from "@/loads/carrierModel";
 import { usePolled } from "@/loads/useLoads";
 import { useAddress } from "@/map/useAddress";
 import { colors, radius, space, themed, type } from "@/theme";
@@ -29,10 +29,12 @@ export default function DriverDetail() {
   const { units } = useFleet();
   const one = usePolled(() => loadsApi.driver(id), [id]);
   const docs = usePolled(() => loadsApi.driverDocs(id), [id]);
+  const history = usePolled(() => (can("loads.read") ? loadsApi.driverLoads(id) : Promise.resolve([])), [id]);
   const [pulling, setPulling] = useState(false);
   const [asking, setAsking] = useState(false);
   const d = one.data ?? null;
   const addr = useAddress(d?.where?.latitude, d?.where?.longitude);
+  const past = driverLoadHistory(history.data, d?.load?.id ?? d?.request?.id);
 
   if (!d) {
     return (
@@ -69,7 +71,7 @@ export default function DriverDetail() {
       <Stack.Screen options={{ title: d.name }} />
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => (setPulling(true), await Promise.all([one.refresh(), docs.refresh()]), setPulling(false))} tintColor={colors.primary} colors={[colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => (setPulling(true), await Promise.all([one.refresh(), docs.refresh(), history.refresh()]), setPulling(false))} tintColor={colors.primary} colors={[colors.primary]} />}
       >
         <Card style={styles.card}>
           <View style={styles.row}>
@@ -115,6 +117,18 @@ export default function DriverDetail() {
           </Card>
         )}
 
+        {/* Every other load this driver had: delivered, cancelled, the next one. Tap one for its stops, timeline and paperwork. */}
+        {past.length > 0 ? (
+          <>
+            <SectionLabel text={`Load history (${past.length})`} />
+            <View style={styles.history}>
+              {past.map((l) => (
+                <LoadCard key={l.id} load={l} broker={false} now={now} onPress={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} />
+              ))}
+            </View>
+          </>
+        ) : null}
+
         <SectionLabel text="Licence and documents" />
         <Card style={styles.card}>
           <View style={styles.row}>
@@ -145,6 +159,7 @@ const styles = themed(() => ({
   wrap: { flex: 1, backgroundColor: colors.canvas },
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
   card: { gap: space.sm + 2 },
+  history: { gap: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
   pair: { flexDirection: "row", gap: space.sm, flexWrap: "wrap" },
   flex: { flex: 1, minWidth: 0 },

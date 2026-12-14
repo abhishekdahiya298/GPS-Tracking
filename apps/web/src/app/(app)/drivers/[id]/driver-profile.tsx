@@ -43,7 +43,8 @@ export function DriverProfile({
   vehicleModel,
   paperworkLabels,
   vehicles,
-  can
+  can,
+  initialTab
 }: {
   driver: DriverRow;
   record: DriverRecord;
@@ -51,12 +52,14 @@ export function DriverProfile({
   paperworkLabels: Record<string, string>;
   vehicles: VehicleOption[];
   can: { update: boolean; loads: boolean; seeLoads: boolean; map: boolean; docs: boolean };
+  /** "loads": open on the load history (the map's "Load history" link). */
+  initialTab?: string;
 }) {
   const router = useRouter();
   const t = useTime();
   const clock = useNow();
   const u = useUnits();
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(initialTab === "loads" && can.seeLoads ? "loads" : "overview");
   const [range, setRange] = useState<Range>(30);
   const [popup, setPopup] = useState<null | { kind: "assign" | "new" | "edit" } | { kind: "driver" | "share" | "paperwork"; load: LoadSummaryDto }>(null);
   const refresh = () => router.refresh();
