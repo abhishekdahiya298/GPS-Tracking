@@ -23,7 +23,7 @@ describe("service record rows", () => {
 describe("add form", () => {
   it("is ready when filled", () => expect(checkServiceForm(form(), "2026-12-11")).toBeNull());
   it("says what is wrong in plain words", () => {
-    expect(checkServiceForm(form({ title: " " }), "2026-12-11")).toMatch(/what was done/);
+    expect(checkServiceForm(form({ title: " " }), "2026-12-11")).toMatch(/what it is for/);
     expect(checkServiceForm(form({ servicedOn: "2026-02-30" }), "2026-12-11")).toMatch(/date/);
     expect(checkServiceForm(form({ servicedOn: "2026-12-12" }), "2026-12-11")).toMatch(/future/);
     expect(checkServiceForm(form({ cost: "abc" }), "2026-12-11")).toMatch(/amount/);

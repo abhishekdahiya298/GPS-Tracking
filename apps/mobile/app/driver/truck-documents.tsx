@@ -1,4 +1,6 @@
 import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { SectionLabel } from "@/components/kit";
+import { VEHICLE_COMPANY_DOCS_TITLE } from "@rio-gps/core/vehicle-service";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
@@ -74,7 +76,8 @@ export default function TruckDocumentsScreen() {
       {assignments?.map(vehicle => (
         <View key={vehicle.id} style={{ gap: space.sm }}>
           <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: "700" }}>{vehicle.name} · {vehicle.company}</Text>
-          {vehicle.documents.length === 0 && <Text style={ds.sub}>No documents uploaded for this truck.</Text>}
+          <SectionLabel text={VEHICLE_COMPANY_DOCS_TITLE} />
+          {vehicle.documents.length === 0 && <Text style={ds.sub}>Your company has not added documents for this truck yet.</Text>}
           {vehicle.documents.map(doc => (
             <Pressable key={doc.id} accessibilityRole="button" accessibilityLabel={`View ${doc.title}`} disabled={!!opening} onPress={() => void open(vehicle.id, doc.id)}
               style={{ flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background }}>
@@ -91,7 +94,7 @@ export default function TruckDocumentsScreen() {
               {opening === doc.id ? <ActivityIndicator color={colors.primary} /> : <Text style={{ color: colors.primary, fontWeight: "700" }}>View</Text>}
             </Pressable>
           ))}
-          <Text style={ds.sub}>Registration, insurance and permits are added by your company. You can add repairs, services and receipts below.</Text>
+          <Text style={ds.sub}>Registration, insurance and permits are added by your company. Your receipts and invoices go in the next section.</Text>
           <ServiceRecords side="driver" vehicleId={vehicle.id} canAdd canRemoveAny={false} refreshKey={seen} onAdd={() => router.push({ pathname: "/driver/truck-service", params: { id: vehicle.id, name: vehicle.name } })} />
         </View>
       ))}

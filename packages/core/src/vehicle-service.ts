@@ -1,17 +1,26 @@
 /**
  * Vehicle paperwork and service history rules shared by the website and both apps.
  *
- * Official documents (registration, insurance, inspection, permits) are the company's: only the
- * team adds or removes them, the vehicle's driver can open them. Service and repair records
+ * Two separate groups on every truck, on the website and in both apps:
+ * - Company documents (registration, insurance, inspection, permits) are the company's: only the
+ *   team adds or removes them, the vehicle's driver can open them.
+ * - Receipts, invoices and repairs (VEHICLE_RECEIPTS_TITLE): service and repair records
  * (with what they cost and the invoice or receipt) can also be added by the vehicle's driver from
  * the road; the company can remove any of them, the driver only their own and only for a day,
  * so a wrong photo can be fixed but the company's history is not rewritten later.
  */
 import { latinDigits } from "./digits.js";
-export const SERVICE_KINDS = ["repair", "service", "tires", "inspection", "fuel", "tow", "other"] as const;
+/** The names of the two groups, the same words everywhere. */
+export const VEHICLE_COMPANY_DOCS_TITLE = "Company documents";
+export const VEHICLE_RECEIPTS_TITLE = "Receipts, invoices & repairs";
+
+// "receipt" and "invoice" first: what a driver most often adds from the road.
+export const SERVICE_KINDS = ["receipt", "invoice", "repair", "service", "tires", "inspection", "fuel", "tow", "other"] as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[number];
 
 export const SERVICE_KIND_WORDS: Record<ServiceKind, string> = {
+  receipt: "Receipt",
+  invoice: "Invoice",
   repair: "Repair",
   service: "Service",
   tires: "Tires",

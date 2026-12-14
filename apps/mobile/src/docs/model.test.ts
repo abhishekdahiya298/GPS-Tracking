@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attentionPill, expiryCounts, expiryPill, loadAttentionPill, loadDocumentGroups, loadFileCount, sortByUrgency, uploadedText, vehicleDocSub, type LoadPaperworkLike } from "./model";
+import { checkVehicleDocForm, vehicleDocFields, VEHICLE_DOC_CATEGORIES, attentionPill, expiryCounts, expiryPill, loadAttentionPill, loadDocumentGroups, loadFileCount, sortByUrgency, uploadedText, vehicleDocSub, type LoadPaperworkLike } from "./model";
 
 const now = new Date("2026-12-10T12:00:00Z");
 
@@ -88,5 +88,21 @@ describe("load documents", () => {
     const done = { ...pw, items: pw.items.filter((i) => i.key !== "delivery_pod") };
     expect(loadAttentionPill(done)).toBeNull();
     expect(loadDocumentGroups({ items: [], other: [] })).toEqual([]);
+  });
+});
+
+describe("add a company document to a vehicle (owner app)", () => {
+  const form = { category: "Insurance" as const, title: " Insurance 2027 ", expiresOn: "2027-06-30" };
+  it("needs a name and a file; the expiry date is optional but must be a date", () => {
+    expect(checkVehicleDocForm(form, true)).toBeNull();
+    expect(checkVehicleDocForm({ ...form, expiresOn: "" }, true)).toBeNull();
+    expect(checkVehicleDocForm({ ...form, title: "  " }, true)).toMatch(/name/);
+    expect(checkVehicleDocForm({ ...form, expiresOn: "30/06/2027" }, true)).toMatch(/YYYY-MM-DD/);
+    expect(checkVehicleDocForm({ ...form, expiresOn: "2027-13-01" }, true)).toMatch(/YYYY-MM-DD/);
+    expect(checkVehicleDocForm(form, false)).toMatch(/file/);
+  });
+  it("sends the website's fields", () => {
+    expect(vehicleDocFields(form)).toEqual({ category: "Insurance", title: "Insurance 2027", expiresOn: "2027-06-30" });
+    expect(VEHICLE_DOC_CATEGORIES).toContain("Registration");
   });
 });

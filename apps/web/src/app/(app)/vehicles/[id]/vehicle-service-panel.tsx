@@ -84,7 +84,7 @@ export function VehicleServicePanel({ vehicleId, canWrite }: { vehicleId: string
     <Card id="vehicle-service" className="my-4">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Wrench className="size-5 text-primary" /> Service &amp; repairs
+          <Wrench className="size-5 text-primary" /> Receipts, invoices &amp; repairs
           {total && <span className="ml-auto text-sm font-semibold tabular-nums">Total {total}</span>}
         </CardTitle>
         <p className="m-0 text-sm text-muted-foreground">Repairs, services and receipts with what they cost. Drivers can add them from the driver app.</p>
@@ -111,13 +111,13 @@ export function VehicleServicePanel({ vehicleId, canWrite }: { vehicleId: string
         {canWrite && !open && (
           <div>
             <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
-              <Plus /> Add a repair or service
+              <Plus /> Add a receipt, invoice or repair
             </Button>
           </div>
         )}
         {canWrite && open && (
           <form onSubmit={add} noValidate className="grid gap-3 rounded-xl border border-border bg-muted/40 p-3 sm:p-4">
-            <h3 className="m-0 text-sm font-semibold">Add a repair or service</h3>
+            <h3 className="m-0 text-sm font-semibold">Add a receipt, invoice or repair</h3>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field id={`vs-${vehicleId}-kind`} label="What kind">
                 <Select id={`vs-${vehicleId}-kind`} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as ServiceKind })}>

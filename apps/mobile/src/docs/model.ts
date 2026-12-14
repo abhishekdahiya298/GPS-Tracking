@@ -208,3 +208,27 @@ export function loadAttentionPill(pw: LoadPaperworkLike): Pill | null {
   if (required.length) return { label: `${required.map((i) => short(i.label)).join(", ")} to come`, tone: "warn" };
   return null;
 }
+
+/** The kinds of company document a team member can add to a vehicle (the website's categories). */
+export const VEHICLE_DOC_CATEGORIES = ["Registration", "Insurance", "Inspection", "Permit", "Other"] as const;
+export type VehicleDocCategory = (typeof VEHICLE_DOC_CATEGORIES)[number];
+
+export interface VehicleDocForm {
+  category: VehicleDocCategory;
+  title: string;
+  /** YYYY-MM-DD, or empty for a document that does not expire. */
+  expiresOn: string;
+}
+
+/** What is wrong with the Add company document form, in plain words; null when it can be sent. */
+export function checkVehicleDocForm(f: VehicleDocForm, hasFile: boolean): string | null {
+  if (!f.title.trim()) return "Give the document a name, like \"Insurance 2027\".";
+  if (f.expiresOn.trim() && !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(f.expiresOn.trim())) return "Enter the expiry date as YYYY-MM-DD, like 2027-06-30, or leave it empty.";
+  if (!hasFile) return "Add the file: scan it, take a photo or choose a PDF.";
+  return null;
+}
+
+/** The text fields the server reads. */
+export function vehicleDocFields(f: VehicleDocForm): Record<string, string> {
+  return { category: f.category, title: f.title.trim(), expiresOn: f.expiresOn.trim() };
+}
