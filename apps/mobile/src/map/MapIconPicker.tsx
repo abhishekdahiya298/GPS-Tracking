@@ -21,7 +21,7 @@ export function MapIconPicker() {
       <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Map icon style">
         {STYLES.map((s) => {
           const on = prefs.style === s.value;
-          const img = s.value === "top" ? fleetFrames["truck-3"] : MAP_ICONS[iconName("truck", "moving", { style: s.value, color: prefs.color })];
+          const img = s.value === "top" ? fleetFrames["truck-moving-3"] : MAP_ICONS[iconName("truck", "moving", { style: s.value, color: prefs.color })];
           return (
             <PressableScale
               key={s.value}

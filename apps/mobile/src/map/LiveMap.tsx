@@ -20,7 +20,7 @@ import { VehicleRow } from "@/fleet/VehicleRow";
 import { durationText } from "@/trips/model";
 import { GlobeIntro } from "./GlobeIntro";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, WORLD_VIEW, FOCUS_ZOOM, MAP_STYLES, focusZoom, boundsOf, isMapStyleId, positionOf, readTap, styleUrl, zoneFeatures, type MapStyleId, type Zone } from "./model";
-import { fleetFrames, liveFrame } from "./liveFrames";
+import { fleetFrames, framesInUse, liveFrame } from "./liveFrames";
 import { iconImages } from "./sprites";
 import { useMapEngine, useNativeProvider } from "./mapEngine";
 import { NativeLiveMap, type CameraLike, type NativeMapType } from "./NativeLiveMap";
@@ -171,7 +171,6 @@ export default function LiveMap() {
   // Google Maps on iPhone (Google package) has no Apple 3D Earth: it uses the drawn globe intro instead.
   const nativeProvider = useNativeProvider();
   const [cameraBearing, setCameraBearing] = useState(0);
-  const images = useMemo(() => prefs.style === "top" ? fleetFrames : iconImages(iconPrefix(prefs)), [prefs]);
   const isPin = prefs.style === "pin" || prefs.style === "photo";
   // In Drivers the vehicle pictures and trails are not drawn at all.
   const { vehicles, trails } = useGlide(mode === "vehicles" ? visible : NO_DEVICES, units.fmtSpeed, prefs, selectedId);
@@ -179,9 +178,12 @@ export default function LiveMap() {
     if (prefs.style !== "top" || engine === "native") return vehicles;
     return { ...vehicles, features: vehicles.features.map(f => {
       const p = f.properties;
-      return { ...f, properties: { ...p, ...liveFrame(p.body, p.rot, cameraBearing) } };
+      return { ...f, properties: { ...p, ...liveFrame(p.body, p.rot, cameraBearing, p.state) } };
     }) };
   }, [vehicles, engine, prefs.style, cameraBearing]);
+  // Live 3D: only the pictures on the map now are loaded (there are 384 in all).
+  const pinsKey = prefs.style === "top" ? [...new Set(drawnVehicles.features.map((f) => f.properties.pin))].sort().join("|") : "";
+  const images = useMemo(() => (prefs.style === "top" ? framesInUse(fleetFrames, pinsKey.split("|")) : iconImages(iconPrefix(prefs))), [prefs, pinsKey]);
   const driversData = usePolled(() => loadsApi.drivers(), []);
   const drivers = useMemo(() => driversData.data ?? [], [driversData.data]);
   const fmtDriverSpeed = useCallback((kph: number) => units.fmtSpeed(kph), [units]);
