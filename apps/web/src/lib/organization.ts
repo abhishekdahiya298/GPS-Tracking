@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import { NotFoundError } from "./errors";
-import { OrgMapPrefsSchema, parseOrgMapPrefs } from "./org-map-prefs";
+import { hasOwnMapIcons, OrgMapPrefsSchema, parseOrgMapPrefs } from "./org-map-prefs";
 import { logger } from "./logger";
 import { NAV_THEMES, type NavTheme } from "@/components/app/nav-themes";
 
@@ -47,7 +47,8 @@ export async function getOrgSettings(organizationId: string) {
     .from(schema.organizations)
     .where(eq(schema.organizations.id, organizationId));
   if (!o) throw new NotFoundError("Organization not found");
-  return { ...o, mapPrefs: parseOrgMapPrefs(o.mapPrefs) };
+  // A company that never picked map icons follows the platform default (Console → Maps & addresses).
+  return { ...o, mapPrefs: parseOrgMapPrefs(o.mapPrefs), ownMapIcons: hasOwnMapIcons(o.mapPrefs) };
 }
 
 /** Tenant is always ctx.organizationId (never from the request). */
