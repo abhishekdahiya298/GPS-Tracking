@@ -33,7 +33,7 @@ function render({ vertices, length }, angle) {
     const [nx, ny, nz] = vertices.slice(i + 3, i + 6);
     const light =
       0.56 + 0.63 * Math.max(0, (nz - 0.6 * (nx * c + ny * s) - 0.45 * (ny * c - nx * s)) / Math.hypot(nx, ny, nz));
-    const rgb = vertices[i + 6] < 0 ? [0.035, 0.68, 0.32] : vertices.slice(i + 6, i + 9);
+    const rgb = vertices[i + 6] < 0 ? [0.085, 0.38, 0.93] : vertices.slice(i + 6, i + 9);
     // Barycentric depth keeps wheels and windows behind nearer surfaces.
     for (let v = Math.max(0, Math.floor(Math.min(y, by, cy))); v <= Math.min(size - 1, Math.max(y, by, cy)); v++) {
       for (let u = Math.max(0, Math.floor(Math.min(x, bx, cx))); u <= Math.min(size - 1, Math.max(x, bx, cx)); u++) {

@@ -29,6 +29,11 @@ const spriteState = (s: FleetState): "moving" | "idle" | "stopped" | "offline" =
 export const spriteName = (type: string | null | undefined, state: FleetState): string => `veh-${shapeOf(type)}-${spriteState(state)}`;
 /** How vehicles are drawn on the map: "top" is Live 3D (the vehicle from above, in its status colour, turned to its heading); or a 3D pin, a round or a square badge. */
 export type IconStyle = "photo" | "pin" | "circle" | "square" | "top";
+/** MapLibre freezes layer IDs at mount. Keep the glow in the same slot across style changes. */
+export function vehicleGlow(style: IconStyle) {
+  return { id: "vehicle-glow", type: "circle", layout: { visibility: style === "top" ? "visible" : "none" } } as const;
+}
+
 /** Badge colour: the vehicle's status (default) or its type. The status badge always shows the status. */
 export type IconColor = "status" | "type";
 export interface IconPrefs { style: IconStyle; color: IconColor }
@@ -140,6 +145,7 @@ export interface VehicleProps {
   icon: string;
   /** The map icon drawn for the vehicle (see iconName). */
   pin: string;
+  body: ReturnType<typeof liveKind>;
   /** Degrees the Live 3D icon turns: the last reported heading, so it lines up with the road even when stopped. */
   rot: number;
   /** Second line under the name: "62 mph", "Idling", "Parked" … */
@@ -186,6 +192,7 @@ export function toFeatures(
           heading: d.location.headingDeg ?? headings?.get(d.deviceId) ?? 0,
           icon: spriteName(d.vehicle?.type, state),
           // A tractor towing a tracked trailer is drawn as the whole rig.
+          body: liveKind(tows ? "truck" : d.vehicle?.type),
           pin: iconName(tows ? "truck" : d.vehicle?.type, state, prefs),
           rot: d.location.headingDeg ?? headings?.get(d.deviceId) ?? 0,
           sub: state === "moving" && fmtSpeed ? [fmtSpeed(d.location.speedKph), compassPoint(d.location.headingDeg ?? null)].filter(Boolean).join(" · ") : SUB[state]

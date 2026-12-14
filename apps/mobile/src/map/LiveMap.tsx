@@ -10,7 +10,7 @@ import { api } from "@/api";
 import { Chip } from "@/components/kit";
 import { Dots, FadeIn, PressableScale, PulseDot, SlideUp } from "@/components/motion";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
-import { FILTERS, STATE_META, coordsText, countByFilter, displayName, fleetState, selectDevices, sheetHeadline, timeAgo, type FleetDevice, type FleetFilter } from "@/fleet/model";
+import { FILTERS, isTracker, STATE_META, coordsText, countByFilter, displayName, fleetState, selectDevices, sheetHeadline, timeAgo, type FleetDevice, type FleetFilter } from "@/fleet/model";
 import { haptic } from "@/haptics";
 import { colors, elevation, font, isDark, radius, size, space, themed, type } from "@/theme";
 import { FleetSheet } from "./FleetSheet";
@@ -20,13 +20,15 @@ import { VehicleRow } from "@/fleet/VehicleRow";
 import { durationText } from "@/trips/model";
 import { GlobeIntro } from "./GlobeIntro";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, WORLD_VIEW, FOCUS_ZOOM, MAP_STYLES, focusZoom, boundsOf, isMapStyleId, positionOf, readTap, styleUrl, zoneFeatures, type MapStyleId, type Zone } from "./model";
+import { fleetFrames, liveFrame } from "./liveFrames";
 import { iconImages } from "./sprites";
 import { useMapEngine, useNativeProvider } from "./mapEngine";
 import { NativeLiveMap, type CameraLike, type NativeMapType } from "./NativeLiveMap";
+import { EdgeChips } from "./NeighbourHints";
 import { RAIL_WIDTH, VehicleRail } from "./VehicleRail";
 import { useIconPrefs } from "./iconPrefs";
 import { useAddress } from "./useAddress";
-import { iconPrefix } from "./model";
+import { iconPrefix, vehicleGlow } from "./model";
 import { pillDetail, sheetStops, updatedLine } from "./cardModel";
 import { useTodayDistance } from "./useTodayDistance";
 import { displayPhone } from "@rio-gps/core/phone";
@@ -61,11 +63,12 @@ const FOLLOW_ZOOM = FOCUS_ZOOM;
 const STYLE_KEY = "rio.map-style";
 const MAP_TYPE_KEY = "rio.map-type";
 /** The opening: how long the whole Earth is held, and how long the descent to the fleet takes. */
-const GLOBE_HOLD_MS = 1100;
-const DIVE_MS = 2800;
+const GLOBE_HOLD_MS = 220;
+const DIVE_MS = 1250;
 const MAP_TYPES: ReadonlyArray<{ id: NativeMapType; label: string }> = [
-  { id: "street", label: "Map" },
-  { id: "satellite", label: "Satellite" }
+  { id: "street", label: "Streets" },
+  { id: "satellite", label: "Satellite" },
+  { id: "dark", label: "Dark" }
 ];
 const NOT_CLUSTER: ["!", ["has", string]] = ["!", ["has", "point_count"]];
 // The dive from space is shown once each time the app is opened, not on every visit to the tab.
@@ -80,7 +83,8 @@ let introPlayed = false;
 export default function LiveMap() {
   const router = useRouter();
   const params = useLocalSearchParams<{ device?: string; driver?: string }>();
-  const { devices, loading, error, units, connection, timeZone, timeFormat } = useFleet();
+  const { devices: allDevices, loading, error, units, connection, timeZone, timeFormat } = useFleet();
+  const devices = useMemo(() => allDevices.filter(isTracker), [allDevices]);
   const fmt = useMemo(() => dateFormatter(timeZone, timeFormat), [timeZone, timeFormat]);
   const now = useNow();
   const camera = useRef<CameraRef>(null);
@@ -110,8 +114,9 @@ export default function LiveMap() {
   const [listOpen, setListOpen] = useState(false);
   const [style, setStyle] = useState<MapStyleId>(isDark ? "dark" : "streets");
   const [styleMenu, setStyleMenu] = useState(false);
-  const [mapType, setMapType] = useState<NativeMapType>("street");
+  const [mapType, setMapType] = useState<NativeMapType>(isDark ? "dark" : "street");
   // What the map shows now, [west, south, east, north]: tells which vehicles are just off screen.
+  const [areaWidth, setAreaWidth] = useState(0);
   const [bounds, setBounds] = useState<[number, number, number, number] | null>(null);
   const [zones, setZones] = useState<Zone[]>([]);
   const insets = useSafeAreaInsets();
@@ -165,10 +170,18 @@ export default function LiveMap() {
   fitPad.current = engine === "native" ? NATIVE_FIT_PADDING : FIT_PADDING;
   // Google Maps on iPhone (Google package) has no Apple 3D Earth: it uses the drawn globe intro instead.
   const nativeProvider = useNativeProvider();
-  const images = useMemo(() => iconImages(iconPrefix(prefs)), [prefs]);
+  const [cameraBearing, setCameraBearing] = useState(0);
+  const images = useMemo(() => prefs.style === "top" ? fleetFrames : iconImages(iconPrefix(prefs)), [prefs]);
   const isPin = prefs.style === "pin" || prefs.style === "photo";
   // In Drivers the vehicle pictures and trails are not drawn at all.
   const { vehicles, trails } = useGlide(mode === "vehicles" ? visible : NO_DEVICES, units.fmtSpeed, prefs, selectedId);
+  const drawnVehicles = useMemo(() => {
+    if (prefs.style !== "top" || engine === "native") return vehicles;
+    return { ...vehicles, features: vehicles.features.map(f => {
+      const p = f.properties;
+      return { ...f, properties: { ...p, ...liveFrame(p.body, p.rot, cameraBearing) } };
+    }) };
+  }, [vehicles, engine, prefs.style, cameraBearing]);
   const driversData = usePolled(() => loadsApi.drivers(), []);
   const drivers = useMemo(() => driversData.data ?? [], [driversData.data]);
   const fmtDriverSpeed = useCallback((kph: number) => units.fmtSpeed(kph), [units]);
@@ -182,7 +195,7 @@ export default function LiveMap() {
   const counts = useMemo(() => countByFilter(devices), [devices]);
   const selected = devices.find((d) => d.deviceId === selectedId);
   const selectedAt = positionOf(selected);
-  const dark = style === "dark";
+  const dark = engine === "native" ? mapType === "dark" : style === "dark";
 
   // The base map the person picked last time, and the organization's zones. Both are optional:
   // without them the map still works.
@@ -194,7 +207,7 @@ export default function LiveMap() {
       .catch(() => undefined);
     SecureStore.getItemAsync(MAP_TYPE_KEY)
       .then((saved) => {
-        if (saved === "street" || saved === "satellite") setMapType(saved);
+        if (saved === "street" || saved === "satellite" || saved === "dark") setMapType(saved);
       })
       .catch(() => undefined);
     api
@@ -244,7 +257,7 @@ export default function LiveMap() {
     const bounds = boundsOf(devices);
     if (!bounds) return;
     fitted.current = true;
-    if (introPlayed) {
+    if (introPlayed || !intro) {
       camera.current?.fitBounds(bounds, { padding: FIT_PADDING, duration: 0 });
       return;
     }
@@ -252,7 +265,7 @@ export default function LiveMap() {
     introPlayed = true;
     diveTo.current = bounds;
     setDiveReady(true);
-  }, [mapReady, devices, params.device]);
+  }, [mapReady, devices, params.device, params.driver, intro]);
 
   const dive = useCallback(() => {
     if (diveTo.current) camera.current?.fitBounds(diveTo.current, { padding: FIT_PADDING, duration: DIVE_MS, easing: "fly" });
@@ -268,7 +281,7 @@ export default function LiveMap() {
   useEffect(() => {
     if (!appleGlobe || !intro) return;
     if (!diveReady) {
-      const giveUp = setTimeout(endIntro, 9000);
+      const giveUp = setTimeout(endIntro, 2000);
       return () => clearTimeout(giveUp);
     }
     // Hold on the whole Earth for a moment, then descend; the street map takes over as it lands.
@@ -438,6 +451,7 @@ export default function LiveMap() {
 
   return (
     <View style={styles.wrap} onLayout={(e) => {
+        setAreaWidth(e.nativeEvent.layout.width);
         setAreaHeight(e.nativeEvent.layout.height);
       }}>
       {engine === "native" ? (
@@ -503,7 +517,9 @@ export default function LiveMap() {
         onDidFinishLoadingMap={() => setMapReady(true)}
         onDidFailLoadingMap={() => setMapFailed(true)}
         // Dragging the map by hand ends follow mode, as on the website.
+        onRegionIsChanging={e => setCameraBearing(Math.round(e.nativeEvent.bearing))}
         onRegionDidChange={(e) => {
+          setCameraBearing(e.nativeEvent.bearing);
           noteZoom(e.nativeEvent.zoom);
           const b = e.nativeEvent.bounds;
           if (Array.isArray(b) && b.length === 4) setBounds([b[0], b[1], b[2], b[3]]);
@@ -538,7 +554,7 @@ export default function LiveMap() {
           <Layer id="trail-lines" type="line" minzoom={TRAIL_ZOOM} layout={{ "line-cap": "round", "line-join": "round" }} paint={{ "line-color": STATE_META.moving.color, "line-width": 3, "line-opacity": 0.35 }} />
         </GeoJSONSource>
 
-        <GeoJSONSource id="vehicles" ref={source} data={vehicles} cluster clusterRadius={42} clusterMaxZoom={9} onPress={onVehiclesPress} hitbox={{ top: 22, right: 22, bottom: 22, left: 22 }}>
+        <GeoJSONSource id="vehicles" ref={source} data={drawnVehicles} cluster clusterRadius={42} clusterMaxZoom={9} onPress={onVehiclesPress} hitbox={{ top: 22, right: 22, bottom: 22, left: 22 }}>
           <Layer id="clusters" type="circle" filter={["has", "point_count"]} paint={{ "circle-color": colors.primary, "circle-radius": ["step", ["get", "point_count"], 16, 10, 20, 50, 25, 200, 30], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 }} />
           <Layer
             id="cluster-count"
@@ -554,8 +570,6 @@ export default function LiveMap() {
             // A soft blue glow behind the pin's head (the pin stands on the point, so its head is ~28 px up).
             paint={{ "circle-radius": ["step", ["zoom"], 14, DOT_ZOOM, 30], "circle-color": colors.primary, "circle-opacity": 0.24, "circle-blur": 0.35, "circle-translate": isPin ? ["step", ["zoom"], ["literal", [0, 0]], DOT_ZOOM, ["literal", [0, -32]]] : [0, 0] }}
           />
-          {/* Every vehicle is a 3D pin in its status colour at every zoom (groups still merge into bubbles).
-              A moving pin's badge points the way it drives. */}
           {/* Zoomed out: a status dot per vehicle, so the map stays readable. */}
           <Layer
             id="vehicle-dots"
@@ -564,9 +578,7 @@ export default function LiveMap() {
             filter={NOT_CLUSTER}
             paint={{ "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 5, DOT_ZOOM, 7], "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 }}
           />
-          {prefs.style === "top" ? (
-            <Layer id="vehicle-glow" type="circle" minzoom={DOT_ZOOM} filter={NOT_CLUSTER} paint={{ "circle-radius": ["interpolate", ["linear"], ["zoom"], DOT_ZOOM, 14, 12, 22, 16, 28], "circle-color": ["get", "color"], "circle-opacity": 0.16, "circle-blur": 0.5 }} />
-          ) : null}
+          <Layer {...vehicleGlow(prefs.style)} minzoom={DOT_ZOOM} filter={NOT_CLUSTER} paint={{ "circle-radius": ["interpolate", ["linear"], ["zoom"], DOT_ZOOM, 14, 12, 22, 16, 28], "circle-color": ["get", "color"], "circle-opacity": 0.16, "circle-blur": 0.5 }} />
           <Layer
             id="vehicle-pictures"
             type="symbol"
@@ -574,7 +586,7 @@ export default function LiveMap() {
             filter={NOT_CLUSTER}
             layout={{
               "icon-image": ["get", "pin"],
-              "icon-size": prefs.style === "top" ? ["interpolate", ["linear"], ["zoom"], DOT_ZOOM, 0.2, 8, 0.25, 12, 0.3, 16, 0.36] : ["interpolate", ["linear"], ["zoom"], DOT_ZOOM, 0.22, 8, 0.27, 12, 0.32, 16, 0.36],
+              "icon-size": prefs.style === "top" ? ["interpolate", ["linear"], ["zoom"], DOT_ZOOM, 0.23, 8, 0.29, 12, 0.34, 16, 0.39] : ["interpolate", ["linear"], ["zoom"], DOT_ZOOM, 0.22, 8, 0.27, 12, 0.32, 16, 0.36],
               "icon-anchor": isPin ? "bottom" : "center",
               "icon-rotate": prefs.style === "top" ? ["get", "rot"] : 0,
               "icon-rotation-alignment": prefs.style === "top" ? "map" : "viewport",
@@ -661,13 +673,14 @@ export default function LiveMap() {
         </View>
       ) : null}
 
-      {/* Every vehicle down the left (owner's reference, F9): tap one to fly to it. It replaces the
-          edge chips, which would sit under it. */}
+      {mapReady && !intro && !styleMenu && !open && mode === "vehicles" && areaWidth >= 340 ? (
+        <EdgeChips devices={visible} bounds={bounds} area={{ top: topEdge + 16, bottom: areaHeight - cardHeight - 122, width: areaWidth }} skipId={selectedId} onPick={focus} />
+      ) : null}
       {mapReady && !intro && areaHeight > 0 && railRoom ? (
         mode === "drivers" ? (
           <DriverRail drivers={drivers} selectedId={driverId} onPick={focusDriver} now={now} top={topEdge + space.sm} bottom={cardHeight + space.md} />
         ) : (
-          <VehicleRail devices={devices} selectedId={selectedId} onPick={focus} now={now} top={topEdge + space.sm} bottom={cardHeight + space.md} />
+          <VehicleRail devices={visible} selectedId={selectedId} onPick={focus} now={now} top={topEdge + space.sm} bottom={cardHeight + space.md} />
         )
       ) : null}
 

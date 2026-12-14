@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FleetDevice } from "../fleet/model";
-import { liveKind, hitchedTrailers, AREA_ZOOM, FOCUS_ZOOM, MAP_STYLES, focusZoom, TRAIL_POINTS, bearing, boundsOf, distanceKm, isMapStyleId, lerpLngLat, nextTrails, iconName, iconPrefix, positionOf, readTap, shapeOf, shouldAnimate, spriteName, styleUrl, toFeatures, trailFeatures, zoneFeatures, type Zone } from "./model";
+import { vehicleGlow, liveKind, hitchedTrailers, AREA_ZOOM, FOCUS_ZOOM, MAP_STYLES, focusZoom, TRAIL_POINTS, bearing, boundsOf, distanceKm, isMapStyleId, lerpLngLat, nextTrails, iconName, iconPrefix, positionOf, readTap, shapeOf, shouldAnimate, spriteName, styleUrl, toFeatures, trailFeatures, zoneFeatures, type Zone } from "./model";
 
 // Fixture positions are recorded at 2026-10-09T12:00Z; status depends on how old a fix is, so pin "now".
 beforeAll(() => {
@@ -206,7 +206,7 @@ describe("tractor and towed trailer", () => {
   const top = { style: "top", color: "status" } as const;
 
   it("a tractor alone is drawn as the cab only", () => {
-    expect(toFeatures([tractor], undefined, undefined, undefined, top).features[0]!.properties.pin).toBe("top-tractor-moving");
+    expect(toFeatures([tractor], undefined, undefined, undefined, top).features[0]!.properties).toMatchObject({ pin: "top-tractor-moving", body: "tractor" });
   });
   it("pairs a trailer sitting on a tractor doing the same thing, and only that one", () => {
     expect([...hitchedTrailers([tractor, trailer, farTrailer])]).toEqual([["R", "T"]]);
@@ -215,6 +215,7 @@ describe("tractor and towed trailer", () => {
   });
   it("draws one rig instead of two icons, but shows the trailer when it is the one opened", () => {
     const fc = toFeatures([tractor, trailer, farTrailer], undefined, undefined, undefined, top);
+    expect(fc.features.map(f => f.properties.body)).toEqual(["truck", "trailer"]);
     expect(fc.features.map((f) => [f.properties.deviceId, f.properties.pin])).toEqual([["T", "top-truck-moving"], ["F", "top-trailer-moving"]]);
     const open = toFeatures([tractor, trailer], undefined, undefined, undefined, top, "R");
     expect(open.features.map((f) => [f.properties.deviceId, f.properties.pin])).toEqual([["T", "top-tractor-moving"], ["R", "top-trailer-moving"]]);
@@ -223,4 +224,12 @@ describe("tractor and towed trailer", () => {
 
 it("selects the correct trip replay shape for each vehicle", () => {
   expect(["car", "semi", "truck", "trailer"].map(liveKind)).toEqual(["car", "tractor", "truck", "trailer"]);
+});
+
+it("keeps the same glow layer when switching into and out of Live 3D", () => {
+  for (const style of ["photo", "pin", "circle", "square"] as const) {
+    const layers = [vehicleGlow(style), vehicleGlow("top"), vehicleGlow(style)];
+    expect(layers.map(layer => layer.id)).toEqual(["vehicle-glow", "vehicle-glow", "vehicle-glow"]);
+    expect(layers.map(layer => layer.layout.visibility)).toEqual(["none", "visible", "none"]);
+  }
 });

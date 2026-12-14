@@ -1,5 +1,10 @@
 # 09. Open items and backlog (as of 2026-12-03)
 
+## Compact fleet map and mobile vehicle views
+- Preview Photo and Live 3D, verify driver assignments, toggle nearby shortcuts and check the compact vehicle card. Nearby uses off-screen positions and never changes GPS data.
+- Web satellite imagery requires the Google package. Native maps use the phone provider. Compare with a large fleet on physical devices before release.
+
+
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
 ## Vehicle details and trip replay · local review

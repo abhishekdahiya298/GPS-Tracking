@@ -1,8 +1,10 @@
+import { fleetFrames, liveFrame } from "./liveFrames";
+import type { liveKind } from "./model";
 import { Ionicons } from "@expo/vector-icons";
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from "react-native";
 import MapView, { AnimatedRegion, Marker, MarkerAnimated, Polyline, type Region } from "react-native-maps";
-import { colors, elevation, isDark, themed } from "@/theme";
+import { colors, elevation, themed } from "@/theme";
 import type { IconPrefs } from "./model";
 import { MAP_ICONS } from "./sprites";
 import { useNativeProvider } from "./mapEngine";
@@ -19,10 +21,10 @@ export interface CameraLike {
   fitBounds(b: [number, number, number, number], o?: { padding?: { top: number; right: number; bottom: number; left: number }; duration?: number }): void;
 }
 
-type VehicleFeature = GeoJSON.Feature<GeoJSON.Point, { deviceId: string; pin: string; rot?: number; name?: string; sub?: string; color?: string }>;
+type VehicleFeature = GeoJSON.Feature<GeoJSON.Point, { deviceId: string; body: ReturnType<typeof liveKind>; pin: string; rot?: number; name?: string; sub?: string; color?: string }>;
 
 /** Which map to draw: the street map (default) or satellite photos. */
-export type NativeMapType = "street" | "satellite";
+export type NativeMapType = "street" | "satellite" | "dark";
 /** Camera height for the opening: far enough that the whole Earth fits on a phone held upright. */
 const GLOBE_ALTITUDE_M = 42_000_000;
 /** How long a vehicle takes to glide from one reported position to the next. */
@@ -72,6 +74,7 @@ export const NativeLiveMap = forwardRef<
   const startedAsGlobe = useRef(globe && Platform.OS === "ios").current;
   const shown = useRef<Region | null>(null);
   const diving = useRef(startedAsGlobe);
+  const [bearing, setBearing] = useState(0);
   const [far, setFar] = useState(false);
   // Zoomed out over a country or more: vehicles become small status dots, so they don't pile up.
   const [zoomedOut, setDots] = useState(false);
@@ -197,7 +200,7 @@ export const NativeLiveMap = forwardRef<
       // it, see plugins/with-apple-globe.js), so it is light or dark like the app.
       mapType={mapType === "satellite" && !globe ? (Platform.OS === "ios" && far ? "hybridFlyover" : "hybrid") : "standard"}
       mapPadding={{ top: topInset, right: 0, bottom: bottomInset, left: 0 }}
-      userInterfaceStyle={isDark ? "dark" : "light"}
+      userInterfaceStyle={mapType === "dark" ? "dark" : "light"}
       showsPointsOfInterests={false}
       showsBuildings
       pitchEnabled={false}
@@ -210,6 +213,7 @@ export const NativeLiveMap = forwardRef<
       }}
       onPanDrag={onUserMove}
       onRegionChangeComplete={(r) => {
+        void map.current?.getCamera().then(c => setBearing(c.heading ?? 0)).catch(() => undefined);
         shown.current = r;
         setView(r);
         const zoom = zoomOf(r);
@@ -224,14 +228,15 @@ export const NativeLiveMap = forwardRef<
       ))}
       {placed.singles.map((f) => {
         const on = f.properties.deviceId === selectedId;
+        const frame3d = liveFrame(f.properties.body, f.properties.rot ?? 0, bearing);
         return (
           <GlideMarker
             key={f.properties.deviceId}
             id={f.properties.deviceId}
             lat={f.geometry.coordinates[1]!}
             lng={f.geometry.coordinates[0]!}
-            rot={top ? (f.properties.rot ?? 0) : 0}
-            image={MAP_ICONS[f.properties.pin]}
+            rot={top ? frame3d.rot - bearing : 0}
+            image={top ? fleetFrames[frame3d.pin] : MAP_ICONS[f.properties.pin]}
             shape={top ? "top" : photo ? "photo" : isPin ? "pin" : "round"}
             label={showLabels && !on ? { name: f.properties.name ?? "", line: f.properties.sub ?? "" } : null}
             color={f.properties.color ?? colors.primary}
@@ -267,7 +272,7 @@ export const NativeLiveMap = forwardRef<
 });
 
 // Life360-sized: big enough to read the vehicle and its colour, small enough not to cover the road.
-const SIZE = { top: { width: 28, height: 44 }, photo: { width: 44, height: 49 }, pin: { width: 34, height: 42 }, round: { width: 36, height: 40 } } as const;
+const SIZE = { top: { width: 50, height: 50 }, photo: { width: 44, height: 49 }, pin: { width: 34, height: 42 }, round: { width: 36, height: 40 } } as const;
 
 /**
  * One vehicle on the phone's own map. It glides from its last reported position to the new one

@@ -35,7 +35,7 @@ describe("driver pins", () => {
   it("makes one pin per driver with a real position", () => {
     const pins = driverPins([moving, parkedPhone, never, nowhere], NOW, (k) => `${Math.round(k)} km/h`);
     expect(pins.map((p) => p.id)).toEqual(["a", "b"]);
-    expect(pins[0]).toMatchObject({ first: "Harjit", key: "driving", tone: "good", label: "Driving · 74 km/h", photoVersion: 3, lat: 43.13, lng: -80.75 });
+    expect(pins[0]).toMatchObject({ first: "Harjit", truck: "Truck 101", key: "driving", tone: "good", label: "Driving · 74 km/h", photoVersion: 3, lat: 43.13, lng: -80.75 });
     expect(pins[1]).toMatchObject({ first: "Priya", key: "stopped", photoVersion: null });
   });
 

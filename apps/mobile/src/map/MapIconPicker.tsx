@@ -5,14 +5,12 @@ import { haptic } from "@/haptics";
 import { colors, radius, space, themed, type } from "@/theme";
 import { hasOwnIconPrefs, resetIconPrefs, setIconPrefs, useIconPrefs } from "./iconPrefs";
 import { iconName, type IconStyle } from "./model";
+import { fleetFrames } from "./liveFrames";
 import { MAP_ICONS } from "./sprites";
 
 const STYLES: ReadonlyArray<{ value: IconStyle; label: string }> = [
-  { value: "photo", label: "Photo pin" },
+  { value: "photo", label: "Photo" },
   { value: "top", label: "Live 3D" },
-  { value: "pin", label: "3D pin" },
-  { value: "circle", label: "Circle" },
-  { value: "square", label: "Square" }
 ];
 
 /** Account → Map icons: how vehicles look on the maps. Kept on this phone; the map redraws at once. */
@@ -23,7 +21,7 @@ export function MapIconPicker() {
       <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Map icon style">
         {STYLES.map((s) => {
           const on = prefs.style === s.value;
-          const img = MAP_ICONS[iconName("truck", "moving", { style: s.value, color: prefs.color })];
+          const img = s.value === "top" ? fleetFrames["truck-3"] : MAP_ICONS[iconName("truck", "moving", { style: s.value, color: prefs.color })];
           return (
             <PressableScale
               key={s.value}
@@ -38,7 +36,7 @@ export function MapIconPicker() {
               accessibilityState={{ selected: on }}
               accessibilityLabel={s.label}
             >
-              <View style={styles.preview}>{img ? <Image source={img} style={s.value === "top" ? styles.top : s.value === "pin" || s.value === "photo" ? styles.pin : styles.round} resizeMode="contain" /> : null}</View>
+              <View style={styles.preview}>{img ? <Image source={img} style={s.value === "top" ? styles.top : styles.pin} resizeMode="contain" /> : null}</View>
               <Text style={[styles.label, on && styles.labelOn]} numberOfLines={1}>{s.label}</Text>
             </PressableScale>
           );
@@ -76,8 +74,7 @@ const styles = themed(() => ({
   optionOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   preview: { height: 52, alignItems: "center", justifyContent: "center" },
   pin: { width: 40, height: 50 },
-  round: { width: 42, height: 46 },
-  top: { width: 30, height: 48 },
+  top: { width: 55, height: 52 },
   label: { fontSize: 12, lineHeight: 16, fontWeight: "600", color: colors.mutedForeground },
   labelOn: { color: colors.primary, fontWeight: "700" },
   reset: { alignSelf: "flex-start", minHeight: 32, justifyContent: "center" },

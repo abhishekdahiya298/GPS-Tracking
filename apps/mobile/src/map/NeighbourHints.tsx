@@ -4,18 +4,19 @@ import { Image, Text, View } from "react-native";
 import { PressableScale } from "@/components/motion";
 import { displayName, fleetState, STATE_META, type FleetDevice } from "@/fleet/model";
 import { haptic } from "@/haptics";
-import { colors, elevation, themed } from "@/theme";
-import { hitchedTrailers, iconName } from "./model";
-import { MAP_ICONS } from "./sprites";
+import { colors, elevation, softTint, themed } from "@/theme";
+import { hitchedTrailers, liveKind } from "./model";
+import { fleetFrames } from "./liveFrames";
+import { railLabel } from "./railModel";
 
-const SIZE = 42;
+const SIZE = 30;
 const GAP = SIZE + 22;
-const MAX = 6;
+const MAX = 2;
 
 /**
  * Life360-style neighbours: every vehicle that is just off the screen shows as a round chip on
  * the left or right edge of the map, on the side and at the height where it really is. The ring
- * is its status colour and the little vehicle points the way it is heading. Tap one to go there.
+ * is its status colour and the label identifies the unit. Tap one to go there.
  */
 export function EdgeChips({
   devices,
@@ -67,10 +68,10 @@ export function EdgeChips({
       {chips.map(({ d, y, side }) => {
         const state = fleetState(d);
         const meta = STATE_META[state === "never_seen" ? "offline" : state];
-        const icon = MAP_ICONS[iconName(d.vehicle?.type, state, { style: "top", color: "status" })];
+        const icon = fleetFrames[liveKind(d.vehicle?.type) + "-3"];
         const name = displayName(d);
         return (
-          <View key={d.deviceId} style={[styles.slot, { top: y }, side === "left" ? { left: 6 } : { right: 6 }]}>
+          <View key={d.deviceId} style={[styles.slot, { top: y }, side === "left" ? { left: 72 } : { right: 6 }]}>
             <PressableScale
               onPress={() => {
                 haptic.tap();
@@ -78,15 +79,15 @@ export function EdgeChips({
               }}
               scaleTo={0.9}
               hitSlop={6}
-              style={styles.press}
+              style={[styles.press, { backgroundColor: softTint(meta.color, meta.soft), borderColor: meta.color }]}
               accessibilityRole="button"
               accessibilityLabel={`${name}, ${meta.label}. Show on the map`}
             >
-              <View style={[styles.badge, { borderColor: meta.color }]}>
-                {icon ? <Image source={icon} style={[styles.icon, { transform: [{ rotate: `${d.location?.headingDeg ?? 0}deg` }] }]} resizeMode="contain" /> : <Ionicons name="car-outline" size={18} color={colors.primary} />}
+              <View style={styles.badge}>
+                {icon ? <Image source={icon} style={styles.icon} resizeMode="contain" /> : <Ionicons name="car-outline" size={18} color={colors.primary} />}
               </View>
               <Text style={styles.name} numberOfLines={1}>
-                {name}
+                {railLabel(name)}
               </Text>
             </PressableScale>
           </View>
@@ -98,8 +99,8 @@ export function EdgeChips({
 
 const styles = themed(() => ({
   slot: { position: "absolute", alignItems: "center" },
-  press: { alignItems: "center", gap: 2 },
-  badge: { width: SIZE, height: SIZE, borderRadius: SIZE / 2, borderWidth: 3, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", overflow: "hidden", ...elevation.md },
-  icon: { width: 17, height: 27 },
-  name: { maxWidth: 78, paddingHorizontal: 6, borderRadius: 8, overflow: "hidden", backgroundColor: colors.background, fontSize: 10, lineHeight: 14, fontWeight: "700", color: colors.foreground }
+  press: { flexDirection: "row", alignItems: "center", paddingRight: 5, borderWidth: 1, borderRadius: 16, ...elevation.sm },
+  badge: { width: SIZE, height: SIZE, alignItems: "center", justifyContent: "center" },
+  icon: { width: 30, height: 30 },
+  name: { maxWidth: 46, fontSize: 11, lineHeight: 14, fontWeight: "700", color: colors.foreground }
 }));

@@ -6,9 +6,9 @@ import { themed } from "@/theme";
 const GLOBE = require("../../assets/globe.png");
 
 /** Shortest time the Earth stays up, so the opening never flickers past. */
-const MIN_SHOW_MS = 1600;
+const MIN_SHOW_MS = 320;
 /** If the fleet still isn't known after this, open the map anyway. */
-const GIVE_UP_MS = 9000;
+const GIVE_UP_MS = 2000;
 
 /** A fixed scatter of stars (same every time, so nothing jumps between renders). */
 function stars(width: number, height: number) {
@@ -41,7 +41,7 @@ export function GlobeIntro({ ready, count, onDive, onDone }: { ready: boolean; c
 
   useEffect(() => {
     if (reduce !== false) return;
-    Animated.timing(appear, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(appear, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(breathe, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
@@ -59,7 +59,7 @@ export function GlobeIntro({ ready, count, onDive, onDone }: { ready: boolean; c
       diving.current = true;
       onDive();
       if (reduce) return onDone();
-      Animated.timing(dive, { toValue: 1, duration: 1100, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => onDone());
+      Animated.timing(dive, { toValue: 1, duration: 550, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => onDone());
     };
     if (!ready) {
       const t = setTimeout(go, GIVE_UP_MS);

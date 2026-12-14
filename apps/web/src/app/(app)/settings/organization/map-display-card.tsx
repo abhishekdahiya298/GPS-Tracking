@@ -14,11 +14,8 @@ import { refreshCompanyIcons } from "@/lib/map-icons";
 import type { OrgMapPrefs } from "@/lib/org-map-prefs";
 
 const STYLES: { value: OrgMapPrefs["iconStyle"]; label: string; hint: string }[] = [
-  { value: "photo", label: "3D photo", hint: "Recommended" },
-  { value: "pin", label: "3D pin", hint: "Classic" },
-  { value: "circle", label: "Circle", hint: "Compact" },
-  { value: "square", label: "Square", hint: "Compact" },
-  { value: "top", label: "Top view", hint: "Turns with road" }
+  { value: "photo", label: "Photo", hint: "Recommended" },
+  { value: "top", label: "Live 3D", hint: "Turns with road" }
 ];
 
 const TOGGLES: { key: "labels" | "nearby" | "cluster" | "zones"; label: string; hint: string }[] = [
@@ -48,9 +45,9 @@ export function MapDisplayCard({ initial }: { initial: OrgMapPrefs }) {
         </div>
       </CardHeader>
       <CardContent className="grid gap-5">
-        <div role="radiogroup" aria-label="Vehicle icon style" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        <div role="radiogroup" aria-label="Vehicle icon style" className="grid grid-cols-2 gap-2">
           {STYLES.map((s) => {
-            const on = v.iconStyle === s.value;
+            const on = (v.iconStyle === "top" ? "top" : "photo") === s.value;
             return (
               <button
                 key={s.value}

@@ -11,9 +11,9 @@ import { displayName, fleetState, STATE_META, type FleetDevice } from "../fleet/
 import { colors, elevation, ink, radius, softTint, space, themed } from "../theme";
 import { railLabel, railName, railOrder } from "./railModel";
 
-export const RAIL_WIDTH = 64;
+export const RAIL_WIDTH = 56;
 /** Every item is the same height so a long fleet scrolls without measuring (2,000 trucks stay smooth). */
-const ITEM_H = 84;
+const ITEM_H = 71;
 const GAP = 4;
 const STRIDE = ITEM_H + GAP;
 
@@ -30,7 +30,7 @@ const RailItem = memo(function RailItem({ device, on, state, onPick }: { device:
       accessibilityState={{ selected: on }}
       accessibilityLabel={`${name}, ${meta.label}`}
     >
-      <VehiclePicture type={device.vehicle?.type} state={state} width={48} height={34} />
+      <VehiclePicture type={device.vehicle?.type} state={state} width={39} height={26} />
       <Text style={[styles.label, { color: ink(meta.color) }]} numberOfLines={1}>{railLabel(name)}</Text>
       {sub ? <Text style={styles.name} numberOfLines={2}>{sub}</Text> : null}
     </PressableScale>
@@ -76,8 +76,8 @@ const Separator = () => <View style={{ height: GAP }} />;
 const styles = themed(() => ({
   rail: { position: "absolute", left: space.sm, width: RAIL_WIDTH, backgroundColor: colors.background, borderRadius: radius.xl + 2, ...elevation.md, overflow: "hidden" },
   content: { paddingVertical: 5, alignItems: "center" },
-  item: { width: RAIL_WIDTH - 8, height: ITEM_H, alignItems: "center", gap: 1, paddingTop: 4, paddingBottom: 5, paddingHorizontal: 2, borderRadius: radius.lg, borderWidth: 2, borderColor: "transparent" },
+  item: { width: RAIL_WIDTH - 8, height: ITEM_H, alignItems: "center", gap: 1, paddingTop: 2, paddingBottom: 2, paddingHorizontal: 2, borderRadius: radius.lg, borderWidth: 2, borderColor: "transparent" },
   itemOn: { borderColor: colors.primary },
-  label: { fontSize: 13, fontWeight: "800", marginTop: 2 },
+  label: { fontSize: 12, fontWeight: "800", marginTop: 0 },
   name: { fontSize: 9.5, lineHeight: 11, fontWeight: "600", color: colors.foreground, textAlign: "center" }
 }));

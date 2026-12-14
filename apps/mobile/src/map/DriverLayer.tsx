@@ -30,13 +30,13 @@ const PinFace = memo(function PinFace({ pin, selected }: { pin: DriverPin; selec
   const ring = TONES[pin.tone].color;
   const box = selected ? PIN + 8 : PIN;
   return (
-    <View style={styles.pin} accessible accessibilityLabel={`${pin.name}, ${pin.label}`}>
+    <View style={styles.pin} accessible accessibilityLabel={[pin.name, pin.truck, pin.label].filter(Boolean).join(", ")}>
       <View style={[styles.pinRing, { width: box + 6, height: box + 6, borderRadius: (box + 6) / 2 }, selected && { backgroundColor: ring }]}>
         <Avatar name={pin.name} photo={photoOf(pin)} size={box} ring={ring} />
       </View>
       <View style={[styles.pinTag, selected && { backgroundColor: colors.primary }]}>
         <Text style={[styles.pinName, selected && { color: colors.primaryForeground }]} numberOfLines={1}>
-          {pin.first}
+          {pin.first}{pin.truck ? " · " + pin.truck : ""}
         </Text>
       </View>
     </View>
@@ -137,11 +137,12 @@ type RailDriver = { d: DriverItem; key: string; tone: DriverPin["tone"]; label: 
 const RailItem = memo(function RailItem({ item, on, onPick }: { item: RailDriver; on: boolean; onPick: (id: string) => void }) {
   const t = toneColors(item.tone);
   return (
-    <PressableScale onPress={() => onPick(item.d.id)} scaleTo={0.92} style={[styles.railItem, { backgroundColor: t.bg }, on && styles.railOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${item.d.name}, ${item.label}`}>
-      <Avatar name={item.d.name} photo={photoOf(item.d)} size={40} ring={TONES[item.tone].color} />
+    <PressableScale onPress={() => onPick(item.d.id)} scaleTo={0.92} style={[styles.railItem, { backgroundColor: t.bg }, on && styles.railOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={[item.d.name, item.d.vehicle?.name, item.label].filter(Boolean).join(", ")}>
+      <Avatar name={item.d.name} photo={photoOf(item.d)} size={32} ring={TONES[item.tone].color} />
       <Text style={[styles.railName, { color: t.fg }]} numberOfLines={1}>
         {firstName(item.d.name)}
       </Text>
+      {item.d.vehicle?.name ? <Text style={styles.truckName} numberOfLines={1} ellipsizeMode="middle">{item.d.vehicle.name}</Text> : null}
     </PressableScale>
   );
 });
@@ -264,7 +265,7 @@ export function DriverListSheet({ visible, drivers, filter, onFilter, now, fmtSp
 const styles = themed(() => ({
   pin: { alignItems: "center" },
   pinRing: { alignItems: "center", justifyContent: "center", backgroundColor: "#ffffff", ...elevation.md },
-  pinTag: { marginTop: 2, maxWidth: 96, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 7, backgroundColor: colors.background, ...elevation.sm },
+  pinTag: { marginTop: 2, maxWidth: 156, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 7, backgroundColor: colors.background, ...elevation.sm },
   pinName: { fontSize: 11, lineHeight: 14, fontWeight: "700", color: colors.foreground },
   group: { minWidth: 36, height: 36, paddingHorizontal: 8, borderRadius: 18, borderWidth: 3, borderColor: "#ffffff", backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", ...elevation.md },
   groupText: { fontSize: 13, fontWeight: "800", color: "#ffffff", fontVariant: ["tabular-nums"] },
@@ -272,6 +273,7 @@ const styles = themed(() => ({
   railContent: { paddingVertical: 5, alignItems: "center" },
   railItem: { width: DRIVER_RAIL_WIDTH - 8, height: ITEM_H, alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 2, borderRadius: radius.lg, borderWidth: 2, borderColor: "transparent" },
   railOn: { borderColor: colors.primary },
+  truckName: { color: colors.mutedForeground, fontSize: 10, maxWidth: DRIVER_RAIL_WIDTH - 10 },
   railName: { fontSize: 11, lineHeight: 14, fontWeight: "700", maxWidth: DRIVER_RAIL_WIDTH - 12 },
   listRow: { flexDirection: "row", alignItems: "center", gap: space.md, height: DRIVER_ROW_H, paddingHorizontal: space.lg },
   pressed: { opacity: 0.6 },

@@ -2,9 +2,10 @@ import { Camera, GeoJSONSource, Images, Layer, Map, type CameraRef } from "@mapl
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Image, StyleSheet, View } from "react-native";
 import MapView, { Marker } from "react-native-maps";
-import type { FleetDevice } from "@/fleet/model";
+import { isTracker, type FleetDevice } from "@/fleet/model";
 import { colors, isDark } from "@/theme";
 import { useIconPrefs } from "./iconPrefs";
+import { fleetFrames, liveFrame } from "./liveFrames";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, boundsOf, iconPrefix, styleUrl, toFeatures } from "./model";
 import { useMapEngine, useNativeProvider } from "./mapEngine";
 import { MAP_ICONS, iconImages } from "./sprites";
@@ -14,8 +15,9 @@ import { MAP_ICONS, iconImages } from "./sprites";
  * A small, still map of the real fleet for the Overview card: the same 3D pins as the Live Map,
  * framed on every vehicle. It doesn't move under a finger; tapping the card opens the Live Map.
  */
-export const MiniFleetMap = memo(function MiniFleetMap({ devices, focus }: { devices: FleetDevice[]; focus?: [number, number] | null }) {
+export const MiniFleetMap = memo(function MiniFleetMap({ devices: allDevices, focus }: { devices: FleetDevice[]; focus?: [number, number] | null }) {
   const engine = useMapEngine();
+  const devices = useMemo(() => allDevices.filter(isTracker), [allDevices]);
   // Until the map has drawn, a plain panel in the card's colour covers it (never a white flash
   // or a half-drawn map); it fades the moment the map is placed on the fleet.
   const [drawn, setDrawn] = useState(false);
@@ -36,12 +38,20 @@ export const MiniFleetMap = memo(function MiniFleetMap({ devices, focus }: { dev
   );
 });
 
+function miniFeatures(devices: FleetDevice[], prefs: ReturnType<typeof useIconPrefs>) {
+  const data = toFeatures(devices, undefined, undefined, undefined, prefs);
+  if (prefs.style === "top") {
+    for (const { properties: p } of data.features) Object.assign(p, liveFrame(p.body, p.rot, 0));
+  }
+  return data;
+}
+
 /** The phone's own map (Apple Maps on iPhone): loads at once from the system's map cache. */
 function NativeMini({ devices, focus, onDrawn }: { devices: FleetDevice[]; focus?: [number, number] | null; onDrawn: () => void }) {
   const map = useRef<MapView>(null);
   const provider = useNativeProvider();
   const prefs = useIconPrefs();
-  const data = useMemo(() => toFeatures(devices, undefined, undefined, undefined, prefs), [devices, prefs]);
+  const data = useMemo(() => miniFeatures(devices, prefs), [devices, prefs]);
   const bounds = useMemo(() => boundsOf(devices), [devices]);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -76,7 +86,7 @@ function NativeMini({ devices, focus, onDrawn }: { devices: FleetDevice[]; focus
     >
       {(data.features as GeoJSON.Feature<GeoJSON.Point, { deviceId: string; pin: string; rot?: number }>[]).map((f) => (
         <Marker key={f.properties.deviceId} coordinate={{ latitude: f.geometry.coordinates[1]!, longitude: f.geometry.coordinates[0]! }} anchor={{ x: 0.5, y: top ? 0.5 : 1 }} centerOffset={{ x: 0, y: top ? 0 : -17 }} tracksViewChanges={false}>
-          {MAP_ICONS[f.properties.pin] ? <Image source={MAP_ICONS[f.properties.pin]!} style={[top ? { width: 22, height: 35 } : { width: 28, height: 35 }, top ? { transform: [{ rotate: `${f.properties.rot ?? 0}deg` }] } : null]} resizeMode="contain" /> : null}
+          {(top ? fleetFrames : MAP_ICONS)[f.properties.pin] ? <Image source={(top ? fleetFrames : MAP_ICONS)[f.properties.pin]!} style={[top ? { width: 38, height: 38 } : { width: 28, height: 35 }, top ? { transform: [{ rotate: `${f.properties.rot ?? 0}deg` }] } : null]} resizeMode="contain" /> : null}
         </Marker>
       ))}
     </MapView>
@@ -88,8 +98,8 @@ function OsmMini({ devices, focus, onDrawn }: { devices: FleetDevice[]; focus?: 
   const camera = useRef<CameraRef>(null);
   const [ready, setReady] = useState(false);
   const prefs = useIconPrefs();
-  const images = useMemo(() => iconImages(iconPrefix(prefs)), [prefs]);
-  const data = useMemo(() => toFeatures(devices, undefined, undefined, undefined, prefs), [devices, prefs]);
+  const images = useMemo(() => prefs.style === "top" ? fleetFrames : iconImages(iconPrefix(prefs)), [prefs]);
+  const data = useMemo(() => miniFeatures(devices, prefs), [devices, prefs]);
   const bounds = useMemo(() => boundsOf(devices), [devices]);
 
   useEffect(() => {
@@ -121,7 +131,7 @@ function OsmMini({ devices, focus, onDrawn }: { devices: FleetDevice[]; focus?: 
         <Layer
           id="mini-pins"
           type="symbol"
-          layout={{ "icon-image": ["get", "pin"], "icon-size": 0.29, "icon-anchor": prefs.style === "pin" || prefs.style === "photo" ? "bottom" : "center", "icon-rotate": prefs.style === "top" ? ["get", "rot"] : 0, "icon-rotation-alignment": prefs.style === "top" ? "map" : "viewport", "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": ["case", ["==", ["get", "state"], "moving"], 2, 1] }}
+          layout={{ "icon-image": ["get", "pin"], "icon-size": prefs.style === "top" ? 0.23 : 0.29, "icon-anchor": prefs.style === "pin" || prefs.style === "photo" ? "bottom" : "center", "icon-rotate": prefs.style === "top" ? ["get", "rot"] : 0, "icon-rotation-alignment": prefs.style === "top" ? "map" : "viewport", "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": ["case", ["==", ["get", "state"], "moving"], 2, 1] }}
         />
       </GeoJSONSource>
     </Map>

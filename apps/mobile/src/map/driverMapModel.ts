@@ -15,6 +15,7 @@ export interface DriverPin {
   name: string;
   /** Under the pin and on the rail: the first name. */
   first: string;
+  truck?: string;
   lat: number;
   lng: number;
   /** driving, stopped, no_signal, location_off, signed_out, no_app, pending. */
@@ -39,7 +40,7 @@ export function driverPins(drivers: readonly DriverItem[], now: number, fmtSpeed
   for (const d of drivers) {
     if (!d.where || !usable(d.where.latitude, d.where.longitude)) continue;
     const st = driverState(d, now, fmtSpeed);
-    out.push({ id: d.id, name: d.name, first: firstName(d.name), lat: d.where.latitude, lng: d.where.longitude, key: st.key, tone: st.tone, label: st.label, photoVersion: d.photoVersion ?? null });
+    out.push({ id: d.id, name: d.name, first: firstName(d.name), truck: d.vehicle?.name || undefined, lat: d.where.latitude, lng: d.where.longitude, key: st.key, tone: st.tone, label: st.label, photoVersion: d.photoVersion ?? null });
   }
   return out;
 }
