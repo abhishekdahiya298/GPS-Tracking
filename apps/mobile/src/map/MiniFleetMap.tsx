@@ -5,7 +5,7 @@ import MapView, { Marker } from "react-native-maps";
 import { isTracker, type FleetDevice } from "@/fleet/model";
 import { colors, isDark } from "@/theme";
 import { useIconPrefs } from "./iconPrefs";
-import { fleetFrames, liveFrame } from "./liveFrames";
+import { fleetFrames, framesInUse, liveFrame } from "./liveFrames";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, boundsOf, iconPrefix, styleUrl, toFeatures } from "./model";
 import { useMapEngine, useNativeProvider } from "./mapEngine";
 import { MAP_ICONS, iconImages } from "./sprites";
@@ -41,7 +41,7 @@ export const MiniFleetMap = memo(function MiniFleetMap({ devices: allDevices, fo
 function miniFeatures(devices: FleetDevice[], prefs: ReturnType<typeof useIconPrefs>) {
   const data = toFeatures(devices, undefined, undefined, undefined, prefs);
   if (prefs.style === "top") {
-    for (const { properties: p } of data.features) Object.assign(p, liveFrame(p.body, p.rot, 0));
+    for (const { properties: p } of data.features) Object.assign(p, liveFrame(p.body, p.rot, 0, p.state));
   }
   return data;
 }
@@ -98,8 +98,9 @@ function OsmMini({ devices, focus, onDrawn }: { devices: FleetDevice[]; focus?: 
   const camera = useRef<CameraRef>(null);
   const [ready, setReady] = useState(false);
   const prefs = useIconPrefs();
-  const images = useMemo(() => prefs.style === "top" ? fleetFrames : iconImages(iconPrefix(prefs)), [prefs]);
   const data = useMemo(() => miniFeatures(devices, prefs), [devices, prefs]);
+  const pinsKey = prefs.style === "top" ? [...new Set(data.features.map((f) => f.properties.pin))].sort().join("|") : "";
+  const images = useMemo(() => (prefs.style === "top" ? framesInUse(fleetFrames, pinsKey.split("|")) : iconImages(iconPrefix(prefs))), [prefs, pinsKey]);
   const bounds = useMemo(() => boundsOf(devices), [devices]);
 
   useEffect(() => {
