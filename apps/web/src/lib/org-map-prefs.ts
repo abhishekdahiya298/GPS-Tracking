@@ -29,3 +29,14 @@ export function parseOrgMapPrefs(raw: unknown): OrgMapPrefs {
   const r = OrgMapPrefsSchema.safeParse({ ...DEFAULT_ORG_MAP_PREFS, ...(raw && typeof raw === "object" ? raw : {}) });
   return r.success ? r.data : DEFAULT_ORG_MAP_PREFS;
 }
+
+/** Whether the company itself picked how vehicles are drawn; if not, the platform default applies. */
+export function hasOwnMapIcons(raw: unknown): boolean {
+  return !!raw && typeof raw === "object" && (ORG_ICON_STYLES as readonly string[]).includes((raw as { iconStyle?: unknown }).iconStyle as string);
+}
+
+/** The icons a company's maps start with: its own choice, else the platform default. Old badge styles count as Photo. */
+export function startingIcons(raw: unknown, platform: { iconStyle: string; iconColor: string }): { iconStyle: string; iconColor: string } {
+  const pick = hasOwnMapIcons(raw) ? parseOrgMapPrefs(raw) : platform;
+  return { iconStyle: pick.iconStyle === "top" ? "top" : "photo", iconColor: pick.iconColor };
+}
