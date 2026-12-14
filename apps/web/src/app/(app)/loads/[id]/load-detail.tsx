@@ -7,7 +7,8 @@ import type { TimeFormat } from "@rio-gps/core/timezones";
 import { CancelLoadDialog } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
 import { formatLoadDistance, isLoadEnded } from "@rio-gps/core/loads";
-import { AlertTriangle, Archive, ArchiveRestore, CalendarClock, CheckCircle2, Clock, Hash, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, XCircle } from "lucide-react";
+import { Milestone, AlertTriangle, Archive, ArchiveRestore, CalendarClock, CheckCircle2, Clock, Hash, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, XCircle } from "lucide-react";
+import { LOAD_MANUAL_STAGE_LABEL, manualStagesFor, type LoadManualStage } from "@rio-gps/core/loads";
 import { EndedLoadDialog } from "./ended-load-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
@@ -115,6 +116,15 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
     }
   }
 
+  async function setStage(stage: LoadManualStage) {
+    try {
+      setLoad(await api<LoadDetailDto>(`/api/loads/${load.id}/status`, { method: "POST", json: { action: "stage", stage } }));
+      toast.success(`Status set to ${LOAD_MANUAL_STAGE_LABEL[stage]}. Tracking carries on from here.`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
   async function newDriverLink(send: boolean) {
     setBusy(true);
     try {
@@ -194,6 +204,13 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
         <DropdownMenuContent>
           {!ended && (
             <>
+              {/* When the tracker or phone missed a stop: the dispatcher says where the load really is. */}
+              {manualStagesFor(load.status).map((stage) => (
+                <DropdownMenuItem key={stage} onSelect={() => void setStage(stage)}>
+                  <Milestone className="size-4" aria-hidden="true" /> Set status: {LOAD_MANUAL_STAGE_LABEL[stage]}
+                </DropdownMenuItem>
+              ))}
+              {manualStagesFor(load.status).length > 0 && <DropdownMenuSeparator />}
               <DropdownMenuItem onSelect={() => setConfirm("delivered")}>
                 <CheckCircle2 className="size-4" aria-hidden="true" /> Mark delivered
               </DropdownMenuItem>

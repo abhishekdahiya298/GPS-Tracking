@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, canArchiveLoad, canDeleteLoad, endedLoadLockedFields, fcfsWindowProblem, isLoadDriverPhone, loadDriverPhones, stopDeadline, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
+import { manualStage, manualStagesFor, advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, canArchiveLoad, canDeleteLoad, endedLoadLockedFields, fcfsWindowProblem, isLoadDriverPhone, loadDriverPhones, stopDeadline, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -378,5 +378,43 @@ describe("finished loads", () => {
     expect(canDeleteLoad({ status: "cancelled", acceptedAt: "2026-12-01T00:00:00Z", hasPosition: false })).toBe(false);
     expect(canDeleteLoad({ status: "delivered", acceptedAt: null, hasPosition: false })).toBe(false);
     expect(canDeleteLoad({ status: "tracking", acceptedAt: null, hasPosition: true })).toBe(false);
+  });
+});
+
+describe("load stage set by hand", () => {
+  it("offers the other stages only while the load is under way", () => {
+    expect(manualStagesFor("tracking")).toEqual(["at_pickup", "in_transit", "at_delivery"]);
+    expect(manualStagesFor("in_transit")).toEqual(["tracking", "at_pickup", "at_delivery"]);
+    expect(manualStagesFor("invited")).toEqual([]);
+    expect(manualStagesFor("delivered")).toEqual([]);
+    expect(manualStagesFor("cancelled")).toEqual([]);
+  });
+
+  it("a load stuck on 'heading to pickup' becomes in transit to the delivery", () => {
+    expect(manualStage("tracking", 0, 2, "in_transit")).toEqual({ status: "in_transit", index: 1, events: ["departed_pickup"] });
+    expect(manualStage("at_pickup", 0, 2, "in_transit")).toEqual({ status: "in_transit", index: 1, events: ["departed_pickup"] });
+  });
+
+  it("keeps the stop already reached on a multi-stop route", () => {
+    expect(manualStage("at_delivery", 2, 4, "in_transit")).toEqual({ status: "in_transit", index: 2, events: [] });
+    expect(manualStage("tracking", 0, 4, "in_transit")).toEqual({ status: "in_transit", index: 1, events: ["departed_pickup"] });
+    expect(manualStage("tracking", 0, 4, "at_delivery")).toEqual({ status: "at_delivery", index: 3, events: ["arrived_delivery"] });
+  });
+
+  it("goes back to the pickup, and refuses ended, unaccepted or unchanged loads", () => {
+    expect(manualStage("in_transit", 1, 2, "tracking")).toEqual({ status: "tracking", index: 0, events: [] });
+    expect(manualStage("in_transit", 1, 2, "at_pickup")).toEqual({ status: "at_pickup", index: 0, events: ["arrived_pickup"] });
+    expect(manualStage("delivered", 1, 2, "in_transit")).toBeNull();
+    expect(manualStage("invited", 0, 2, "in_transit")).toBeNull();
+    expect(manualStage("in_transit", 1, 2, "in_transit")).toBeNull();
+  });
+
+  it("later positions carry on from the stage set by hand", () => {
+    const pickup = { latitude: 34.05, longitude: -117.6, radiusM: 500 };
+    const delivery = { latitude: 40.5, longitude: -74.27, radiusM: 500 };
+    const stops = orderedStops(pickup, [], delivery);
+    const set = manualStage("tracking", 0, 2, "in_transit")!;
+    const step = advanceRoute(set.status, set.index, { latitude: 40.5, longitude: -74.27, accuracyM: 10 }, stops);
+    expect(step.status).toBe("at_delivery");
   });
 });

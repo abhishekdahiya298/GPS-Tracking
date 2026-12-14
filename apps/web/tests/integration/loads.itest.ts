@@ -129,6 +129,33 @@ describe("loads: broker side", () => {
     const list = (await (await listGET(req("GET", "/api/loads", "bob"))).json()) as { loads: unknown[] };
     expect(list.loads).toHaveLength(0);
   });
+
+  it("a dispatcher sets the stage by hand when a stop was missed; tracking carries on from it", async () => {
+    const { json } = await create("dispatch", newLoad({ reference: "L-102", driverPhone: "(416) 555-0177" }));
+    const stage = (who: string, to: string) => statusPOST(req("POST", `/api/loads/${json.id}/status`, who, { action: "stage", stage: to }), p(json.id));
+    // Not before the driver accepted, not without a stage, not by a viewer or another company.
+    expect((await stage("dispatch", "in_transit")).status).toBe(400);
+    await getDb().update(schema.loads).set({ status: "tracking", acceptedAt: new Date() }).where(eq(schema.loads.id, json.id));
+    expect((await statusPOST(req("POST", `/api/loads/${json.id}/status`, "dispatch", { action: "stage" }), p(json.id))).status).toBe(400);
+    expect((await stage("viewer", "in_transit")).status).toBe(403);
+    expect((await stage("bob", "in_transit")).status).toBe(404);
+
+    const res = await stage("dispatch", "in_transit");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { status: string }).status).toBe("in_transit");
+    const [row] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, json.id));
+    expect(row).toMatchObject({ status: "in_transit", stopIndex: 1, endedAt: null });
+    const [ev] = await getDb().select().from(schema.loadEvents).where(eq(schema.loadEvents.loadId, json.id)).orderBy(desc(schema.loadEvents.at)).limit(1);
+    expect(ev).toMatchObject({ type: "departed_pickup", detail: { manual: true } });
+    // The same stage again is refused; back to the pickup is allowed.
+    expect((await stage("dispatch", "in_transit")).status).toBe(400);
+    expect((await stage("dispatch", "at_pickup")).status).toBe(200);
+    const [back] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, json.id));
+    expect(back).toMatchObject({ status: "at_pickup", stopIndex: 0 });
+    // Ended loads can't be staged.
+    await statusPOST(req("POST", `/api/loads/${json.id}/status`, "dispatch", { action: "cancel" }), p(json.id));
+    expect((await stage("dispatch", "in_transit")).status).toBe(400);
+  });
 });
 
 describe("loads: driver tracking end to end (driver app)", () => {

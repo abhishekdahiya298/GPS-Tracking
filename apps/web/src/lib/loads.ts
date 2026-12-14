@@ -4,6 +4,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { normalizePhone } from "./phone";
 import { canonicalTimeZone, contextHasModule, isValidTimeZone, type TenantContext } from "@rio-gps/core";
 import {
+  LOAD_MANUAL_STAGES,
+  LOAD_MANUAL_STAGE_LABEL,
+  manualStage,
+  type LoadManualStage,
   LOAD_RADIUS_DEFAULT_M,
   LOAD_RADIUS_MAX_M,
   LOAD_RADIUS_MIN_M,
@@ -181,7 +185,7 @@ export const LoadPatchSchema = LoadFields.extend({
 /** The 409 for a save from a form opened before someone else's save (bugs-edge E-10). */
 export const STALE_LOAD_MESSAGE = "Someone else changed this load — reload to see their changes";
 
-export const LoadActionSchema = z.object({ action: z.enum(["delivered", "cancel", "archive", "restore"]), reason: z.string().trim().max(300).nullish() });
+export const LoadActionSchema = z.object({ action: z.enum(["delivered", "cancel", "archive", "restore", "stage"]), reason: z.string().trim().max(300).nullish(), /** With "stage": the stage set by hand. */ stage: z.enum(LOAD_MANUAL_STAGES).optional() }).refine((v) => v.action !== "stage" || v.stage !== undefined, { message: "Choose a status", path: ["stage"] });
 
 export const LOAD_LIST_FILTERS = ["active", "ended", "all"] as const;
 
@@ -894,6 +898,30 @@ export async function setLoadOutcome(ctx: TenantContext, id: string, action: "de
   await addEvent(ctx.organizationId, id, action === "delivered" ? "delivered" : "cancelled", ctx.userId, now, { manual: true, ...(status === "cancelled" && reason?.trim() ? { reason: reason.trim() } : {}) });
   if (status === "delivered") void import("./paperwork").then((m) => m.maybeSendPacket(ctx.organizationId, id, "delivered"));
   await writeAudit({ action: `load.${status}`, actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, ...meta });
+}
+
+/**
+ * Sets the load's stage by hand (core manualStage) when the tracker or phone missed a stop, so a
+ * load that is really on the road does not stay on "Heading to pickup". Tracking carries on from
+ * the new stage. Not for ended loads or ones the driver has not accepted.
+ */
+export async function setLoadStage(ctx: TenantContext, id: string, stage: LoadManualStage, meta: Meta, now = new Date()): Promise<void> {
+  const row = await loadRow(ctx.organizationId, id);
+  if (isLoadEnded(row.status)) throw new ValidationError("This load has already ended");
+  if (row.status === "invited") throw new ValidationError("The driver has not accepted this load yet");
+  const stopCount = (Array.isArray(row.intermediateStops) ? row.intermediateStops.length : 0) + 2;
+  const next = manualStage(row.status, row.stopIndex ?? 0, stopCount, stage);
+  if (!next) throw new ValidationError(`This load is already ${LOAD_MANUAL_STAGE_LABEL[stage].toLowerCase()}`);
+  // Only if nobody (and no position) changed the status in between.
+  const [updated] = await getDb()
+    .update(schema.loads)
+    .set({ status: next.status, stopIndex: next.index, ...(next.index !== row.stopIndex ? { lateAlertTarget: null } : {}), updatedAt: now })
+    .where(and(eq(schema.loads.id, id), eq(schema.loads.organizationId, ctx.organizationId), eq(schema.loads.status, row.status)))
+    .returning({ id: schema.loads.id });
+  if (!updated) throw new ConflictError("This load just changed. Check its status and try again.");
+  for (const type of next.events) await addEvent(ctx.organizationId, id, type, ctx.userId, now, { manual: true });
+  if (next.events.length === 0) await addEvent(ctx.organizationId, id, "updated", ctx.userId, now, { manual: true, status: next.status });
+  await writeAudit({ action: "load.stage_set", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { from: row.status, to: next.status }, ...meta });
 }
 
 /**
