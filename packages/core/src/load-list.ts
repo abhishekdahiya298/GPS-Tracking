@@ -5,7 +5,7 @@ import { addDays, startOfLocalDay, toWallTime } from "./timezones";
  * to, which loads a "Today" / "This week" view holds, and the sort orders. Pure, so the list
  * reads the same everywhere.
  */
-export const LOAD_CHIPS = ["all", "heading", "pickup", "transit", "atdelivery", "road", "late", "nodriver", "later", "delivered", "cancelled", "paperwork", "archived"] as const;
+export const LOAD_CHIPS = ["all", "heading", "pickup", "transit", "atdelivery", "road", "late", "nodriver", "waiting", "later", "delivered", "cancelled", "paperwork", "archived"] as const;
 export type LoadChip = (typeof LOAD_CHIPS)[number];
 
 export const LOAD_CHIP_WORDS: Record<LoadChip, string> = {
@@ -17,6 +17,7 @@ export const LOAD_CHIP_WORDS: Record<LoadChip, string> = {
   road: "On the road",
   late: "Late",
   nodriver: "Needs a driver",
+  waiting: "Waiting for driver",
   later: "Not started",
   delivered: "Delivered",
   cancelled: "Cancelled",
@@ -63,6 +64,9 @@ export const isOnRoad = (l: Pick<ListLoad, "status" | "startsLater">) => !l.star
 export const needsDriver = (l: Pick<ListLoad, "driverName" | "driverPhone" | "trackingMode">) => !l.driverName && !l.driverPhone && l.trackingMode === "phone";
 const notStarted = (l: ListLoad, now: number) => !!l.startsLater || (l.status === "invited" && !!l.pickup.appointmentAt && Date.parse(l.pickup.appointmentAt) > now);
 
+/** Sent to a driver who has not said yes, with the pickup due (not a load for later). */
+export const isWaitingForDriver = (l: ListLoad, now: number) => l.status === "invited" && !needsDriver(l) && !notStarted(l, now);
+
 /**
  * Every chip a load belongs to. An archived load is only under "Archived" (it left the everyday
  * list); every other load is under "All" plus the chips that describe it.
@@ -78,6 +82,8 @@ export function chipsOf(l: ListLoad, now: number): LoadChip[] {
   if (isOnRoad(l)) out.push("road");
   if (l.late && !ended) out.push("late");
   if (needsDriver(l) && !ended) out.push("nodriver");
+  // Sent to a driver who has not accepted yet, and due by now: before, such a load was under no chip but "All".
+  if (isWaitingForDriver(l, now)) out.push("waiting");
   if (notStarted(l, now)) out.push("later");
   if (l.status === "delivered") out.push("delivered");
   if (l.status === "cancelled" || l.status === "declined") out.push("cancelled");
