@@ -226,6 +226,9 @@ describe("a silent tracker: the driver's phone moves the truck load", () => {
     expect(row!.lastLat).toBeCloseTo(PICKUP.latitude, 4);
     await db.update(schema.loads).set({ status: "cancelled", endedAt: new Date() }).where(eq(schema.loads.id, json.id));
     expect(await updateTruckLoadsFromDriverPhone(phone, [orgA], atPickup(0))).toBe(0);
+  });
+});
+
 describe("the load a driver is on", () => {
   it("is the one under way, not the newest one made for the same truck", async () => {
     const db = getDb();
