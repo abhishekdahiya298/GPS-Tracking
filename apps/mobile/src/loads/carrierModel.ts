@@ -3,6 +3,7 @@
  * the filter chips with counts, the search, the "When" window, and the short lines on each card.
  * No React Native here, so it is unit-tested (carrierModel.test.ts).
  */
+import { isWaitingForDriver } from "@rio-gps/core/load-list";
 import { driverWork } from "@rio-gps/core/loads";
 import { LOAD_SORTS, LOAD_SORT_WORDS, loadInWindow, loadWindow, sortLoads, type LoadSort } from "@rio-gps/core/load-list";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
@@ -126,11 +127,11 @@ export function whereLine(d: Pick<DriverItem, "where" | "app" | "vehicle" | "loa
 
 /* ---------- Loads (F2) ---------- */
 
-export type CarrierLoadFilter = "all" | "heading" | "at_pickup" | "transit" | "at_delivery" | "road" | "late" | "needs_driver" | "later" | "delivered" | "cancelled" | "paperwork" | "archived";
+export type CarrierLoadFilter = "all" | "heading" | "at_pickup" | "transit" | "at_delivery" | "road" | "late" | "needs_driver" | "waiting" | "later" | "delivered" | "cancelled" | "paperwork" | "archived";
 
 const needsDriver = (l: LoadSummary) => !isEnded(l.status) && !l.driverName && !l.vehicle;
 
-function loadMatches(l: LoadSummary, key: CarrierLoadFilter): boolean {
+function loadMatches(l: LoadSummary, key: CarrierLoadFilter, now = Date.now()): boolean {
   // An archived load is only under "Archived" (it left the everyday list).
   if (key === "archived") return !!l.archivedAt;
   if (l.archivedAt) return false;
@@ -151,8 +152,11 @@ function loadMatches(l: LoadSummary, key: CarrierLoadFilter): boolean {
       return !isEnded(l.status) && (l.late ?? Boolean(l.eta?.late));
     case "needs_driver":
       return needsDriver(l);
+    // Sent to a driver who has not said yes: due by now it is "Waiting for driver", due later "Not started" (core load-list, as on the website).
+    case "waiting":
+      return l.status === "invited" && !needsDriver(l) && isWaitingForDriver(l, now);
     case "later":
-      return l.status === "invited" && !needsDriver(l);
+      return l.status === "invited" && !needsDriver(l) && !isWaitingForDriver(l, now);
     case "delivered":
       return l.status === "delivered";
     case "cancelled":
@@ -171,7 +175,8 @@ const LOAD_CHIPS: { key: CarrierLoadFilter; label: string; meaning: Meaning; ton
   { key: "road", label: "On the road", meaning: "in_transit" },
   { key: "late", label: "Late", meaning: "late" },
   { key: "needs_driver", label: "Needs a driver", meaning: "needs_driver" },
-  { key: "later", label: "Starts later", meaning: "starts_later" },
+  { key: "waiting", label: "Waiting for driver", meaning: "starts_later" },
+  { key: "later", label: "Not started", meaning: "starts_later" },
   { key: "delivered", label: "Delivered", meaning: "delivered" },
   { key: "cancelled", label: "Cancelled", meaning: "cancelled" },
   { key: "paperwork", label: "Paperwork missing", meaning: "paperwork_missing" },

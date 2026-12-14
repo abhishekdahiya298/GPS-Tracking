@@ -8,7 +8,7 @@ import { appointmentWords } from "@rio-gps/core/appointments";
  * paperwork. Every action opens as a popup on this screen (quick view, change driver, paperwork,
  * share link, edit, cancel) and closing it leaves the list exactly where it was.
  */
-import { AlarmClock, Archive, CalendarClock, MapPinned, Truck, XCircle, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
+import { Hourglass, AlarmClock, Archive, CalendarClock, MapPinned, Truck, XCircle, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
@@ -53,6 +53,7 @@ const CHIPS: { k: Chip; label: string; icon: LucideIcon; color: string }[] = [
   { k: "road", label: "On the road", icon: Navigation, color: "#15803d" },
   { k: "late", label: "Late", icon: AlarmClock, color: "#b91c1c" },
   { k: "nodriver", label: "Needs a driver", icon: UserX, color: "#b91c1c" },
+  { k: "waiting", label: "Waiting for driver", icon: Hourglass, color: "#b45309" },
   { k: "later", label: "Starts later", icon: CalendarClock, color: "#64748b" },
   { k: "delivered", label: "Delivered", icon: PackageCheck, color: "#15803d" },
   { k: "cancelled", label: "Cancelled", icon: XCircle, color: "#64748b" },

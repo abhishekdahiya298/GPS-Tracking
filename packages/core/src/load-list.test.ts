@@ -111,4 +111,16 @@ describe("sortLoads", () => {
     expect(refs("delivery")).toEqual(["L-9", "L-10", "L-11"]);
   });
   it("most late first", () => expect(refs("late")[0]).toBe("L-9"));
+
+  it("a load the driver has not accepted yet is under Waiting for driver, not lost under All", () => {
+    const now = NOW.getTime();
+    const past = { appointmentAt: new Date(now - 3_600_000).toISOString() };
+    const future = { appointmentAt: new Date(now + 86_400_000).toISOString() };
+    expect(chipsOf(load({ status: "invited", pickup: past }), now)).toContain("waiting");
+    expect(chipsOf(load({ status: "invited", pickup: { appointmentAt: null } }), now)).toContain("waiting");
+    // Due later: "Not started". Nobody to wait for: "Needs a driver". Accepted: its stage.
+    expect(chipsOf(load({ status: "invited", pickup: future }), now)).not.toContain("waiting");
+    expect(chipsOf(load({ status: "invited", driverName: null, driverPhone: null, pickup: past }), now)).not.toContain("waiting");
+    expect(chipsOf(load({ status: "tracking", pickup: past }), now)).not.toContain("waiting");
+  });
 });

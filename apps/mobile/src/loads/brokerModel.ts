@@ -6,6 +6,7 @@
  * Pure (no React Native): unit-tested in brokerModel.test.ts. The window rule is the website's
  * (load-list-core windowStart): active loads always show; finished ones only from the window on.
  */
+import { isWaitingForDriver } from "@rio-gps/core/load-list";
 import { loadInWindow, loadWindow, sortLoads, type LoadSort } from "@rio-gps/core/load-list";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { loadProgress } from "@rio-gps/core/load-progress";
@@ -18,7 +19,7 @@ import { deliveredAt, deliveredVerdict, isEnded, loadLook, missedText, stopTown,
 
 /* ---------- Filter chips (B1) ---------- */
 
-export type BrokerFilter = "all" | "heading" | "pickup" | "transit" | "delivery" | "road" | "late" | "off" | "later" | "done" | "cancelled" | "archived";
+export type BrokerFilter = "all" | "heading" | "pickup" | "transit" | "delivery" | "road" | "late" | "off" | "waiting" | "later" | "done" | "cancelled" | "archived";
 
 export const BROKER_FILTERS: { key: BrokerFilter; label: string; meaning: Meaning }[] = [
   { key: "all", label: "All", meaning: "all" },
@@ -29,6 +30,7 @@ export const BROKER_FILTERS: { key: BrokerFilter; label: string; meaning: Meanin
   { key: "road", label: "On the road", meaning: "in_transit" },
   { key: "late", label: "Late", meaning: "late" },
   { key: "off", label: "Location off", meaning: "location_off" },
+  { key: "waiting", label: "Waiting for driver", meaning: "starts_later" },
   { key: "later", label: "Not started", meaning: "starts_later" },
   { key: "done", label: "Done", meaning: "done" },
   { key: "cancelled", label: "Cancelled", meaning: "cancelled" },
@@ -55,7 +57,8 @@ export function brokerChipsOf(l: LoadSummary, now = Date.now()): BrokerFilter[] 
   // Late wins, like the website (core loadLook): a late load with its location off is under both.
   if (loadLook(l, now) === "late") out.push("late");
   if (locationOff(l)) out.push("off");
-  if (l.status === "invited") out.push("later");
+  // Due by now and the driver has not said yes: "Waiting for driver"; due later: "Not started" (core load-list).
+  if (l.status === "invited") out.push(isWaitingForDriver(l, now) ? "waiting" : "later");
   return out;
 }
 
