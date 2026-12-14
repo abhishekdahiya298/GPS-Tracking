@@ -1,5 +1,9 @@
 # 09. Open items and backlog (as of 2026-12-03)
 
+## Mobile Live 3D settings
+- Keep the glow layer mounted so changing icon style preserves MapLibre layer IDs. Check switching to Live 3D and back while the live map is mounted.
+
+
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
 ## Phone app: "stopped sharing" reminder · 2026-12-09 (PR #143, merged 2026-12-11; in store build 3.1.0)

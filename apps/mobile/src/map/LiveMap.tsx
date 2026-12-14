@@ -26,7 +26,7 @@ import { NativeLiveMap, type CameraLike, type NativeMapType } from "./NativeLive
 import { RAIL_WIDTH, VehicleRail } from "./VehicleRail";
 import { useIconPrefs } from "./iconPrefs";
 import { useAddress } from "./useAddress";
-import { iconPrefix } from "./model";
+import { iconPrefix, vehicleGlow } from "./model";
 import { pillDetail, sheetStops, updatedLine } from "./cardModel";
 import { useTodayDistance } from "./useTodayDistance";
 import { displayPhone } from "@rio-gps/core/phone";
@@ -564,9 +564,7 @@ export default function LiveMap() {
             filter={NOT_CLUSTER}
             paint={{ "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 5, DOT_ZOOM, 7], "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 }}
           />
-          {prefs.style === "top" ? (
-            <Layer id="vehicle-glow" type="circle" minzoom={DOT_ZOOM} filter={NOT_CLUSTER} paint={{ "circle-radius": ["interpolate", ["linear"], ["zoom"], DOT_ZOOM, 14, 12, 22, 16, 28], "circle-color": ["get", "color"], "circle-opacity": 0.16, "circle-blur": 0.5 }} />
-          ) : null}
+          <Layer {...vehicleGlow(prefs.style)} minzoom={DOT_ZOOM} filter={NOT_CLUSTER} paint={{ "circle-radius": ["interpolate", ["linear"], ["zoom"], DOT_ZOOM, 14, 12, 22, 16, 28], "circle-color": ["get", "color"], "circle-opacity": 0.16, "circle-blur": 0.5 }} />
           <Layer
             id="vehicle-pictures"
             type="symbol"

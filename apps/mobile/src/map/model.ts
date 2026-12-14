@@ -29,6 +29,11 @@ const spriteState = (s: FleetState): "moving" | "idle" | "stopped" | "offline" =
 export const spriteName = (type: string | null | undefined, state: FleetState): string => `veh-${shapeOf(type)}-${spriteState(state)}`;
 /** How vehicles are drawn on the map: "top" is Live 3D (the vehicle from above, in its status colour, turned to its heading); or a 3D pin, a round or a square badge. */
 export type IconStyle = "photo" | "pin" | "circle" | "square" | "top";
+/** MapLibre freezes layer IDs at mount. Keep the glow in the same slot across style changes. */
+export function vehicleGlow(style: IconStyle) {
+  return { id: "vehicle-glow", type: "circle", layout: { visibility: style === "top" ? "visible" : "none" } } as const;
+}
+
 /** Badge colour: the vehicle's status (default) or its type. The status badge always shows the status. */
 export type IconColor = "status" | "type";
 export interface IconPrefs { style: IconStyle; color: IconColor }

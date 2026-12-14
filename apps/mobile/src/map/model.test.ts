@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FleetDevice } from "../fleet/model";
-import { hitchedTrailers, AREA_ZOOM, FOCUS_ZOOM, MAP_STYLES, focusZoom, TRAIL_POINTS, bearing, boundsOf, distanceKm, isMapStyleId, lerpLngLat, nextTrails, iconName, iconPrefix, positionOf, readTap, shapeOf, shouldAnimate, spriteName, styleUrl, toFeatures, trailFeatures, zoneFeatures, type Zone } from "./model";
+import { vehicleGlow, hitchedTrailers, AREA_ZOOM, FOCUS_ZOOM, MAP_STYLES, focusZoom, TRAIL_POINTS, bearing, boundsOf, distanceKm, isMapStyleId, lerpLngLat, nextTrails, iconName, iconPrefix, positionOf, readTap, shapeOf, shouldAnimate, spriteName, styleUrl, toFeatures, trailFeatures, zoneFeatures, type Zone } from "./model";
 
 // Fixture positions are recorded at 2026-10-09T12:00Z; status depends on how old a fix is, so pin "now".
 beforeAll(() => {
@@ -219,4 +219,12 @@ describe("tractor and towed trailer", () => {
     const open = toFeatures([tractor, trailer], undefined, undefined, undefined, top, "R");
     expect(open.features.map((f) => [f.properties.deviceId, f.properties.pin])).toEqual([["T", "top-tractor-moving"], ["R", "top-trailer-moving"]]);
   });
+});
+
+it("keeps the same glow layer when switching into and out of Live 3D", () => {
+  for (const style of ["photo", "pin", "circle", "square"] as const) {
+    const layers = [vehicleGlow(style), vehicleGlow("top"), vehicleGlow(style)];
+    expect(layers.map(layer => layer.id)).toEqual(["vehicle-glow", "vehicle-glow", "vehicle-glow"]);
+    expect(layers.map(layer => layer.layout.visibility)).toEqual(["none", "visible", "none"]);
+  }
 });
