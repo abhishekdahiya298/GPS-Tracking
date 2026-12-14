@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { vehicleLiveState } from "@rio-gps/core/vehicle-status";
-import { turnHeading, edgeRows, isVehicleTracker, bearing, catchUp, compass, csvSafe, GLIDE_MIN_MS, glideMs, hasStaleFix, iconName, iconNames, indexAtTime, isPowerCut, lerpLngLat, lineLngLat, mapState, noTruckPower, quickRange, shouldAnimate, stateBucket, timeline, trackStats } from "./fleet-model";
+import { replayHeading, turnHeading, edgeRows, isVehicleTracker, bearing, catchUp, compass, csvSafe, GLIDE_MIN_MS, glideMs, hasStaleFix, iconName, iconNames, indexAtTime, isPowerCut, lerpLngLat, lineLngLat, mapState, noTruckPower, quickRange, shouldAnimate, stateBucket, timeline, trackStats } from "./fleet-model";
 
 const now = Date.parse("2026-09-25T12:00:00Z");
 const loc = (speedKph: number | null, ignition: boolean | null = null) => ({ latitude: 0, longitude: 0, speedKph, headingDeg: 0, altitudeM: null, ignition, motion: null, recordedAt: "2026-09-25T11:59:00Z", receivedAt: "2026-09-25T11:59:00Z" });
@@ -216,5 +216,18 @@ describe("state-aware map status", () => {
     expect(isPowerCut({ powerV: 12.6, vehicle: { type: "truck" } })).toBe(false);
     expect(isPowerCut({ powerV: 0.2, vehicle: { type: "trailer" } })).toBe(false);
     expect(isPowerCut({ powerV: null, vehicle: { type: "truck" } })).toBe(false);
+  });
+});
+
+describe("trip replay direction", () => {
+  const fix = (longitude: number, headingDeg: number | null = null) => ({ latitude: 0, longitude, headingDeg });
+  it("respects a northbound GPS heading", () => {
+    expect(replayHeading([fix(1, 0), fix(2)], 0)).toBe(0);
+  });
+  it("skips parked fixes and retains the route direction at the end", () => {
+    const points = [fix(1), fix(0.999999), fix(2), fix(2)];
+    expect(replayHeading(points, 0)).toBeCloseTo(90);
+    expect(replayHeading(points, 3)).toBeCloseTo(90);
+    expect(replayHeading([fix(1)], 0)).toBe(0);
   });
 });

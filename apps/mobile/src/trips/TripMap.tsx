@@ -1,20 +1,18 @@
 import { Camera, GeoJSONSource, Images, Layer, Map, type CameraRef } from "@maplibre/maplibre-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { colors, isDark, themed } from "@/theme";
-import { bearing, styleUrl } from "@/map/model";
-import { iconImages } from "@/map/sprites";
-import { trackBounds, trackStops, type Track } from "./model";
-
-/** Top-down vehicle pictures only: the replay vehicle turns with the road. */
-const TOP_IMAGES = iconImages("top-");
+import { bearing, type liveKind, styleUrl } from "@/map/model";
+import { replayImages } from "./replayImages";
+import { replayFrame, trackBounds, trackStops, type Track } from "./model";
 
 /**
  * The route of one trip: the part already driven in blue, the rest in grey, A and B at the ends,
  * and the vehicle (seen from above, turned to its direction of travel) at the playhead.
  * Native code: never loaded in Expo Go.
  */
-export default function TripMap({ track, at, index = 0, kind = "truck" }: { track: Track; at: [number, number]; index?: number; kind?: "truck" | "trailer" }) {
+export default function TripMap({ track, at, index = 0, kind = "truck" }: { track: Track; at: [number, number]; index?: number; kind?: ReturnType<typeof liveKind> }) {
   const camera = useRef<CameraRef>(null);
+  const [mapBearing, setMapBearing] = useState(0);
   const [ready, setReady] = useState(false);
   const bounds = useMemo(() => trackBounds(track), [track]);
 
@@ -43,16 +41,17 @@ export default function TripMap({ track, at, index = 0, kind = "truck" }: { trac
     return 0;
   }, [track, index, at]);
   const driven = useMemo<GeoJSON.Feature<GeoJSON.LineString>>(() => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [...track.at.slice(0, index + 1), at] } }), [track, index, at]);
-  const marker = useMemo<GeoJSON.Feature<GeoJSON.Point>>(() => ({ type: "Feature", properties: { rot: heading }, geometry: { type: "Point", coordinates: at } }), [at, heading]);
+  const frame = replayFrame(heading, mapBearing);
+  const marker = useMemo<GeoJSON.Feature<GeoJSON.Point>>(() => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: at } }), [at]);
 
   useEffect(() => {
     if (ready) camera.current?.fitBounds(bounds, { padding: { top: 50, right: 50, bottom: 50, left: 50 }, duration: 0 });
   }, [ready, bounds]);
 
   return (
-    <Map style={styles.map} mapStyle={styleUrl(isDark ? "dark" : "streets")} logo={false} touchPitch={false} onDidFinishLoadingMap={() => setReady(true)}>
+    <Map style={styles.map} mapStyle={styleUrl(isDark ? "dark" : "streets")} logo={false} touchPitch={false} onRegionIsChanging={event => setMapBearing(event.nativeEvent.bearing)} onRegionDidChange={event => setMapBearing(event.nativeEvent.bearing)} onDidFinishLoadingMap={() => setReady(true)}>
       <Camera ref={camera} initialViewState={{ bounds, padding: { top: 50, right: 50, bottom: 50, left: 50 } }} maxZoom={18} />
-      <Images images={TOP_IMAGES} />
+      <Images images={replayImages[kind]} />
       <GeoJSONSource id="trip-route" data={route}>
         <Layer id="trip-route-casing" type="line" layout={{ "line-cap": "round", "line-join": "round" }} paint={{ "line-color": "#ffffff", "line-width": 8 }} />
         <Layer id="trip-route-line" type="line" layout={{ "line-cap": "round", "line-join": "round" }} paint={{ "line-color": isDark ? "#64748b" : "#94a3b8", "line-width": 5 }} />
@@ -69,7 +68,7 @@ export default function TripMap({ track, at, index = 0, kind = "truck" }: { trac
         <Layer
           id="trip-marker-vehicle"
           type="symbol"
-          layout={{ "icon-image": `top-${kind}-moving`, "icon-size": 0.3, "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true }}
+          layout={{ "icon-image": `${kind}-${frame.index}`, "icon-size": 0.42, "icon-rotate": frame.rotation, "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true }}
         />
       </GeoJSONSource>
     </Map>

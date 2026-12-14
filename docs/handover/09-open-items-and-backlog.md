@@ -2,6 +2,11 @@
 
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
 
+## Vehicle details and trip replay · local review
+
+- Select a vehicle row or marker to expand details in the desktop list. Collapse it and check the selected vehicle stays in view. Phones use the bottom sheet.
+- Check replay on the Trip history page and in the map panel. Web uses the live vehicle mesh and mobile uses vehicle-specific directional artwork. Check the driver view separately.
+
 ## Phone app: "stopped sharing" reminder · 2026-12-09 (PR #143, merged 2026-12-11; in store build 3.1.0)
 
 - Drivers' iPhones stop sharing when the app is swiped closed (TRUCK-201 on 9 Dec: last fix 106 km/h, then 5 h silent). The app now schedules a local reminder after highway-speed fixes and keeps pushing it back; if the app dies mid-drive the phone shows it and one tap restarts sharing. See 08-mobile-app.md.

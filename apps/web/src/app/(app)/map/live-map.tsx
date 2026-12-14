@@ -172,6 +172,7 @@ function ListRow({
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      aria-expanded={false}
       title={ymm ?? undefined}
       className={cn(
         "relative grid h-full w-full cursor-pointer grid-cols-[64px_minmax(0,1fr)] items-center gap-2.5 overflow-hidden rounded-xl border-0 py-2 pl-3 pr-2.5 text-left transition-shadow",
@@ -764,18 +765,15 @@ export function LiveMap({
     return () => window.removeEventListener("keydown", close);
   }, [selected, historyFor, sharing]);
 
-  // Room for the vehicle card: beside it on wide screens, above it on phones. The padding stays on the
-  // camera, so later centering (Follow, Center) also keeps the vehicle clear of the card.
+  // Only the phone sheet overlaps the map. Centre desktop vehicles in the full map area.
   const paddedRef = useRef(false);
   const cardPadding = useCallback((expanded: boolean) => {
     paddedRef.current = true;
     const viewport = mapRef.current?.getContainer();
-    const width = viewport?.clientWidth ?? 0;
     const height = viewport?.clientHeight ?? 0;
-    const right = CONTROL_SPACE;
-    if (!expanded) return { top: 60, right: 0, bottom: 96, left: 0 };
-    return width >= 660
-      ? { top: 0, right, bottom: 0, left: 480 }
+    if (window.matchMedia(WIDE).matches) return { top: 0, right: 0, bottom: 0, left: 0 };
+    return !expanded
+      ? { top: 60, right: 0, bottom: 96, left: 0 }
       : { top: 120, right: 0, bottom: Math.min(360, Math.round(height * 0.55)), left: 0 };
   }, []);
   useEffect(() => {
@@ -789,6 +787,7 @@ export function LiveMap({
   const focus = useCallback(
     (id: string, startFollowing = false) => {
       setSelected(id);
+      setPanelOpen(true);
       setDetailsOpen(true);
       setSheetOpen(false);
       const d = devices.current.get(id);
@@ -827,33 +826,6 @@ export function LiveMap({
     },
     [map, devices]
   );
-  // Trip replay: the moving marker is the vehicle itself (its Live 3D picture, turned to its
-  // heading), not a generic arrow. Re-applied after a base-map switch, which drops our layers.
-  useEffect(() => {
-    const m = map;
-    if (!m || !historyFor) return;
-    const d = devices.current.get(historyFor);
-    const id = iconName(d?.vehicle?.type, "moving", { style: "top", color: "status" });
-    const apply = () => {
-      if (!m.getLayer("track-pos")) return;
-      m.setLayoutProperty("track-pos", "icon-image", m.hasImage(id) ? id : "veh-moving");
-      m.setLayoutProperty("track-pos", "icon-size", m.hasImage(id) ? 0.6 : 1.15);
-    };
-    if (m.hasImage(id)) apply();
-    else
-      m.loadImage(`/fleet-art/map/icons/${id}.png`)
-        .then((res) => {
-          if (!m.hasImage(id)) m.addImage(id, res.data, { pixelRatio: 3 });
-          apply();
-        })
-        .catch(() => undefined);
-    m.on("style.load", apply);
-    return () => {
-      m.off("style.load", apply);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, historyFor, mapStyle]);
-
   // Card closed (or history opened): give the map its full area back.
   useEffect(() => {
     if ((selected && !historyFor) || !paddedRef.current) return;
@@ -868,6 +840,25 @@ export function LiveMap({
 
   // Windowed list: only the visible rows are rendered.
   const listRef = useRef<HTMLDivElement>(null);
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia(WIDE);
+    const update = () => setDesktop(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  const expandedIndex = desktop && detailsOpen && !historyFor ? rows.findIndex(r => r.d.deviceId === selected) : -1;
+  const [expandedHeight, setExpandedHeight] = useState(350);
+  const [expandedRow, setExpandedRow] = useState<HTMLLIElement | null>(null);
+  useEffect(() => {
+    if (!expandedRow) return;
+    const observer = new ResizeObserver(() => {
+      if (expandedRow.offsetHeight) setExpandedHeight(expandedRow.offsetHeight);
+    });
+    observer.observe(expandedRow);
+    return () => observer.disconnect();
+  }, [expandedRow]);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewH, setViewH] = useState(600);
   useEffect(() => {
@@ -889,16 +880,24 @@ export function LiveMap({
     const i = rows.findIndex((r) => r.d.deviceId === selected);
     if (i < 0) return;
     const top = i * ROW_H;
+    if (detailsOpen && window.matchMedia(WIDE).matches) {
+      el.scrollTop = top;
+      return;
+    }
     if (top < el.scrollTop || top + ROW_H > el.scrollTop + el.clientHeight) el.scrollTo({ top: Math.max(0, top - el.clientHeight / 2 + ROW_H / 2) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, panelOpen]);
-  const start = Math.max(0, Math.floor(scrollTop / ROW_H) - 5);
+  }, [selected, panelOpen, historyFor, detailsOpen, desktop]);
+  // Keep the expanded row's extra height in the spacers even after it scrolls out of view.
+  const extra = expandedIndex < 0 ? 0 : Math.max(0, expandedHeight - ROW_H);
+  const start = Math.max(0, Math.floor((scrollTop - extra) / ROW_H) - 5);
   const end = Math.min(rows.length, Math.ceil((scrollTop + viewH) / ROW_H) + 5);
+  const paddingTop = start * ROW_H + (expandedIndex < start ? extra : 0);
+  const paddingBottom = (rows.length - end) * ROW_H + (expandedIndex >= end ? extra : 0);
 
   const connLabel = conn === "live" ? "Live" : conn === "connecting" ? "Connecting…" : "Reconnecting…";
   const historyDevice = historyFor ? devices.current.get(historyFor) : undefined;
 
-  const panel = (
+  const renderPanel = () => (
     <>
       <div className="flex items-center gap-2 px-3 pb-2 pt-3">
         <h1 className="m-0 text-base font-extrabold tracking-tight text-primary">Live map</h1>
@@ -955,6 +954,7 @@ export function LiveMap({
             key={historyFor}
             map={map}
             deviceId={historyFor}
+            vehicleType={historyDevice.vehicle?.type ?? "truck"}
             deviceName={deviceLabel(historyDevice)}
             initial={deepLink?.device === historyFor ? deepLink : null}
             onClose={() => {
@@ -1079,11 +1079,14 @@ export function LiveMap({
                 <p className="m-0 text-xs text-muted-foreground">Vehicles appear here as soon as their status changes or they match your search.</p>
               </div>
             ) : (
-              <ul className="relative m-0 list-none p-0" style={{ height: rows.length * ROW_H }} aria-label="Vehicles">
+              <ul className="relative m-0 list-none p-0" style={{ paddingTop, paddingBottom }} aria-label="Vehicles">
                 {rows.slice(start, end).map((r, i) => {
                   const d = r.d;
+                  if (start + i === expandedIndex) {
+                    return <li key={d.deviceId} ref={setExpandedRow} className="py-[3px]">{vehicleCard}</li>;
+                  }
                   return (
-                    <li key={d.deviceId} className="absolute inset-x-0 py-[3px]" style={{ top: (start + i) * ROW_H, height: ROW_H }}>
+                    <li key={d.deviceId} className="py-[3px]" style={{ height: ROW_H }}>
                       <ListRow
                         r={r}
                         info={d.vehicle ? vehicleInfo[d.vehicle.id] : undefined}
@@ -1178,7 +1181,7 @@ export function LiveMap({
       .sort((a, b) => a.dist - b.dist)
       .slice(0, 4);
     const lay = (left: boolean) => {
-      const limit = sel && detailsOpen && (left || w < 660) ? h - 410 : h - 135;
+      const limit = h - 135;
       const items = closest.filter(({ p }) => (p.x < w / 2) === left);
       return edgeRows(items, 66, limit).map(o => ({ ...o, left }));
     };
@@ -1246,22 +1249,11 @@ export function LiveMap({
       <IconButton label="Close vehicle details" size="icon-sm" onClick={() => setSelected(null)}><X /></IconButton>
     </section>
   ) : (
-    <div className={cn("absolute inset-x-3 z-[2] bottom-9 md:inset-x-auto md:bottom-5 md:left-4 md:w-[468px] md:max-w-[calc(100%-2rem)]", sheetOpen && "hidden md:block")}>
-      {/* Previous / next vehicle: round arrows on the card's edges (also ← / → keys and swipe on phones). */}
-      {canStep && (
-        <>
-          <button type="button" aria-label="Previous vehicle" title="Previous vehicle (←)" onClick={() => stepTo(-1)} className="absolute left-0 top-1/2 z-[3] hidden size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-0 bg-background text-primary shadow-pop hover:bg-primary-soft md:grid">
-            <ChevronLeft className="size-5" aria-hidden="true" />
-          </button>
-          <button type="button" aria-label="Next vehicle" title="Next vehicle (→)" onClick={() => stepTo(1)} className="absolute right-0 top-1/2 z-[3] hidden size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-0 bg-background text-primary shadow-pop hover:bg-primary-soft md:grid">
-            <ChevronRight className="size-5" aria-hidden="true" />
-          </button>
-        </>
-      )}
+    <div className={cn("absolute inset-x-3 z-[2] bottom-9 md:static", sheetOpen && "hidden md:block")}>
       <section
         key={sel.deviceId}
         aria-label="Selected vehicle"
-        className="relative grid animate-in grid-cols-[minmax(0,1fr)] gap-2.5 overflow-hidden rounded-2xl border border-border bg-background p-3 pl-4 shadow-pop md:mx-11"
+        className="relative grid animate-in grid-cols-[minmax(0,1fr)] gap-2.5 overflow-hidden rounded-2xl border border-border bg-background p-3 pl-4 shadow-pop md:shadow-card"
         style={{ backgroundImage: `linear-gradient(160deg, ${tint(STATE_COLORS[selState], 8)} 0%, ${tint(STATE_COLORS[selState], 36)} 100%)` }}
         onTouchStart={(e) => {
           touchX.current = e.touches[0]?.clientX ?? null;
@@ -1417,7 +1409,7 @@ export function LiveMap({
           {vehicleHref && (
             <Button asChild size="md" className="min-w-0 flex-1">
               <Link href={vehicleHref}>
-                <Truck /> <span className="max-sm:hidden">Vehicle details</span><span className="sm:hidden">Details</span>
+                <Truck /> Details
               </Link>
             </Button>
           )}
@@ -1431,7 +1423,7 @@ export function LiveMap({
               setSheetOpen(true);
             }}
           >
-            <History /> <span className="max-sm:hidden">Trip history</span><span className="sm:hidden">History</span>
+            <History /> Trip history
           </Button>
           <Button
             size="md"
@@ -1456,13 +1448,15 @@ export function LiveMap({
         </div>
       </section>
       {canStep && (
-        <div aria-hidden="true" className="mt-2 hidden items-center justify-center gap-1 md:flex">
+        <div className="mt-1 hidden items-center justify-center gap-1 md:flex">
+          <IconButton label="Previous vehicle" size="icon-sm" onClick={() => stepTo(-1)}><ChevronLeft /></IconButton>
           {located.length <= 12 ? (
             located.map((r, i) => <span key={r.d.deviceId} className={cn("h-1.5 rounded-full transition-all", i === selIdx ? "w-4" : "w-1.5 bg-foreground/25")} style={i === selIdx ? { background: STATE_COLORS[selState] } : undefined} />)
           ) : null}
           <span className="ml-1.5 rounded-full bg-background/90 px-2 text-2xs font-bold text-foreground shadow-card">
             {selIdx + 1} of {located.length}
           </span>
+          <IconButton label="Next vehicle" size="icon-sm" onClick={() => stepTo(1)}><ChevronRight /></IconButton>
         </div>
       )}
     </div>
@@ -1635,7 +1629,7 @@ export function LiveMap({
           </button>
         </div>
 
-        {vehicleCard}
+        {!desktop && vehicleCard}
         {showNearby && nearbyChips()}
 
         {follow && sel && (
@@ -1675,7 +1669,7 @@ export function LiveMap({
           <ChevronUp className={cn("size-4 transition-transform", sheetOpen && "rotate-180")} aria-hidden="true" />
           {sheetOpen ? "Hide vehicle list" : mode === "vehicles" ? `Show vehicle list (${counts.all})` : "Show drivers"}
         </button>
-        <div className={cn("min-h-0 flex-1 flex-col", sheetOpen || historyFor ? "flex" : "hidden md:flex")}>{panel}</div>
+        <div className={cn("min-h-0 flex-1 flex-col", sheetOpen || historyFor ? "flex" : "hidden md:flex")}>{renderPanel()}</div>
       </aside>
       {sharing && sel?.vehicle && <ShareDialog vehicle={{ id: sel.vehicle.id, name: sel.vehicle.name, hasDevice: true }} onClose={() => setSharing(false)} />}
     </div>

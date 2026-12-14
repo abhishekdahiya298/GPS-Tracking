@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, buildTrack, dayLabel, dayRange, durationText, stillSince, trackSummary, positionAt, progressOf, shiftDay, timeAtProgress, todayKey, trackBounds, trackStops, type HistoryPoint } from "./model";
+import { replayFrame, advance, buildTrack, dayLabel, dayRange, durationText, stillSince, trackSummary, positionAt, progressOf, shiftDay, timeAtProgress, todayKey, trackBounds, trackStops, type HistoryPoint } from "./model";
 
 const TZ = "America/Toronto";
 const pt = (iso: string, lat: number, lng: number, speedKph: number | null = 50): HistoryPoint => ({ recordedAt: iso, latitude: lat, longitude: lng, speedKph, headingDeg: null });
@@ -113,4 +113,10 @@ describe("trackStops", () => {
     expect(stops).toHaveLength(1);
     expect(stops[0]!.to - stops[0]!.from).toBe(7 * m);
   });
+});
+
+it("keeps the replay vehicle aligned to the road across north and after camera rotation", () => {
+  expect(replayFrame(359, 0)).toEqual({ index: 0, rotation: -1 });
+  expect(replayFrame(0, 90)).toEqual({ index: 12, rotation: 90 });
+  expect(replayFrame(49, 0)).toEqual({ index: 2, rotation: 4 });
 });

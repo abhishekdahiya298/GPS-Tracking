@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FleetDevice } from "../fleet/model";
-import { hitchedTrailers, AREA_ZOOM, FOCUS_ZOOM, MAP_STYLES, focusZoom, TRAIL_POINTS, bearing, boundsOf, distanceKm, isMapStyleId, lerpLngLat, nextTrails, iconName, iconPrefix, positionOf, readTap, shapeOf, shouldAnimate, spriteName, styleUrl, toFeatures, trailFeatures, zoneFeatures, type Zone } from "./model";
+import { liveKind, hitchedTrailers, AREA_ZOOM, FOCUS_ZOOM, MAP_STYLES, focusZoom, TRAIL_POINTS, bearing, boundsOf, distanceKm, isMapStyleId, lerpLngLat, nextTrails, iconName, iconPrefix, positionOf, readTap, shapeOf, shouldAnimate, spriteName, styleUrl, toFeatures, trailFeatures, zoneFeatures, type Zone } from "./model";
 
 // Fixture positions are recorded at 2026-10-09T12:00Z; status depends on how old a fix is, so pin "now".
 beforeAll(() => {
@@ -219,4 +219,8 @@ describe("tractor and towed trailer", () => {
     const open = toFeatures([tractor, trailer], undefined, undefined, undefined, top, "R");
     expect(open.features.map((f) => [f.properties.deviceId, f.properties.pin])).toEqual([["T", "top-tractor-moving"], ["R", "top-trailer-moving"]]);
   });
+});
+
+it("selects the correct trip replay shape for each vehicle", () => {
+  expect(["car", "semi", "truck", "trailer"].map(liveKind)).toEqual(["car", "tractor", "truck", "trailer"]);
 });
