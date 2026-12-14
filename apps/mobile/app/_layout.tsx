@@ -1,6 +1,7 @@
 import { flushPaperwork } from "@/driver/capture";
 import * as Notifications from "expo-notifications";
 import { Stack, useRouter } from "expo-router";
+import { RoadLoader } from "@/map/RoadLoader";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useSyncExternalStore } from "react";
@@ -20,8 +21,7 @@ import { refreshPushRegistration } from "@/push/service";
 import { UpdateGate } from "@/updates/UpdateGate";
 import { applyLook, colors, isDark, lookVersion, onLookChange, themeChoice } from "@/theme";
 
-// Keep the splash screen up until we know whether someone is signed in,
-// so the login screen never flashes for a signed-in person.
+// Show the animated road while session restoration decides which screen to open.
 void SplashScreen.preventAutoHideAsync();
 
 // A look picked in Account also applies to the phone's own pieces: keyboard, alerts, pickers.
@@ -52,8 +52,8 @@ function Screens() {
   const signedOut = !signedIn && !driverIn && !ended;
 
   useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
+    void SplashScreen.hideAsync();
+  }, []);
 
   // Signed in: keep this phone's notification registration fresh.
   useEffect(() => {
@@ -111,7 +111,7 @@ function Screens() {
   // colours, at once and without restarting the app. Session and fleet data stay as they are.
   const look = useSyncExternalStore(onLookChange, lookVersion);
 
-  if (!ready) return null;
+  if (!ready) return <RoadLoader />;
   const pushed = pushedOptions();
   const stack = (
     <Stack key={look} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>

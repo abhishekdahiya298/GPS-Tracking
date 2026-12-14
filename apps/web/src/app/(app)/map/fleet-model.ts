@@ -371,3 +371,20 @@ export function lineLngLat(from: [number, number], to: [number, number], t: numb
 export function isVehicleTracker(device: { kind: string; vehicle: unknown }) {
   return device.kind === "tracker" && device.vehicle != null;
 }
+
+/** Prefer the reported heading. For older fixes, use the route and ignore jitter at stops. */
+export function replayHeading(points: ReadonlyArray<{ longitude: number; latitude: number; headingDeg: number | null }>, index: number) {
+  const point = points[index];
+  if (!point) return 0;
+  if (point.headingDeg != null && Number.isFinite(point.headingDeg)) return point.headingDeg;
+  const at: [number, number] = [point.longitude, point.latitude];
+  for (const step of [1, -1]) {
+    for (let i = index + step; i >= 0 && i < points.length; i += step) {
+      const next = points[i]!;
+      if (Math.abs(next.longitude - at[0]) + Math.abs(next.latitude - at[1]) < 0.00008) continue;
+      const other: [number, number] = [next.longitude, next.latitude];
+      return step === 1 ? bearing(at, other) : bearing(other, at);
+    }
+  }
+  return 0;
+}

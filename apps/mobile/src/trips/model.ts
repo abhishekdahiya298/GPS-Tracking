@@ -217,3 +217,10 @@ export function trackStops(track: Track, minMinutes = 5): { at: [number, number]
   }
   return out;
 }
+
+/** Select the nearest camera-facing mesh view and rotate through the remainder on the map. */
+export function replayFrame(heading: number, mapBearing: number) {
+  const step = 360 / 16;
+  const nearest = Math.round((heading - mapBearing) / step);
+  return { index: ((nearest % 16) + 16) % 16, rotation: heading - nearest * step };
+}

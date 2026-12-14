@@ -16,7 +16,7 @@ import { HistoryPanel } from "../map/history-panel";
 const FALLBACK = { center: [-85, 43] as [number, number], zoom: 4 };
 
 /** The Trip history page: its own map with the track layers, the history layout around it. */
-export function TripsView({ vehicles, deviceId, initial, canExport, drivers = [], driverId = null }: { vehicles: { deviceId: string; label: string }[]; deviceId: string | null; initial: { from: string; to: string } | null; canExport: boolean; drivers?: { id: string; label: string }[]; driverId?: string | null }) {
+export function TripsView({ vehicles, deviceId, initial, canExport, drivers = [], driverId = null }: { vehicles: { deviceId: string; vehicleType: string; label: string }[]; deviceId: string | null; initial: { from: string; to: string } | null; canExport: boolean; drivers?: { id: string; label: string }[]; driverId?: string | null }) {
   const router = useRouter();
   const div = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MlMap | null>(null);
@@ -101,6 +101,7 @@ export function TripsView({ vehicles, deviceId, initial, canExport, drivers = []
         <HistoryPanel
           key={`${key}|${initial?.from ?? ""}`}
           variant="page"
+          vehicleType={current && "vehicleType" in current ? current.vehicleType : undefined}
           map={map}
           redrawKey={layersReady}
           deviceId={byDriver ? driverId! : deviceId!}

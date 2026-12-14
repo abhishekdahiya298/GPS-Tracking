@@ -104,6 +104,7 @@ export function createVehicleRenderer(map: MlMap, onLoss: () => void) {
   for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i);
 
   return {
+    canvas,
     begin() {
       const { clientWidth: w, clientHeight: h } = map.getCanvas();
       const ratio = Math.min(window.devicePixelRatio || 1, 2);

@@ -1,3 +1,4 @@
+import { liveKind } from "@/map/model";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { Ionicons } from "@expo/vector-icons";
 import { dateFormatter } from "@rio-gps/core/timezones";
@@ -123,7 +124,7 @@ export default function TripScreen() {
       <View style={styles.flex}>
         {TripMap ? (
           <Suspense fallback={<Loading text="Opening the map" />}>
-            <TripMap track={track} at={head.at} index={head.index} kind={kind === "trailer" ? "trailer" : "truck"} />
+            <TripMap track={track} at={head.at} index={head.index} kind={kind ? liveKind(kind) : "truck"} />
           </Suspense>
         ) : (
           <Placeholder icon="map-outline" title="Route map" note="The map needs the installed RIO GPS app. It can't run inside Expo Go." />

@@ -5,7 +5,7 @@ import { DEFAULT_ICON_PREFS, type IconColor, type IconPrefs, type IconStyle } fr
 /** How vehicles are drawn on the maps. Kept in this browser, like the phone keeps its own. */
 // v2: personal choices made before company map settings existed are dropped, so everyone starts from the company's.
 const KEY = "rio.mapIcons.v2";
-const STYLES: IconStyle[] = ["photo", "pin", "circle", "square", "top"];
+const STYLES: IconStyle[] = ["photo", "top"];
 const COLORS: IconColor[] = ["status", "type"];
 const EVENT = "rio:map-icons";
 

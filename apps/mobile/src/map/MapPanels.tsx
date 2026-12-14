@@ -163,14 +163,14 @@ export function PanelNote({ icon, title, note, bg, fg }: { icon: IconName; title
 }
 
 /** Heights the sheet needs before it has measured the card once. */
-export const PEEK_LINE_H = 40;
+export const PEEK_LINE_H = 34;
 
 const styles = themed(() => ({
   switch: { flexDirection: "row", gap: 2, padding: 4, height: size.control, borderRadius: radius.xl, backgroundColor: colors.background, ...elevation.md },
   switchSide: { width: 42, height: size.control - 8, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
   switchOn: { backgroundColor: colors.primary },
   hint: { textAlign: "center", fontSize: 11.5, lineHeight: 14, fontWeight: "600", color: colors.mutedForeground, marginTop: -2, marginBottom: 6 },
-  head: { flexDirection: "row", alignItems: "center", gap: space.md, marginHorizontal: 14, paddingLeft: space.md, paddingRight: space.sm, paddingVertical: 10, borderRadius: radius.xl + 2, borderWidth: 1 },
+  head: { flexDirection: "row", alignItems: "center", gap: space.md, marginHorizontal: 14, paddingLeft: space.md, paddingRight: space.sm, paddingVertical: 6, borderRadius: radius.xl, borderWidth: 1 },
   headText: { flex: 1, minWidth: 0, gap: 4 },
   name: { fontSize: 18, lineHeight: 23, fontWeight: "800", color: colors.foreground },
   pillRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },

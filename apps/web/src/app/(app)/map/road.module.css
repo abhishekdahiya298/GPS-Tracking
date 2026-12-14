@@ -1,0 +1,27 @@
+.road {
+  position: relative;
+  width: 244px;
+  height: 60px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #243d60;
+}
+.road::before {
+  content: "";
+  position: absolute;
+  inset: auto -100px 9px 0;
+  height: 2px;
+  background: repeating-linear-gradient(to right, #a5bad3 0 16px, transparent 16px 32px);
+}
+.road::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0 4px;
+  background: center / 100px auto no-repeat url("/fleet-art/road-truck.png");
+}
+@media (prefers-reduced-motion: no-preference) {
+  .road::before { animation: drive 1.7s linear infinite; }
+  .road::after { animation: suspension .85s ease-in-out alternate infinite; }
+}
+@keyframes drive { to { transform: translateX(-96px); } }
+@keyframes suspension { to { transform: translateY(-2px); } }

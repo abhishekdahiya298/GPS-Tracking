@@ -1,6 +1,16 @@
 # 09. Open items and backlog (as of 2026-12-03)
 
+## Compact fleet map and mobile vehicle views
+- Preview Photo and Live 3D, verify driver assignments, toggle nearby shortcuts and check the compact vehicle card. Nearby uses off-screen positions and never changes GPS data.
+- Web satellite imagery requires the Google package. Native maps use the phone provider. Compare with a large fleet on physical devices before release.
+
+
 Update this file when an item closes. "Owner" items need someone with the accounts, money or legal authority; a developer cannot do them.
+
+## Vehicle details and trip replay · local review
+
+- Select a vehicle row or marker to expand details in the desktop list. Collapse it and check the selected vehicle stays in view. Phones use the bottom sheet.
+- Check replay on the Trip history page and in the map panel. Web uses the live vehicle mesh and mobile uses vehicle-specific directional artwork. Check the driver view separately.
 
 ## Phone app: "stopped sharing" reminder · 2026-12-09 (PR #143, merged 2026-12-11; in store build 3.1.0)
 

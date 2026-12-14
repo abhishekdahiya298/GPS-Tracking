@@ -39,10 +39,7 @@ const TRUCK_CHOICES: ReadonlyArray<{ value: MapsSettings["truckRouting"]; name: 
 ];
 
 const ICON_CHOICES: ReadonlyArray<{ value: MapsSettings["iconStyle"]; label: string }> = [
-  { value: "photo", label: "Photo pin" },
-  { value: "pin", label: "3D pin" },
-  { value: "circle", label: "Circle" },
-  { value: "square", label: "Square" },
+  { value: "photo", label: "Photo" },
   { value: "top", label: "Live 3D" }
 ];
 
@@ -208,9 +205,9 @@ export function MapsSettingsView({ initial, keys, addon = { here: false, google:
             </CardTitle>
           </CardHeader>
           <div className="grid gap-3 p-4">
-            <div role="radiogroup" aria-label="Default icon style" className="grid grid-cols-5 gap-2 sm:max-w-xl">
+            <div role="radiogroup" aria-label="Default icon style" className="grid grid-cols-2 gap-2 sm:max-w-xl">
               {ICON_CHOICES.map((c) => {
-                const on = v.iconStyle === c.value;
+                const on = (v.iconStyle === "top" ? "top" : "photo") === c.value;
                 return (
                   <button
                     key={c.value}

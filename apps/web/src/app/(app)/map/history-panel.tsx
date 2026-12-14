@@ -7,6 +7,7 @@
  * keeping every ignition/motion change and reporting gap), with distance and top speed worked
  * out from all points, so a week or a month always shows from start to end.
  */
+import { useReplayVehicle } from "./replay-vehicle";
 import { ink } from "@/lib/ink";
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import maplibregl from "maplibre-gl";
@@ -84,6 +85,7 @@ export function HistoryPanel({
   map,
   deviceId,
   deviceName,
+  vehicleType,
   initial,
   onClose,
   variant = "panel",
@@ -99,6 +101,7 @@ export function HistoryPanel({
   map: MlMap | null;
   deviceId: string;
   deviceName: string;
+  vehicleType?: string;
   /** Deep link (from reports, vehicle pages): load this window immediately. */
   initial?: { from: string; to: string } | null;
   onClose: () => void;
@@ -122,6 +125,7 @@ export function HistoryPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
+  useReplayVehicle(map, vehicleType, track, cursor);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(60);
   const times = useMemo(() => track.map((p) => Date.parse(p.recordedAt)), [track]);
@@ -193,10 +197,10 @@ export function HistoryPanel({
     (p: LocationPoint | undefined) => {
       source("track-pos")?.setData({
         type: "FeatureCollection",
-        features: p ? [{ type: "Feature", properties: { heading: p.headingDeg ?? 0 }, geometry: { type: "Point", coordinates: [p.longitude, p.latitude] } }] : []
+        features: p && !vehicleType ? [{ type: "Feature", properties: { heading: p.headingDeg ?? 0 }, geometry: { type: "Point", coordinates: [p.longitude, p.latitude] } }] : []
       });
     },
-    [source]
+    [source, vehicleType]
   );
 
   // The driven part of the track, redrawn at most 4 times a second during replay.

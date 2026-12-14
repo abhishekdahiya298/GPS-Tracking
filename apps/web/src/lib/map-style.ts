@@ -30,9 +30,9 @@ export function googleStylesOn(): boolean {
   return typeof document !== "undefined" && document.querySelector("[data-org-map-google]") !== null;
 }
 
-/** The styles to offer: the free ones, plus Google's with the Google package. */
-export function availableStyles(): ReadonlyArray<{ id: MapStyleId; label: string }> {
-  return googleStylesOn() ? [...MAP_STYLES, ...GOOGLE_MAP_STYLES] : MAP_STYLES;
+/** Keep three choices. Satellite replaces Light when the company has imagery. */
+export function availableStyles(satellite = googleStylesOn()): ReadonlyArray<{ id: MapStyleId; label: string }> {
+  return satellite ? [MAP_STYLES[0], GOOGLE_MAP_STYLES[1], MAP_STYLES[2]] : MAP_STYLES;
 }
 
 export function styleUrl(id: MapStyleId): string {

@@ -30,7 +30,7 @@ export default async function OrganizationSettingsPage() {
           units: settings.unitSystem === "metric" ? "Kilometres" : "Miles",
           zone: zoneLabel(settings.timeZone).split(":")[0]!.split("(")[0]!.trim(),
           clock: settings.timeFormat === "24h" ? "24-hour" : "12-hour",
-          map: [{ photo: "3D photo", pin: "3D pin", circle: "Circle", square: "Square", top: "Top view" }[settings.mapPrefs.iconStyle as string] ?? "Icons", settings.mapPrefs.labels ? "names on" : "names off"].join(" · "),
+          map: [{ photo: "Photo", pin: "Photo", circle: "Photo", square: "Photo", top: "Live 3D" }[settings.mapPrefs.iconStyle as string] ?? "Icons", settings.mapPrefs.labels ? "names on" : "names off"].join(" · "),
           paperwork: paperwork ? `${paperwork.items.filter((i) => i.mode === "required").length} required · packet ${paperwork.sendWhen === "manual" ? "sent by hand" : paperwork.sendWhen === "complete" ? "when complete" : "on delivery"}` : null
         }}
       />
