@@ -8,6 +8,7 @@ import { setEmailTransportForTests, type EmailMessage } from "@/lib/email";
 import { runLoadChecks } from "@/lib/load-tracking";
 import { setPushTransportForTests } from "@/lib/push";
 import { POST as createPOST } from "@/app/api/loads/route";
+import { openLoadsForDrivers } from "@/lib/loads";
 import { GET as loadGET, PATCH as loadPATCH } from "@/app/api/loads/[id]/route";
 import { POST as driverLinkPOST } from "@/app/api/loads/[id]/driver-link/route";
 import { driverPhone } from "./driver-app-client";
@@ -194,6 +195,18 @@ describe("loads tracked by the organization's own tracker", () => {
     expect(again.status).toBe("invited");
     // Moving to a truck needs the truck.
     expect((await loadPATCH(req("PATCH", `/api/loads/${json.id}`, "dispatch", { trackingMode: "vehicle" }), p(json.id))).status).toBe(400);
+  });
+});
+
+describe("the load a driver is on", () => {
+  it("is the one under way, not the newest one made for the same truck", async () => {
+    const db = getDb();
+    const first = await create({ reference: "V-160", trackingMode: "vehicle", vehicleId: vehNoTracker, pickup: PICKUP, delivery: DELIVERY });
+    const next = await create({ reference: "V-161", trackingMode: "vehicle", vehicleId: vehNoTracker, pickup: PICKUP, delivery: DELIVERY });
+    await db.update(schema.loads).set({ status: "in_transit", stopIndex: 1 }).where(eq(schema.loads.id, first.json.id));
+    const now = await openLoadsForDrivers(orgA, [{ id: "d1", phone: null, vehicleId: vehNoTracker }]);
+    expect(now.get("d1")).toMatchObject({ reference: "V-160", status: "in_transit" });
+    for (const id of [first.json.id, next.json.id]) await db.update(schema.loads).set({ status: "cancelled", endedAt: new Date() }).where(eq(schema.loads.id, id));
   });
 });
 

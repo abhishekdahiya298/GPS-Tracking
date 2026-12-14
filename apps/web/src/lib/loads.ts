@@ -1016,7 +1016,7 @@ export async function loadsDrivenLast24h(organizationId: string, loads: Pick<Loa
 }
 
 /**
- * The open load of each driver (by their phone, or their truck for a tracker load), newest first:
+ * The open load of each driver (by their phone, team loads included, or their truck for a tracker load), the one being driven first:
  * for the live map's driver cards. Keyed by driver id.
  */
 export async function openLoadsForDrivers(organizationId: string, drivers: { id: string; phone: string | null; vehicleId: string | null }[], now = new Date()): Promise<Map<string, LoadSummaryDto>> {
@@ -1029,11 +1029,12 @@ export async function openLoadsForDrivers(organizationId: string, drivers: { id:
     .select({ l, vehicleName: schema.vehicles.name })
     .from(l)
     .leftJoin(schema.vehicles, and(eq(schema.vehicles.id, l.vehicleId), eq(schema.vehicles.organizationId, l.organizationId)))
-    .where(and(eq(l.organizationId, organizationId), notInArray(l.status, ENDED), or(phones.length ? inArray(l.driverPhone, phones) : undefined, vehicles.length ? inArray(l.vehicleId, vehicles) : undefined)))
-    .orderBy(desc(l.createdAt));
+    .where(and(eq(l.organizationId, organizationId), notInArray(l.status, ENDED), or(phones.length ? inArray(l.driverPhone, phones) : undefined, phones.length ? inArray(l.coDriverPhone, phones) : undefined, vehicles.length ? inArray(l.vehicleId, vehicles) : undefined)))
+    // The load being driven first: under way, then accepted, then waiting; within each the earliest pickup (the same order as the Drivers list).
+    .orderBy(sql`(${l.status} in ('at_pickup', 'in_transit', 'at_delivery')) desc`, sql`(${l.status} = 'invited') asc`, sql`coalesce(${l.pickupAppointmentAt}, ${l.createdAt}) asc`, asc(l.createdAt));
   const hits: { driverId: string; row: LoadRow; vehicleName: string | null }[] = [];
   for (const d of drivers) {
-    const hit = rows.find((r) => (d.phone && r.l.driverPhone === d.phone) || (d.vehicleId && r.l.trackingMode === "vehicle" && r.l.vehicleId === d.vehicleId));
+    const hit = rows.find((r) => (d.phone && (r.l.driverPhone === d.phone || r.l.coDriverPhone === d.phone)) || (d.vehicleId && r.l.trackingMode === "vehicle" && r.l.vehicleId === d.vehicleId));
     if (hit) hits.push({ driverId: d.id, row: hit.l, vehicleName: hit.vehicleName });
   }
   const dtos = await summarizeLoads(organizationId, hits.map((h) => ({ row: h.row, vehicleName: h.vehicleName })), now);

@@ -233,7 +233,8 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
              (select l.id from loads l
                 where l.organization_id = d.organization_id and l.status not in ('invited', 'delivered', 'cancelled', 'declined')
                   and ((d.phone is not null and (l.driver_phone = d.phone or l.co_driver_phone = d.phone)) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id))
-                order by l.created_at desc limit 1) as l_load,
+                -- The load being driven: one under way first, then the earliest pickup (the newest-made load is often the next one, not this one).
+                order by (l.status in ('at_pickup', 'in_transit', 'at_delivery')) desc, coalesce(l.pickup_appointment_at, l.created_at) asc, l.created_at asc limit 1) as l_load,
              (select json_build_object('id', l.id, 'reference', l.reference, 'sentAt', coalesce(l.invite_sent_at, l.created_at)) from loads l
                 where l.organization_id = d.organization_id and l.status = 'invited'
                   and l.tracking_mode = 'phone' and l.accepted_at is null
