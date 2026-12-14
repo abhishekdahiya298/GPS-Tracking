@@ -1,5 +1,22 @@
 # 09. Open items and backlog (as of 2026-12-03)
 
+## Owner's list of 2026-12-14: icons, loads, driver history, documents · 2026-12-14 (PR open on release/2026-12-14; web deploy, then a store build for the app parts; no migration)
+
+Ten small changes, one commit each:
+
+- **App: Live 3D icons in the status colour.** The directional 3D pictures were all blue. `scripts/map-icons/replay.cjs` now also renders every body in each status colour (`apps/mobile/assets/live`, 384 small PNGs, 2 MB); the map loads only the ones on screen (`framesInUse`).
+- **Map icons follow the platform default.** A company that never picked icons was pinned to Photo, so Console → Maps & addresses → Live 3D reached nobody (web and app). `hasOwnMapIcons` / `startingIcons` in `lib/org-map-prefs.ts`; `/api/maps/config` sends the company's own choice first. The dashboard fleet map draws the 3D models and tilts like the live map. **Owner:** to make Live 3D the default for every account, pick it in Console → Maps & addresses. A company that saved Settings → Map display before keeps what it saved (Photo) until it picks Live 3D there.
+- **App: vehicle pictures match the website** for Power cut and for vehicles without a tracker (grey 3D picture of the type, not the old flat drawing). `components/vehicleArt.ts`.
+- **App: New load no longer invents a load number** (it suggested one more than the highest in use). Load # starts empty, as on the website.
+- **Set a load's status by hand** (web load page ⋯ menu, app load ⋯ sheet): Heading to pickup / At pickup / In transit / At delivery, for loads the tracker or phone missed a stop on (live: ALPHAM10130 was "Heading to pickup, 2,923 mi to pickup" while in Pennsylvania). Core `manualStage`; `POST /api/loads/:id/status { action: "stage", stage }`; needs `loads.write`; not for ended loads or ones the driver has not accepted; on the timeline (existing event types, `detail.manual`) and in the audit log (`load.stage_set`). Tracking carries on from the stage set.
+- **Truck loads: the driver's phone is the backup.** A load following a truck took positions only from that truck's tracker; with the tracker in power cut or silent it showed "No recent location" although the driver's phone was sharing. `updateTruckLoadsFromDriverPhone` (lib/load-tracking.ts): when the truck's tracker has no fix for 30 minutes, the phone of a driver on the load moves it, only in companies the driver shares with; the tracker takes over again by itself.
+- **"Waiting for driver" filter** on the website and in both app lists (core `isWaitingForDriver`): a load sent to a driver who has not accepted, with the pickup due, was under no filter but All (web) or under "Starts later" (app). The app's "Starts later" chip is "Not started", as on the web.
+- **A driver's load is the one being driven**, not the newest one made (Drivers list SQL and `openLoadsForDrivers`: under way first, then the earliest pickup). Team drivers are matched. "Tracking" reads "Heading to pickup".
+- **Driver load history.** App driver page: "Load history" under the current load (`GET /api/drivers/:id/record`, now returning loads only to roles and plans with loads). Web map driver card: "Load history" opens the profile on its Loads tab (`/drivers/:id?tab=loads`). Truck loads made without a phone number count for the driver of that truck.
+- **Vehicle documents in two groups, everywhere:** "Company documents" (registration, insurance, permits; added by the team, now also from the owner app: `app/vehicle-doc-new/[id].tsx`) and "Receipts, invoices & repairs" (added by the team or the driver; Receipt and Invoice are new kinds and the default). Drivers and the company see both groups.
+
+Checked: typecheck, lint, unit and integration tests, web build, app bundle export. Local web and simulator checks are listed in the PR. Not checked on a real phone: the status-coloured Live 3D pictures on Android, uploading a company document from a phone camera.
+
 ## Compact fleet map and mobile vehicle views
 - Preview Photo and Live 3D, verify driver assignments, toggle nearby shortcuts and check the compact vehicle card. Nearby uses off-screen positions and never changes GPS data.
 - Web satellite imagery requires the Google package. Native maps use the phone provider. Compare with a large fleet on physical devices before release.
