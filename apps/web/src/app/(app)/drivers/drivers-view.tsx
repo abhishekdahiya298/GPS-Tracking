@@ -107,7 +107,7 @@ const LINK_CHIP: Record<string, { label: string; cls: string; title: string }> =
   declined: { label: "Declined", cls: "bg-danger-soft text-danger", title: "The driver declined. You can ask again." },
   left: { label: "Left", cls: "bg-muted text-muted-foreground", title: "The driver stopped working with you in the app. You can ask again." }
 };
-const LOAD_STATUS: Record<string, string> = { invited: "Waiting", tracking: "Tracking", at_pickup: "At pickup", in_transit: "In transit", at_delivery: "At delivery" };
+const LOAD_STATUS: Record<string, string> = { invited: "Waiting", tracking: "Heading to pickup", at_pickup: "At pickup", in_transit: "In transit", at_delivery: "At delivery" };
 
 /** The Drivers list as CSV, with the words the list shows ("Active", "No app yet"), never internal codes. */
 function toCsv(rows: DriverRow[]): string {

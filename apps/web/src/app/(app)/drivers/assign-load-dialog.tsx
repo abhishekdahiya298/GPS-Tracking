@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { NewLoadDialog } from "../loads/new-load-dialog";
 
-const STATUS: Record<string, string> = { invited: "Waiting for driver", tracking: "Tracking", at_pickup: "At pickup", in_transit: "In transit", at_delivery: "At delivery" };
+const STATUS: Record<string, string> = { invited: "Waiting for driver", tracking: "Heading to pickup", at_pickup: "At pickup", in_transit: "In transit", at_delivery: "At delivery" };
 
 /** What the dialog needs to know about the driver. */
 export interface AssignTarget {
