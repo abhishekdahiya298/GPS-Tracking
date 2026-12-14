@@ -4,7 +4,7 @@ import { appointmentStatus, shouldAlertAppointment, stopAtIndex, type Appointmen
 import { stopZone } from "@rio-gps/core/stop-time";
 import type { LoadAlertType } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { deliver, type FiredEvent } from "./alerts";
 import { logger } from "./logger";
 import { laterPhoneLoads } from "./phone-load-turns";
@@ -207,6 +207,56 @@ export async function updateLoadsForDevicePosition(device: { id: string; organiz
     return candidates.length;
   } catch (err) {
     logger.error("load.vehicle_update_failed", { deviceId: device.id }, err);
+    return 0;
+  }
+}
+
+/**
+ * Tracker first, the driver's phone as backup. A load that follows a truck whose tracker has gone
+ * silent (no fix for LOAD_STALE_MINUTES: power cut, no signal, a fault) is moved by the phone of a
+ * driver on that load instead, only in companies the driver shares their location with. When the
+ * tracker reports again it takes over by itself (applyLoadPositions keeps only newer positions).
+ * Called with the phone's new points, oldest first; never fails the phone's report.
+ */
+export async function updateTruckLoadsFromDriverPhone(phone: string, organizationIds: readonly string[], points: LoadPoint[], now = new Date()): Promise<number> {
+  if (!phone || !organizationIds.length || !points.length) return 0;
+  try {
+    const db = getDb();
+    const l = schema.loads;
+    const a = schema.deviceAssignments;
+    const g = schema.gpsDevices;
+    const c = schema.currentLocations;
+    const freshSince = new Date(now.getTime() - LOAD_STALE_MINUTES * 60_000);
+    const candidates = await db
+      .select({ id: l.id, vehicleId: l.vehicleId })
+      .from(l)
+      .where(and(inArray(l.organizationId, [...organizationIds]), eq(l.trackingMode, "vehicle"), or(eq(l.driverPhone, phone), eq(l.coDriverPhone, phone)), inArray(l.status, ["tracking", "at_pickup", "in_transit", "at_delivery"])));
+    let moved = 0;
+    for (const cand of candidates) {
+      if (cand.vehicleId) {
+        const [live] = await db
+          .select({ id: c.deviceId })
+          .from(a)
+          .innerJoin(g, and(eq(g.id, a.deviceId), eq(g.kind, "tracker")))
+          .innerJoin(c, eq(c.deviceId, a.deviceId))
+          .where(and(eq(a.vehicleId, cand.vehicleId), isNull(a.unassignedAt), gt(c.recordedAt, freshSince)))
+          .limit(1);
+        // The truck's own tracker is reporting: it stays the source.
+        if (live) continue;
+      }
+      const result = await db.transaction(async (tx) => {
+        const [row] = await tx.select().from(l).where(eq(l.id, cand.id)).for("update");
+        if (!row || !isLoadTracking(row.status)) return null;
+        return { row, applied: await applyLoadPositions(tx, row, points, now) };
+      });
+      if (result) {
+        moved++;
+        await raiseLoadAlerts(result.row, alertsForEvents(result.applied.events));
+      }
+    }
+    return moved;
+  } catch (err) {
+    logger.error("load.phone_backup_failed", {}, err);
     return 0;
   }
 }
