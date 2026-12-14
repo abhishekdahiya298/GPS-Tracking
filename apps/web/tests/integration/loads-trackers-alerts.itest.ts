@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
 import { setEmailTransportForTests, type EmailMessage } from "@/lib/email";
-import { runLoadChecks } from "@/lib/load-tracking";
+import { runLoadChecks, updateTruckLoadsFromDriverPhone } from "@/lib/load-tracking";
 import { setPushTransportForTests } from "@/lib/push";
 import { POST as createPOST } from "@/app/api/loads/route";
 import { GET as loadGET, PATCH as loadPATCH } from "@/app/api/loads/[id]/route";
@@ -194,6 +194,37 @@ describe("loads tracked by the organization's own tracker", () => {
     expect(again.status).toBe("invited");
     // Moving to a truck needs the truck.
     expect((await loadPATCH(req("PATCH", `/api/loads/${json.id}`, "dispatch", { trackingMode: "vehicle" }), p(json.id))).status).toBe(400);
+  });
+});
+
+describe("a silent tracker: the driver's phone moves the truck load", () => {
+  it("only while the tracker is silent, only for the driver on the load, only in companies the driver shares with", async () => {
+    const db = getDb();
+    const { json } = await create({ reference: "V-150", trackingMode: "vehicle", vehicleId: vehA, driverName: "Raj", driverPhone: "(416) 555-0199", pickup: PICKUP, delivery: DELIVERY });
+    const [made] = await db.select().from(schema.loads).where(eq(schema.loads.id, json.id));
+    const phone = made!.driverPhone!;
+    const atPickup = (minsAgo: number) => [{ latitude: PICKUP.latitude, longitude: PICKUP.longitude, accuracyM: 10, speedKph: 0, at: new Date(Date.now() - minsAgo * 60_000) }];
+    const devA = (await db.select({ deviceId: schema.deviceAssignments.deviceId }).from(schema.deviceAssignments).where(eq(schema.deviceAssignments.vehicleId, vehA)))[0]!.deviceId;
+    const orgB = (await db.select({ organizationId: schema.vehicles.organizationId }).from(schema.vehicles).where(eq(schema.vehicles.id, vehB)))[0]!.organizationId;
+    // The tracker's newest fix, moved in time (made by the webhook in the tests above, else here).
+    const freshen = (minsAgo: number) =>
+      db.insert(schema.currentLocations).values({ deviceId: devA, organizationId: orgA, latitude: 44, longitude: -79, recordedAt: new Date(Date.now() - minsAgo * 60_000) })
+        .onConflictDoUpdate({ target: schema.currentLocations.deviceId, set: { recordedAt: new Date(Date.now() - minsAgo * 60_000) } });
+
+    // The tracker reported a minute ago: it stays the source.
+    await freshen(1);
+    await db.update(schema.loads).set({ lastPositionAt: null, status: "tracking", stopIndex: 0 }).where(eq(schema.loads.id, json.id));
+    expect(await updateTruckLoadsFromDriverPhone(phone, [orgA], atPickup(0))).toBe(0);
+    // Silent for two hours: the phone takes over.
+    await freshen(120);
+    expect(await updateTruckLoadsFromDriverPhone("+14165550000", [orgA], atPickup(0))).toBe(0);
+    expect(await updateTruckLoadsFromDriverPhone(phone, [orgB], atPickup(0))).toBe(0);
+    expect(await updateTruckLoadsFromDriverPhone(phone, [orgA], atPickup(0))).toBe(1);
+    const [row] = await db.select().from(schema.loads).where(eq(schema.loads.id, json.id));
+    expect(row!.status).toBe("at_pickup");
+    expect(row!.lastLat).toBeCloseTo(PICKUP.latitude, 4);
+    await db.update(schema.loads).set({ status: "cancelled", endedAt: new Date() }).where(eq(schema.loads.id, json.id));
+    expect(await updateTruckLoadsFromDriverPhone(phone, [orgA], atPickup(0))).toBe(0);
   });
 });
 
