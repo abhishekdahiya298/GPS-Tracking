@@ -1,8 +1,9 @@
 import * as SecureStore from "expo-secure-store";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { auth, onSignedOut } from "../api";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { auth, onSignedOut, tokenStore } from "../api";
 import { clearFleetCache } from "../fleet/cache";
 import { disablePush } from "../push/service";
+import { restoreStart, startAnswerApplies } from "./restore";
 import type { CodeKind, SessionUser, SignInResult } from "./service";
 
 const USER_KEY = "rio.session-user";
@@ -33,26 +34,39 @@ const cacheUser = (user: SessionUser | null) => (user ? SecureStore.setItemAsync
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: "loading" });
 
+  // Goes up whenever the person signs in or out, or the server ends the session: a start-up
+  // answer that arrives after that is out of date and is dropped (see startAnswerApplies).
+  const epoch = useRef(0);
+
   const enter = useCallback(async (known: SessionUser | null) => {
+    epoch.current++;
     const user = known ?? (await auth.currentUser().catch(() => null));
     await cacheUser(user);
     setState({ status: "signedIn", user });
   }, []);
 
-  // App start: ask the server who this token belongs to.
+  // App start. A phone that was signed in last time opens at once with the name it remembers
+  // (no waiting on the network behind the splash screen); the server is asked who this token
+  // belongs to at the same time, and its answer confirms the session or ends it.
   useEffect(() => {
     let cancelled = false;
+    const startedAt = epoch.current;
+    const applies = () => !cancelled && startAnswerApplies(startedAt, epoch.current);
     (async () => {
+      const hasToken = Boolean(await tokenStore.get().catch(() => null));
+      const start = restoreStart(hasToken, hasToken ? await readCachedUser() : null);
+      if (!applies()) return;
+      if (start.kind === "known") setState({ status: "signedIn", user: start.who });
       try {
         const user = await auth.currentUser();
-        if (cancelled) return;
+        if (!applies()) return;
         await cacheUser(user);
         setState(user ? { status: "signedIn", user } : { status: "signedOut" });
       } catch {
         // No connection or a server problem: a token is still stored, so stay signed in with
         // the last known name. The first request that reaches the server settles it.
-        const user = await readCachedUser();
-        if (!cancelled) setState({ status: "signedIn", user });
+        const user = start.kind === "known" ? start.who : await readCachedUser();
+        if (applies()) setState({ status: "signedIn", user });
       }
     })();
     return () => {
@@ -64,6 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onSignedOut(() => {
+        epoch.current++;
         void cacheUser(null);
         void clearFleetCache();
         setState({ status: "signedOut" });
@@ -85,6 +100,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await enter(null);
       },
       async signOut() {
+        epoch.current++;
         // While the session still works: tell the server to stop sending alerts to this phone.
         await disablePush(false);
         await auth.signOut();
