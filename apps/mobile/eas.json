@@ -34,6 +34,12 @@
         "ascAppId": "6832835266",
         "appleTeamId": "G28RKLBMW2"
       }
+    },
+    "playstore": {
+      "android": {
+        "track": "production",
+        "releaseStatus": "completed"
+      }
     }
   }
 }
