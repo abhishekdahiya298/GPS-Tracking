@@ -3,7 +3,7 @@
     "name": "RIO GPS",
     "slug": "rio-gps",
     "scheme": "riogps",
-    "version": "3.1.2",
+    "version": "3.1.3",
     "orientation": "portrait",
     "platforms": [
       "ios",
