@@ -47,9 +47,9 @@ describe("navigation respects RBAC", () => {
     const more = (m: "full" | "carrier" | "broker") => menu(m).find((s) => s.kind === "more")?.items.map((i) => i.label) ?? [];
     expect(top("carrier")).toEqual(["Dashboard", "Live map", "Cameras", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
     // No Live loads map for carriers.
-    expect(more("carrier")).toEqual(["Reports", "Settings"]);
+    expect(more("carrier")).toEqual(["Invoices", "Reports", "Settings"]);
     expect(top("broker")).toEqual(["Dashboard", "Live loads map", "Loads", "Alerts & zones"]);
-    expect(more("broker")).toEqual(["Vehicles", "Reports", "Settings"]);
+    expect(more("broker")).toEqual(["Invoices", "Vehicles", "Reports", "Settings"]);
     expect(top("full")).toEqual(["Dashboard", "Live map", "Cameras", "Live loads map", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
     // One straight list (A46): no "Fleet" heading any more.
     expect(menu("full").find((s) => s.title === "Fleet")).toBeUndefined();
@@ -60,7 +60,7 @@ describe("navigation respects RBAC", () => {
   });
   it("a plan's own layout moves items between the menu, More and off", () => {
     const admin = { ...base, role: "ORG_ADMIN" as const };
-    const layout = { live_map: "top", cameras: "off", loads_map: "off", drivers_loads: "top", loads: "off", vehicles: "more", trip_history: "top", alerts: "top", reports: "top", settings: "top" } as const;
+    const layout = { live_map: "top", cameras: "off", loads_map: "off", drivers_loads: "top", loads: "off", invoices: "off", vehicles: "more", trip_history: "top", alerts: "top", reports: "top", settings: "top" } as const;
     const nav = buildNav(admin, undefined, { menu: "carrier", layout });
     expect(nav[0]!.items.map((i) => i.label)).toEqual(["Dashboard", "Live map", "Drivers & loads", "Trip history", "Alerts & zones", "Reports", "Settings"]);
     expect(nav.find((s) => s.kind === "more")?.items.map((i) => i.label)).toEqual(["Vehicles"]);
@@ -101,5 +101,19 @@ describe("Alerts & zones without zones", () => {
     expect(navLabels(admin)).toContain("Alerts & zones");
     expect(navLabels({ ...admin, lockedFeatures: ["zones"] as never })).toContain("Alerts & zones");
     expect(navLabels(admin, hideZones)).toContain("Alerts & zones");
+  });
+});
+
+describe("Invoices in the menu", () => {
+  const ctx = { userId: "u", organizationId: "o", isSuperAdmin: false, modules: ["gps", "loads"] as never, lockedFeatures: [] as never };
+  const more = (c: Parameters<typeof buildNav>[0], menu: "carrier" | "broker", rules?: Parameters<typeof buildNav>[1]) => buildNav(c, rules, { menu }).find((s) => s.kind === "more")?.items ?? [];
+  it("sits in More for carriers and brokers, for every role that can read invoices", () => {
+    for (const menu of ["carrier", "broker"] as const)
+      for (const role of ["ORG_ADMIN", "FLEET_MANAGER", "DISPATCHER", "VIEWER"] as const) expect(more({ ...ctx, role }, menu).find((i) => i.href === "/invoices")).toMatchObject({ label: "Invoices" });
+  });
+  it("shows with a lock when the plan leaves invoicing out, or is left out when the platform hides it", () => {
+    const locked = { ...ctx, role: "ORG_ADMIN" as const, lockedFeatures: ["invoicing"] as never };
+    expect(more(locked, "carrier").find((i) => i.href === "/invoices")?.locked).toBe(true);
+    expect(more(locked, "carrier", { ...DEFAULT_FEATURE_RULES, invoicing: "hide" }).find((i) => i.href === "/invoices")).toBeUndefined();
   });
 });
