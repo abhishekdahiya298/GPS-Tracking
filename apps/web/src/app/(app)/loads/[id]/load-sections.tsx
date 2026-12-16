@@ -76,7 +76,8 @@ export function LoadSummaryStrip({ load }: { load: LoadDetailDto }) {
   const late = isLoadLate(load);
   const pct = Math.round(delivered ? 100 : p.pct);
   const bar = late ? "var(--color-status-stopped)" : delivered ? "var(--color-status-moving)" : "var(--color-status-progress)";
-  const next = loadNextStop(load);
+  // Before the driver accepts there is no "next" stop yet: the first pickup is where it will start.
+  const next = loadNextStop(load) ?? (waiting && !ended ? { ...loadStopRows(load)[0]!, at: false } : null);
   const total = u.fmtDist(p.total / 1000, 0);
   const trip = formatLoadDistance(load.distance, u.system) ?? total;
 
@@ -140,7 +141,7 @@ export function LoadSummaryStrip({ load }: { load: LoadDetailDto }) {
       )}
 
       {next ? (
-        <StripCell label={next.at ? "At this stop now" : "Next stop"} sub={
+        <StripCell label={next.at ? "At this stop now" : waiting ? "First stop" : "Next stop"} sub={
             <>
               {next.number && <span className="block">Stop {next.number} of {load.intermediateStops.length + 2}</span>}
               {next.stop.appointmentAt ? <StopWhen place={next.stop} at={next.stop.appointmentAt} prefix="Appt" short /> : "No appointment"}
@@ -158,10 +159,12 @@ export function LoadSummaryStrip({ load }: { load: LoadDetailDto }) {
       )}
 
       <StripCell
-        label={ended ? "Tracked by" : "Last seen"}
+        label={ended || waiting ? "Tracked by" : "Last seen"}
         sub={
           ended ? (
             "Tracking has stopped"
+          ) : waiting ? (
+            load.startsLater ? "Starts after the driver's current load" : "Starts when the driver accepts"
           ) : (
             <>
               <span className="flex min-w-0 items-center gap-1">
@@ -178,7 +181,7 @@ export function LoadSummaryStrip({ load }: { load: LoadDetailDto }) {
           )
         }
       >
-        {ended ? lastSeenBy(load) : load.lastPosition ? <RelativeTime iso={load.lastPosition.at} /> : "No location yet"}
+        {ended || waiting ? lastSeenBy(load) : load.lastPosition ? <RelativeTime iso={load.lastPosition.at} /> : "No location yet"}
       </StripCell>
     </Card>
   );

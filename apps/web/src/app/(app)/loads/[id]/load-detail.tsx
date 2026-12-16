@@ -126,6 +126,8 @@ export function LoadDetail({ initial, canWrite, truckRouting = false, ownDrivers
   const canChangeDriver = canWrite && ownDrivers && !ended;
   const late = isLoadLate(load) && load.status !== "at_pickup" && load.status !== "at_delivery";
   const pw = load.paperwork;
+  // Header buttons with words (⋯ apart): three of them make two rows on a phone, the first one full width.
+  const mainActions = 1 + Number(!ended && load.trackingMode === "phone") + Number(load.status !== "cancelled" && load.status !== "declined");
 
   // Company clock, named: "Dec 10, 6:52 AM PST" (never an unlabelled time).
   const sent = load.inviteSentAt ? `Sent to their app ${t.dateTime(load.inviteSentAt)} ${t.abbr(load.inviteSentAt)}.` : null;
@@ -199,7 +201,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false, ownDrivers
         {canWrite && (
           <>
             {/* Phones: the buttons sit in one tidy row under the title; ⋯ stays beside the title. */}
-            <div className="order-3 grid w-full auto-cols-fr grid-flow-col gap-2 sm:order-2 sm:flex sm:w-auto sm:shrink-0 sm:items-center sm:pt-5">
+            <div className={cn("order-3 grid w-full gap-2 sm:order-2 sm:flex sm:w-auto sm:shrink-0 sm:items-center sm:pt-5", mainActions === 3 ? "grid-cols-2 max-sm:[&>*:first-child]:col-span-2" : "auto-cols-fr grid-flow-col")}>
               {!ended && (
                 <Button onClick={() => setEditing(true)} className="px-3 sm:px-4">
                   <Pencil aria-hidden="true" /> Edit load
