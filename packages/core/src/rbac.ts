@@ -31,6 +31,8 @@ export const PERMISSIONS = [
   "maintenance.write",
   "loads.read",
   "loads.write",
+  "invoices.read",
+  "invoices.write",
   "users.read",
   "users.manage",
   "organization.manage",
@@ -48,7 +50,9 @@ const READ_ONLY: readonly Permission[] = [
   "geofences.read",
   "alerts.read",
   "maintenance.read",
-  "loads.read"
+  "loads.read",
+  // A Viewer (a bookkeeper, say) reads the company's invoices and downloads the PDFs; nothing more.
+  "invoices.read"
 ];
 
 export const ROLE_PERMISSIONS: Readonly<Record<OrgRole, ReadonlySet<Permission>>> = {
@@ -65,10 +69,11 @@ export const ROLE_PERMISSIONS: Readonly<Record<OrgRole, ReadonlySet<Permission>>
     "reports.manage",
     "maintenance.write",
     "loads.write",
+    "invoices.write",
     "users.read"
   ]),
   // Dispatchers (a broker's load coordinators) create and run loads.
-  DISPATCHER: new Set<Permission>([...READ_ONLY, "alerts.write", "loads.write"]),
+  DISPATCHER: new Set<Permission>([...READ_ONLY, "alerts.write", "loads.write", "invoices.write"]),
   VIEWER: new Set<Permission>(READ_ONLY)
 };
 

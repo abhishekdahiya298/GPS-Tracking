@@ -42,13 +42,17 @@ export async function getOrgSettings(organizationId: string) {
       unitSystem: schema.organizations.unitSystem,
       timeZone: schema.organizations.timeZone,
       timeFormat: schema.organizations.timeFormat,
-      mapPrefs: schema.organizations.mapPrefs
+      mapPrefs: schema.organizations.mapPrefs,
+      logoKey: schema.organizations.logoKey,
+      logoUpdatedAt: schema.organizations.logoUpdatedAt
     })
     .from(schema.organizations)
     .where(eq(schema.organizations.id, organizationId));
   if (!o) throw new NotFoundError("Organization not found");
   // A company that never picked map icons follows the platform default (Console → Maps & addresses).
-  return { ...o, mapPrefs: parseOrgMapPrefs(o.mapPrefs), ownMapIcons: hasOwnMapIcons(o.mapPrefs) };
+  const { logoKey, logoUpdatedAt, ...rest } = o;
+  // logoUrl: the company's logo for the top bar and the phone app (GET it with the same sign-in); null = none.
+  return { ...rest, logoUrl: logoKey ? `/api/organization/logo?v=${logoUpdatedAt?.getTime() ?? 0}` : null, mapPrefs: parseOrgMapPrefs(o.mapPrefs), ownMapIcons: hasOwnMapIcons(o.mapPrefs) };
 }
 
 /** Tenant is always ctx.organizationId (never from the request). */

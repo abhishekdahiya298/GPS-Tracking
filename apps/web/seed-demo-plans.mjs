@@ -557,6 +557,19 @@ async function buildCompany(tx, plan, idx, hash, monthStart) {
     if (pings.length) await insert(tx, "load_pings", pings);
     await tx`insert into billable_loads (organization_id, load_id, reference, period, counted_at)
       select organization_id, id, reference, to_char(accepted_at at time zone ${TZ}, 'YYYY-MM'), accepted_at from loads where organization_id = ${orgId} and accepted_at is not null`;
+    // Two invoices to the company's customers (made-up details), so the Invoices page isn't empty: one paid, one unpaid.
+    if (has("invoicing")) {
+      const from = { name: orgName, address: "100 Example Road\nSpringfield, ON N0N 0N0", phone: "555-0100", email: "billing@example.com" };
+      const pay = "E-transfer: billing@example.com\nDemo Bank, account 0000000 (sample only)";
+      await tx`insert into company_invoice_settings (organization_id, prefix, next_number, address, phone, email, payment_instructions)
+        values (${orgId}, 'DEMO', 3, ${from.address}, ${from.phone}, ${from.email}, ${pay})`;
+      await tx`insert into company_invoices (organization_id, load_id, load_reference, number, status, issue_date, due_date, currency, bill_to_name, bill_to_address, from_company, line_items, subtotal_cents, total_cents, payment_instructions, paid_at, created_by)
+        select l.organization_id, l.id, l.reference, 'DEMO-' || lpad(l.n::text, 4, '0'), case when l.n = 1 then 'paid' else 'unpaid' end,
+          (now() at time zone ${TZ})::date - 12, (now() at time zone ${TZ})::date + 18, 'CAD', coalesce(l.customer_name, 'Sample Logistics Ltd.'), E'PO Box 1\nExampleville, ON N0N 0N0', ${tx.json(from)},
+          jsonb_build_array(jsonb_build_object('description', 'Freight: ' || coalesce(l.pickup_name, 'Pickup') || ' → ' || coalesce(l.delivery_name, 'Delivery'), 'reference', l.reference, 'date', to_char((l.created_at at time zone ${TZ})::date, 'YYYY-MM-DD'), 'quantity', 1, 'unitCents', 185000 + l.n * 20000, 'amountCents', 185000 + l.n * 20000)),
+          185000 + l.n * 20000, 185000 + l.n * 20000, ${pay}, case when l.n = 1 then now() - interval '3 days' end, ${adminId}
+        from (select *, row_number() over (order by created_at, id) as n from loads where organization_id = ${orgId} order by created_at, id limit 2) l`;
+    }
     nLoads = thisMonth.length;
     if (max !== undefined) report.notes.push(`${nLoads} of ${max} loads used this month (one left to try the limit).`);
   } else if (plan.modules.includes("loads")) report.notes.push("Loads are locked in this plan.");

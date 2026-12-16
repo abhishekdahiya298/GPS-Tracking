@@ -43,12 +43,14 @@ const ITEMS: Record<Exclude<MenuItemKey, "settings">, Rule> = {
   drivers_loads: { href: "/drivers", label: "Drivers & loads", icon: "driver", permission: "vehicles.read", match: ["/loads"], not: ["/loads/map"] },
   /** Broker plans: loads are the main list. */
   loads: { href: "/loads", label: "Loads", icon: "package", permission: "loads.read", not: ["/loads/map"] },
+  /** Invoices the company sends its customers (carriers and brokers alike). */
+  invoices: { href: "/invoices", label: "Invoices", icon: "receipt", permission: "invoices.read", isNew: true },
   vehicles: { href: "/vehicles", label: "Vehicles", icon: "truck", permission: "vehicles.read", match: ["/devices", "/maintenance"] },
   trip_history: { href: "/trips", label: "Trip history", icon: "history", permission: "history.read" },
   alerts: { href: "/alerts", label: "Alerts & zones", icon: "bell", permission: "alerts.read", match: ["/geofences", "/zones"] },
   reports: { href: "/reports", label: "Reports", icon: "reports", permission: "history.read" }
 };
-const TOP_ORDER: readonly Exclude<MenuItemKey, "settings">[] = ["live_map", "cameras", "loads_map", "drivers_loads", "loads", "vehicles", "trip_history", "alerts", "reports"];
+const TOP_ORDER: readonly Exclude<MenuItemKey, "settings">[] = ["live_map", "cameras", "loads_map", "drivers_loads", "loads", "invoices", "vehicles", "trip_history", "alerts", "reports"];
 
 /** Team, Plan & billing and My account are tabs inside Settings: one menu item, first page the person may open. */
 const SETTINGS_TABS: { href: string; label: string; permission?: Permission; module?: Module }[] = [

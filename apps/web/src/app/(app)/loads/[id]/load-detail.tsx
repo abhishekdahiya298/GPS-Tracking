@@ -20,6 +20,7 @@ import { useUnits } from "@/components/app/units-context";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
+import { LoadInvoiceSlot } from "./load-invoice-slot";
 import { PaperworkPanel } from "./paperwork-panel";
 import { TruckRoutePanel } from "./truck-route-panel";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
@@ -355,6 +356,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                     </a>
                   )}
                 </div>
+                <LoadInvoiceSlot load={load} canWrite={canWrite} />
                 {/* Delivered: in the delivery's own zone, like "Arrived …" above; otherwise the company clock, named (bugs-matrix W-4). */}
                 {load.endedAt && <p className="m-0 text-xs text-muted-foreground" suppressHydrationWarning>Ended {load.status === "delivered" ? stopTime(load.delivery, load.endedAt, t.timeFormat) : `${t.dateTime(load.endedAt)} ${t.abbr(load.endedAt)}`}</p>}
                 {load.status === "cancelled" && load.cancelReason && <p className="m-0 rounded-lg bg-muted px-2.5 py-1.5 text-ui">Cancelled: {load.cancelReason}</p>}
