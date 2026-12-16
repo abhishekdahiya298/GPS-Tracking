@@ -21,12 +21,12 @@ import { Tile } from "./parts";
 export function LoadTiles({ d }: { d: LoadDashboard }) {
   const n = d.active;
   return (
-    <section aria-label="Loads summary" className="stagger-in grid grid-cols-2 gap-3 md:grid-cols-5">
+    <section aria-label="Loads summary" className="stagger-in grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
       <Tile label="Waiting for driver" value={d.counts.waiting} total={n} totalNoun="active loads" icon={Hourglass} look="waiting" href="/loads" />
       <Tile label="To pickup" value={d.counts.toPickup} total={n} totalNoun="active loads" icon={CircleDot} look="pickup" href="/loads" />
       <Tile label="In transit" value={d.counts.inTransit} total={n} totalNoun="active loads" icon={Navigation} look="moving" href="/loads?chip=transit" />
       <Tile label="At delivery" value={d.counts.atDelivery} total={n} totalNoun="active loads" icon={PackageCheck} look="stopped" href="/loads?chip=atdelivery" />
-      <Tile label="Need attention" value={d.counts.attention} icon={Siren} look={d.counts.attention > 0 ? "alert" : "calm"} href="/loads/map" className="col-span-2 md:col-span-1" />
+      <Tile label="Need attention" value={d.counts.attention} icon={Siren} look={d.counts.attention > 0 ? "alert" : "calm"} href="/loads/map" className="col-span-2 xl:col-span-1" />
     </section>
   );
 }
