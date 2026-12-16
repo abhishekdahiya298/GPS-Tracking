@@ -11,6 +11,7 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { ApiError } from "../api";
 import { FileSourceSheet } from "../components/FileSourceSheet";
+import { DateField } from "../calendar/DateField";
 import { OptionSheet } from "../components/OptionSheet";
 import { Segmented } from "../components/kit";
 import { Button, ErrorNote, Field } from "../components/ui";
@@ -68,7 +69,7 @@ export function ServiceFormScreen({ side, vehicleId, vehicleName, timeZone }: { 
           <Ionicons name="chevron-down" size={18} color={colors.mutedForeground} />
         </Pressable>
         <Field label="What it is for" value={form.title} onChangeText={(title) => set({ title })} placeholder="Tire shop invoice, brake chamber replaced" maxLength={100} />
-        <Field label="Date (YYYY-MM-DD)" value={form.servicedOn} onChangeText={(servicedOn) => set({ servicedOn: latinDigits(servicedOn) })} placeholder={today} keyboardType="numbers-and-punctuation" maxLength={10} icon="calendar-outline" />
+        <DateField label="Date" value={form.servicedOn} onChange={(servicedOn) => set({ servicedOn })} timeZone={timeZone} max={today} />
         <View style={styles.pair}>
           <View style={styles.flex}>
             <Field label="Cost (optional)" value={form.cost} onChangeText={(cost) => set({ cost: latinDigits(cost) })} placeholder="1240.50" keyboardType="decimal-pad" maxLength={12} icon="cash-outline" />

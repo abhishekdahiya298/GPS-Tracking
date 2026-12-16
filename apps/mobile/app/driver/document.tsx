@@ -3,7 +3,8 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { ApiError } from "@/api";
-import { Button, ErrorNote, Field } from "@/components/ui";
+import { DateField } from "@/calendar/DateField";
+import { Button, ErrorNote } from "@/components/ui";
 import { driver, type DriverDocKind } from "@/driver/api";
 import { files, scan, type Captured } from "@/driver/capture";
 import { parseExpiry } from "@/driver/model";
@@ -46,7 +47,7 @@ export default function AddDocument() {
   async function save() {
     if (!file && !replacing) return setError("Scan the document or pick a file first.");
     const exp = expires.trim() ? parseExpiry(expires) : null;
-    if (expires.trim() && !exp) return setError("Write the expiry like May 2027 or 2027-05-31.");
+    if (expires.trim() && !exp) return setError("Choose the expiry date again.");
     setBusy(true);
     setError(null);
     try {
@@ -105,7 +106,7 @@ export default function AddDocument() {
           </Pressable>
         </View>
       )}
-      <Field label="Expires on (optional)" icon="calendar-outline" value={expires} onChangeText={setExpires} placeholder="May 2027" autoCapitalize="words" />
+      <DateField label="Expires on (optional)" value={expires} onChange={setExpires} optional clearLabel="No expiry date" />
       <Text style={type.caption}>{replacing ? "Leave the file out to change only the expiry. " : ""}Every company you work with sees it. We remind you and them 30 days before it expires.</Text>
       {error ? <ErrorNote text={error} /> : null}
       <Button title={replacing ? "Save changes" : "Save document"} icon="checkmark" loading={busy} onPress={() => void save()} />

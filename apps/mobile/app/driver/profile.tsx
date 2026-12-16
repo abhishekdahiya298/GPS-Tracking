@@ -1,9 +1,9 @@
-import { latinDigits } from "@rio-gps/core/digits";
 import { useRouter } from "expo-router";
 import { displayPhone } from "@rio-gps/core/phone";
 import { useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { DateField } from "@/calendar/DateField";
 import { Button, ErrorNote, Field } from "@/components/ui";
 import { driver } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
@@ -29,7 +29,7 @@ export default function EditProfile() {
   async function save() {
     setError(null);
     if (!form.name.trim()) return setError("Enter your name.");
-    if (form.licenseExpiresOn.trim() && !isDateOnly(form.licenseExpiresOn.trim())) return setError("Write the licence expiry like 2027-05-31.");
+    if (form.licenseExpiresOn.trim() && !isDateOnly(form.licenseExpiresOn.trim())) return setError("Choose the licence expiry date again.");
     setBusy(true);
     try {
       await driver.updateProfile({ name: form.name.trim(), email: form.email.trim(), licenseNumber: form.licenseNumber.trim(), licenseExpiresOn: form.licenseExpiresOn.trim() });
@@ -49,7 +49,7 @@ export default function EditProfile() {
         <Field label="Your name" icon="person-outline" value={form.name} onChangeText={(v) => set("name", v)} autoComplete="name" textContentType="name" />
         <Field label="Email (for sign-in codes)" icon="mail-outline" value={form.email} onChangeText={(v) => set("email", v)} autoComplete="email" keyboardType="email-address" autoCapitalize="none" textContentType="emailAddress" />
         <Field label="Driver's licence number" icon="card-outline" value={form.licenseNumber} onChangeText={(v) => set("licenseNumber", v)} autoCapitalize="characters" />
-        <Field label="Licence expires (YYYY-MM-DD)" icon="calendar-outline" value={form.licenseExpiresOn} onChangeText={(v) => set("licenseExpiresOn", latinDigits(v))} keyboardType="numbers-and-punctuation" placeholder="2027-05-31" />
+        <DateField label="Licence expires" value={form.licenseExpiresOn} onChange={(v) => set("licenseExpiresOn", v)} optional clearLabel="No expiry date" />
         <View style={styles.readonly}>
           <Text style={styles.roLabel}>Mobile number</Text>
           <Text style={styles.roValue}>{me.driver.phone ? displayPhone(me.driver.phone) : "Not set"}</Text>
