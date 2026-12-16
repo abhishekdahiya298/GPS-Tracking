@@ -70,8 +70,14 @@ export const LoadProgress = memo(function LoadProgress({ load, system, variant =
   return (
     <View style={[styles.inline, style]}>
       {bar}
-      {line ? <Text style={styles.inlineText} numberOfLines={1}>{line}</Text> : null}
-      {after}
+      {/* The note after the stop words ("· Missed Fri, Dec 11 · 11:58 AM EST appt · 4 d ago") is long:
+          one text that may take two lines next to the bar, never past the card's edge. */}
+      {line || after ? (
+        <Text style={[styles.inlineText, after ? styles.inlineWrap : null]} numberOfLines={after ? 2 : 1}>
+          {line}
+          {after}
+        </Text>
+      ) : null}
     </View>
   );
 });
@@ -80,6 +86,7 @@ const styles = themed(() => ({
   flex: { flex: 1, minWidth: 48 },
   inline: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 16 },
   inlineText: { fontSize: 12, lineHeight: 16, color: colors.foreground, flexShrink: 0, fontVariant: ["tabular-nums"] },
+  inlineWrap: { flexShrink: 1, maxWidth: "78%" },
   detail: { gap: 8 },
   detailText: { fontSize: 13, lineHeight: 18, color: colors.foreground, fontVariant: ["tabular-nums"] },
   bar: { position: "relative", justifyContent: "center" },
