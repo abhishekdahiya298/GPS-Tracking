@@ -256,7 +256,7 @@ test.describe("list", () => {
     await page.getByRole("checkbox", { name: /^Select (?!all)/ }).first().check();
     await expect(page.getByRole("toolbar", { name: "Selected loads" })).toBeVisible();
     await expect(page.getByRole("toolbar").getByRole("button", { name: /Assign driver/ })).toBeVisible();
-    await expect(page.getByRole("toolbar").getByRole("button", { name: /Share link/ })).toBeVisible();
+    await expect(page.getByRole("toolbar").getByRole("button", { name: /Shipper link/ })).toBeVisible();
     await expect(page.getByRole("toolbar").getByRole("button", { name: /Export/ })).toBeVisible();
     await page.getByRole("toolbar").getByRole("button", { name: "Clear" }).click();
     await expect(page.getByRole("toolbar", { name: "Selected loads" })).toBeHidden();
@@ -294,7 +294,7 @@ test.describe("list", () => {
     const items = page.getByRole("menuitem");
     const texts = (await items.allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
     console.log("[info] row menu:", JSON.stringify(texts));
-    for (const label of ["Quick view", "Change driver", "Paperwork", "Share tracking link", "Edit load", "Copy load number", "Cancel load"]) {
+    for (const label of ["Quick view", "Change driver", "Paperwork", "Shipper link", "Edit load", "Copy load number", "Cancel load"]) {
       expect(texts.some((t) => t.startsWith(label)), `menu item ${label}`).toBeTruthy();
     }
     await page.keyboard.press("Escape");
@@ -317,10 +317,10 @@ test.describe("list", () => {
     await page.getByRole("menuitem", { name: /^Paperwork/ }).click();
     await expect(page.getByRole("dialog", { name: /Paperwork · PO-4461/ })).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press("Escape");
-    // Share tracking link
+    // Shipper link
     await menu();
-    await page.getByRole("menuitem", { name: /Share tracking link/ }).click();
-    const share = page.getByRole("dialog", { name: /Share tracking link/ });
+    await page.getByRole("menuitem", { name: /Shipper link/ }).click();
+    const share = page.getByRole("dialog", { name: /Shipper tracking link/ });
     await expect(share).toBeVisible();
     await expect(share.getByLabel("Tracking link")).toHaveValue(/https?:\/\/.+\/track#?\/?/, { timeout: 20_000 });
     await share.getByLabel(/Send to/).fill("ops@example.com");
@@ -537,18 +537,18 @@ test.describe("new load popup", () => {
  * 3. LOAD PAGE
  * ===================================================================== */
 test.describe("load page", () => {
-  test("tabs, Edit load popup, change a stop and save, Send to driver, Shipper link", async ({ browser }, info) => {
+  test("sections, Edit load popup, change a stop and save, Send to driver, Shipper link", async ({ browser }, info) => {
     const s = await session(browser, FREE("admin"), info);
     const { page } = s;
     created.multi = await apiLoad(page, "EDIT");
     await page.goto(`/loads/${created.multi!.id}`);
     await expect(page.getByRole("heading", { name: `Load ${created.multi!.ref}` })).toBeVisible({ timeout: 60_000 });
-    // Tabs
-    for (const [name, probe] of [["Paperwork", /Paperwork|Documents|Bill of lading/i], ["Timeline", /Load created|created|Invited|Sent/i], ["Overview", /Final delivery/]] as const) {
-      await page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
-      await expect(page.getByRole("tab", { name: new RegExp(`^${name}`) })).toHaveAttribute("aria-selected", "true");
-      await expect(page.getByRole("tablist").locator("xpath=following::*[1]")).toBeAttached();
-      await expect(page.locator("main")).toContainText(probe);
+    // Sections: one page, each part a card; the chips under the summary jump to them
+    await expect(page.getByRole("group", { name: "Load summary" })).toContainText(/Progress/i);
+    for (const [name, id, probe] of [["Stops", "stops", /Final delivery/], ["Driver & carrier", "driver", /Tracked by/i], ["Paperwork", "paperwork", /Paperwork|Documents|Bill of lading/i], ["Timeline", "timeline", /Load created|created|Invited|Sent/i], ["Details", "details", /Load number/i]] as const) {
+      await page.getByRole("navigation", { name: "Sections of this load" }).getByRole("link", { name: new RegExp(`^${name}`) }).click();
+      await expect(page.locator(`#${id}`)).toBeInViewport();
+      await expect(page.locator(`#${id}`)).toContainText(probe);
     }
     // Edit load popup: change delivery name and the final stop's name, then save
     await page.getByRole("button", { name: "Edit load", exact: true }).click();
@@ -691,7 +691,7 @@ test.describe("load page", () => {
     await page.goto(`/loads/${b.id}`);
     await expect(page.getByRole("heading", { name: `Load ${b.ref}` })).toBeVisible({ timeout: 60_000 });
     await page.getByRole("button", { name: "More actions" }).click();
-    await expect(page.getByRole("menuitem", { name: "Mark delivered" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Mark as delivered" })).toBeVisible();
     await page.getByRole("menuitem", { name: "Cancel load" }).click();
     const cd = page.getByRole("dialog", { name: new RegExp(`Cancel load ${b.ref}`) });
     await expect(cd).toBeVisible();
@@ -711,7 +711,7 @@ test.describe("load page", () => {
     const d = await apiLoad(page, "DELIV");
     await page.goto(`/loads/${d.id}`);
     await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Mark delivered" }).click();
+    await page.getByRole("menuitem", { name: "Mark as delivered" }).click();
     const cf = page.getByRole("alertdialog").or(page.getByRole("dialog", { name: /Mark this load delivered/ })).first();
     await expect(cf).toBeVisible();
     await cf.getByRole("button", { name: "Mark delivered" }).click();
