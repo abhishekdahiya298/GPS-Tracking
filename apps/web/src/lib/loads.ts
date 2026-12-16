@@ -5,8 +5,6 @@ import { normalizePhone } from "./phone";
 import { canonicalTimeZone, contextHasModule, isValidTimeZone, type TenantContext } from "@rio-gps/core";
 import {
   LOAD_MANUAL_STAGES,
-  LOAD_MANUAL_STAGE_LABEL,
-  manualStage,
   type LoadManualStage,
   LOAD_RADIUS_DEFAULT_M,
   LOAD_RADIUS_MAX_M,
@@ -46,6 +44,7 @@ import { appAccessForPhone, notifyDriverPhone } from "./driver-loads";
 import { laterPhoneLoads } from "./phone-load-turns";
 import { inviteTextsEnabled, sendSms, type SmsResult } from "./sms";
 import { rememberStops } from "./load-places";
+import { applyManualStage } from "./load-stage";
 import { noteGoogleStops, noteIntermediatePlaces } from "./google-place-refs";
 
 /**
@@ -275,6 +274,10 @@ export interface LoadEventDto {
   actorName: string | null;
   latitude: number | null;
   longitude: number | null;
+  /** Set by hand, not from a position: by the driver in the app, or by the company's team ("hand"). */
+  setBy?: "driver" | "hand";
+  /** With setBy on an "updated" event: the status it was set to (a change that marks no arrival). */
+  setStatus?: LoadManualStage;
 }
 
 export interface LoadDetailDto extends LoadSummaryDto {
@@ -524,7 +527,12 @@ export async function getLoad(organizationId: string, id: string, now = new Date
     acceptedAt: r.acceptedAt?.toISOString() ?? null,
     endedAt: r.endedAt?.toISOString() ?? null,
     createdByName: creator[0]?.name || null,
-    events: events.map((ev) => ({ stopIndex: (ev.detail as { stopIndex?: number } | null)?.stopIndex, type: ev.type as LoadEventType, at: ev.at.toISOString(), actorName: ev.actorName || null, latitude: ev.latitude, longitude: ev.longitude })),
+    events: events.map((ev) => {
+      const detail = ev.detail as { stopIndex?: number; manual?: boolean; by?: string; status?: string } | null;
+      const manual = detail?.manual === true;
+      const setStatus = manual ? LOAD_MANUAL_STAGES.find((st) => st === detail?.status) : undefined;
+      return { stopIndex: detail?.stopIndex, type: ev.type as LoadEventType, at: ev.at.toISOString(), actorName: ev.actorName || null, latitude: ev.latitude, longitude: ev.longitude, ...(manual ? { setBy: detail?.by === "driver" ? ("driver" as const) : ("hand" as const) } : {}), ...(setStatus ? { setStatus } : {}) };
+    }),
     trail: pings.reverse().map((pt) => [pt.lon, pt.lat, pt.t.getTime()]),
     smsAvailable: inviteTextsEnabled()
   };
@@ -909,19 +917,8 @@ export async function setLoadStage(ctx: TenantContext, id: string, stage: LoadMa
   const row = await loadRow(ctx.organizationId, id);
   if (isLoadEnded(row.status)) throw new ValidationError("This load has already ended");
   if (row.status === "invited") throw new ValidationError("The driver has not accepted this load yet");
-  const stopCount = (Array.isArray(row.intermediateStops) ? row.intermediateStops.length : 0) + 2;
-  const next = manualStage(row.status, row.stopIndex ?? 0, stopCount, stage);
-  if (!next) throw new ValidationError(`This load is already ${LOAD_MANUAL_STAGE_LABEL[stage].toLowerCase()}`);
-  // Only if nobody (and no position) changed the status in between.
-  const [updated] = await getDb()
-    .update(schema.loads)
-    .set({ status: next.status, stopIndex: next.index, ...(next.index !== row.stopIndex ? { lateAlertTarget: null } : {}), updatedAt: now })
-    .where(and(eq(schema.loads.id, id), eq(schema.loads.organizationId, ctx.organizationId), eq(schema.loads.status, row.status)))
-    .returning({ id: schema.loads.id });
-  if (!updated) throw new ConflictError("This load just changed. Check its status and try again.");
-  for (const type of next.events) await addEvent(ctx.organizationId, id, type, ctx.userId, now, { manual: true });
-  if (next.events.length === 0) await addEvent(ctx.organizationId, id, "updated", ctx.userId, now, { manual: true, status: next.status });
-  await writeAudit({ action: "load.stage_set", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { from: row.status, to: next.status }, ...meta });
+  const { from, to } = await applyManualStage(row, stage, { actorUserId: ctx.userId, detail: { manual: true } }, now);
+  await writeAudit({ action: "load.stage_set", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: id, metadata: { from, to }, ...meta });
 }
 
 /**

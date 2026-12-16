@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLoadLate, loadLook, loadMotion, loadStatusLabel, needsAttention, shortPlace, waitingForFirstLocation } from "./load-meta";
+import { isLoadLate, loadEventText, loadLook, loadMotion, loadStatusLabel, needsAttention, shortPlace, waitingForFirstLocation } from "./load-meta";
 import { isOnRoad } from "./load-list-core";
 
 const now = Date.parse("2026-11-02T12:00:00Z");
@@ -83,5 +83,19 @@ describe("a phone load waiting its turn (bugs-matrix W-7)", () => {
     expect(loadLook(later)).toBe("waiting");
     expect(isOnRoad(later)).toBe(false);
     expect(isOnRoad({ status: "tracking" })).toBe(true);
+  });
+});
+
+describe("timeline: who set a stage by hand", () => {
+  it("events from positions say nothing extra", () => {
+    expect(loadEventText({ type: "arrived_pickup" })).toEqual({ label: "Arrived at pickup", setBy: null });
+    expect(loadEventText({ type: "updated" })).toEqual({ label: "Load details edited", setBy: null });
+  });
+  it("names the driver or the team", () => {
+    expect(loadEventText({ type: "arrived_pickup", setBy: "driver" })).toEqual({ label: "Arrived at pickup", setBy: "set by driver" });
+    expect(loadEventText({ type: "departed_pickup", setBy: "hand" })).toEqual({ label: "Left pickup", setBy: "set by hand" });
+  });
+  it("a status set with no arrival reads as a status change, not an edit", () => {
+    expect(loadEventText({ type: "updated", setBy: "driver", setStatus: "tracking" })).toEqual({ label: "Status set to heading to pickup", setBy: "set by driver" });
   });
 });
