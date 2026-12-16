@@ -54,6 +54,8 @@ export interface ServiceRecordDto {
   createdAt: string;
   /** Driver app only: this driver can still remove it (their own, within a day). */
   canDelete?: boolean;
+  /** Driver app only: this driver added it (for "2 from you" on the driver's home page). */
+  mine?: boolean;
 }
 
 export async function listServiceRecords(organizationId: string, vehicleId: string, forDriverId?: string, now = new Date()): Promise<{ records: ServiceRecordDto[]; totals: Record<string, number> }> {
@@ -79,7 +81,7 @@ export async function listServiceRecords(organizationId: string, vehicleId: stri
     contentType: rec.contentType,
     addedBy: rec.driverId ? { kind: "driver" as const, name: driverName } : { kind: "team" as const, name: userName },
     createdAt: rec.createdAt.toISOString(),
-    ...(forDriverId ? { canDelete: driverCanDeleteServiceRecord(rec, forDriverId, now) } : {})
+    ...(forDriverId ? { canDelete: driverCanDeleteServiceRecord(rec, forDriverId, now), mine: rec.driverId === forDriverId } : {})
   }));
   return { records, totals: serviceTotals(records) };
 }

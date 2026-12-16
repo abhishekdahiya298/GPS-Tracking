@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isLoadLate, loadLook, loadMotion, loadStatusLabel, needsAttention, shortPlace, waitingForFirstLocation } from "./load-meta";
+import { isLoadLate, LOAD_EVENT_LABEL, LOAD_TINT_ROW, loadEventText, loadLook, loadMotion, loadRowTint, loadStatusLabel, needsAttention, shortPlace, waitingForFirstLocation } from "./load-meta";
+import { LOAD_EVENT_TYPES } from "@rio-gps/core/loads";
 import { isOnRoad } from "./load-list-core";
 
 const now = Date.parse("2026-11-02T12:00:00Z");
@@ -83,5 +84,43 @@ describe("a phone load waiting its turn (bugs-matrix W-7)", () => {
     expect(loadLook(later)).toBe("waiting");
     expect(isOnRoad(later)).toBe(false);
     expect(isOnRoad({ status: "tracking" })).toBe(true);
+  });
+});
+
+describe("timeline: who set a stage by hand", () => {
+  it("events from positions say nothing extra", () => {
+    expect(loadEventText({ type: "arrived_pickup" })).toEqual({ label: "Arrived at pickup", setBy: null });
+    expect(loadEventText({ type: "updated" })).toEqual({ label: "Load details edited", setBy: null });
+  });
+  it("names the driver or the team", () => {
+    expect(loadEventText({ type: "arrived_pickup", setBy: "driver" })).toEqual({ label: "Arrived at pickup", setBy: "set by driver" });
+    expect(loadEventText({ type: "departed_pickup", setBy: "hand" })).toEqual({ label: "Left pickup", setBy: "set by hand" });
+  });
+  it("a status set with no arrival reads as a status change, not an edit", () => {
+    expect(loadEventText({ type: "updated", setBy: "driver", setStatus: "tracking" })).toEqual({ label: "Status set to heading to pickup", setBy: "set by driver" });
+  });
+});
+
+describe("timeline words", () => {
+  it("every load event has plain words (never the raw event name)", () => {
+    for (const type of LOAD_EVENT_TYPES) expect(LOAD_EVENT_LABEL[type], type).toBeTruthy();
+    expect(LOAD_EVENT_LABEL.archived).toBe("Load archived");
+  });
+});
+
+describe("loadRowTint (row background, the apps' card rule)", () => {
+  const row = { status: "in_transit", trackingMode: "phone" as const, sharingStopped: false, stale: false, eta: null, lastPosition: { speedKph: 60, at: "2026-11-02T11:58:00Z" } };
+  it("late rows are red, as on the Loads list today", () => {
+    expect(loadRowTint({ ...row, eta: { late: true } })).toBe("bad");
+    expect(LOAD_TINT_ROW[loadRowTint({ ...row, eta: { late: true } })]).toBe("bg-danger-soft/25");
+    expect(loadRowTint({ ...row, status: "invited", lastPosition: null, appointment: { state: "missed" } as never })).toBe("bad");
+  });
+  it("every other status has its own tint", () => {
+    expect(loadRowTint(row)).toBe("good");
+    expect(loadRowTint({ ...row, status: "at_delivery" })).toBe("brand");
+    expect(loadRowTint({ ...row, status: "invited", lastPosition: null })).toBe("warn");
+    expect(loadRowTint({ ...row, status: "cancelled" })).toBe("neutral");
+    expect(loadRowTint({ ...row, status: "invited", lastPosition: null }, { needsDriver: true })).toBe("bad");
+    expect(Object.keys(LOAD_TINT_ROW).sort()).toEqual(["bad", "brand", "good", "neutral", "warn"]);
   });
 });

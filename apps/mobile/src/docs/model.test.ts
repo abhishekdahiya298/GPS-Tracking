@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkVehicleDocForm, vehicleDocFields, VEHICLE_DOC_CATEGORIES, attentionPill, expiryCounts, expiryPill, loadAttentionPill, loadDocumentGroups, loadFileCount, sortByUrgency, uploadedText, vehicleDocSub, type LoadPaperworkLike } from "./model";
+import { checkVehicleDocForm, vehicleDocFields, VEHICLE_DOC_CATEGORIES, attentionPill, expiryCounts, expiryPill, loadAttentionPill, loadDocumentGroups, loadFileCount, sortByUrgency, uploadedText, vehicleDocSub, type LoadPaperworkLike, myTruckPaperwork, sortTruckPaperwork, truckPaperworkSummary, vehicleDocIcon, type TruckPaperwork } from "./model";
 
 const now = new Date("2026-12-10T12:00:00Z");
 
@@ -97,12 +97,47 @@ describe("add a company document to a vehicle (owner app)", () => {
     expect(checkVehicleDocForm(form, true)).toBeNull();
     expect(checkVehicleDocForm({ ...form, expiresOn: "" }, true)).toBeNull();
     expect(checkVehicleDocForm({ ...form, title: "  " }, true)).toMatch(/name/);
-    expect(checkVehicleDocForm({ ...form, expiresOn: "30/06/2027" }, true)).toMatch(/YYYY-MM-DD/);
-    expect(checkVehicleDocForm({ ...form, expiresOn: "2027-13-01" }, true)).toMatch(/YYYY-MM-DD/);
+    expect(checkVehicleDocForm({ ...form, expiresOn: "30/06/2027" }, true)).toMatch(/expiry date/);
+    expect(checkVehicleDocForm({ ...form, expiresOn: "2027-13-01" }, true)).toMatch(/expiry date/);
     expect(checkVehicleDocForm(form, false)).toMatch(/file/);
   });
   it("sends the website's fields", () => {
     expect(vehicleDocFields(form)).toEqual({ category: "Insurance", title: "Insurance 2027", expiresOn: "2027-06-30" });
     expect(VEHICLE_DOC_CATEGORIES).toContain("Registration");
+  });
+});
+
+describe("the driver's truck paperwork at a glance (Today card)", () => {
+  const now = new Date(2026, 11, 16);
+  const docs = [{ expiresOn: "2027-06-30" }, { expiresOn: "2026-12-01" }, { expiresOn: "2026-12-30" }, { expiresOn: null }];
+  it("counts company documents, what ran out or runs out soon, and receipts with the driver's own", () => {
+    const s = truckPaperworkSummary(docs, [{ mine: true }, { mine: false }, { mine: true }], now);
+    expect(s).toMatchObject({ documents: 4, expired: 1, soon: 1, receipts: 3, mine: 2 });
+    expect(s.line).toBe("4 company documents · 3 receipts and invoices, 2 from you");
+    expect(s.pill).toEqual({ label: "1 expired", tone: "bad" });
+    expect(s.spoken).toBe("4 company documents · 3 receipts and invoices, 2 from you. 1 expired");
+  });
+  it("says one, none and expiring soon in plain words", () => {
+    expect(truckPaperworkSummary([{ expiresOn: "2026-12-30" }], [{ mine: false }], now)).toMatchObject({ line: "1 company document · 1 receipt or invoice", pill: { label: "1 expires soon", tone: "warn" } });
+    expect(truckPaperworkSummary([], [], now)).toMatchObject({ line: "No company documents yet · No receipts yet", pill: null, mine: null });
+  });
+  it("leaves the receipts out while they are not known, and 'from you' out on older servers", () => {
+    expect(truckPaperworkSummary(docs, null, now)).toMatchObject({ line: "4 company documents", receipts: null, mine: null });
+    expect(truckPaperworkSummary([], [{}, {}], now)).toMatchObject({ line: "No company documents yet · 2 receipts and invoices", mine: null });
+  });
+  const truck = (id: string, company: string, n: number): TruckPaperwork => ({ id, name: `Truck ${id}`, company, documents: Array.from({ length: n }, (_, i) => ({ id: `${id}-${i}`, category: "Other", title: "Doc", expiresOn: null })) });
+  it("finds the truck the driver is on, or nothing", () => {
+    const list = [truck("a", "Acme", 1), truck("b", "Best", 0)];
+    expect(myTruckPaperwork(list, "b")?.company).toBe("Best");
+    expect(myTruckPaperwork(list, "z")).toBeNull();
+    expect(myTruckPaperwork(null, "a")).toBeNull();
+    expect(myTruckPaperwork(list, null)).toBeNull();
+  });
+  it("lists trucks with documents first, then by company", () => {
+    expect(sortTruckPaperwork([truck("1", "Zed", 0), truck("2", "Mid", 2), truck("3", "Acme", 0), truck("4", "Beta", 1)]).map((t) => t.company)).toEqual(["Beta", "Mid", "Acme", "Zed"]);
+  });
+  it("gives each kind of document its icon", () => {
+    expect(vehicleDocIcon("Insurance")).toBe("shield-checkmark-outline");
+    expect(vehicleDocIcon("Something new")).toBe("document-outline");
   });
 });

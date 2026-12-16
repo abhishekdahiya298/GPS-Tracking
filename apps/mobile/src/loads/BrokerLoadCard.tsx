@@ -9,7 +9,7 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { memo } from "react";
 import { Text, View } from "react-native";
-import { meaningOf, loadMeaning, type ChipTone } from "../components/chipMeaning";
+import { meaningOf, loadMeaning } from "../components/chipMeaning";
 import { InfoChip, StatusEdge, StatusPill, toneColors } from "../components/chips";
 import { PressableScale } from "../components/motion";
 import { useFleet } from "../fleet/FleetProvider";
@@ -17,7 +17,9 @@ import { useAddress } from "../map/useAddress";
 import { colors, elevation, isDark, radius, space, themed } from "../theme";
 import { docsChip, driverCarrier, progressText, progressTone, routeLine, whereLine } from "./brokerModel";
 import { LoadProgress } from "./LoadProgress";
-import { loadState, type LoadSummary } from "./model";
+import { LoadStatusPill } from "./StagePill";
+import { canSetStage } from "./stageModel";
+import { loadCardTint, loadState, type LoadSummary } from "./model";
 import { toneWash } from "./parts";
 
 /** The pill's word: short ("Late"); how late is said once, on the progress line. */
@@ -26,17 +28,12 @@ export function pillLabel(l: LoadSummary): string {
   return m === "late" ? "Late" : loadState(l).label;
 }
 
-/** The card's light wash for a chip tone (U1); finished loads stay plain white. */
-function wash(tone: ChipTone): { bg: string; border: string } {
-  if (tone === "quiet" || tone === "neutral") return { bg: colors.background, border: colors.border };
-  return toneWash(tone === "good" || tone === "brand" || tone === "warn" || tone === "bad" ? tone : "neutral");
-}
-
-export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now, floating }: { load: LoadSummary; onPress: (id: string) => void; now: number; floating?: boolean }) {
+export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now, floating, onStatus }: { load: LoadSummary; onPress: (id: string) => void; now: number; floating?: boolean; /** Set for people who can change loads: tapping the status pill opens the stage sheet. */ onStatus?: (load: LoadSummary) => void }) {
   const { units } = useFleet();
   const meaning = loadMeaning(load);
   const tone = meaningOf(meaning).tone;
-  const w = wash(tone);
+  // The same wash as the carrier's load cards (core loadTint): every status has one, also grey ones.
+  const w = toneWash(loadCardTint(load, now));
   const label = pillLabel(load);
   const { route, extra } = routeLine(load);
   const prog = progressText(load, now);
@@ -48,9 +45,12 @@ export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now,
       {` · ${prog.after.label}`}
     </Text>
   ) : null;
+  const setStatus = onStatus && canSetStage(load, true) ? onStatus : undefined;
 
   return (
     <PressableScale
+      accessibilityActions={setStatus ? [{ name: "activate" }, { name: "status", label: "Change status" }] : undefined}
+      onAccessibilityAction={setStatus ? (e) => (e.nativeEvent.actionName === "status" ? setStatus(load) : onPress(load.id)) : undefined}
       onPress={() => onPress(load.id)}
       style={[styles.card, { backgroundColor: w.bg, borderColor: w.border }, floating && styles.floating]}
       accessibilityRole="button"
@@ -62,7 +62,7 @@ export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now,
           <Text style={styles.ref}>{load.reference}</Text>
           {load.customerName ? <Text style={styles.customer}>{` · ${load.customerName}`}</Text> : null}
         </Text>
-        <StatusPill label={label} meaning={meaning} />
+        <LoadStatusPill load={load} label={label} meaning={meaning} onStatus={setStatus} />
       </View>
       <View style={styles.row}>
         <Text style={styles.route} numberOfLines={2}>{route}</Text>

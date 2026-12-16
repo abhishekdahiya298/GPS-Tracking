@@ -11,10 +11,13 @@ import { AlertsBell } from "@/loads/AlertsBell";
 import { loadsApi } from "@/loads/api";
 import { type DriverItem, type LoadSummary } from "@/loads/model";
 import { CountSegmented, FilterChipRow } from "@/components/chips";
+import { lazyChip } from "@/components/chipMeaning";
 import { CarrierLoadCard, DriverCard, SearchWithWhen } from "@/loads/CarrierCards";
 import { driverChips, filterCarrierLoads, filterDrivers, inWhen, loadChips, sortCarrierLoads, type CarrierLoadFilter, type DriverFilter, type LoadSort, type When } from "@/loads/carrierModel";
 import { SortButton } from "@/loads/SortButton";
 import { BrokerLoadCard } from "@/loads/BrokerLoadCard";
+import { DEFAULT_LOAD_WINDOW } from "@rio-gps/core/load-list";
+import { LoadStageSheet } from "@/loads/StagePill";
 import { BROKER_FILTERS, brokerList, loadsWindow, type BrokerFilter, type LoadWindow } from "@/loads/brokerModel";
 import { WhenPicker } from "@/loads/WhenPicker";
 import { Locked } from "@/loads/Locked";
@@ -68,7 +71,9 @@ function DriverAndLoad() {
   const [loadFilter, setLoadFilter] = useState<CarrierLoadFilter>("all");
   const [driverSearch, setDriverSearch] = useState("");
   const [loadSearch, setLoadSearch] = useState("");
-  const [when, setWhen] = useState<When>("week");
+  const [when, setWhen] = useState<When>(DEFAULT_LOAD_WINDOW);
+  /** The load whose status pill was tapped (its stage sheet is open). */
+  const [stageFor, setStageFor] = useState<LoadSummary | null>(null);
   const [sort, setSort] = useState<LoadSort>("soonest");
   useEffect(() => {
     if (params.side === "loads" || params.side === "drivers") setSide(params.side);
@@ -86,7 +91,8 @@ function DriverAndLoad() {
   const loadsInWindow = useMemo(() => [...(loads.data ?? []).filter((l) => inWhen(l, when, now, timeZone)), ...(archived.data ?? [])], [loads.data, archived.data, when, now, timeZone]);
   // No counts until each list has loaded: "All" with no number, never "All 0" (bug 18).
   const dChips = useMemo(() => driverChips(drivers.data ? driverList : null, now), [drivers.data, driverList, now]);
-  const lChips = useMemo(() => loadChips(loads.data ? loadsInWindow : null), [loads.data, loadsInWindow]);
+  // Archived is read only when opened: no number until then, so the chip stays reachable.
+  const lChips = useMemo(() => lazyChip(loadChips(loads.data ? loadsInWindow : null), "archived", loadFilter), [loads.data, loadsInWindow, loadFilter]);
   const driverRows = useMemo(() => filterDrivers(driverList, driverFilter, driverSearch, now), [driverList, driverFilter, driverSearch, now]);
   const loadRows = useMemo(() => sortCarrierLoads(filterCarrierLoads(loadsInWindow, loadFilter, loadSearch), sort), [loadsInWindow, loadFilter, loadSearch, sort]);
   const fmtSpeed = useCallback((k: number) => units.fmtSpeed(k), [units]);
@@ -131,7 +137,7 @@ function DriverAndLoad() {
   const driverRow = ({ item }: { item: DriverItem }) => (
     <DriverCard d={item} now={now} system={units.system} fmtSpeed={fmtSpeed} canWrite={can("loads.write")} onOpen={openDriver} onOpenLoad={openLoad} onNewLoad={newLoad} onDocs={openDocs} />
   );
-  const loadRow = ({ item }: { item: LoadSummary }) => <CarrierLoadCard load={item} now={now} system={units.system} onOpen={openLoad} />;
+  const loadRow = ({ item }: { item: LoadSummary }) => <CarrierLoadCard load={item} now={now} system={units.system} onOpen={openLoad} onStatus={can("loads.write") ? setStageFor : undefined} />;
 
   const filtered = side === "drivers" ? driverList.length > 0 : loadsInWindow.length > 0;
   const empty = filtered ? (
@@ -190,6 +196,7 @@ function DriverAndLoad() {
           )}
         </FadeInUp>
       )}
+      <LoadStageSheet load={stageFor} onClose={() => setStageFor(null)} onChanged={() => void loads.refresh()} />
     </View>
   );
 }
@@ -200,7 +207,9 @@ function BrokerLoads() {
   const { orgName, timeZone } = useFleet();
   const now = useNow();
   const [filter, setFilter] = useState<BrokerFilter>("all");
-  const [when, setWhen] = useState<LoadWindow>("week");
+  const [when, setWhen] = useState<LoadWindow>(DEFAULT_LOAD_WINDOW);
+  /** The load whose status pill was tapped (its stage sheet is open). */
+  const [stageFor, setStageFor] = useState<LoadSummary | null>(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<LoadSort>("soonest");
   const [pulling, setPulling] = useState(false);
@@ -210,9 +219,10 @@ function BrokerLoads() {
   const all = useMemo(() => [...(loads.data ?? []), ...(archived.data ?? [])], [loads.data, archived.data]);
   // The week runs Monday to Sunday in the company's time zone (the website's rule); re-worked as the clock ticks.
   const window = useMemo(() => loadsWindow(when, timeZone, new Date(now)), [when, timeZone, now]);
-  const { rows, counts } = useMemo(() => brokerList(all, { filter, q: search, window: filter === "archived" ? null : window, sort }), [all, filter, search, window, sort]);
+  const { rows, counts } = useMemo(() => brokerList(all, { filter, q: search, window, sort }), [all, filter, search, window, sort]);
   const open = useCallback((id: string) => router.push({ pathname: "/load/[id]", params: { id } }), [router]);
-  const options = useMemo(() => BROKER_FILTERS.map((f) => ({ ...f, count: loads.data ? counts[f.key] : undefined })), [counts, loads.data]);
+  // Archived is read only when opened: no number until then, so the chip stays reachable.
+  const options = useMemo(() => lazyChip(BROKER_FILTERS.map((f) => ({ ...f, count: loads.data ? counts[f.key] : undefined })), "archived", filter), [counts, loads.data, filter]);
 
   async function onPull() {
     setPulling(true);
@@ -247,7 +257,7 @@ function BrokerLoads() {
           <FlatList
             data={rows}
             keyExtractor={(l) => l.id}
-            renderItem={({ item }) => <BrokerLoadCard load={item} onPress={open} now={now} />}
+            renderItem={({ item }) => <BrokerLoadCard load={item} onPress={open} now={now} onStatus={can("loads.write") ? setStageFor : undefined} />}
             contentContainerStyle={rows.length ? styles.list : styles.emptyList}
             ItemSeparatorComponent={Gap}
             initialNumToRender={8}
@@ -266,6 +276,7 @@ function BrokerLoads() {
           />
         </FadeInUp>
       )}
+      <LoadStageSheet load={stageFor} onClose={() => setStageFor(null)} onChanged={() => void loads.refresh()} />
     </View>
   );
 }

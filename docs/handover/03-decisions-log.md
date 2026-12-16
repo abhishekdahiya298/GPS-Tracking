@@ -136,3 +136,6 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 - **2026-12-14 · Tracker first, the driver's phone as backup, for loads too.** A truck load follows the truck's tracker; when that tracker has had no fix for 30 minutes, the phone of a driver on the load moves it until the tracker is back. Only in companies the driver shares their location with.
 - **2026-12-14 · Load numbers are typed, never invented.** The app no longer suggests "one more than the highest load number"; the customer's own number is entered, as on the website.
 - **2026-12-14 · Map icon default.** A company's maps start with its own choice (Settings → Map display); a company that never chose follows the platform default (Console → Maps & addresses), on the website and in the app.
+- **2026-12-16 · The driver may set the load status by hand too.** Any of Heading to pickup / At pickup / In transit / At delivery, forward or back, once they accepted the load and until it ends. Marked "set by driver" on the timeline and in the audit log. The automatic rules stay as they are.
+- **2026-12-16 · Loads lists open on All time**, and a new rate confirmation goes into the carrier packet by default.
+- **2026-12-16 · No branded animation between pages** (web and app): speed over decoration.

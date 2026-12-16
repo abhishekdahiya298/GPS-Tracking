@@ -52,7 +52,7 @@ function AlertTile({ type, color }: { type: string; color: string }) {
 
 type Ref = { id: string; name: string };
 
-export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, canMap, canZones: _canZones = false }: { data: AlertPage; query: AlertListQuery; rules: AlertRuleDto[]; geofences: Ref[]; vehicles: Ref[]; canWrite: boolean; canMap: boolean; canZones?: boolean }) {
+export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, canMap, canZones: _canZones = false, canRules = true }: { data: AlertPage; query: AlertListQuery; rules: AlertRuleDto[]; geofences: Ref[]; vehicles: Ref[]; canWrite: boolean; canMap: boolean; canZones?: boolean; /** Alert rules watch trackers (speed, zones, offline). A company with no trackers in its plan (a broker) has only load alerts, which need no rule. */ canRules?: boolean }) {
   const u = useUnits();
   const { set, refresh, pending } = useListParams();
   const [detail, setDetail] = useState<AlertEventDto | null>(null);
@@ -62,6 +62,8 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
   const time = useTime();
   const filtered = query.status !== "all" || query.type !== "all" || query.kind !== "all" || query.search !== "" || !!query.from || !!query.to;
   const onFirstPage = query.page === 1 && !filtered;
+  // Rules a company made earlier stay in view even if its plan has no trackers now.
+  const showRules = canRules || rules.length > 0;
 
   // Live: new alerts arrive on the authenticated stream. On an unfiltered first page the list refreshes
   // itself; otherwise a "new alerts" button appears so the user's view doesn't jump.
@@ -123,7 +125,7 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
     <>
       <PageHeader
         title="Alerts"
-        description={data.counts.unack > 0 ? SEEN_COPY.newCount(data.counts.unack) : "Speeding, zone, offline and load alerts for your fleet, and the rules that create them."}
+        description={data.counts.unack > 0 ? SEEN_COPY.newCount(data.counts.unack) : showRules ? "Speeding, zone, offline and load alerts for your fleet, and the rules that create them." : "Late, no location, arrival and delivery alerts for your loads."}
         actions={
           <>
             {canWrite && data.counts.unack > 0 && (
@@ -131,7 +133,7 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
                 <CheckCheck /> {SEEN_COPY.button}
               </Button>
             )}
-            {canWrite && (
+            {canWrite && showRules && (
               <Button onClick={() => setCreating(true)}>
                 <Plus /> New alert rule
               </Button>
@@ -147,7 +149,7 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
         onChange={(v) => set(v === "all" ? { status: null, kind: null, type: null } : v === "new" ? { status: "unack", kind: null, type: null } : { kind: v, status: null, type: null })}
       />
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className={cn("grid items-start gap-4", showRules && "xl:grid-cols-[minmax(0,1fr)_380px]")}>
         <Card className="min-w-0 overflow-hidden">
           <div className="flex flex-col gap-2 border-b border-border p-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-4">
             <SearchInput value={query.search} onChange={(v) => set({ search: v })} placeholder="Search vehicle or alert…" label="Search alerts" className="sm:w-64" />
@@ -202,7 +204,7 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
           {data.total > 0 && <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPageChange={(p) => set({ page: p })} onPageSizeChange={(n) => set({ pageSize: n, page: null })} />}
         </Card>
 
-        <RulesPanel compact rules={rules} geofences={geofences} vehicles={vehicles} canWrite={canWrite} onChanged={refresh} creating={creating} onCreatingChange={setCreating} />
+        {showRules && <RulesPanel compact rules={rules} geofences={geofences} vehicles={vehicles} canWrite={canWrite} onChanged={refresh} creating={creating} onCreatingChange={setCreating} />}
       </div>
 
       <Sheet open={detail !== null} onOpenChange={(o) => !o && setDetail(null)}>

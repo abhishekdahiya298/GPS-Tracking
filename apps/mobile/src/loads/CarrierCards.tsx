@@ -19,7 +19,9 @@ import { colors, elevation, radius, space, themed } from "../theme";
 import { currentLoad, licencePill, loadLine, loadTag, carrierLoadPill, pendingRequest, whereLine, WHEN_OPTIONS, type When } from "./carrierModel";
 import { driverMeaning, MEANINGS } from "../components/chipMeaning";
 import { LoadProgress } from "./LoadProgress";
-import { agoText, driverState, isEnded, stopTown, type DriverItem, type LoadSummary, type Tone } from "./model";
+import { LoadStatusPill } from "./StagePill";
+import { canSetStage } from "./stageModel";
+import { agoText, driverState, isEnded, loadCardTint, stopTown, type DriverItem, type LoadSummary, type Tone } from "./model";
 import { toneWash } from "./parts";
 import type { UnitSystem } from "@rio-gps/core/units";
 
@@ -181,10 +183,10 @@ const initials = (name: string) =>
     .map((w) => w[0]!.toUpperCase())
     .join("");
 
-export const CarrierLoadCard = memo(function CarrierLoadCard({ load, now, system, onOpen }: { load: LoadSummary; now: number; system: UnitSystem; onOpen: (id: string) => void }) {
+export const CarrierLoadCard = memo(function CarrierLoadCard({ load, now, system, onOpen, onStatus }: { load: LoadSummary; now: number; system: UnitSystem; onOpen: (id: string) => void; /** Set for people who can change loads: tapping the status pill opens the stage sheet. */ onStatus?: (load: LoadSummary) => void }) {
   const pill = carrierLoadPill(load);
-  const tone = MEANINGS[pill.meaning].tone;
-  const oldTone: Tone = tone === "quiet" ? "neutral" : tone === "good" || tone === "brand" || tone === "warn" || tone === "bad" ? tone : "neutral";
+  // One rule with the broker's cards and the website's rows (core loadTint).
+  const oldTone: Tone = loadCardTint(load, now, pill.meaning === "needs_driver");
   const wash = toneWash(oldTone);
   const line = loadLine(load);
   const pos = load.lastPosition;
@@ -198,13 +200,22 @@ export const CarrierLoadCard = memo(function CarrierLoadCard({ load, now, system
         : { text: `${load.stale ? "Last seen: " : ""}${addr?.label ?? NO_PLACE_TEXT}`, ago: agoText(pos.at, now), source: load.trackingMode === "vehicle" ? ("tracker" as const) : ("phone" as const) };
   const pw = load.paperwork;
   const podMissing = load.status === "delivered" && !!pw && pw.missing > 0;
+  const setStatus = onStatus && canSetStage(load, true, pill.meaning === "needs_driver") ? onStatus : undefined;
   return (
-    <Pressable onPress={() => onOpen(load.id)} style={({ pressed }) => [styles.card, { backgroundColor: wash.bg, borderColor: wash.border }, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Load ${load.reference}, ${routeText(load)}, ${pill.label}`}>
+    <Pressable
+      onPress={() => onOpen(load.id)}
+      style={({ pressed }) => [styles.card, { backgroundColor: wash.bg, borderColor: wash.border }, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`Load ${load.reference}, ${routeText(load)}, ${pill.label}`}
+      // Screen readers treat the card as one button: the pill's action is offered as an extra action.
+      accessibilityActions={setStatus ? [{ name: "activate" }, { name: "status", label: "Change status" }] : undefined}
+      onAccessibilityAction={setStatus ? (e) => (e.nativeEvent.actionName === "status" ? setStatus(load) : onOpen(load.id)) : undefined}
+    >
       <View style={[styles.edge, { backgroundColor: ink4(oldTone) }]} />
       <View style={styles.cardBody}>
         <View style={styles.row}>
           <Text style={[styles.name, styles.flex]} numberOfLines={1}>{load.reference}</Text>
-          <StatusPill label={pill.label} meaning={pill.meaning} />
+          <LoadStatusPill load={load} label={pill.label} meaning={pill.meaning} onStatus={setStatus} />
         </View>
         {/* The route on its own line (two at most), so the load number is never pushed out. */}
         <Text style={styles.route} numberOfLines={2}>{routeText(load)}</Text>

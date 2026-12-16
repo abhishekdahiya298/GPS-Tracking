@@ -77,7 +77,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (brokerView && loadsDash) {
     return (
       <>
-        <BrokerDashboard hello={hello} dateLabel={dateLabel} d={loadsDash} activity={activity} carriers={carriers} canWrite={can("loads.write")} canTeam={can("users.manage")} timeZone={rc.timeZone} timeFormat={rc.timeFormat} now={now} />
+        <BrokerDashboard hello={hello} dateLabel={dateLabel} d={loadsDash} activity={activity} carriers={carriers} canWrite={can("loads.write")} canTeam={can("users.manage")} canMap={open("loads_map")} canShare={open("shipper_links")} timeZone={rc.timeZone} timeFormat={rc.timeFormat} now={now} />
       </>
     );
   }
@@ -104,7 +104,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <IconTitle icon={Zap}>Quick actions</IconTitle>
               </CardHeader>
               <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
-                {can("loads.write") && <QuickAction href="/loads/new" icon={Plus} label="New load" hint="Send the driver a link" tone="green" />}
+                {can("loads.write") && <QuickAction href="/loads/new" icon={Plus} label="New load" hint="Send it to the driver's app" tone="green" />}
                 <QuickAction href="/loads/map" icon={MapIcon} label="Loads map" hint="Every active load now" tone="navy" />
                 <QuickAction href="/loads" icon={Package} label="All loads" hint="Search, filter, share" tone="purple" />
                 {can("users.manage") && <QuickAction href="/settings/team" icon={Users} label="Invite your team" hint="Dispatchers and viewers" tone="amber" />}

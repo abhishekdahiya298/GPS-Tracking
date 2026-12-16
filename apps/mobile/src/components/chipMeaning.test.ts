@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { contrast, driverMeaning, loadMeaning, MEANINGS, meaningOf, TONES, toneOf, vehicleMeaning, visibleChips, type Meaning } from "./chipMeaning";
+import { contrast, driverMeaning, loadMeaning, MEANINGS, meaningOf, TONES, toneOf, vehicleMeaning, visibleChips, WASHES, lazyChip, type Meaning } from "./chipMeaning";
 
 const require_ = createRequire(import.meta.url);
 const glyphs = (set: string) => {
@@ -70,6 +70,14 @@ describe("driverMeaning", () => {
   });
 });
 
+describe("card washes (the tint behind a load or driver card)", () => {
+  it("body text, muted text and every status colour read on every wash at 4.5:1", () => {
+    // theme.ts light: foreground and mutedForeground.
+    const text = { body: "#0f172a", muted: "#3f4b5e", ...Object.fromEntries(Object.entries(TONES).map(([k, t]) => [k, t.color])) };
+    for (const [wash, { bg }] of Object.entries(WASHES)) for (const [name, color] of Object.entries(text)) expect(contrast(color, bg), `${name} on the ${wash} wash`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("loadMeaning", () => {
   const l = (over: Partial<Parameters<typeof loadMeaning>[0]> = {}) => loadMeaning({ status: "in_transit", stale: false, sharingStopped: false, trackingMode: "vehicle", eta: null, ...over });
   it("ends first, then attention, then where", () => {
@@ -120,5 +128,20 @@ describe("toneOf / visibleChips", () => {
     ];
     expect(visibleChips(chips).map((c) => c.key)).toEqual(["all", "driving"]);
     expect(visibleChips(chips, "late").map((c) => c.key)).toEqual(["all", "driving", "late"]);
+  });
+});
+
+describe("lazyChip (Archived: read only when opened)", () => {
+  const chips = [{ key: "all", count: 4 }, { key: "late", count: 0 }, { key: "archived", count: 0 }];
+  it("stays in the row with no number until it is opened", () => {
+    const row = visibleChips(lazyChip(chips, "archived", "all"), "all");
+    expect(row.map((c) => c.key)).toEqual(["all", "archived"]);
+    expect(row[1]!.count).toBeUndefined();
+    // Without it, a count of 0 hid the chip, so archived loads could never be opened.
+    expect(visibleChips(chips, "all").map((c) => c.key)).toEqual(["all"]);
+  });
+  it("shows its real count once opened", () => {
+    const opened = lazyChip([{ key: "all", count: 4 }, { key: "archived", count: 3 }], "archived", "archived");
+    expect(opened[1]!.count).toBe(3);
   });
 });

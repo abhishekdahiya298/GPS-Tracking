@@ -92,6 +92,68 @@ export function vehicleDocSub(doc: { title: string; category: string; createdAt?
   return parts.filter(Boolean).join(" · ") || category;
 }
 
+/* ---------- The driver's truck paperwork (Today card, Truck documents screen) ---------- */
+
+/** One truck the driver drives, with the documents its company keeps for it (/driver-app/vehicle-documents). */
+export interface TruckPaperwork {
+  id: string;
+  name: string;
+  company: string;
+  documents: { id: string; category: string; title: string; expiresOn: string | null; createdAt?: string | null }[];
+}
+
+/** The icon of a company document, by what it is. */
+export function vehicleDocIcon(category: string): "document-text-outline" | "shield-checkmark-outline" | "clipboard-outline" | "ribbon-outline" | "document-outline" {
+  switch (category) {
+    case "Registration":
+      return "document-text-outline";
+    case "Insurance":
+      return "shield-checkmark-outline";
+    case "Inspection":
+      return "clipboard-outline";
+    case "Permit":
+      return "ribbon-outline";
+    default:
+      return "document-outline";
+  }
+}
+
+/** "4 documents" / "1 document" / "No documents yet". */
+const countWords = (n: number, one: string, many: string, none: string) => (n === 0 ? none : `${n} ${n === 1 ? one : many}`);
+
+/**
+ * What is in the truck's paperwork at a glance, for the driver's home page: how many company
+ * documents, whether any ran out or run out within 30 days, and how many receipts, invoices and
+ * repairs are on file (and how many of those the driver added, when the server says).
+ * `records` null = not known yet (still loading, or the list didn't come): the line leaves it out.
+ */
+export function truckPaperworkSummary(
+  documents: Pick<ExpiringDoc, "expiresOn">[],
+  records: readonly { mine?: boolean }[] | null,
+  now = new Date()
+): { documents: number; expired: number; soon: number; receipts: number | null; mine: number | null; line: string; pill: Pill | null; spoken: string } {
+  const { expired, soon } = expiryCounts(documents, now);
+  const receipts = records ? records.length : null;
+  // Older servers don't say whose a record is: then only the total is shown.
+  const mine = records && records.some((r) => r.mine !== undefined) ? records.filter((r) => r.mine === true).length : null;
+  const docsText = countWords(documents.length, "company document", "company documents", "No company documents yet");
+  const receiptsText = receipts === null ? null : `${countWords(receipts, "receipt or invoice", "receipts and invoices", "No receipts yet")}${receipts && mine ? `, ${mine} from you` : ""}`;
+  const line = [docsText, receiptsText].filter(Boolean).join(" · ");
+  const pill = attentionPill(documents, now);
+  return { documents: documents.length, expired, soon, receipts, mine, line, pill, spoken: [line, pill?.label].filter(Boolean).join(". ") };
+}
+
+/** The truck the driver is on today among the trucks they can see paperwork for (null: none, or no vehicle paperwork on the plan). */
+export function myTruckPaperwork(assignments: TruckPaperwork[] | null, vehicleId: string | null | undefined): TruckPaperwork | null {
+  if (!assignments || !vehicleId) return null;
+  return assignments.find((a) => a.id === vehicleId) ?? null;
+}
+
+/** Trucks with documents first, then by company name (the order of the Truck documents screen). */
+export function sortTruckPaperwork(assignments: TruckPaperwork[]): TruckPaperwork[] {
+  return [...assignments].sort((a, b) => Number(b.documents.length > 0) - Number(a.documents.length > 0) || a.company.localeCompare(b.company));
+}
+
 /* ---------- Load documents (F4) ---------- */
 
 export interface LoadDocFile {
@@ -223,7 +285,7 @@ export interface VehicleDocForm {
 /** What is wrong with the Add company document form, in plain words; null when it can be sent. */
 export function checkVehicleDocForm(f: VehicleDocForm, hasFile: boolean): string | null {
   if (!f.title.trim()) return "Give the document a name, like \"Insurance 2027\".";
-  if (f.expiresOn.trim() && !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(f.expiresOn.trim())) return "Enter the expiry date as YYYY-MM-DD, like 2027-06-30, or leave it empty.";
+  if (f.expiresOn.trim() && !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(f.expiresOn.trim())) return "Choose the expiry date again, or leave it empty.";
   if (!hasFile) return "Add the file: scan it, take a photo or choose a PDF.";
   return null;
 }

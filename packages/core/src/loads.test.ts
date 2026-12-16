@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { manualStage, manualStagesFor, advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, canArchiveLoad, canDeleteLoad, endedLoadLockedFields, fcfsWindowProblem, isLoadDriverPhone, loadDriverPhones, stopDeadline, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
+import { manualStage, manualStageChoices, manualStagesFor, advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, canArchiveLoad, canDeleteLoad, endedLoadLockedFields, fcfsWindowProblem, isLoadDriverPhone, loadDriverPhones, stopDeadline, type LoadStatus, type LoadStop, type PhoneQueueLoad, loadTint } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -311,6 +311,37 @@ describe("loadLook / loadSignalNote (web, owner app and broker app agree, 2026-1
   });
 });
 
+describe("loadTint (the background of a load's row or card, fleet and broker lists)", () => {
+  const base = { status: "in_transit", trackingMode: "phone" as const, stale: false, sharingStopped: false, hasPosition: true, late: false, missed: false };
+  it("green on the way and delivered, blue at a stop", () => {
+    expect(loadTint(base)).toBe("good");
+    expect(loadTint({ ...base, status: "tracking" })).toBe("good");
+    expect(loadTint({ ...base, status: "delivered", late: true })).toBe("good");
+    expect(loadTint({ ...base, status: "at_pickup" })).toBe("brand");
+    expect(loadTint({ ...base, status: "at_delivery" })).toBe("brand");
+  });
+  it("red when it needs someone: late, missed, declined, no driver, sharing stopped, phone location off", () => {
+    expect(loadTint({ ...base, late: true })).toBe("bad");
+    expect(loadTint({ ...base, status: "invited", late: true, missed: true })).toBe("bad");
+    expect(loadTint({ ...base, status: "declined" })).toBe("bad");
+    expect(loadTint({ ...base, status: "invited", needsDriver: true })).toBe("bad");
+    expect(loadTint({ ...base, sharingStopped: true })).toBe("bad");
+    expect(loadTint({ ...base, stale: true })).toBe("bad");
+    // Late wins over a truck's "No signal" grey.
+    expect(loadTint({ ...base, trackingMode: "vehicle", stale: true, late: true })).toBe("bad");
+  });
+  it("grey for a silent truck tracker, cancelled and not started; amber while waiting", () => {
+    expect(loadTint({ ...base, trackingMode: "vehicle", stale: true })).toBe("neutral");
+    expect(loadTint({ ...base, status: "cancelled" })).toBe("neutral");
+    expect(loadTint({ ...base, status: "tracking", startsLater: true })).toBe("neutral");
+    expect(loadTint({ ...base, status: "invited", trackingMode: "vehicle", hasPosition: false })).toBe("neutral");
+    expect(loadTint({ ...base, status: "invited", hasPosition: false })).toBe("warn");
+    // An ETA that is late before the driver accepted is not Late yet (loadLook).
+    expect(loadTint({ ...base, status: "invited", late: true })).toBe("warn");
+    expect(loadTint({ ...base, status: "tracking", hasPosition: false })).toBe("warn");
+  });
+});
+
 describe("reachedStopChange (reached stops are locked whole, 2026-12-11)", () => {
   const stored = { kind: "pickup", name: "Kitchener DC", address: "1 King St, Kitchener, ON", latitude: 43.45, longitude: -80.49, radiusM: 300, appointmentAt: "2026-12-10T14:00:00.000Z", number: "PO-7", timeZone: "America/Toronto" };
   it("the same stop as forms send it back is no change", () => {
@@ -388,6 +419,18 @@ describe("load stage set by hand", () => {
     expect(manualStagesFor("invited")).toEqual([]);
     expect(manualStagesFor("delivered")).toEqual([]);
     expect(manualStagesFor("cancelled")).toEqual([]);
+  });
+
+  it("the status pill's menu lists every stage in trip order with the current one marked", () => {
+    expect(manualStageChoices("in_transit")).toEqual([
+      { stage: "tracking", label: "Heading to pickup", current: false },
+      { stage: "at_pickup", label: "At pickup", current: false },
+      { stage: "in_transit", label: "In transit", current: true },
+      { stage: "at_delivery", label: "At delivery", current: false }
+    ]);
+    expect(manualStageChoices("tracking").filter((c) => c.current).map((c) => c.stage)).toEqual(["tracking"]);
+    // No menu before the driver accepts or once the load ended.
+    for (const s of ["invited", "delivered", "cancelled", "declined"] as const) expect(manualStageChoices(s)).toEqual([]);
   });
 
   it("a load stuck on 'heading to pickup' becomes in transit to the delivery", () => {

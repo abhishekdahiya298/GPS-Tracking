@@ -20,6 +20,16 @@ export const PACKET_PART_META: Record<PacketPart, { label: string; title: string
   custom: { label: "Chosen files", title: "Paperwork", subject: "paperwork", file: "paperwork" }
 };
 
+/** The company document that is the rate confirmation (the server's OFFICE_DOCUMENT_TYPES key). */
+export const RATE_CONFIRMATION_KEY = "office_rate_con";
+
+/**
+ * Is a newly added company document "In packet" from the start? The rate confirmation is: it goes
+ * out with the load packet unless the team turns it off. Other company documents (carrier packet,
+ * invoice...) stay out until someone turns them on.
+ */
+export const inPacketByDefault = (itemKey: string): boolean => itemKey === RATE_CONFIRMATION_KEY;
+
 /**
  * The documents that go in, in the order given (company documents first is the caller's choice).
  * - all: company documents marked "In packet", and every pickup and delivery document.

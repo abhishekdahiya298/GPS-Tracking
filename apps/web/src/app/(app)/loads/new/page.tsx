@@ -42,7 +42,7 @@ export default async function NewLoadPage({ searchParams }: { searchParams: Prom
   if (sp.full === "1")
     return (
       <>
-        <PageHeader title={d ? `New load for ${d.name}` : "New load"} description="The driver gets a link; tracking starts when they accept and stops when the load is delivered." breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: "New load" }]} />
+        <PageHeader title={d ? `New load for ${d.name}` : "New load"} description="The driver gets the load in the RIO GPS app; tracking starts when they accept and stops when the load is delivered." breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: "New load" }]} />
         <LoadForm prefill={prefill} smsAvailable={inviteTextsEnabled()} vehicles={vehicles} fleet={fleet} notice={notice} />
       </>
     );
@@ -63,7 +63,7 @@ export default async function NewLoadPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader title="New load" breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: "New load" }]} />
-      <CompactNewLoad drivers={drivers} initialDriverId={driverId} orgName={rc.orgName} notice={notice} />
+      <CompactNewLoad drivers={drivers} initialDriverId={driverId} orgName={rc.orgName} notice={notice} fleet={fleet} />
     </>
   );
 }

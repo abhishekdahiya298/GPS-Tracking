@@ -37,7 +37,7 @@ const iconOf = (meaning?: Meaning, icon?: ChipIcon | null): ChipIcon | null => (
  * "Driving · 74 km/h": the status word (and an optional short detail) on its tint, with the
  * meaning's 14 px icon, or an 8 px dot where the meaning has none.
  */
-export const StatusPill = memo(function StatusPill({ label, detail, meaning, tone, icon, style }: { label: string; detail?: string | null; meaning?: Meaning; tone?: ChipTone; icon?: ChipIcon | null; style?: StyleProp<ViewStyle> }) {
+export const StatusPill = memo(function StatusPill({ label, detail, meaning, tone, icon, style, menu }: { label: string; detail?: string | null; meaning?: Meaning; tone?: ChipTone; icon?: ChipIcon | null; style?: StyleProp<ViewStyle>; /** A small down arrow: the pill opens a list of choices (its parent is the button). */ menu?: boolean }) {
   const t = toneColors(tone ?? (meaning ? MEANINGS[meaning].tone : "quiet"));
   const glyph = iconOf(meaning, icon);
   const text = detail ? `${label} · ${detail}` : label;
@@ -45,6 +45,7 @@ export const StatusPill = memo(function StatusPill({ label, detail, meaning, ton
     <View style={[styles.pill, { backgroundColor: t.bg }, style]} accessible accessibilityLabel={text}>
       {glyph ? <ChipGlyph icon={glyph} size={14} color={t.fg} /> : <View style={[styles.pillDot, { backgroundColor: t.fg }]} />}
       <Text style={[styles.pillText, { color: t.fg }]} numberOfLines={1}>{text}</Text>
+      {menu ? <Ionicons name="chevron-down" size={12} color={t.fg} /> : null}
     </View>
   );
 });

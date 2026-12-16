@@ -1,19 +1,22 @@
+import type { LoadManualStage } from "@rio-gps/core/loads";
 import { stopTime } from "@rio-gps/core/stop-time";
 import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Loading } from "@/components/kit";
+import { OptionSheet } from "@/components/OptionSheet";
 import { Button } from "@/components/ui";
 import { driver as driverCalls, type LoadPaperwork } from "@/driver/api";
 import { navigateTo, useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
 import { StatusPill } from "@/components/chips";
 import { canAddFuel } from "@/driver/cards";
-import { currentLoad, driverStop, canFinish, loadMiles, loadPill, milesLeft, placeName, stopExpectsText } from "@/driver/model";
+import { currentLoad, driverStop, canFinish, loadMiles, loadPill, milesLeft, placeName, stageChangedText, stageChoices, stopExpectsText } from "@/driver/model";
+import { haptic } from "@/haptics";
 import { StopLine } from "@/loads/parts";
 import { colors, ink, radius, space, themed, type } from "@/theme";
 
@@ -67,6 +70,10 @@ export default function DriverLoad() {
 
   const loadPaper = useCallback(() => void driverCalls.paperwork(id).then(setPw).catch(() => undefined), [id]);
   useFocusEffect(loadPaper);
+  // Change status: the driver says where the load really is when their location missed a stop.
+  const [stageOpen, setStageOpen] = useState(false);
+  const [stageBusy, setStageBusy] = useState(false);
+  const [stageDone, setStageDone] = useState<string | null>(null);
 
   if (!l) {
     return (
@@ -85,6 +92,23 @@ export default function DriverLoad() {
   const phone = l.from?.phone ?? (state.status === "signedIn" ? state.me.company.phone : null);
   const companyName = l.from?.name ?? (state.status === "signedIn" ? state.me.company.name : "your company");
   const canDeliver = canFinish(l);
+  const stages = stageChoices(l.status);
+  async function changeStage(stage: LoadManualStage) {
+    if (stage === stages.current || stageBusy) return;
+    setStageBusy(true);
+    setStageDone(null);
+    try {
+      await data.setStage(l!.id, stage);
+      haptic.success();
+      setStageDone(stageChangedText(stage, l!.from?.name));
+    } catch (e) {
+      // The list may be behind (the status just changed by itself): show what the server has now.
+      void data.refresh();
+      Alert.alert("Couldn't change the status", e instanceof Error ? e.message : "Check your connection and try again.");
+    } finally {
+      setStageBusy(false);
+    }
+  }
   const chipFor = (stop: "pickup" | "delivery") => {
     const items = pw?.items.filter((i) => i.stop === stop && i.mode === "required") ?? [];
     if (!items.length) return null;
@@ -158,8 +182,15 @@ export default function DriverLoad() {
         </View>
         <View style={styles.row}>
           <Ionicons name="location-outline" size={15} color={colors.mutedForeground} />
-          <Text style={[type.caption, styles.flex]}>Arrived and left are marked for you from your location.</Text>
+          <Text style={[type.caption, styles.flex]}>{stages.options.length ? "Arrived and left are marked for you from your location. If it missed a stop, change the status yourself." : "Arrived and left are marked for you from your location."}</Text>
         </View>
+        {stageDone ? (
+          <View style={[styles.card, styles.row, styles.done]} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            <Ionicons name="checkmark-circle" size={20} color={colors.success} />
+            <Text style={[styles.body, styles.flex]}>{stageDone}</Text>
+          </View>
+        ) : null}
+        {stages.options.length ? <Button variant="outline" title="Change status" icon="flag-outline" loading={stageBusy} onPress={() => setStageOpen(true)} /> : null}
 
         {paperworkOpen ? <Button variant="outline" title="Paperwork" icon="document-text-outline" onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference } })} /> : null}
         {canAddFuel(l) ? <Button variant="outline" title="Fuel receipt" icon="receipt-outline" onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference, mode: "fuel" } })} /> : null}
@@ -171,6 +202,9 @@ export default function DriverLoad() {
           </View>
         ) : null}
       </ScrollView>
+      {stages.current ? (
+        <OptionSheet visible={stageOpen} title="Change status" note={`Load ${l.reference}. ${companyName} sees the change.`} options={stages.options} value={stages.current} onPick={(stage) => void changeStage(stage)} onClose={() => setStageOpen(false)} />
+      ) : null}
     </View>
   );
 }
@@ -189,6 +223,7 @@ const styles = themed(() => ({
   map: { height: 200, borderRadius: radius.xl + 2, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.muted },
   card: { backgroundColor: colors.background, borderRadius: radius.xl + 2, borderWidth: 1, borderColor: colors.border, padding: space.md + 2, gap: space.sm + 2 },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  done: { borderColor: colors.success, backgroundColor: colors.successSoft },
   flex: { flex: 1, minWidth: 0 },
   body: { fontSize: 14.5, lineHeight: 20, color: colors.foreground },
   call: { flexDirection: "row", alignItems: "center", gap: 6, height: 48, paddingHorizontal: 16, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.background },

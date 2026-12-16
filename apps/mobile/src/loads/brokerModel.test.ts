@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { brokerChipsOf, brokerList, countBroker, docsChip, driverCarrier, endLabels, followedLine, initials, inWindow, loadsWindow, progressText, progressTone, routeLine, whereLine, windowStart, loadMapPoint } from "./brokerModel";
-import type { LoadSummary } from "./model";
+import { brokerChipsOf, brokerList, countBroker, docsChip, driverCarrier, endLabels, followedLine, initials, inWindow, loadsWindow, progressText, progressTone, routeLine, whereLine, windowStart, loadMapPoint, countLooks, LOOK_TONE, planLine } from "./brokerModel";
+import { loadLook, type LoadSummary } from "./model";
+import { MEANINGS } from "../components/chipMeaning";
 
 const TZ = "America/Toronto";
 const NOW = Date.parse("2026-12-10T19:00:00Z"); // Thu 2:00 PM in Toronto
@@ -188,5 +189,81 @@ describe("map dot (bug 22)", () => {
   it("waits at the pickup before the start, and has no dot on the road without a position", () => {
     expect(loadMapPoint(load({ status: "invited", lastPosition: null }))).toEqual([load().pickup.longitude, load().pickup.latitude]);
     expect(loadMapPoint(load({ status: "in_transit", lastPosition: null }))).toBeNull();
+  });
+});
+
+describe("loads map counts (B2)", () => {
+  const late = { target: "delivery" as const, at: "2026-12-10T21:55:00Z", distanceM: 31_000, lateByMinutes: 25, late: true };
+  const missedPickup = stop("100 Ethel Ave, Brampton, ON L6T 1E2, Canada", null, "2026-12-10T15:00:00Z");
+  const list = [
+    load(),
+    load({ id: "l2", status: "at_pickup" }),
+    load({ id: "l3", eta: late }),
+    // Late with its location off: one load, counted once, under Late.
+    load({ id: "l4", eta: late, stale: true }),
+    load({ id: "l5", stale: true }),
+    load({ id: "l6", sharingStopped: true }),
+    load({ id: "l7", status: "invited", lastPosition: null, eta: null }),
+    // Not accepted and the pickup time has passed: Late, not also "Not started".
+    load({ id: "l8", status: "invited", lastPosition: null, eta: null, pickup: missedPickup }),
+    // Accepted, waiting its turn behind another load: not started.
+    load({ id: "l9", status: "tracking", startsLater: true, lastPosition: null, eta: null }),
+    load({ id: "l10", status: "delivered" }),
+    load({ id: "l11", status: "cancelled" })
+  ];
+  it("counts every open load once, so the pills add up to the dots' loads", () => {
+    const c = countLooks(list, NOW);
+    expect(c).toEqual({ on_time: 2, late: 3, off: 2, waiting: 2 });
+    expect(c.on_time + c.late + c.off + c.waiting).toBe(list.filter((l) => !["delivered", "cancelled", "declined"].includes(l.status)).length);
+  });
+  it("a dot has the colour of its count pill", () => {
+    expect(LOOK_TONE[loadLook(list[0]!, NOW)]).toBe(MEANINGS.on_time.tone);
+    expect(LOOK_TONE[loadLook(list[3]!, NOW)]).toBe(MEANINGS.late.tone);
+    expect(LOOK_TONE[loadLook(list[4]!, NOW)]).toBe(MEANINGS.location_off.tone);
+    expect(LOOK_TONE.waiting).toBe("neutral");
+  });
+});
+
+describe("the still-to-go line on a load's map", () => {
+  const a: [number, number] = [-79.6, 43.6];
+  const b: [number, number] = [-80.4, 43.4];
+  const at: [number, number] = [-80.1, 43.5];
+  it("heading to the pickup: goes to the pickup first, then the delivery", () => {
+    expect(planLine(load({ status: "tracking", stopIndex: 0 }))).toEqual([at, a, b]);
+  });
+  it("under way: only the stops still to reach, in order", () => {
+    expect(planLine(load({ status: "in_transit", stopIndex: 1 }))).toEqual([at, b]);
+    expect(planLine(load({ status: "in_transit", stopIndex: 1, intermediateStops: [mid] }))).toEqual([at, [mid.longitude, mid.latitude], b]);
+    expect(planLine(load({ status: "in_transit", stopIndex: 2, intermediateStops: [mid] }))).toEqual([at, b]);
+  });
+  it("no position yet: the whole route; ended: nothing", () => {
+    expect(planLine(load({ status: "invited", stopIndex: 0, lastPosition: null, intermediateStops: [mid] }))).toEqual([a, [mid.longitude, mid.latitude], b]);
+    expect(planLine(load({ status: "delivered", stopIndex: 1 }))).toBeNull();
+  });
+  it("a caller with no status (older screens) is read from the stop index", () => {
+    const l = load({ stopIndex: 0 });
+    const noStatus = { pickup: l.pickup, delivery: l.delivery, lastPosition: l.lastPosition };
+    expect(planLine({ ...noStatus, stopIndex: 0 })).toEqual([at, a, b]);
+    expect(planLine({ ...noStatus, stopIndex: 1 })).toEqual([at, b]);
+  });
+});
+
+describe("the Archived chip and the period", () => {
+  const week = loadsWindow("week", TZ, new Date(NOW));
+  const list = [
+    load(),
+    load({ id: "l2", status: "delivered", endedAt: "2026-12-09T15:00:00Z" }),
+    // Delivered a month ago: outside this week.
+    load({ id: "l3", status: "delivered", endedAt: "2026-11-05T15:00:00Z", updatedAt: "2026-11-05T15:00:00Z" }),
+    // Archived long ago: listed under Archived whatever the period.
+    load({ id: "l4", status: "delivered", endedAt: "2026-10-01T15:00:00Z", updatedAt: "2026-10-01T15:00:00Z", archivedAt: "2026-10-02T00:00:00Z" })
+  ];
+  it("opening Archived shows every archived load and leaves the other chips' counts as they were", () => {
+    const all = brokerList(list, { filter: "all", q: "", window: week });
+    const archived = brokerList(list, { filter: "archived", q: "", window: week });
+    expect(archived.rows.map((l) => l.id)).toEqual(["l4"]);
+    expect(archived.counts).toEqual(all.counts);
+    expect(all.counts).toMatchObject({ all: 2, done: 1, archived: 1 });
+    expect(all.rows.map((l) => l.id)).toEqual(["l1", "l2"]);
   });
 });

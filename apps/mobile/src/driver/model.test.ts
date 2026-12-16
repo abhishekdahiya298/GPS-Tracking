@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, stillSharingDelaySeconds, type DriverLoad } from "./model";
+import { stageChangedText, stageChoices, stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, stillSharingDelaySeconds, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -432,5 +432,22 @@ describe("no appointment (FCFS) stops in the driver app", () => {
     expect(stopDeadlineAt({ appointmentAt: "2026-12-11T12:00:00Z" })).toBe("2026-12-11T12:00:00Z");
     expect(stopDeadlineAt({ appointmentAt: "2026-12-11T12:00:00Z", fcfs: true, windowEndAt: "2026-12-11T20:00:00Z" })).toBe("2026-12-11T20:00:00Z");
     expect(stopDeadlineAt({ appointmentAt: "2026-12-11T12:00:00Z", fcfs: true })).toBeNull();
+  });
+});
+
+describe("Change status (the driver sets the load's status by hand)", () => {
+  it("offers the four statuses, forward or back, with the current one marked", () => {
+    const c = stageChoices("in_transit");
+    expect(c.current).toBe("in_transit");
+    expect(c.options.map((o) => o.label)).toEqual(["Heading to pickup", "At pickup", "In transit", "At delivery"]);
+    expect(c.options.every((o) => o.note.length > 0)).toBe(true);
+    expect(stageChoices("tracking").current).toBe("tracking");
+  });
+  it("offers nothing before the driver accepted or after the load ended", () => {
+    for (const status of ["invited", "delivered", "cancelled", "declined", "something_new"]) expect(stageChoices(status)).toEqual({ current: null, options: [] });
+  });
+  it("confirms the change in plain words", () => {
+    expect(stageChangedText("in_transit", "Acme Freight")).toBe("Status changed to In transit. Acme Freight can see it.");
+    expect(stageChangedText("at_pickup", null)).toBe("Status changed to At pickup. Dispatch can see it.");
   });
 });

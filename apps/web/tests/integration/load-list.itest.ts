@@ -70,24 +70,34 @@ afterAll(async () => {
 
 describe("Loads list paging (server)", () => {
   it("pages on the server and counts every chip in the window", async () => {
-    const p = await listLoadsPage(orgA, LoadListQuery.parse({ pageSize: 10 }), TZ, NOW);
+    const p = await listLoadsPage(orgA, LoadListQuery.parse({ pageSize: 10, when: "week" }), TZ, NOW);
     expect(p.items).toHaveLength(10);
     expect(p.total).toBe(32); // 30 on the road + needs a driver + finished today
     expect(p.counts.road).toBe(30);
     expect(p.counts.nodriver).toBe(1);
     expect(p.counts.delivered).toBe(1);
     expect(p.items.every((l) => l.reference !== "OTHER-CO")).toBe(true);
-    const last = await listLoadsPage(orgA, LoadListQuery.parse({ pageSize: 10, page: 4 }), TZ, NOW);
+    const last = await listLoadsPage(orgA, LoadListQuery.parse({ pageSize: 10, page: 4, when: "week" }), TZ, NOW);
     expect(last.items).toHaveLength(2);
   });
 
   it("filters by chip and keeps old finished loads out of this week", async () => {
     const road = await listLoadsPage(orgA, LoadListQuery.parse({ chip: "road", pageSize: 100 }), TZ, NOW);
     expect(road.total).toBe(30);
-    const week = await listLoadsPage(orgA, LoadListQuery.parse({ chip: "delivered" }), TZ, NOW);
+    const week = await listLoadsPage(orgA, LoadListQuery.parse({ chip: "delivered", when: "week" }), TZ, NOW);
     expect(week.items.map((l) => l.reference)).toEqual(["DONE-TODAY"]);
     const ever = await listLoadsPage(orgA, LoadListQuery.parse({ chip: "delivered", when: "any" }), TZ, NOW);
     expect(ever.items.map((l) => l.reference).sort()).toEqual(["DONE-OLD", "DONE-TODAY"]);
+  });
+
+  it("opens on All time: with no period chosen, old finished loads are listed and exported", async () => {
+    const p = await listLoadsPage(orgA, LoadListQuery.parse({ chip: "delivered" }), TZ, NOW);
+    expect(p.items.map((l) => l.reference).sort()).toEqual(["DONE-OLD", "DONE-TODAY"]);
+    expect(p.inWindow).toBe(33);
+    const csv = await (await exportGET(new Request(`${BASE}/api/loads/export?chip=delivered`, { headers: { cookie } }))).text();
+    expect(csv).toContain("DONE-OLD");
+    const week = await (await exportGET(new Request(`${BASE}/api/loads/export?chip=delivered&when=week`, { headers: { cookie } }))).text();
+    expect(week).not.toContain("DONE-OLD");
   });
 
   it("searches in the database", async () => {

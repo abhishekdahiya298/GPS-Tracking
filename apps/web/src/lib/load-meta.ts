@@ -1,4 +1,4 @@
-import { awaitingFirstLocation, loadLook as coreLoadLook, type LoadLook, type LoadStatus } from "@rio-gps/core/loads";
+import { awaitingFirstLocation, LOAD_MANUAL_STAGE_LABEL, loadLook as coreLoadLook, loadTint, type LoadLook, type LoadManualStage, type LoadStatus, type LoadTint } from "@rio-gps/core/loads";
 import { isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import type { StatusTone } from "@/components/app/status-badge";
 
@@ -39,8 +39,19 @@ export const LOAD_EVENT_LABEL: Record<string, string> = {
   updated: "Load details edited",
   paperwork_added: "Paperwork added",
   paperwork_reminder: "Driver reminded about paperwork",
-  packet_sent: "Load packet emailed"
+  packet_sent: "Load packet emailed",
+  archived: "Load archived",
+  restored: "Brought back to the list"
 };
+
+/**
+ * One timeline line: what happened, and who set it when it was set by hand and not from a position
+ * ("Arrived at pickup" + "set by driver"; "Status set to Heading to pickup" + "set by hand").
+ */
+export function loadEventText(e: { type: string; setBy?: "driver" | "hand"; setStatus?: LoadManualStage }): { label: string; setBy: string | null } {
+  const label = e.type === "updated" && e.setBy && e.setStatus ? `Status set to ${LOAD_MANUAL_STAGE_LABEL[e.setStatus].toLowerCase()}` : (LOAD_EVENT_LABEL[e.type] ?? e.type);
+  return { label, setBy: e.setBy === "driver" ? "set by driver" : e.setBy === "hand" ? "set by hand" : null };
+}
 
 /**
  * Short place for lists and headers: the stop's name, else "City, ST" from an address like
@@ -134,3 +145,30 @@ export function loadLook(l: MotionInput & { status: string }): LoadLook {
 export function waitingForFirstLocation(l: Pick<MotionInput, "status" | "startsLater" | "stale" | "sharingStopped" | "lastPosition">): boolean {
   return awaitingFirstLocation({ ...l, hasPosition: Boolean(l.lastPosition) });
 }
+
+/**
+ * The tint behind a load's row (core loadTint): the rule the apps' load cards use, for the
+ * carrier's and the broker's lists alike, so a row's background agrees with its status pill.
+ */
+export function loadRowTint(l: MotionInput & { status: string; trackingMode: "phone" | "vehicle"; driverName?: string | null; driverPhone?: string | null }, opts: { needsDriver?: boolean } = {}): LoadTint {
+  return loadTint({
+    status: l.status,
+    startsLater: l.startsLater,
+    stale: l.stale,
+    sharingStopped: l.sharingStopped,
+    hasPosition: Boolean(l.lastPosition),
+    late: isLoadLate(l),
+    missed: l.appointment?.state === "missed",
+    trackingMode: l.trackingMode,
+    needsDriver: opts.needsDriver
+  });
+}
+
+/** Row background per tint; soft tokens, so each one also reads in dark mode. Red is the Loads list's late row. */
+export const LOAD_TINT_ROW: Record<LoadTint, string> = {
+  bad: "bg-danger-soft/25",
+  warn: "bg-warning-soft/25",
+  brand: "bg-primary-soft/25",
+  good: "bg-success-soft/25",
+  neutral: "bg-muted/40"
+};

@@ -20,7 +20,7 @@ const OTHER = "other";
  * A50 §6: New load on one screen. The same compact form as the popup, with the driver picked at
  * the top (your drivers, or someone else by mobile number) and a map of the stops beside it.
  */
-export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { drivers: NewLoadDriver[]; initialDriverId: string | null; orgName: string; notice?: React.ReactNode }) {
+export function NewLoadPage({ drivers, initialDriverId, orgName, notice, fleet = true }: { drivers: NewLoadDriver[]; initialDriverId: string | null; orgName: string; notice?: React.ReactNode; /** The plan includes GPS: one of the company's own tracked vehicles can haul the load. A broker has none. */ fleet?: boolean }) {
   const router = useRouter();
   const u = useUnits();
   const [driverId, setDriverId] = useState<string>(initialDriverId && drivers.some((d) => d.id === initialDriverId) ? initialDriverId : drivers.length ? "" : OTHER);
@@ -87,7 +87,7 @@ export function NewLoadPage({ drivers, initialDriverId, orgName, notice }: { dri
         </aside>
       </div>
       <p className="m-0 text-ui text-muted-foreground">
-        Need the arrival area, carrier name or a different tracker? <Link href="/loads/new?full=1">Use the full form</Link>.
+        {fleet ? "Need the arrival area, carrier name or a different tracker?" : "Need a bigger or smaller arrival area at a stop?"} <Link href="/loads/new?full=1">Use the full form</Link>.
       </p>
     </div>
   );

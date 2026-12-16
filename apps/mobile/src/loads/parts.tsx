@@ -7,6 +7,7 @@ import { PressableScale } from "../components/motion";
 import { useAddress } from "../map/useAddress";
 import { useFleet } from "../fleet/FleetProvider";
 import type { IconName } from "../components/kit";
+import { WASHES } from "../components/chipMeaning";
 import { colors, ink, isDark, radius, size, softTint, space, themed, type } from "../theme";
 import { agoText, etaText, loadState, stopTown, whoText, type LoadSummary, type Tone } from "./model";
 
@@ -29,18 +30,7 @@ export function toneColors(t: Tone): { fg: string; bg: string } {
 /** The light status wash behind a whole row or card (U1): same rule on every list. */
 export function toneWash(t: Tone): { bg: string; border: string } {
   if (isDark) return { bg: colors.background, border: toneColors(t).bg };
-  switch (t) {
-    case "good":
-      return { bg: "#e9f7ee", border: "#b4e0c2" };
-    case "brand":
-      return { bg: "#eaf1ff", border: "#bcd0fb" };
-    case "warn":
-      return { bg: "#fff3e6", border: "#fbcd9b" };
-    case "bad":
-      return { bg: "#fdeeee", border: "#f4bcbc" };
-    default:
-      return { bg: "#f1f3f7", border: "#c6cdd8" };
-  }
+  return WASHES[t];
 }
 
 export function ToneChip({ label, tone, icon }: { label: string; tone: Tone; icon?: IconName }) {

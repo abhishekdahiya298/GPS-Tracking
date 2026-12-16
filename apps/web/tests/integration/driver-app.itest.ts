@@ -161,7 +161,7 @@ describe("driver app", () => {
     const [driver] = await db.select().from(schema.drivers).where(eq(schema.drivers.id, driverId));
     await db.update(schema.subscriptions).set({ planId: carrier.id, planName: carrier.name }).where(eq(schema.subscriptions.id, sub!.id));
     await db.update(schema.drivers).set({ appLink: "active" }).where(eq(schema.drivers.id, driverId));
-    type Rec = { id: string; title: string; costCents: number | null; hasFile: boolean; addedBy: { kind: string; name: string | null }; canDelete?: boolean };
+    type Rec = { id: string; title: string; costCents: number | null; hasFile: boolean; addedBy: { kind: string; name: string | null }; canDelete?: boolean; mine?: boolean };
     const form = (fields: Record<string, string>, file = true) => {
       const f = new FormData();
       for (const [k, v] of Object.entries(fields)) f.set(k, v);
@@ -176,7 +176,7 @@ describe("driver app", () => {
       const added = await driverServicePOST(asDriver("POST", form({ kind: "repair", title: "Brake chamber replaced", servicedOn: "2026-12-10", cost: "1,240.50", vendor: "401 Truck Repair", odometerKm: "412300" })), params(vehicleId));
       expect(added.status).toBe(201);
       const mine = ((await added.json()) as { records: Rec[]; totals: Record<string, number> });
-      expect(mine.records).toMatchObject([{ title: "Brake chamber replaced", costCents: 124050, hasFile: true, addedBy: { kind: "driver", name: "Priya Nair" }, canDelete: true }]);
+      expect(mine.records).toMatchObject([{ title: "Brake chamber replaced", costCents: 124050, hasFile: true, addedBy: { kind: "driver", name: "Priya Nair" }, canDelete: true, mine: true }]);
       expect(mine.totals).toEqual({ CAD: 124050 });
       // Plain refusals: a wrong amount, a wrong date, a file that is not a photo or PDF.
       expect((await driverServicePOST(asDriver("POST", form({ title: "Oil", servicedOn: "2026-12-10", cost: "abc" }, false)), params(vehicleId))).status).toBe(400);
@@ -196,7 +196,7 @@ describe("driver app", () => {
       const { ticket } = (await (await driverServiceTicket(asDriver("POST"), rec(byDriver.id))).json()) as { ticket: string };
       expect(await (await driverServiceFileGET(new Request(`${BASE}/x?ticket=${ticket}`), rec(byDriver.id))).text()).toBe("%PDF-1.4 invoice");
       const seen = (await (await driverServiceGET(asDriver("GET"), params(vehicleId))).json()) as { records: Rec[] };
-      expect(seen.records.find((r) => r.id === byTeam.id)).toMatchObject({ canDelete: false });
+      expect(seen.records.find((r) => r.id === byTeam.id)).toMatchObject({ canDelete: false, mine: false });
       expect((await driverServiceDELETE(asDriver("DELETE"), rec(byTeam.id))).status).toBe(400);
       // After a day the driver's own record is the company's history.
       await db.update(schema.vehicleServiceRecords).set({ createdAt: new Date(Date.now() - 25 * 3_600_000) }).where(eq(schema.vehicleServiceRecords.id, byDriver.id));

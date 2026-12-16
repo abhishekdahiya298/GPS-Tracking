@@ -32,6 +32,19 @@ export const TONES: Record<ChipTone, { color: string; soft: string }> = {
   parked: { color: "#5a1fc0", soft: "#d0bbf9" }
 };
 
+/**
+ * The light wash behind a whole status row or card (U1) and its border, light mode. In dark mode
+ * the card keeps the normal dark surface and only its border and left edge carry the status.
+ * Body text, muted text and every status text colour read on each wash at 4.5:1 (tested).
+ */
+export const WASHES: Record<"good" | "brand" | "warn" | "bad" | "neutral", { bg: string; border: string }> = {
+  good: { bg: "#e9f7ee", border: "#b4e0c2" },
+  brand: { bg: "#eaf1ff", border: "#bcd0fb" },
+  warn: { bg: "#fff3e6", border: "#fbcd9b" },
+  bad: { bg: "#fdeeee", border: "#f4bcbc" },
+  neutral: { bg: "#f1f3f7", border: "#c6cdd8" }
+};
+
 export type ChipIcon =
   | { set: "ion"; name: keyof typeof Ionicons.glyphMap }
   | { set: "mci"; name: keyof typeof MaterialCommunityIcons.glyphMap };
@@ -179,6 +192,15 @@ export function toneOf(tone: "good" | "brand" | "warn" | "bad" | "neutral", labe
 /** Filter chips: a chip with a count of 0 is hidden, except the first one (All) and the chosen one. */
 export function visibleChips<T extends { key: string; count?: number }>(chips: readonly T[], selected?: string): T[] {
   return chips.filter((c, i) => i === 0 || c.key === selected || c.count === undefined || c.count > 0);
+}
+
+/**
+ * A chip whose loads are only read once it is opened (Archived): until then its number is not
+ * known, so it shows with no number instead of counting 0 and dropping out of the row
+ * (visibleChips hides a 0). Opened, it shows its real count.
+ */
+export function lazyChip<T extends { key: string; count?: number }>(chips: readonly T[], key: string, selected: string): T[] {
+  return chips.map((c) => (c.key === key && selected !== key ? { ...c, count: undefined } : c));
 }
 
 /** WCAG contrast ratio of two #rrggbb colours (tests prove every tone reads at 4.5:1). */

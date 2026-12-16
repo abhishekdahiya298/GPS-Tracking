@@ -1,5 +1,23 @@
 # 09. Open items and backlog (as of 2026-12-03)
 
+## Owner's list of 2026-12-16: calendar, driver home, status from the list, broker polish · 2026-12-16 (PR open on release/2026-12-16; web deploy first, then a store build; no migration)
+
+Built by four parallel agents, combined on one branch:
+
+- **App: month calendar everywhere a date is asked** (`apps/mobile/src/calendar/`): load appointments and FCFS windows (was "today and the next 6 days"), service record date, vehicle and driver document expiry, licence expiry, trip history day. Pure JS, no new native module.
+- **No RIO GPS truck animation between pages.** Web `loading.tsx` files are still placeholders; the app goes from the splash straight to the first screen. `road-loader`, `RoadLoader` and their art are deleted.
+- **Driver app Today:** "Truck documents" row with counts and an expired/expiring chip, and an "Add receipt or invoice" button next to the fuel receipt one. The truck documents screen lists company documents as tappable rows.
+- **The driver can set the load status by hand** (owner's decision: any stage, forward or back, after accepting): `POST /api/driver-app/loads/:id { action: "stage", stage }`, shared `applyManualStage` (lib/load-stage.ts), timeline shows "set by driver" / "set by hand". The automatic stop-circle rules are unchanged. **Deploy the web before shipping the app build.**
+- **Status change from the load list:** the status pill is a menu (stages with the current one ticked, Mark as delivered) on the web Loads list (fleet and broker) and on the app's load cards, for people with `loads.write`. The row ⋯ menu no longer repeats it.
+- **Loads list opens on All time** (web, export, app). Core `DEFAULT_LOAD_WINDOW`.
+- **A newly uploaded rate confirmation is "In packet" by default** (core `inPacketByDefault`); other documents stay off. Existing documents keep their switch.
+- **Every load row has its status colour on the web** (core `loadTint`, the apps' card rule), for carriers and brokers; broker app cards too.
+- **Broker fixes:** map tab counts add up, route line goes via the pickup and extra stops (core `loadRouteLines`), web loads map search narrows dots and routes, dashboard "Needs you now" no longer double counts and its tiles open the right list, locked features are left out instead of leading to a lock page, broker wording (no trackers/trucks), Alerts page without tracker rules, Archived chip reachable in the app, team driver on the broker load page.
+
+Checked: typecheck, lint, unit tests (core 358, web 374, mobile 424), full integration suite (533), web build, iOS bundle export, and a headless browser pass on the local site (fleet and broker Loads lists, status menu end to end, dashboard, loads map, alerts, new load). **Not checked by eye:** anything on the iPhone simulator or Android (the Mac was offline), maps with real tiles, dark mode.
+
+Left for the owner: one name for "Waiting"/"Not started" on the broker dashboard and maps; whether `/api/loads/export` should need `csv_export`; hiding web Share buttons when `shipper_links` is locked; no alert to dispatch when a driver changes the status (timeline only); All time reads up to 2,000 finished loads per page load.
+
 ## Owner's list of 2026-12-14: icons, loads, driver history, documents · 2026-12-14 (PR open on release/2026-12-14; web deploy, then a store build for the app parts; no migration)
 
 Ten small changes, one commit each:

@@ -30,6 +30,7 @@ import { cn } from "@/lib/cn";
 import { relativeTime } from "@/lib/format";
 import type { CarrierStat, LoadActivity, LoadDashboard } from "@/lib/load-dashboard";
 import { LOAD_EVENT_LABEL, loadLook, shortPlace } from "@/lib/load-meta";
+import { unacceptedLoads } from "@/lib/load-attention-model";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { AttentionList, StatusDonut, type AttentionItem } from "./dash-cards";
 import { LoadsGlance } from "./loads-glance";
@@ -41,9 +42,6 @@ import { DashHeader, HeaderLink, QuickAction, Tile } from "./parts";
  * "needs you" list with one action per row; then the week, the latest activity, today's
  * stops and how each carrier is doing.
  */
-
-/** Invited this long ago and still not accepted: worth a nudge. */
-const WAITING_NUDGE_MS = 30 * 60_000;
 
 const lateBy = (m: number | null | undefined) => (!m || m <= 0 ? "Running late" : `Late ${m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`}`);
 const who = (l: LoadSummaryDto) => [l.carrierName, l.driverName].filter(Boolean).join(" · ");
@@ -58,8 +56,8 @@ function needsYou(d: LoadDashboard, now: number): AttentionItem[] {
       return { key: l.id, tone: "orange", icon: PauseCircle, title: `${l.reference} sharing paused`, word: "Paused", sub: who(l), href: open, action: { label: l.driverPhone ? "Text driver" : "Open", href: telHref(l.driverPhone, "sms", open) } };
     return { key: l.id, tone: "orange", icon: MapPinOff, title: `${l.reference} location off`, word: "Location", sub: who(l), href: open, action: { label: l.driverPhone ? "Text driver" : "Open", href: telHref(l.driverPhone, "sms", open) } };
   });
-  for (const l of d.loads) {
-    if (l.status !== "invited" || now - Date.parse(l.createdAt) < WAITING_NUDGE_MS) continue;
+  // One row per load: an unaccepted load that is already listed as late is not listed again.
+  for (const l of unacceptedLoads(d.loads, new Set(items.map((i) => i.key)), now)) {
     items.push({ key: l.id, tone: "gray", icon: Clock, title: `${l.reference} not accepted`, word: "Waiting", sub: `${who(l) || "Driver"} · pickup ${shortPlace(l.pickup.name, l.pickup.address)}`, href: `/loads/${l.id}`, action: { label: "Resend", href: `/loads/${l.id}` } });
   }
   return items;
@@ -87,6 +85,8 @@ export function BrokerDashboard({
   carriers,
   canWrite,
   canTeam,
+  canMap = true,
+  canShare = true,
   timeZone,
   timeFormat,
   now
@@ -98,6 +98,9 @@ export function BrokerDashboard({
   carriers: CarrierStat[];
   canWrite: boolean;
   canTeam: boolean;
+  /** The plan includes the live loads map / shipper links (a locked one is left out, not shown to hit a lock). */
+  canMap?: boolean;
+  canShare?: boolean;
   timeZone: string;
   timeFormat: TimeFormat;
   now: Date;
@@ -117,6 +120,9 @@ export function BrokerDashboard({
   const weekTotal = week.reduce((a, x) => a + x.count, 0);
   const onTimePct = d.month.withAppointment > 0 ? Math.round((d.month.onTime / d.month.withAppointment) * 100) : null;
 
+  // Where "Late" and "View all" lead: the live map, or the Late list when the plan has no map.
+  const problems = canMap ? "/loads/map" : "/loads?chip=late";
+
   const sub = [dateLabel, `${moving} load${moving === 1 ? "" : "s"} moving${carriersNow ? ` with ${carriersNow} carrier${carriersNow === 1 ? "" : "s"}` : ""}`, items.length ? `${items.length} need${items.length === 1 ? "s" : ""} you` : "nothing needs you"].join(" · ");
 
   return (
@@ -126,9 +132,11 @@ export function BrokerDashboard({
         sub={sub}
         actions={
           <>
-            <HeaderLink href="/loads/map" icon={MapIcon}>
-              Live loads map
-            </HeaderLink>
+            {canMap && (
+              <HeaderLink href="/loads/map" icon={MapIcon}>
+                Live loads map
+              </HeaderLink>
+            )}
             {canWrite && (
               <HeaderLink href="/loads/new" icon={Plus} primary>
                 New load
@@ -139,20 +147,20 @@ export function BrokerDashboard({
       />
 
       <section aria-label="Loads summary" className="stagger-in mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Tile label="Active loads" value={d.active} icon={Box} look="blue" badge="All" href="/loads?filter=active" />
-        <Tile label="In transit" value={moving} total={d.active} totalNoun="active loads" icon={Truck} look="moving" href="/loads?filter=active" />
-        <Tile label="Late" value={late} total={d.active} totalNoun="active loads" icon={AlarmClock} look={late ? "alert" : "stopped"} href="/loads/map" />
-        <Tile label="Location off" value={off} total={d.active} totalNoun="active loads" icon={MapPinOff} look="orange" href="/loads/map" />
-        <Tile label="Waiting" value={waiting} total={d.active} totalNoun="active loads" icon={Hourglass} look="offline" hint="Driver has not accepted yet" href="/loads?filter=active" />
-        <Tile label="Delivered" value={deliveredToday} icon={PackageCheck} look="teal" badge="Today" href="/loads?filter=ended" />
+        <Tile label="Active loads" value={d.active} icon={Box} look="blue" badge="All" href="/loads" />
+        <Tile label="In transit" value={moving} total={d.active} totalNoun="active loads" icon={Truck} look="moving" href="/loads?chip=transit" />
+        <Tile label="Late" value={late} total={d.active} totalNoun="active loads" icon={AlarmClock} look={late ? "alert" : "stopped"} href={problems} />
+        <Tile label="Location off" value={off} total={d.active} totalNoun="active loads" icon={MapPinOff} look="orange" href={canMap ? "/loads/map" : "/loads"} />
+        <Tile label="Waiting" value={waiting} total={d.active} totalNoun="active loads" icon={Hourglass} look="offline" hint="Driver has not accepted yet" href="/loads" />
+        <Tile label="Delivered" value={deliveredToday} icon={PackageCheck} look="teal" badge="Today" href="/loads?chip=delivered&when=today" />
       </section>
 
-      <div className="mb-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <LoadsGlance initial={d.loads} className="xl:col-span-2 xl:row-span-2" />
+      <div className={cn("mb-4 grid grid-cols-1 gap-4", canMap ? "xl:grid-cols-3" : "md:grid-cols-2")}>
+        {canMap && <LoadsGlance initial={d.loads} className="xl:col-span-2 xl:row-span-2" />}
         <Card className="min-w-0">
           <CardHeader>
             <IconTitle icon={PieChart}>Load status</IconTitle>
-            <Link href="/loads?filter=active" className="text-sm text-primary no-underline hover:underline">
+            <Link href="/loads" className="text-sm text-primary no-underline hover:underline">
               All
             </Link>
           </CardHeader>
@@ -163,12 +171,12 @@ export function BrokerDashboard({
               total={d.active}
               noun={["load", "loads"]}
               parts={[
-                { key: "transit", label: "In transit", color: "#15803d", value: fine.filter((l) => l.status === "in_transit").length, href: "/loads?filter=active" },
-                { key: "pickup", label: "To pickup", color: "#1d4ed8", value: fine.filter((l) => l.status === "tracking" || l.status === "at_pickup").length, href: "/loads?filter=active" },
-                { key: "delivery", label: "At delivery", color: "#6d28d9", value: fine.filter((l) => l.status === "at_delivery").length, href: "/loads?filter=active" },
-                { key: "late", label: "Late", color: "#c81e2b", value: late, href: "/loads/map" },
-                { key: "off", label: "Location off", color: "#ea580c", value: off, href: "/loads/map" },
-                { key: "waiting", label: "Waiting", color: "#64748b", value: waiting, href: "/loads?filter=active" }
+                { key: "transit", label: "In transit", color: "#15803d", value: fine.filter((l) => l.status === "in_transit").length, href: "/loads?chip=transit" },
+                { key: "pickup", label: "To pickup", color: "#1d4ed8", value: fine.filter((l) => l.status === "tracking" || l.status === "at_pickup").length, href: "/loads" },
+                { key: "delivery", label: "At delivery", color: "#6d28d9", value: fine.filter((l) => l.status === "at_delivery").length, href: "/loads?chip=atdelivery" },
+                { key: "late", label: "Late", color: "#c81e2b", value: late, href: problems },
+                { key: "off", label: "Location off", color: "#ea580c", value: off, href: canMap ? "/loads/map" : "/loads" },
+                { key: "waiting", label: "Waiting", color: "#64748b", value: waiting, href: "/loads" }
               ].filter((p) => p.value > 0)}
             />
           )}
@@ -179,7 +187,7 @@ export function BrokerDashboard({
               Needs you now
               {items.length > 0 && <span className="ml-2 rounded-full bg-danger-soft px-2 py-0.5 align-middle text-xs font-semibold text-danger">{items.length}</span>}
             </IconTitle>
-            <Link href="/loads/map" className="text-sm text-primary no-underline hover:underline">
+            <Link href={problems} className="text-sm text-primary no-underline hover:underline">
               View all
             </Link>
           </CardHeader>
@@ -210,9 +218,9 @@ export function BrokerDashboard({
           <CardContent className="grid grid-cols-3 gap-2.5">
             {canWrite && <QuickAction href="/loads/new" icon={Plus} label="New load" hint="Pickup, delivery, driver" tone="navy" />}
             {canWrite && <QuickAction href="/loads/new" icon={Phone} label="Find a driver" hint="Look up a driver by phone" tone="green" />}
-            <QuickAction href="/loads" icon={Share2} label="Share link" hint="Send the shipper a live link" tone="purple" />
-            <QuickAction href="/loads/map" icon={MapIcon} label="Loads map" hint="Every active load now" tone="navy" />
-            <QuickAction href="/loads?filter=ended" icon={PackageCheck} label="Completed" hint="Delivered loads and packets" tone="amber" />
+            {canShare && <QuickAction href="/loads" icon={Share2} label="Share link" hint="Send the shipper a live link" tone="purple" />}
+            {canMap && <QuickAction href="/loads/map" icon={MapIcon} label="Loads map" hint="Every active load now" tone="navy" />}
+            <QuickAction href="/loads?chip=delivered&when=any" icon={PackageCheck} label="Completed" hint="Delivered loads and packets" tone="amber" />
             {canTeam ? <QuickAction href="/settings/organization" icon={FileText} label="Paperwork" hint="What drivers must send" tone="red" /> : <QuickAction href="/loads" icon={Users} label="All loads" hint="Search and filter" tone="red" />}
           </CardContent>
         </Card>
