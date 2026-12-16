@@ -13,6 +13,7 @@ import { useDriverSession } from "@/driver/DriverSession";
 import { ago, greeting, stopExpectsText, todayLoads, uniqueLoads, vehicleLine } from "@/driver/model";
 import { NowLoadCard, UpNextRow } from "@/driver/cards";
 import { DriverHeader, driverStyles as ds, Group, LoadFacts, Row } from "@/driver/parts";
+import { TruckPaperworkActions } from "@/driver/TruckPaperwork";
 import { typeLabel } from "@/fleet/model";
 import { colors, elevation, isDark, space, themed } from "@/theme";
 import { PW_LATER_KEY, PW_LATER_MS, PW_RESET_KEY } from "../driver/password";
@@ -32,6 +33,8 @@ export default function Today() {
     }, [])
   );
   const [refreshing, setRefreshing] = useState(false);
+  // Pull to refresh also reads the truck's paperwork counts again.
+  const [pulled, setPulled] = useState(0);
   // Sign-in v2: signed in with a text code and no password yet: ask once (again a week after "Not now").
   // Forgot password (text-code path): go straight to "New password".
   const noPassword = state.status === "signedIn" && state.me.account?.hasPassword === false;
@@ -69,6 +72,7 @@ export default function Today() {
             refreshing={refreshing}
             onRefresh={async () => {
               setRefreshing(true);
+              setPulled((n) => n + 1);
               await data.refresh();
               setRefreshing(false);
             }}
@@ -121,11 +125,7 @@ export default function Today() {
           </View>
         ) : null}
 
-        <AssignedVehicle
-          vehicle={me.vehicle}
-          companyId={me.company.id}
-          openDocuments={() => router.push("/driver/truck-documents")}
-        />
+        <AssignedVehicle vehicle={me.vehicle} companyId={me.company.id} companyName={me.vehicle?.company?.name ?? me.company.name} refreshKey={pulled} />
 
         {!data.loads && data.loadsError ? (
           <LoadsError onRetry={data.refresh} />
@@ -311,10 +311,12 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
  * The truck card (D3B, D4). Owner decision 2026-12-10: no "Location sharing is on" line here;
  * the screen only speaks up when location is off (D12).
  */
-function AssignedVehicle({ vehicle, companyId, openDocuments }: {
+function AssignedVehicle({ vehicle, companyId, companyName, refreshKey }: {
   vehicle: DriverMe["vehicle"];
   companyId: string;
-  openDocuments: () => void;
+  /** The company that gave the truck: receipts and invoices go to it. */
+  companyName: string;
+  refreshKey: number;
 }) {
   const plate = vehicle?.licensePlate
     ? [vehicle.licensePlate, vehicle.plateRegion].filter(Boolean).join(" · ")
@@ -344,20 +346,8 @@ function AssignedVehicle({ vehicle, companyId, openDocuments }: {
           {vehicle?.unitNumber ? <VehicleDetail label="Unit" value={vehicle.unitNumber} /> : null}
         </View>
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        onPress={openDocuments}
-        style={[styles.vehicleAction, styles.vehicleDocuments]}
-      >
-        <View style={styles.documentsIcon}>
-          <Ionicons name="document-text-outline" size={18} color={colors.primary} />
-        </View>
-        <View style={styles.flex}>
-          <Text style={styles.vehicleValue}>Truck documents</Text>
-          <Text style={styles.vehicleDescription}>View registration, insurance and more</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
-      </Pressable>
+      {/* Truck documents at a glance and "Add receipt or invoice": only with a truck. */}
+      {vehicle ? <TruckPaperworkActions vehicle={vehicle} companyName={companyName} refreshKey={refreshKey} /> : null}
     </View>
   );
 }
@@ -381,9 +371,6 @@ const styles = themed(() => ({
   vehicleFacts: { flexDirection: "row", flexWrap: "wrap", columnGap: 20, rowGap: 4 },
   vehicleFact: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 6, maxWidth: "100%" },
   vehicleValue: { fontSize: 14, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
-  vehicleAction: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 9 },
-  vehicleDocuments: { borderWidth: 1, borderColor: isDark ? "#465e84" : "#bcd0ec", borderRadius: 11, backgroundColor: isDark ? "#192c46" : "#f7faff", paddingVertical: 5, paddingHorizontal: 8 },
-  documentsIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.primarySoft },
   alert: { position: "relative", gap: space.md, padding: 16, paddingLeft: 20, borderRadius: 20, overflow: "hidden", borderWidth: 1.5 },
   alertRed: { backgroundColor: "#fdecec", borderColor: "#e79a9a" },
   alertAmber: { backgroundColor: "#fff4e5", borderColor: "#f5c08d" },

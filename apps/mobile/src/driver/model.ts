@@ -1,4 +1,4 @@
-import { formatLoadDistance, LATE_GRACE_MINUTES, loadDistance, type LoadDistance, type LoadStatus } from "@rio-gps/core/loads";
+import { formatLoadDistance, LATE_GRACE_MINUTES, LOAD_MANUAL_STAGE_LABEL, LOAD_MANUAL_STAGES, loadDistance, manualStagesFor, type LoadDistance, type LoadManualStage, type LoadStatus } from "@rio-gps/core/loads";
 import { loadProgress, progressLine, wholeDistance, type LoadProgressInput } from "@rio-gps/core/load-progress";
 import { FCFS_LABEL, fcfsWindowText, stopTime, stopZone } from "@rio-gps/core/stop-time";
 import { appointmentStatus, appointmentWords, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
@@ -674,3 +674,28 @@ export function sharingStartAction(registered: boolean, restartedThisRun: boolea
   if (os === "android" && !restartedThisRun) return "restart";
   return "keep";
 }
+
+/** What each status means for the driver, under its name in "Change status". */
+const STAGE_NOTE: Record<LoadManualStage, string> = {
+  tracking: "On the way to the pickup",
+  at_pickup: "Arrived at the pickup",
+  in_transit: "Picked up and on the road",
+  at_delivery: "Arrived at the delivery"
+};
+
+/**
+ * "Change status" on the driver's load: the four statuses a driver may set by hand, forward or
+ * back, with the one the load is in marked. Empty before the driver accepted and after the load
+ * ended: then there is nothing to change (the same rule as the server, core manualStagesFor).
+ */
+export function stageChoices(status: string): { current: LoadManualStage | null; options: { value: LoadManualStage; label: string; note: string }[] } {
+  if (!manualStagesFor(status as LoadStatus).length) return { current: null, options: [] };
+  return {
+    current: LOAD_MANUAL_STAGES.find((s) => s === status) ?? null,
+    options: LOAD_MANUAL_STAGES.map((value) => ({ value, label: LOAD_MANUAL_STAGE_LABEL[value], note: STAGE_NOTE[value] }))
+  };
+}
+
+/** Said on the load after the change went through: "Status changed to In transit. Acme Freight can see it." */
+export const stageChangedText = (stage: LoadManualStage, company: string | null | undefined): string =>
+  `Status changed to ${LOAD_MANUAL_STAGE_LABEL[stage]}. ${company?.trim() ? shortCompany(company.trim()) : "Dispatch"} can see it.`;

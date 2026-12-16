@@ -4,6 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppState, Linking, Platform } from "react-native";
+import type { LoadManualStage } from "@rio-gps/core/loads";
 import { driver, type DriverCompany, type DriverRequest, type LoadAnswer, type LoadRequest } from "./api";
 import { useDriverSession } from "./DriverSession";
 import { trackingPace, type DriverLoad, type Permission } from "./model";
@@ -26,6 +27,8 @@ interface DriverData {
   answerLoad(id: string, action: LoadAnswer): Promise<void>;
   /** Finish a delivery (D6B). */
   deliver(id: string, receivedBy: string | null): Promise<void>;
+  /** Change status: the driver says where the load really is. */
+  setStage(id: string, stage: LoadManualStage): Promise<void>;
   refresh(): Promise<void>;
   /** Opens the phone's settings for this app, to turn location on or to Always. */
   openLocationSettings(): void;
@@ -101,6 +104,11 @@ export function DriverDataProvider({ children }: { children: ReactNode }) {
       },
       deliver: async (id, receivedBy) => {
         const r = await driver.deliver(id, receivedBy);
+        setLoads(r.loads);
+        setLoadRequests(r.requests);
+      },
+      setStage: async (id, stage) => {
+        const r = await driver.setStage(id, stage);
         setLoads(r.loads);
         setLoadRequests(r.requests);
       },

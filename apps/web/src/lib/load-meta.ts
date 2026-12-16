@@ -1,4 +1,4 @@
-import { awaitingFirstLocation, loadLook as coreLoadLook, type LoadLook, type LoadStatus } from "@rio-gps/core/loads";
+import { awaitingFirstLocation, LOAD_MANUAL_STAGE_LABEL, loadLook as coreLoadLook, type LoadLook, type LoadManualStage, type LoadStatus } from "@rio-gps/core/loads";
 import { isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import type { StatusTone } from "@/components/app/status-badge";
 
@@ -41,6 +41,15 @@ export const LOAD_EVENT_LABEL: Record<string, string> = {
   paperwork_reminder: "Driver reminded about paperwork",
   packet_sent: "Load packet emailed"
 };
+
+/**
+ * One timeline line: what happened, and who set it when it was set by hand and not from a position
+ * ("Arrived at pickup" + "set by driver"; "Status set to Heading to pickup" + "set by hand").
+ */
+export function loadEventText(e: { type: string; setBy?: "driver" | "hand"; setStatus?: LoadManualStage }): { label: string; setBy: string | null } {
+  const label = e.type === "updated" && e.setBy && e.setStatus ? `Status set to ${LOAD_MANUAL_STAGE_LABEL[e.setStatus].toLowerCase()}` : (LOAD_EVENT_LABEL[e.type] ?? e.type);
+  return { label, setBy: e.setBy === "driver" ? "set by driver" : e.setBy === "hand" ? "set by hand" : null };
+}
 
 /**
  * Short place for lists and headers: the stop's name, else "City, ST" from an address like

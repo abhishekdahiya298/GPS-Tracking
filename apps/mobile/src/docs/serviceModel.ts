@@ -22,6 +22,8 @@ export interface ServiceRecord {
   createdAt: string;
   /** Driver app: this driver can still remove it (their own, within a day). */
   canDelete?: boolean;
+  /** Driver app: this driver added it (servers since 2026-12-16; older ones leave it out). */
+  mine?: boolean;
 }
 export interface ServiceList {
   records: ServiceRecord[];

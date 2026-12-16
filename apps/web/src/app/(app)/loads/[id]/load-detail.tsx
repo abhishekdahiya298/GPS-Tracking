@@ -26,7 +26,7 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
-import { fmtDistanceM, LOAD_EVENT_LABEL, shortPlace } from "@/lib/load-meta";
+import { fmtDistanceM, loadEventText, shortPlace } from "@/lib/load-meta";
 import type { DriverShare, LoadDetailDto, LoadStopDto } from "@/lib/loads";
 import type { SmsResult } from "@/lib/sms";
 import { CopyLink, ShareDriverLink, SmsOutcome } from "../load-form";
@@ -371,8 +371,9 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
                 {[...load.events].reverse().map((e, i) => (
                   <li key={`${e.type}-${e.at}-${i}`} className="grid gap-0.5 border-l-2 border-border pl-3 text-sm">
                     <span className="font-medium">
-                      {LOAD_EVENT_LABEL[e.type] ?? e.type}
+                      {loadEventText(e).label}
                       {e.actorName && <span className="font-normal text-muted-foreground"> · {e.actorName}</span>}
+                      {loadEventText(e).setBy && <span className="font-normal text-muted-foreground"> · {loadEventText(e).setBy}</span>}
                     </span>
                     <span className="text-xs tabular-nums text-muted-foreground" suppressHydrationWarning>{eventWhen(load, e, t.timeFormat) ?? `${t.dateTime(e.at)} ${t.abbr(e.at)}`}</span>
                   </li>

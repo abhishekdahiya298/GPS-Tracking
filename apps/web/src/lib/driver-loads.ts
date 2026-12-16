@@ -1,5 +1,5 @@
 import { stopZone } from "@rio-gps/core/stop-time";
-import { isLoadEnded, isLoadTracking, loadDistance, type LoadDistance } from "@rio-gps/core/loads";
+import { isLoadEnded, isLoadTracking, LOAD_MANUAL_STAGES, loadDistance, type LoadDistance, type LoadManualStage } from "@rio-gps/core/loads";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import type { DriverAuth } from "./driver-app";
 import { driverLoads, issueDriverInvite } from "./driver-app";
 import { getServerEnv } from "./env";
 import { ConflictError, NotFoundError, UnauthenticatedError as UnauthorizedError, ValidationError } from "./errors";
+import { applyManualStage } from "./load-stage";
 import { raiseLoadAlerts } from "./load-tracking";
 import { logger } from "./logger";
 import { phoneLoadTurns } from "./phone-load-turns";
@@ -173,11 +174,38 @@ export async function driverLoadRequests(auth: DriverAuth): Promise<LoadRequestD
   }));
 }
 
-export const LoadAnswerSchema = z.object({
-  action: z.enum(["accept", "decline", "stop", "resume", "delivered"]),
-  /** Delivered (D6B): who signed for it, when the driver typed a name. */
-  receivedBy: z.string().trim().max(80).nullish()
-});
+export const LoadAnswerSchema = z
+  .object({
+    action: z.enum(["accept", "decline", "stop", "resume", "delivered", "stage"]),
+    /** Delivered (D6B): who signed for it, when the driver typed a name. */
+    receivedBy: z.string().trim().max(80).nullish(),
+    /** Stage: the status the driver sets by hand. */
+    stage: z.enum(LOAD_MANUAL_STAGES).optional()
+  })
+  .refine((v) => v.action !== "stage" || v.stage !== undefined, { path: ["stage"], message: "Choose a status" });
+
+/**
+ * The driver sets the load's status by hand in the app ("Change status"): heading to pickup, at
+ * pickup, in transit or at delivery, forward or back, when their location missed a stop. Any load
+ * the app shows them (their phone's, their truck's, a team load: the same door as Finish delivery),
+ * once they have accepted it and until it ends. Same rule and timeline events as the company's
+ * "Set status" (applyManualStage), marked as set by the driver. Tracking carries on from there.
+ */
+export async function setDriverLoadStage(auth: DriverAuth, loadId: string, stage: LoadManualStage, now = new Date()): Promise<void> {
+  const mine = (await driverLoads(auth)).find((l) => l.id === loadId);
+  const [row] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, loadId));
+  if (!mine || !row) {
+    // A request waiting for this driver's answer is theirs to see, not to change yet; anything else is not theirs.
+    const d = await me(auth);
+    if (row && d.phone && row.trackingMode === "phone" && row.driverPhone === d.phone && !row.acceptedAt && !isLoadEnded(row.status)) throw new ValidationError("Accept this load first. Then you can change its status.");
+    throw new NotFoundError("That load isn't yours");
+  }
+  if (isLoadEnded(row.status)) throw new ValidationError("This load has ended.");
+  // A load sent to the phone is the driver's to change only after Accept (their own company's start by themselves on their turn).
+  if (row.status === "invited" || (row.trackingMode === "phone" && !row.acceptedAt)) throw new ValidationError("Accept this load first. Then you can change its status.");
+  const { from, to } = await applyManualStage(row, stage, { actorUserId: null, detail: { manual: true, by: "driver" } }, now);
+  await writeAudit({ action: "load.driver_stage_set", actorUserId: null, organizationId: row.organizationId, targetType: "load", targetId: loadId, metadata: { via: "app", from, to, driverId: auth.driverId }, ipAddress: null, userAgent: null });
+}
 
 /**
  * The driver answers a load sent to their number: accept (tracking starts, this company sees this
@@ -207,7 +235,7 @@ export async function deliverLoad(auth: DriverAuth, loadId: string, receivedBy: 
   await writeAudit({ action: "load.driver_delivered", actorUserId: null, organizationId: updated.organizationId, targetType: "load", targetId: loadId, metadata: { via: "app", receivedBy: name }, ipAddress: null, userAgent: null });
 }
 
-export async function answerLoad(auth: DriverAuth, loadId: string, action: Exclude<z.infer<typeof LoadAnswerSchema>["action"], "delivered">, now = new Date()): Promise<void> {
+export async function answerLoad(auth: DriverAuth, loadId: string, action: Exclude<z.infer<typeof LoadAnswerSchema>["action"], "delivered" | "stage">, now = new Date()): Promise<void> {
   const d = await me(auth);
   const db = getDb();
   const [l] = await db.select().from(schema.loads).where(and(eq(schema.loads.id, loadId), eq(schema.loads.trackingMode, "phone")));

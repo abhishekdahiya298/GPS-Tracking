@@ -34,7 +34,7 @@ export function driverPhone() {
     async requests() {
       return (await (await requestsGET(call("GET", "/api/driver-app/requests"))).json()) as { loads: { id: string; reference: string; from: { name: string } }[] };
     },
-    answer(loadId: string, action: "accept" | "decline" | "stop" | "resume" | "delivered", extra: { receivedBy?: string } = {}) {
+    answer(loadId: string, action: "accept" | "decline" | "stop" | "resume" | "delivered" | "stage", extra: { receivedBy?: string; stage?: string } = {}) {
       return answerPOST(call("POST", `/api/driver-app/loads/${loadId}`, { action, ...extra }), { params: Promise.resolve({ id: loadId }) });
     },
     /** Sends positions; returns how many the load took and its status after. */
