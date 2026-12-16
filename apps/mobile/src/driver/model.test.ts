@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAddFuel, driverDocActions, fuelLoad, paperworkOpen, stopEnds, stageChangedText, stageChoices, stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, stillSharingDelaySeconds, type DriverLoad } from "./model";
+import { canAddFuel, driverDocActions, fuelTarget, timeParts, fuelLoad, paperworkOpen, stopEnds, stageChangedText, stageChoices, stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, stillSharingDelaySeconds, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -462,6 +462,20 @@ describe("fuel receipts and paperwork on the driver's load", () => {
     for (const status of ["invited", "tracking", "at_pickup", "in_transit", "at_delivery"]) expect(canAddFuel(load("a", status), NOW)).toBe(true);
   });
 
+  it("on a broker's load hauled with the carrier's truck, sends the receipt to that truck's records, never to the broker", () => {
+    const truck = { id: "t1", name: "Truck 101", company: { id: "c1", name: "RIO GPS Demo" } };
+    const broker = load("BRK-1203-01", "at_pickup", { kind: "outside", canAddFuelReceipt: false });
+    expect(fuelTarget(broker, truck, NOW)).toEqual({ to: "truck", vehicleId: "t1", vehicleName: "Truck 101", company: "RIO GPS Demo", title: "Fuel · load BRK-1203-01", note: "Fuel for load BRK-1203-01." });
+    expect(driverDocActions(broker, NOW, truck)).toContain("fuel");
+    // No truck: nowhere for it to go, no button.
+    expect(fuelTarget(broker, null, NOW)).toBeNull();
+    expect(driverDocActions(broker, NOW, null)).not.toContain("fuel");
+    // Closed a day after delivery, like the load's paperwork.
+    expect(fuelTarget(load("x", "delivered", { kind: "outside", canAddFuelReceipt: false, deliveredAt: hoursAgo(25) }), truck, NOW)).toBeNull();
+    // The carrier's own load keeps its receipts on the load.
+    expect(fuelTarget(load("own", "in_transit"), truck, NOW)).toEqual({ to: "load" });
+  });
+
   it("keeps it for a day after delivery (the server's window), then the receipts are read only", () => {
     expect(canAddFuel(load("a", "delivered", { deliveredAt: hoursAgo(2) }), NOW)).toBe(true);
     expect(canAddFuel(load("a", "delivered", { deliveredAt: hoursAgo(25) }), NOW)).toBe(false);
@@ -523,5 +537,15 @@ describe("pickup and delivery told apart", () => {
     );
     expect(ends.pickup.when).toBeNull();
     expect(ends.delivery.when).toBe("Fri, Dec 11 · open 7:00 AM – 3:00 PM EST");
+  });
+});
+
+describe("timeline times on Today", () => {
+  it("splits a stop time into day, clock and zone", () => {
+    expect(timeParts("Fri, Dec 4 · 8:00 AM EST")).toEqual({ day: "Fri, Dec 4", clock: "8:00 AM", zone: "EST" });
+    expect(timeParts("Today · 4:00 PM EST")).toEqual({ day: null, clock: "4:00 PM", zone: "EST" });
+    expect(timeParts("10:30 AM CST")).toEqual({ day: null, clock: "10:30 AM", zone: "CST" });
+    expect(timeParts("Open 8 AM – 4 PM EST")).toEqual({ day: null, clock: "Open 8 AM – 4 PM EST", zone: null });
+    expect(timeParts(null)).toBeNull();
   });
 });

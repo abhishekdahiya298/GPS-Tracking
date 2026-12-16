@@ -91,7 +91,7 @@ export default function DriverLoad() {
   const who = state.status === "signedIn" ? state.me : null;
   const pill = loadPill(l, currentLoad(data.loads ?? [], { vehicleId: who?.vehicle?.id, companyId: who?.vehicle?.company?.id ?? who?.company.id })?.id === l.id);
   // Paperwork and fuel receipts can be added for a day after delivery (the server's window); older Done loads are read-only.
-  const docActions = driverDocActions(l);
+  const docActions = driverDocActions(l, Date.now(), who?.vehicle);
   // The stop card wears the status colour, like the load's card on Today and Loads (light wash, 4 px edge).
   const tone = MEANINGS[pill.meaning].tone;
   const wash = !isDark && tone in WASHES ? WASHES[tone as keyof typeof WASHES] : null;
@@ -194,7 +194,7 @@ export default function DriverLoad() {
             {docActions.includes("fuel_list") ? <ActionButton action="fuel_list" count={pw?.fuel?.count} label={`Fuel receipts of ${l.reference}`} onPress={() => openFuelReceipts(l, true)} /> : null}
           </ActionRow>
         ) : null}
-        {docActions.includes("fuel") ? <FuelReceiptAction load={l} sent={pw?.fuel?.count} /> : null}
+        {docActions.includes("fuel") ? <FuelReceiptAction load={l} sent={pw?.fuel?.count} truck={who?.vehicle} /> : null}
 
         {l.notes ? (
           <View style={[styles.card, styles.row]}>

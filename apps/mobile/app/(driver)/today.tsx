@@ -5,14 +5,15 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VehiclePicture } from "@/components/kit";
 import type { DriverMe, DriverRequest, LoadAnswer, LoadRequest } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
 import { ago, fuelLoad, greeting, stopExpectsText, todayLoads, uniqueLoads, vehicleLine } from "@/driver/model";
 import { FuelReceiptAction, NowLoadCard, UpNextRow } from "@/driver/cards";
-import { DriverHeader, driverStyles as ds, Group, LoadFacts, Row } from "@/driver/parts";
+import { driverStyles as ds, Group, LoadFacts, Row } from "@/driver/parts";
 import { TruckPaperworkActions } from "@/driver/TruckPaperwork";
 import { typeLabel } from "@/fleet/model";
 import { colors, elevation, isDark, space, themed } from "@/theme";
@@ -68,9 +69,8 @@ export default function Today() {
 
   return (
     <View style={ds.screen}>
-      <DriverHeader company={me.company.name} />
       <ScrollView
-        contentContainerStyle={ds.body}
+        contentContainerStyle={[ds.body, styles.body]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -83,15 +83,11 @@ export default function Today() {
           />
         }
       >
-        <View>
-          <Text style={ds.h1} accessibilityRole="header">
-            {greeting()}, {first}
-          </Text>
-          <Text style={ds.sub}>
-            {new Date().toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
-            {data.loads ? ` · ${open.length ? `${open.length} load${open.length === 1 ? "" : "s"}` : "no loads yet"}` : ""}
-          </Text>
-        </View>
+        <TodayHero
+          company={me.company.name}
+          title={`${greeting()}, ${first}`}
+          sub={[new Date().toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }), data.loads ? (open.length ? `${open.length} active load${open.length === 1 ? "" : "s"}` : "No loads yet") : null].filter(Boolean).join("  •  ")}
+        />
 
         {data.requests.map((r) => (
           <RequestCard key={r.id} r={r} onAnswer={data.respond} />
@@ -129,8 +125,6 @@ export default function Today() {
           </View>
         ) : null}
 
-        <AssignedVehicle vehicle={me.vehicle} companyId={me.company.id} companyName={me.vehicle?.company?.name ?? me.company.name} refreshKey={pulled} />
-
         {!data.loads && data.loadsError ? (
           <LoadsError onRetry={data.refresh} />
         ) : !data.loads ? (
@@ -142,8 +136,7 @@ export default function Today() {
 
         {now ? (
           <>
-            <Text style={ds.h2} accessibilityRole="header">Your load now</Text>
-            <NowLoadCard load={now} dispatchPhone={now.from?.phone ?? me.company.phone} />
+            <NowLoadCard load={now} dispatchPhone={now.from?.phone ?? me.company.phone} truck={me.vehicle} />
           </>
         ) : data.loads ? (
           <View style={styles.empty}>
@@ -155,7 +148,9 @@ export default function Today() {
           </View>
         ) : null}
 
-        {fuelFor && fuelFor.id !== now?.id ? <FuelReceiptAction load={fuelFor} forLoad /> : null}
+        {fuelFor && fuelFor.id !== now?.id ? <FuelReceiptAction load={fuelFor} forLoad truck={me.vehicle} /> : null}
+
+        <AssignedVehicle vehicle={me.vehicle} companyId={me.company.id} companyName={me.vehicle?.company?.name ?? me.company.name} refreshKey={pulled} />
 
         {later.length ? (
           <>
@@ -313,9 +308,39 @@ function LoadRequestCard({ r, onAnswer }: { r: LoadRequest; onAnswer: (id: strin
   );
 }
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const LOGO = require("../../assets/logo.png");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const SKYLINE = require("../../assets/driver/skyline.png");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const SKYLINE_DARK = require("../../assets/driver/skyline-dark.png");
+
 /**
- * The truck card (D3B, D4). Owner decision 2026-12-10: no "Location sharing is on" line here;
- * the screen only speaks up when location is off (D12).
+ * The top of Today (owner's reference 2026-12-16): the RIO GPS mark and the company, a large
+ * greeting with the date and how many loads are open, over a soft city skyline that the load card
+ * below overlaps. Scrolls with the page.
+ */
+function TodayHero({ company, title, sub }: { company: string; title: string; sub: string }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.hero, { paddingTop: insets.top + 6 }]}>
+      <LinearGradient colors={isDark ? ["#0d1117", "#111a2b"] : ["#f3f7fd", "#e6eefa"]} pointerEvents="none" style={StyleSheet.absoluteFill} />
+      <Image source={isDark ? SKYLINE_DARK : SKYLINE} style={styles.skyline} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+      <View style={styles.heroTop}>
+        <Image source={LOGO} style={styles.heroLogo} resizeMode="contain" accessibilityLabel="RIO GPS" />
+        <View style={styles.heroRule} />
+        <Text style={styles.heroCompany} numberOfLines={1}>{company}</Text>
+      </View>
+      <Text style={styles.heroTitle} accessibilityRole="header" numberOfLines={2}>{title}</Text>
+      <Text style={styles.heroSub}>{sub}</Text>
+    </View>
+  );
+}
+
+/**
+ * The truck card (D3B, D4; reference 2026-12-16): warm card with the truck's name, plate, the
+ * picture, then Truck documents and Add receipt or invoice as list rows. Owner decision
+ * 2026-12-10: no "Location sharing is on" line here; the screen only speaks up when location is off (D12).
  */
 function AssignedVehicle({ vehicle, companyId, companyName, refreshKey }: {
   vehicle: DriverMe["vehicle"];
@@ -324,55 +349,52 @@ function AssignedVehicle({ vehicle, companyId, companyName, refreshKey }: {
   companyName: string;
   refreshKey: number;
 }) {
-  const plate = vehicle?.licensePlate
-    ? [vehicle.licensePlate, vehicle.plateRegion].filter(Boolean).join(" · ")
-    : null;
+  const plate = vehicle?.licensePlate ?? null;
   return (
     <View style={styles.vehicleCard}>
       <LinearGradient
-        colors={isDark ? ["#18253b", "#243e61"] : ["#f5f9ff", "#dceaff"]}
+        colors={isDark ? ["#2a2116", "#1d1912"] : ["#fdf0df", "#fffaf3"]}
         start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0.85 }}
+        end={{ x: 0.9, y: 1 }}
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       />
       <View style={styles.vehicleRow}>
         <View style={styles.flex}>
-          <Text style={styles.vehicleSection} accessibilityRole="header">Assigned vehicle</Text>
-          <Text style={styles.vehicleName}>{vehicle?.name ?? "No vehicle assigned"}</Text>
-          <Text style={styles.vehicleDescription}>
-            {vehicleLine(vehicle, vehicle ? typeLabel(vehicle.type) : null, companyId)}
-          </Text>
+          <Text style={styles.vehicleSection} accessibilityRole="header">ASSIGNED VEHICLE</Text>
+          <View style={styles.vehicleNameRow}>
+            <Text style={styles.vehicleName} numberOfLines={1}>{vehicle?.name ?? "No vehicle assigned"}</Text>
+            {plate ? <Text style={styles.plate} accessibilityLabel={`Plate ${plate}`}>{plate}</Text> : null}
+          </View>
+          {!vehicle || vehicle.unitNumber || vehicle.company?.id !== companyId ? (
+            <Text style={styles.vehicleDescription}>{[vehicleLine(vehicle, vehicle ? typeLabel(vehicle.type) : null, companyId), vehicle?.unitNumber ? `Unit ${vehicle.unitNumber}` : null].filter(Boolean).join(" · ")}</Text>
+          ) : null}
         </View>
-        {vehicle ? <VehiclePicture type={vehicle.type} showTypeArt width={106} height={70} /> : null}
+        {vehicle ? <VehiclePicture type={vehicle.type} showTypeArt width={120} height={78} /> : null}
       </View>
-      {plate || vehicle?.unitNumber ? (
-        <View style={styles.vehicleFacts}>
-          {plate ? <VehicleDetail label="Plate" value={plate} /> : null}
-          {vehicle?.unitNumber ? <VehicleDetail label="Unit" value={vehicle.unitNumber} /> : null}
-        </View>
-      ) : null}
       {/* Truck documents at a glance and "Add receipt or invoice": only with a truck. */}
       {vehicle ? <TruckPaperworkActions vehicle={vehicle} companyName={companyName} refreshKey={refreshKey} /> : null}
     </View>
   );
 }
 
-function VehicleDetail({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.vehicleFact}>
-      <Text style={styles.vehicleDescription}>{label}</Text>
-      <Text style={styles.vehicleValue}>{value}</Text>
-    </View>
-  );
-}
-
 const styles = themed(() => ({
   flex: { flex: 1 },
-  vehicleCard: { gap: 9, padding: 13, borderRadius: 16, borderWidth: 1, borderColor: isDark ? "#42597e" : "#bdd2ef", backgroundColor: isDark ? "#192943" : "#edf5ff", overflow: "hidden" },
-  vehicleSection: { fontSize: 12, fontWeight: "700", color: colors.primary, marginBottom: 2 },
-  vehicleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  vehicleName: { fontSize: 21, fontWeight: "800", color: colors.foreground },
+  body: { paddingTop: 0 },
+  hero: { marginHorizontal: -space.lg, marginBottom: -space.xl, paddingHorizontal: space.lg + 4, paddingBottom: space.xl + space.lg, gap: 4, overflow: "hidden" },
+  skyline: { position: "absolute", right: -6, bottom: 0, width: 220, height: 120, opacity: 0.95 },
+  heroTop: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.md },
+  heroLogo: { width: 78, height: 36 },
+  heroRule: { width: 1, height: 22, backgroundColor: colors.borderStrong },
+  heroCompany: { flex: 1, fontSize: 15, fontWeight: "600", color: colors.foreground },
+  heroTitle: { fontSize: 30, lineHeight: 34, fontWeight: "800", letterSpacing: -0.9, color: colors.foreground, maxWidth: "78%" },
+  heroSub: { fontSize: 15, lineHeight: 20, color: colors.mutedForeground, maxWidth: "70%" },
+  vehicleCard: { gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.xs, borderRadius: 22, borderWidth: 1, borderColor: isDark ? "#4a3a24" : "#efd5b2", overflow: "hidden" },
+  vehicleSection: { fontSize: 12, fontWeight: "700", letterSpacing: 1.6, color: isDark ? "#e0b884" : "#8a5a1f", marginBottom: 4 },
+  vehicleRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingBottom: space.sm },
+  vehicleNameRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+  vehicleName: { fontSize: 24, lineHeight: 29, fontWeight: "800", letterSpacing: -0.6, color: colors.foreground, flexShrink: 1 },
+  plate: { fontSize: 13, fontWeight: "700", letterSpacing: 1.4, color: colors.mutedForeground, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 3, overflow: "hidden" },
   vehicleDescription: { fontSize: 13, lineHeight: 18, color: colors.mutedForeground },
   vehicleFacts: { flexDirection: "row", flexWrap: "wrap", columnGap: 20, rowGap: 4 },
   vehicleFact: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 6, maxWidth: "100%" },

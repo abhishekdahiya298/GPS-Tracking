@@ -15,7 +15,7 @@ import { myTruckPaperwork, truckPaperworkSummary, type TruckPaperwork } from "@/
 import { serviceApi } from "@/docs/serviceApi";
 import type { ServiceRecord } from "@/docs/serviceModel";
 import { ToneChip } from "@/loads/parts";
-import { colors, isDark, radius, space, themed } from "@/theme";
+import { colors, isDark, space, themed } from "@/theme";
 import { driverApi } from "./api";
 
 interface Known {
@@ -66,45 +66,39 @@ export function TruckPaperworkActions({ vehicle, companyName, refreshKey }: { ve
   const summary = known?.truck ? truckPaperworkSummary(known.truck.documents, known.records) : null;
   const goesTo = known?.truck?.company || companyName;
   return (
-    <View style={styles.wrap}>
-      <Pressable onPress={openDocuments} style={({ pressed }) => [styles.entry, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={summary ? `Truck documents. ${summary.spoken}` : "Truck documents"} accessibilityHint="Opens the truck's documents and receipts">
-        <View style={styles.well}>
-          <Ionicons name="document-text-outline" size={18} color={colors.primary} />
-        </View>
+    <View>
+      <View style={styles.rule} />
+      <Pressable onPress={openDocuments} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={summary ? `Truck documents. ${summary.spoken}` : "Truck documents"} accessibilityHint="Opens the truck's documents and receipts">
+        <Ionicons name="document-text-outline" size={22} color={colors.primary} />
         <View style={styles.flex}>
-          <View style={styles.titleRow}>
-            <Text style={styles.title}>Truck documents</Text>
-            {summary?.pill ? <ToneChip label={summary.pill.label} tone={summary.pill.tone} /> : null}
-          </View>
-          <Text style={styles.small}>{summary ? summary.line : "Registration, insurance and your receipts"}</Text>
+          <Text style={styles.title}>Truck documents</Text>
+          {summary?.line ? <Text style={styles.small} numberOfLines={1}>{summary.line}</Text> : null}
         </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
+        {summary?.pill ? <ToneChip label={summary.pill.label} tone={summary.pill.tone} /> : null}
+        <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
       </Pressable>
       {known?.truck ? (
-        <View style={styles.gap4}>
-          <Pressable onPress={add} style={({ pressed }) => [styles.action, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Add a receipt or invoice for ${vehicle.name}`} accessibilityHint={`Goes to ${goesTo} only`}>
-            <Ionicons name="receipt-outline" size={18} color={colors.foreground} />
-            <Text style={styles.actionText}>Add receipt or invoice</Text>
+        <>
+          <View style={styles.rule} />
+          <Pressable onPress={add} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Add a receipt or invoice for ${vehicle.name}`} accessibilityHint={`Repairs, tires, tolls and more. Goes to ${goesTo} only`}>
+            <Ionicons name="receipt-outline" size={22} color={colors.primary} />
+            <View style={styles.flex}>
+              <Text style={styles.title}>Add receipt or invoice</Text>
+              <Text style={styles.small} numberOfLines={1}>{`Goes to ${goesTo} only`}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
           </Pressable>
-          <Text style={styles.caption}>{`Repairs, tires, tolls and more · goes to ${goesTo} only`}</Text>
-        </View>
+        </>
       ) : null}
     </View>
   );
 }
 
 const styles = themed(() => ({
-  wrap: { gap: space.sm },
   flex: { flex: 1, minWidth: 0, gap: 1 },
-  gap4: { gap: space.xs },
-  pressed: { opacity: 0.8 },
-  entry: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 9, borderWidth: 1, borderColor: isDark ? "#465e84" : "#bcd0ec", borderRadius: 11, backgroundColor: isDark ? "#192c46" : "#f7faff", paddingVertical: 6, paddingHorizontal: 8 },
-  well: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.primarySoft },
-  titleRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: space.sm, rowGap: 2 },
-  title: { fontSize: 14, fontWeight: "700", color: colors.foreground },
-  small: { fontSize: 13, lineHeight: 18, color: colors.mutedForeground },
-  // The same button as "Add fuel receipt" on the load card (driver/cards.tsx).
-  action: { minHeight: 44, borderRadius: radius.lg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm - 2, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.background, paddingHorizontal: space.sm },
-  actionText: { fontSize: 14, fontWeight: "700", color: colors.foreground },
-  caption: { fontSize: 12, lineHeight: 16, color: colors.mutedForeground, textAlign: "center" }
+  pressed: { opacity: 0.6 },
+  rule: { height: 1, backgroundColor: isDark ? "#4a3a24" : "#efd9bb" },
+  row: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.sm },
+  title: { fontSize: 17, lineHeight: 22, fontWeight: "600", color: colors.foreground },
+  small: { fontSize: 13, lineHeight: 17, color: colors.mutedForeground }
 }));
