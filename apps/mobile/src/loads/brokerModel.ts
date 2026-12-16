@@ -9,7 +9,8 @@
 import { isWaitingForDriver } from "@rio-gps/core/load-list";
 import { loadInWindow, loadWindow, sortLoads, type LoadSort } from "@rio-gps/core/load-list";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
-import { loadProgress } from "@rio-gps/core/load-progress";
+import { loadProgress, loadRouteLines } from "@rio-gps/core/load-progress";
+import type { LoadLook } from "@rio-gps/core/loads";
 import { displayPhone } from "@rio-gps/core/phone";
 import { stopTime, stopZone } from "@rio-gps/core/stop-time";
 import { startOfLocalDay, toWallTime } from "@rio-gps/core/timezones";
@@ -271,4 +272,30 @@ export function loadMapPoint(l: Pick<LoadSummary, "lastPosition" | "status" | "p
   if (p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)) return [p.longitude, p.latitude];
   if (l.status === "invited") return [l.pickup.longitude, l.pickup.latitude];
   return null;
+}
+
+/**
+ * The counts over the loads map (B2): every open load is counted once, under the one look its dot
+ * has (core loadLook, the website's loads map rule), so the four numbers add up to the open loads.
+ * Late wins over Location off; a load whose pickup time passed before the driver accepted is Late.
+ */
+export function countLooks(loads: LoadSummary[], now = Date.now()): Record<LoadLook, number> {
+  const out: Record<LoadLook, number> = { on_time: 0, late: 0, off: 0, waiting: 0 };
+  for (const l of loads) if (!isEnded(l.status)) out[loadLook(l, now)]++;
+  return out;
+}
+
+/** A load's dot on the loads map takes the colour of its count pill: green, red, red, grey. */
+export const LOOK_TONE: Record<LoadLook, "good" | "bad" | "neutral"> = { on_time: "good", late: "bad", off: "bad", waiting: "neutral" };
+
+/**
+ * The dashed "still to go" line on a load's own map, as [lon, lat] points (core loadRouteLines):
+ * from where the truck or phone is through every stop not reached yet. Heading to the pickup it
+ * goes to the pickup first. Null when there is nothing left to draw (the load ended).
+ */
+export function planLine(l: { status?: string; stopIndex?: number; pickup: { latitude: number; longitude: number }; delivery: { latitude: number; longitude: number }; intermediateStops?: { latitude: number; longitude: number }[] | null; lastPosition: { latitude: number; longitude: number } | null }): [number, number][] | null {
+  // Older callers send no status: then the stop index alone says how far the load is.
+  const status = l.status ?? ((l.stopIndex ?? 0) > 0 ? "in_transit" : "tracking");
+  const { togo } = loadRouteLines({ status, stopIndex: l.stopIndex, pickup: l.pickup, delivery: l.delivery, intermediateStops: l.intermediateStops, position: l.lastPosition });
+  return togo.length >= 2 ? togo : null;
 }

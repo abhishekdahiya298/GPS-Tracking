@@ -119,6 +119,46 @@ export function loadProgress(load: LoadProgressInput): LoadProgress {
   return { totalM, doneM, leftM, pct, road, stops, stopNumber: index + 1, stopCount: count };
 }
 
+export interface LoadRouteInput {
+  status: LoadStatus | string;
+  pickup: Point;
+  delivery: Point;
+  intermediateStops?: readonly Point[] | null;
+  /** The stop the load is heading to or at (0 = first pickup). */
+  stopIndex?: number | null;
+  /** Where the truck or phone is now, when known. */
+  position?: Point | null;
+}
+
+export interface LoadRouteLines {
+  /** Stops already left behind, then the position: the part driven. Null before the first pickup or with no position. */
+  driven: [number, number][] | null;
+  /** From the position through every stop not reached yet, in route order. Empty once the load has ended. */
+  togo: [number, number][];
+}
+
+/**
+ * The straight lines a map draws for a load, as [lon, lat] points (the website's loads map and the
+ * app's load map): solid where it has driven, dashed for what is left.
+ * - Heading to the first pickup: position → pickup → every extra stop → delivery (never straight
+ *   to the delivery, skipping the pickup).
+ * - Later: the stops left behind → position, then position → the stops still to reach, in order.
+ * - No position yet: the whole planned route, pickup to delivery.
+ */
+export function loadRouteLines(load: LoadRouteInput): LoadRouteLines {
+  const ll = (p: Point): [number, number] => [p.longitude, p.latitude];
+  const points = [load.pickup, ...(load.intermediateStops ?? []), load.delivery].map(ll);
+  if (ENDED.includes(load.status as LoadStatus)) return { driven: null, togo: [] };
+  const pos = load.position && Number.isFinite(load.position.latitude) && Number.isFinite(load.position.longitude) ? ll(load.position) : null;
+  if (!pos) return { driven: null, togo: points };
+  const beforePickup = load.status === "invited" || load.status === "tracking";
+  const pastPickup = load.status === "in_transit" || load.status === "at_delivery";
+  const sent = typeof load.stopIndex === "number" && Number.isFinite(load.stopIndex) ? Math.trunc(load.stopIndex) : null;
+  // The stop it is heading to or at. A load past its pickup is never drawn back to it, whatever index was sent.
+  const index = beforePickup ? 0 : clamp(sent ?? (pastPickup ? points.length - 1 : 0), pastPickup ? 1 : 0, points.length - 1);
+  return { driven: index > 0 ? [...points.slice(0, index), pos] : null, togo: [pos, ...points.slice(index)] };
+}
+
 /** Whole units with a thousands comma: "541 km", "1,204 mi". */
 export function wholeDistance(meters: number, system: UnitSystem): string {
   const u = units(system);
