@@ -195,11 +195,11 @@ export function LoadQuickView({ load, driverName, onClose, onChangeDriver, onSha
             )}
             {onShare ? (
               <button type="button" onClick={onShare} className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold">
-                <Share2 className="size-4" aria-hidden="true" /> Share link
+                <Share2 className="size-4" aria-hidden="true" /> Shipper link
               </button>
             ) : (
               <Link href={`/loads/${load.id}`} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-background text-sm font-semibold text-foreground no-underline">
-                <Share2 className="size-4" aria-hidden="true" /> Share link
+                <Share2 className="size-4" aria-hidden="true" /> Shipper link
               </Link>
             )}
           </div>
@@ -364,7 +364,7 @@ export function PaperworkDialog({ load, canWrite, onClose }: { load: LoadSummary
   );
 }
 
-// ---------- share tracking link ----------
+// ---------- shipper link ----------
 
 /** A live link for the customer: this load only (truck, ETA, stops), no driver phone, no other loads. */
 export function ShareLinkDialog({ load, onClose }: { load: LoadSummaryDto; onClose: () => void }) {
@@ -381,7 +381,7 @@ export function ShareLinkDialog({ load, onClose }: { load: LoadSummaryDto; onClo
   const sendHref = !link || !to.trim() ? undefined : email ? `mailto:${to.trim()}?subject=${encodeURIComponent(`Tracking ${load.reference}`)}&body=${encodeURIComponent(message)}` : `sms:${to.replace(/[^+\d]/g, "")}?body=${encodeURIComponent(message)}`;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="sm" title={`Share tracking link · ${load.reference}`} description="Your customer follows this load live, no login." className="sm:">
+      <DialogContent size="sm" title={`Shipper tracking link · ${load.reference}`} description="Your customer follows this load live, no login." className="sm:">
         {error ? (
           <p className="m-0 flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

@@ -15,6 +15,27 @@ export const LOAD_STATUS_META: Record<LoadStatus, { label: string; tone: StatusT
 };
 
 /**
+ * The colours of a load's status pill, one set for every list, card and page on the website (the
+ * Loads list, the load page, the dashboards, the Drivers list and the map's driver card).
+ */
+export const LOAD_STATUS_PILL: Record<LoadStatus, string> = {
+  invited: "bg-muted text-muted-foreground",
+  tracking: "bg-info-soft text-info",
+  at_pickup: "bg-warning-soft text-warning",
+  in_transit: "bg-primary-soft text-primary",
+  at_delivery: "bg-[#e3d6fb] text-accent-purple dark:bg-white/10 dark:text-foreground",
+  delivered: "bg-success-soft text-success",
+  cancelled: "bg-muted text-muted-foreground",
+  declined: "bg-danger-soft text-danger"
+};
+
+/** The pill colours for a load: grey while it waits its turn ("Starts later"), else its status colours. */
+export function loadStatusPillClass(l: { status: LoadStatus; startsLater?: boolean }): string {
+  if (l.startsLater) return LOAD_STATUS_PILL.invited;
+  return LOAD_STATUS_PILL[l.status] ?? LOAD_STATUS_PILL.invited;
+}
+
+/**
  * The status words for a load: "Starts later" for a phone load waiting its turn (the driver is on
  * another load; server core phoneLoadTurn), the same words as the driver app; else the status.
  */

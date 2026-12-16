@@ -8,7 +8,7 @@ import { appointmentWords } from "@rio-gps/core/appointments";
  * paperwork. Every action opens as a popup on this screen (quick view, change driver, paperwork,
  * share link, edit, cancel) and closing it leaves the list exactly where it was.
  */
-import { Hourglass, AlarmClock, Archive, CalendarClock, MapPinned, Truck, XCircle, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
+import { Hourglass, AlarmClock, Archive, CalendarClock, MapPinned, Truck, XCircle, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Users } from "lucide-react";
 import Link from "next/link";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
@@ -30,7 +30,7 @@ import { Card } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
-import { isLoadLate, LOAD_TINT_ROW, loadRowTint, loadStatusLabel, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, LOAD_STATUS_PILL, LOAD_TINT_ROW, loadRowTint, loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { DEFAULT_LOAD_WINDOW, isOnRoad, needsDriver, type LoadChip, type LoadListPage, type LoadListQuery, type LoadWindow } from "@/lib/load-list-core";
 import { useListParams } from "@/components/app/use-list-params";
@@ -62,16 +62,7 @@ const CHIPS: { k: Chip; label: string; icon: LucideIcon; color: string }[] = [
   { k: "archived", label: "Archived", icon: Archive, color: "#64748b" }
 ];
 
-const STATUS_PILL: Record<string, string> = {
-  invited: "bg-muted text-muted-foreground",
-  tracking: "bg-info-soft text-info",
-  at_pickup: "bg-warning-soft text-warning",
-  in_transit: "bg-primary-soft text-primary",
-  at_delivery: "bg-[#e3d6fb] text-accent-purple dark:bg-white/10 dark:text-foreground",
-  delivered: "bg-success-soft text-success",
-  cancelled: "bg-muted text-muted-foreground",
-  declined: "bg-danger-soft text-danger"
-};
+const STATUS_PILL: Record<string, string> = LOAD_STATUS_PILL;
 
 
 export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice, broker }: { data: LoadListPage; query: LoadListQuery; canWrite: boolean; canManageEmails?: boolean; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string } }) {
@@ -397,7 +388,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
                               </DropdownMenuItem>
                               {!ended && (
                                 <DropdownMenuItem onSelect={() => setPopup({ kind: "share", load: l })}>
-                                  <Share2 aria-hidden="true" /> <MenuText title="Share tracking link" sub="For your customer" />
+                                  <Share2 aria-hidden="true" /> <MenuText title="Shipper link" sub="Live tracking for your customer" />
                                 </DropdownMenuItem>
                               )}
                               {canWrite && !ended && (
@@ -417,7 +408,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
                                 <>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem destructive onSelect={() => setPopup({ kind: "cancel", load: l })}>
-                                    <Trash2 aria-hidden="true" /> <MenuText title="Cancel load" sub="Asks why; tracking stops" />
+                                    <XCircle aria-hidden="true" /> <MenuText title="Cancel load" sub="Asks why; tracking stops" />
                                   </DropdownMenuItem>
                                 </>
                               )}
@@ -499,7 +490,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
               </button>
             )}
             <button type="button" onClick={() => setPopup({ kind: "share", load: picked[0]! })} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-white/12 px-3 text-sm font-semibold text-white ring-1 ring-white/25 hover:bg-white/20">
-              <Share2 className="size-4" aria-hidden="true" /> Share link
+              <Share2 className="size-4" aria-hidden="true" /> Shipper link
             </button>
             <button type="button" onClick={() => exportCsv(picked)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-white/12 px-3 text-sm font-semibold text-white ring-1 ring-white/25 hover:bg-white/20">
               <Download className="size-4" aria-hidden="true" /> Export
