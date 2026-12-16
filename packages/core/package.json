@@ -44,6 +44,7 @@
     "./map-packages": "./src/map-packages.ts",
     "./truck": "./src/truck.ts",
     "./load-progress": "./src/load-progress.ts",
+    "./load-map-view": "./src/load-map-view.ts",
     "./load-list": "./src/load-list.ts",
     "./vehicle-service": "./src/vehicle-service.ts",
     "./digits": "./src/digits.ts",

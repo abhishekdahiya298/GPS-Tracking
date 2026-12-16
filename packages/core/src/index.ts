@@ -22,6 +22,7 @@ export * from "./map-packages.js";
 export * from "./truck.js";
 export { MIN_PASSWORD_LENGTH } from "./password.js";
 export * from "./load-progress.js";
+export * from "./load-map-view.js";
 export * from "./load-list.js";
 export * from "./vehicle-service.js";
 export * from "./digits.js";

@@ -1,10 +1,13 @@
 "use client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { circleRing, type LonLat } from "@rio-gps/core/geo";
-import { mainCluster } from "@/lib/map-fit";
+import { farFromRouteNote, loadMapView } from "@rio-gps/core/load-map-view";
+import type { NearTown } from "@rio-gps/core/place-text";
+import { MapPin, Route as RouteIcon } from "lucide-react";
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type Marker } from "maplibre-gl";
 import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useUnits } from "@/components/app/units-context";
 import { cn } from "@/lib/cn";
 
 type Stop = { latitude: number; longitude: number; radiusM: number };
@@ -12,13 +15,19 @@ type Feature = GeoJSON.Feature;
 const fc = (features: Feature[]): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features });
 
 export function pin(label: string, color: string): HTMLElement {
+  // The map library positions a marker by setting `transform` on its element, which would wipe out
+  // the teardrop's own rotation (the letter then sat tilted in a lopsided shape). So the element
+  // handed to the map is a plain box and the rotated teardrop lives inside it.
   const el = document.createElement("div");
   el.setAttribute("aria-hidden", "true");
-  el.style.cssText = `width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center`;
+  el.style.cssText = "width:26px;height:32px";
+  const drop = document.createElement("div");
+  drop.style.cssText = `box-sizing:border-box;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center`;
   const t = document.createElement("span");
   t.textContent = label;
   t.style.cssText = "transform:rotate(45deg);color:#fff;font:600 12px system-ui,sans-serif";
-  el.appendChild(t);
+  drop.appendChild(t);
+  el.appendChild(drop);
   return el;
 }
 
@@ -29,25 +38,42 @@ function truckDot(): HTMLElement {
   return el;
 }
 
+const NO_STOPS: import("@rio-gps/core/loads").IntermediateStop[] = [];
+
 /**
  * Pickup (P) and delivery (D) with their arrival circles, the trail driven so far and the
- * current position. Fits everything in view once; later updates move the marker only.
+ * current position. Fits the stops and the planned route (again when the road route arrives, unless
+ * the person has moved the map); later updates move the marker only.
+ *
+ * A last position far from the trip (a phone abroad; core loadMapView) does not decide the view and
+ * draws no line: the map stays on the route and a note offers to show where it is.
  */
-export function LoadMap({ pickup, delivery, middle = [], trail = [], position, className, label = "Load map", route = null }: { middle?: import("@rio-gps/core/loads").IntermediateStop[]; pickup: Stop; delivery: Stop; trail?: [number, number, number][]; position: { latitude: number; longitude: number } | null; className?: string; label?: string; /** Planned truck-safe route, [lon, lat] pairs. */ route?: [number, number][] | null }) {
+export function LoadMap({ pickup, delivery, middle = NO_STOPS, trail = [], position, className, label = "Load map", route = null, near = null, unit }: { middle?: import("@rio-gps/core/loads").IntermediateStop[]; pickup: Stop; delivery: Stop; trail?: [number, number, number][]; position: { latitude: number; longitude: number } | null; className?: string; label?: string; /** Planned truck-safe route, [lon, lat] pairs. */ route?: [number, number][] | null; /** The town at the position, for the "far from this route" note. */ near?: NearTown | null; /** Distance unit for that note; the company's by default. */ unit?: "km" | "mi" }) {
   const div = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const truck = useRef<Marker | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const fitted = useRef(false);
+  const fitKey = useRef<string | null>(null);
+  const userMoved = useRef(false);
+  const [showingFar, setShowingFar] = useState(false);
+  const companyUnit = useUnits().distance === "km" ? "km" : "mi";
+
+  const view = useMemo(() => loadMapView({ stops: [pickup, ...middle, delivery], route, position, trail }), [pickup, middle, delivery, route, position, trail]);
+  const far = view.position && !view.position.onRoute ? view.position : null;
 
   useEffect(() => {
     if (!div.current || map.current) return;
-    const m = new maplibregl.Map({ container: div.current, style: preferredStyleUrl(), center: [pickup.longitude, pickup.latitude], zoom: 6, attributionControl: { compact: true } });
+    // One world only: a far-away point never shows the continents twice.
+    const m = new maplibregl.Map({ container: div.current, style: preferredStyleUrl(), center: [pickup.longitude, pickup.latitude], zoom: 6, attributionControl: { compact: true }, renderWorldCopies: false });
     attachGoogleAttribution(m);
     m.getCanvas().setAttribute("aria-label", label);
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "top-right");
     m.on("styleimagemissing", (e) => {
       if (!m.hasImage(e.id)) m.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) });
+    });
+    // Only a person's own drag / zoom (it carries the browser event) stops later refits.
+    m.on("movestart", (e) => {
+      if ((e as { originalEvent?: unknown }).originalEvent) userMoved.current = true;
     });
     m.on("load", () => {
       m.addSource("stops", { type: "geojson", data: fc([]) });
@@ -95,13 +121,12 @@ export function LoadMap({ pickup, delivery, middle = [], trail = [], position, c
     (m.getSource("route") as GeoJSONSource).setData(fc(route && route.length >= 2 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: route } }] : []));
   }, [loaded, route]);
 
-  // Trail.
+  // Trail: only the part on this trip, never a jump to a far-away point (core loadMapView).
   useEffect(() => {
     const m = map.current;
     if (!m || !loaded) return;
-    const coords = trail.map(([lon, lat]) => [lon, lat]);
-    (m.getSource("trail") as GeoJSONSource).setData(fc(coords.length >= 2 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : []));
-  }, [loaded, trail]);
+    (m.getSource("trail") as GeoJSONSource).setData(fc(view.trail.length ? [{ type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: view.trail } }] : []));
+  }, [loaded, view.trail]);
 
   // Current position.
   useEffect(() => {
@@ -117,19 +142,57 @@ export function LoadMap({ pickup, delivery, middle = [], trail = [], position, c
     else truck.current.setLngLat(ll);
   }, [loaded, position?.latitude, position?.longitude, position]);
 
-  // Fit once.
+  // Fit the stops and the planned route: at first, when a stop changes, and again when the road
+  // route arrives later (unless the person has already moved the map themselves).
+  const stopsKey = [pickup, ...middle, delivery].map((s) => `${s.longitude.toFixed(5)},${s.latitude.toFixed(5)}`).join(";");
+  const routeKey = route && route.length >= 2 ? `r${route.length}:${route[0]!.join(",")}:${route[route.length - 1]!.join(",")}` : "";
   useEffect(() => {
     const m = map.current;
-    if (!m || !loaded || fitted.current) return;
-    fitted.current = true;
+    if (!m || !loaded) return;
+    const key = `${stopsKey}|${routeKey}`;
+    const prev = fitKey.current;
+    if (prev === key) return;
+    fitKey.current = key;
+    const stopsChanged = prev === null || prev.split("|")[0] !== stopsKey;
+    if (!stopsChanged && userMoved.current) return;
+    if (view.fit.length === 0) return;
     const b = new maplibregl.LngLatBounds();
-    const pts: [number, number][] = [[pickup.longitude, pickup.latitude], [delivery.longitude, delivery.latitude]];
-    middle.forEach(s => pts.push([s.longitude, s.latitude]));
-    if (position) pts.push([position.longitude, position.latitude]);
-    // A last position far from the route (a phone abroad) doesn't zoom the map out to the world.
-    mainCluster(pts).forEach((p) => b.extend(p));
+    view.fit.forEach((p) => b.extend(p));
     m.fitBounds(b, { padding: 60, maxZoom: 13, duration: 0 });
-  }, [loaded, pickup, delivery, middle, position]);
+    if (stopsChanged) userMoved.current = false;
+    setShowingFar(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a moving position does not refit
+  }, [loaded, stopsKey, routeKey]);
 
-  return <div ref={div} className={cn("h-full min-h-[280px] w-full overflow-hidden rounded-xl", className)} />;
+  const fitTo = (pts: [number, number][]) => {
+    const m = map.current;
+    if (!m || pts.length === 0) return;
+    const b = new maplibregl.LngLatBounds();
+    pts.forEach((p) => b.extend(p));
+    m.fitBounds(b, { padding: 60, maxZoom: 13, duration: 600 });
+  };
+
+  return (
+    <div className={cn("relative h-full min-h-[280px] w-full overflow-hidden rounded-xl", className)}>
+      {/* The map library sets position: relative on its container; keep it filling the box. */}
+      <div ref={div} className="!absolute inset-0" />
+      {far && position && (
+        <div role="status" className="absolute inset-x-2 bottom-8 z-[1] flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-warning/40 bg-background/95 px-3 py-2 text-xs shadow-card sm:left-2 sm:right-auto sm:max-w-[min(30rem,calc(100%-1rem))]">
+          <span className="min-w-0 flex-1 basis-48 font-medium text-foreground">{farFromRouteNote({ distanceM: far.distanceM, near, unit: unit ?? companyUnit })}</span>
+          <button
+            type="button"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-semibold text-primary hover:bg-muted"
+            onClick={() => {
+              if (showingFar) fitTo(view.fit);
+              else fitTo([...view.fit, [position.longitude, position.latitude]]);
+              setShowingFar((v) => !v);
+            }}
+          >
+            {showingFar ? <RouteIcon className="size-3.5" aria-hidden="true" /> : <MapPin className="size-3.5" aria-hidden="true" />}
+            {showingFar ? "Back to the route" : "Show last location"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
