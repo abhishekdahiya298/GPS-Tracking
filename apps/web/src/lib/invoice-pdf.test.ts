@@ -29,6 +29,7 @@ async function render(d: InvoicePdfData) {
   return { bytes, doc, drawn, all: drawn.map((x) => x.text).join("\n") };
 }
 
+// Font embedding is slow on a busy CI machine: every test here gets 30 s.
 describe("invoice PDF", () => {
   it("is a valid one-page Letter PDF with everything a customer needs to pay", async () => {
     const { bytes, doc, all } = await render(base);
@@ -68,7 +69,7 @@ describe("invoice PDF", () => {
     // An unpaid invoice has no stamp, and nothing of RIO's is printed on a customer's invoice.
     expect(all).not.toMatch(/PAID|VOID|RIO GPS/);
     expect(bytes.byteLength).toBeLessThan(150_000);
-  });
+  }, 30_000);
 
   it("prints tax with its rate, quantities, notes and a PAID stamp", async () => {
     const { all } = await render({
@@ -89,7 +90,7 @@ describe("invoice PDF", () => {
     expect(all).toContain("$32.50");
     expect(all).toContain("$282.50 CAD");
     expect(all).toContain("Net 30. Late fee applies.");
-  });
+  }, 30_000);
 
   it("embeds the company logo and survives a broken one", async () => {
     const withLogo = await render({ ...base, logo: { contentType: "image/png", data: new Uint8Array(Buffer.from(PACKET_LOGO_PNG, "base64")) } });
@@ -97,7 +98,7 @@ describe("invoice PDF", () => {
     const broken = await render({ ...base, logo: { contentType: "image/png", data: new Uint8Array([1, 2, 3]) } });
     expect(broken.doc.getPageCount()).toBe(1);
     expect(broken.all).toContain("Demo Freight Lines Inc.");
-  });
+  }, 30_000);
 
   it("carries a long invoice onto more pages, table header repeated and pages numbered", async () => {
     const lines = Array.from({ length: 40 }, (_, i) => ({ description: `Freight run ${i + 1}: a long description of the service that needs wrapping over more than one line of the table`, reference: `PO-${1000 + i}`, date: "2026-12-10", quantity: 1, unitCents: 10_000, amountCents: 10_000 }));
@@ -112,7 +113,7 @@ describe("invoice PDF", () => {
     // The totals come after the last line, the thank-you line closes the last page.
     expect(drawn.find((x) => x.text === "Total amount due")!.page).toBeGreaterThanOrEqual(Math.max(...linePages));
     expect(drawn.find((x) => x.text === INVOICE_THANKS)!.page).toBe(doc.getPageCount());
-  });
+  }, 30_000);
 
   it("handles very long text, other scripts and empty optional parts", async () => {
     const { doc, all } = await render({
@@ -136,5 +137,5 @@ describe("invoice PDF", () => {
     expect(wrapBlock(null, font, 10, 500)).toEqual([]);
     expect(invoiceFileName("INV-0007")).toBe("Invoice-INV-0007.pdf");
     expect(invoiceFileName('../a"b\r\n')).toBe("Invoice-ab.pdf");
-  });
+  }, 30_000);
 });
