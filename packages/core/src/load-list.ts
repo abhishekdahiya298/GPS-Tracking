@@ -27,6 +27,8 @@ export const LOAD_CHIP_WORDS: Record<LoadChip, string> = {
 
 export const LOAD_WINDOWS = ["week", "today", "any"] as const;
 export type LoadWindow = (typeof LOAD_WINDOWS)[number];
+/** The period a Loads list opens on (website and apps): every load, not only this week's. */
+export const DEFAULT_LOAD_WINDOW: LoadWindow = "any";
 
 export const LOAD_SORTS = ["soonest", "late", "ref", "newest", "pickup", "delivery"] as const;
 export type LoadSort = (typeof LOAD_SORTS)[number];

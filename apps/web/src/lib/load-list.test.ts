@@ -80,6 +80,6 @@ describe("load list", () => {
   });
 
   it("falls back to defaults for bad URL values", () => {
-    expect(parseLoadListQuery({ chip: "nope", when: "x", sort: "y", page: "-3", pageSize: "7" })).toEqual({ chip: "all", when: "week", sort: "soonest", q: "", page: 1, pageSize: 25 });
+    expect(parseLoadListQuery({ chip: "nope", when: "x", sort: "y", page: "-3", pageSize: "7" })).toEqual({ chip: "all", when: "any", sort: "soonest", q: "", page: 1, pageSize: 25 });
   });
 });
