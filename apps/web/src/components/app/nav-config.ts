@@ -141,6 +141,9 @@ export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, Fea
   // A loads-only company can't open Drivers & loads: its Loads list takes that place.
   const effective = { ...layout };
   if (effective.drivers_loads !== "off" && effective.loads === "off" && !contextHasPermission(ctx, "vehicles.read")) effective.loads = effective.drivers_loads;
+  const zonesLocked = !!ctx.lockedFeatures?.includes("zones");
+  // The Zones tab shows (open or with a lock) unless the plan hides it or the role can't see zones (tabGroup).
+  const hasZones = !(zonesLocked && rules.zones === "hide") && contextHasPermission(zonesLocked ? unlocked : ctx, "geofences.read");
   for (const key of TOP_ORDER) {
     const place = effective[key];
     if (place === "off") continue;
@@ -151,7 +154,8 @@ export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, Fea
     if (rule.permission && !contextHasPermission(isLocked ? unlocked : ctx, rule.permission)) continue;
     // A locked item keeps its place with a lock (the menu looks the same after a trial ends).
     // Cameras follows the plan like everything else (Console → Plans): open on plans that include it.
-    const item = toItem(rule, isLocked);
+    // No Zones tab for this company (a broker plan, or a role without zones): the item is just "Alerts".
+    const item = toItem(key === "alerts" && !hasZones ? { ...rule, label: "Alerts" } : rule, isLocked);
     if (place === "more") (isLocked ? moreLocked : more).push(item);
     else main.push(item);
   }

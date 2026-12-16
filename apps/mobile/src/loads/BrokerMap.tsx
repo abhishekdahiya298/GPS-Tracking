@@ -14,7 +14,8 @@ import { Button } from "../components/ui";
 import { useNow } from "../fleet/FleetProvider";
 import { colors, elevation, radius, space, themed } from "../theme";
 import { loadsApi } from "./api";
-import { countLoads, isEnded } from "./model";
+import { isEnded } from "./model";
+import { countLooks } from "./brokerModel";
 import { StatusPill } from "../components/chips";
 import { BrokerLoadCard } from "./BrokerLoadCard";
 import { Locked } from "./Locked";
@@ -41,7 +42,8 @@ function BrokerMapInner() {
   const now = useNow();
   const loads = usePolled(() => loadsApi.list("active"));
   const open = useMemo(() => (loads.data ?? []).filter((l) => !isEnded(l.status)), [loads.data]);
-  const counts = useMemo(() => countLoads(open), [open]);
+  // One count per load, by the look its dot has: the four pills add up to the open loads.
+  const counts = useMemo(() => countLooks(open, now), [open, now]);
   const [sel, setSel] = useState<string | null>(null);
   const chosen = open.find((l) => l.id === sel) ?? null;
 
@@ -54,7 +56,7 @@ function BrokerMapInner() {
       <View style={[styles.top, { top: insets.top + space.sm }]} pointerEvents="box-none">
         {loads.data ? (
           <View style={styles.counts}>
-            <StatusPill label={`On time ${counts.onTime}`} meaning="on_time" />
+            <StatusPill label={`On time ${counts.on_time}`} meaning="on_time" />
             <StatusPill label={`Late ${counts.late}`} meaning="late" />
             <StatusPill label={`Location off ${counts.off}`} meaning="location_off" />
             <StatusPill label={`Not started ${counts.waiting}`} meaning="starts_later" />

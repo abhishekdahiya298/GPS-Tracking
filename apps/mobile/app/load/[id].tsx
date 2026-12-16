@@ -42,7 +42,9 @@ const LoadMap = inExpoGo ? null : lazy(() => import("@/loads/LoadMap"));
 /** Load details (F4 carriers, B3 brokers): map, status pill, progress bar, where it is, who moves it, stops, paperwork, share. */
 export default function LoadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { role, can } = useRole();
+  const { role, can, locked } = useRole();
+  // The customer's live link is a plan feature (shipper_links): no button that can only fail.
+  const canShare = !locked("shipper_links");
   // A Viewer reads the load; changing it (edit, deliver, cancel, links, packet) is for roles that may.
   const write = can("loads.write");
   const router = useRouter();
@@ -400,8 +402,8 @@ export default function LoadScreen() {
           <Text style={docStyles.note}>{write ? "Add a rate confirmation, carrier packet or invoice here. Company documents stay with your team; the driver doesn't see them. To change what goes into the packet, use the website." : `To add a file or change what goes into the packet, ask your dispatcher or use the website: Loads › ${l.reference} › Paperwork.`}</Text>
         </View>
 
-        {!ended && write && !preview ? <Button title={l.hasShipperLink ? "Share live link again" : "Share live link with customer"} icon="link-outline" loading={busy === "share"} onPress={() => void share()} /> : null}
-        {!ended && write ? <Text style={styles.hint}>Your customer sees the truck, the stops and the ETA, without signing in. Driver name and phone stay hidden.</Text> : null}
+        {!ended && write && !preview && canShare ? <Button title={l.hasShipperLink ? "Share live link again" : "Share live link with customer"} icon="link-outline" loading={busy === "share"} onPress={() => void share()} /> : null}
+        {!ended && write && canShare ? <Text style={styles.hint}>Your customer sees the truck, the stops and the ETA, without signing in. Driver name and phone stay hidden.</Text> : null}
       </ScrollView>
       {write && !broker && !ended && !preview ? (
         <ChangeDriverSheet

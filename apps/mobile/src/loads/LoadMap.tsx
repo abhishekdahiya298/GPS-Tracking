@@ -8,8 +8,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { NativeSyntheticEvent } from "react-native";
 import { styleUrl } from "../map/model";
 import { colors, isDark, themed } from "../theme";
-import { loadMapPoint } from "./brokerModel";
-import { loadState, type LoadSummary } from "./model";
+import { loadMapPoint, LOOK_TONE, planLine } from "./brokerModel";
+import { loadLook, type LoadSummary } from "./model";
 
 type Bounds = [number, number, number, number];
 const PAD = { top: 48, right: 48, bottom: 48, left: 48 };
@@ -36,6 +36,7 @@ function boundsOf(points: [number, number][]): Bounds {
 const TONE_HEX = { good: "#0f5c2c", brand: "#1d4ed8", warn: "#b45309", bad: "#c42b2b", neutral: "#414b59" } as const;
 
 export interface OneLoad {
+  status?: string;
   intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
   stopIndex?: number;
   pickup: { latitude: number; longitude: number };
@@ -58,7 +59,8 @@ export default function LoadMap({ load, markerColor }: { load: OneLoad; markerCo
     const pts = (load.trail ?? []).map(([lng, lat]) => [lng, lat]);
     return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts.length >= 2 ? pts : [a, a] } };
   }, [load.trail]);
-  const plan = useMemo<GeoJSON.Feature<GeoJSON.LineString>>(() => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [at ?? a, ...middle.slice(Math.max(0, (load.stopIndex ?? 0) - 1)), b] } }), [middle, load.stopIndex, a[0], a[1], b[0], b[1], at?.[0], at?.[1]]);
+  // Still to go (core loadRouteLines): to the pickup first while heading there, then each stop in order; nothing once ended.
+  const plan = useMemo<GeoJSON.Feature<GeoJSON.LineString>>(() => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: planLine(load) ?? [a, a] } }), [middle, load.status, load.stopIndex, a[0], a[1], b[0], b[1], at?.[0], at?.[1]]);
   const ends = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
     () => ({
       type: "FeatureCollection",
@@ -108,7 +110,7 @@ export function LoadsMap({ loads, selectedId, onSelect }: { loads: LoadSummary[]
       features: loads.flatMap((l) => {
         const at = loadMapPoint(l);
         if (!at) return [];
-        return [{ type: "Feature" as const, properties: { id: l.id, label: l.reference, color: TONE_HEX[loadState(l).tone], sel: l.id === selectedId ? 1 : 0 }, geometry: { type: "Point" as const, coordinates: at } }];
+        return [{ type: "Feature" as const, properties: { id: l.id, label: l.reference, color: TONE_HEX[LOOK_TONE[loadLook(l)]], sel: l.id === selectedId ? 1 : 0 }, geometry: { type: "Point" as const, coordinates: at } }];
       })
     }),
     [loads, selectedId]

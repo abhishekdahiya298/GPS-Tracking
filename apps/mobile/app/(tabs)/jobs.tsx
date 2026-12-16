@@ -11,6 +11,7 @@ import { AlertsBell } from "@/loads/AlertsBell";
 import { loadsApi } from "@/loads/api";
 import { type DriverItem, type LoadSummary } from "@/loads/model";
 import { CountSegmented, FilterChipRow } from "@/components/chips";
+import { lazyChip } from "@/components/chipMeaning";
 import { CarrierLoadCard, DriverCard, SearchWithWhen } from "@/loads/CarrierCards";
 import { driverChips, filterCarrierLoads, filterDrivers, inWhen, loadChips, sortCarrierLoads, type CarrierLoadFilter, type DriverFilter, type LoadSort, type When } from "@/loads/carrierModel";
 import { SortButton } from "@/loads/SortButton";
@@ -90,7 +91,8 @@ function DriverAndLoad() {
   const loadsInWindow = useMemo(() => [...(loads.data ?? []).filter((l) => inWhen(l, when, now, timeZone)), ...(archived.data ?? [])], [loads.data, archived.data, when, now, timeZone]);
   // No counts until each list has loaded: "All" with no number, never "All 0" (bug 18).
   const dChips = useMemo(() => driverChips(drivers.data ? driverList : null, now), [drivers.data, driverList, now]);
-  const lChips = useMemo(() => loadChips(loads.data ? loadsInWindow : null), [loads.data, loadsInWindow]);
+  // Archived is read only when opened: no number until then, so the chip stays reachable.
+  const lChips = useMemo(() => lazyChip(loadChips(loads.data ? loadsInWindow : null), "archived", loadFilter), [loads.data, loadsInWindow, loadFilter]);
   const driverRows = useMemo(() => filterDrivers(driverList, driverFilter, driverSearch, now), [driverList, driverFilter, driverSearch, now]);
   const loadRows = useMemo(() => sortCarrierLoads(filterCarrierLoads(loadsInWindow, loadFilter, loadSearch), sort), [loadsInWindow, loadFilter, loadSearch, sort]);
   const fmtSpeed = useCallback((k: number) => units.fmtSpeed(k), [units]);
@@ -217,9 +219,10 @@ function BrokerLoads() {
   const all = useMemo(() => [...(loads.data ?? []), ...(archived.data ?? [])], [loads.data, archived.data]);
   // The week runs Monday to Sunday in the company's time zone (the website's rule); re-worked as the clock ticks.
   const window = useMemo(() => loadsWindow(when, timeZone, new Date(now)), [when, timeZone, now]);
-  const { rows, counts } = useMemo(() => brokerList(all, { filter, q: search, window: filter === "archived" ? null : window, sort }), [all, filter, search, window, sort]);
+  const { rows, counts } = useMemo(() => brokerList(all, { filter, q: search, window, sort }), [all, filter, search, window, sort]);
   const open = useCallback((id: string) => router.push({ pathname: "/load/[id]", params: { id } }), [router]);
-  const options = useMemo(() => BROKER_FILTERS.map((f) => ({ ...f, count: loads.data ? counts[f.key] : undefined })), [counts, loads.data]);
+  // Archived is read only when opened: no number until then, so the chip stays reachable.
+  const options = useMemo(() => lazyChip(BROKER_FILTERS.map((f) => ({ ...f, count: loads.data ? counts[f.key] : undefined })), "archived", filter), [counts, loads.data, filter]);
 
   async function onPull() {
     setPulling(true);

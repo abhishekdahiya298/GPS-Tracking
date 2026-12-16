@@ -1,6 +1,6 @@
 import { FCFS_TAG, fcfsWindowText, stopTime, etaStop, viewerTime, type StopPlace } from "@rio-gps/core/stop-time";
 import { appointmentStatus, appointmentWords, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
-import { deliveryPunctuality, LOAD_SIGNAL_WORDS, loadLook as coreLoadLook, loadSignalNote, type LoadDistance, type LoadLook } from "@rio-gps/core/loads";
+import { deliveryPunctuality, LOAD_SIGNAL_WORDS, loadLook as coreLoadLook, loadSignalNote, loadTint, type LoadDistance, type LoadLook } from "@rio-gps/core/loads";
 import { driverLastSeen, driverStatus, sinceText } from "@rio-gps/core/driver-status";
 import { durationText } from "../trips/model";
 /**
@@ -148,6 +148,25 @@ export function loadLook(l: Pick<LoadSummary, "status" | "stale" | "sharingStopp
     hasPosition: l.lastPosition !== null,
     late: isLoadLate(l, now),
     missed: loadAppointment(l, now)?.state === "missed"
+  });
+}
+
+/**
+ * The wash behind a load's card (core loadTint): one rule for the carrier's and the broker's cards,
+ * the same as the website's rows, so the card's background always agrees with its status pill.
+ * `needsDriver`: the carrier's "Needs a driver" (nobody is on the load yet).
+ */
+export function loadCardTint(l: Pick<LoadSummary, "status" | "stale" | "sharingStopped" | "eta" | "trackingMode"> & Partial<Pick<LoadSummary, "startsLater" | "lastPosition">> & ApptFields, now = Date.now(), needsDriver = false): Tone {
+  return loadTint({
+    status: l.status,
+    startsLater: l.startsLater,
+    stale: l.stale,
+    sharingStopped: l.sharingStopped,
+    hasPosition: l.lastPosition !== null,
+    late: isLoadLate(l, now),
+    missed: loadAppointment(l, now)?.state === "missed",
+    trackingMode: l.trackingMode,
+    needsDriver
   });
 }
 

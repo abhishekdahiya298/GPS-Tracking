@@ -1,5 +1,5 @@
 import { lockedPageFor } from "@/lib/plan-gate";
-import { contextHasPermission } from "@rio-gps/core";
+import { contextHasModule, contextHasPermission } from "@rio-gps/core";
 import { redirect } from "next/navigation";
 import { listGeofences, listRules } from "@/lib/alerts";
 import { AlertListQuery, listAlertsPage } from "@/lib/alerts-list";
@@ -30,6 +30,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       canWrite={contextHasPermission(ctx, "alerts.write")}
       canMap={contextHasPermission(ctx, "history.read")}
       canZones={contextHasPermission(ctx, "geofences.read") && !ctx.lockedFeatures?.includes("zones")}
+      canRules={contextHasModule(ctx, "gps") && !ctx.lockedFeatures?.includes("gps_trackers")}
     />
   );
 }

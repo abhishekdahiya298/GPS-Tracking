@@ -30,7 +30,7 @@ import { Card } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
-import { isLoadLate, loadStatusLabel, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, LOAD_TINT_ROW, loadRowTint, loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
 import { DEFAULT_LOAD_WINDOW, isOnRoad, needsDriver, type LoadChip, type LoadListPage, type LoadListQuery, type LoadWindow } from "@/lib/load-list-core";
 import { useListParams } from "@/components/app/use-list-params";
@@ -519,7 +519,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
             <SearchInput
               value={q}
               onChange={(v) => set({ q: v || null })}
-              placeholder="Search load, driver, truck or place…"
+              placeholder={broker ? "Search load, driver, carrier or place…" : "Search load, driver, truck or place…"}
               label="Search loads"
               className="sm:w-full"
             />
@@ -548,9 +548,10 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
           onPageSize={(n) => set({ pageSize: n === 25 ? null : n })}
           onRowClick={(l) => setPopup({ kind: "quick", load: l })}
           rowLabel={(l) => `Open ${l.reference}`}
-          rowClassName={(l) => isLoadLate(l) && !checked.has(l.id) && "bg-danger-soft/25"}
+          // Every status has its own soft row colour (the apps' card rule), for carriers and brokers alike; late stays red.
+          rowClassName={(l) => !checked.has(l.id) && LOAD_TINT_ROW[loadRowTint(l, { needsDriver: !broker && noDriver(l) })]}
           mobileRow={(l) => <LoadCard load={l} label={statusLabel(l)} pill={statusPill(l)} eta={etaText(l)} canWrite={canWrite} plain={noDriver(l)} onChanged={refresh} />}
-          empty={<EmptyState icon={Package} title={counts.all || q ? "No loads in this view" : "No loads yet"} description={counts.all || q ? (when === "any" ? "Try another filter or search." : "Try another filter or search, or All time.") : "Create a load and give it to one of your drivers."} />}
+          empty={<EmptyState icon={Package} title={counts.all || q ? "No loads in this view" : "No loads yet"} description={counts.all || q ? (when === "any" ? "Try another filter or search." : "Try another filter or search, or All time.") : broker ? "Create a load and send it to the driver's app." : "Create a load and give it to one of your drivers."} />}
           footer={data.truncated ? `Showing the latest ${data.inWindow.toLocaleString("en-US")} loads. Search to find older ones.` : "Driving now → ETA soonest first. Late and missing paperwork stand out in red."}
         />
       </Card>

@@ -6,6 +6,7 @@
  */
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { loadProgress, wholeDistance } from "@rio-gps/core/load-progress";
+import { displayPhone } from "@rio-gps/core/phone";
 import { Linking, Text, View } from "react-native";
 import { loadMeaning } from "../components/chipMeaning";
 import { InfoChip, StatusPill, toneColors } from "../components/chips";
@@ -102,6 +103,22 @@ export function BrokerDriver({ load: l, now }: { load: LoadDetail; now: number }
           </PressableScale>
         ) : null}
       </View>
+      {/* A team load has two equal drivers: the second one is here too, with their own Call. */}
+      {l.coDriverPhone ? (
+        <View style={styles.row}>
+          <View style={[styles.avatar, { backgroundColor: colors.muted }]} accessible={false}>
+            <Text style={styles.avatarText}>{initials(l.coDriverName)}</Text>
+          </View>
+          <View style={styles.who}>
+            <Text style={styles.name} numberOfLines={1}>{l.coDriverName ?? displayPhone(l.coDriverPhone)}</Text>
+            <InfoChip label="Team driver" meaning="drivers" />
+          </View>
+          <PressableScale onPress={() => void Linking.openURL(`tel:${l.coDriverPhone}`)} style={styles.call} accessibilityRole="button" accessibilityLabel={`Call ${l.coDriverName ?? "the second driver"}`}>
+            <Ionicons name="call-outline" size={16} color={colors.primary} />
+            <Text style={styles.callText}>Call</Text>
+          </PressableScale>
+        </View>
+      ) : null}
       <View style={styles.follow}>
         {l.trackingMode === "vehicle" ? <MaterialCommunityIcons name="chip" size={16} color={colors.mutedForeground} /> : <Ionicons name="phone-portrait-outline" size={16} color={colors.mutedForeground} />}
         <Text style={[styles.muted, styles.flex]}>{followedLine(l, new Date(now))}</Text>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadProgress, progressLine, wholeDistance, type LoadProgressInput } from "./load-progress.js";
+import { loadProgress, loadRouteLines, progressLine, wholeDistance, type LoadProgressInput } from "./load-progress.js";
 
 // Toronto → Montréal, about 504 km straight line.
 const toronto = { latitude: 43.6532, longitude: -79.3832 };
@@ -120,5 +120,39 @@ describe("progressLine", () => {
   it("formats whole distances with a comma", () => {
     expect(wholeDistance(1_204_400, "metric")).toBe("1,204 km");
     expect(wholeDistance(-5, "imperial")).toBe("0 mi");
+  });
+});
+
+describe("loadRouteLines (the lines a map draws for a load)", () => {
+  const ll = (p: { latitude: number; longitude: number }): [number, number] => [p.longitude, p.latitude];
+  const brampton = { latitude: 43.7315, longitude: -79.7624 };
+  const two = { pickup: toronto, delivery: montreal };
+  const multi = { pickup: toronto, delivery: montreal, intermediateStops: [kingston, ottawa] };
+
+  it("no position yet: the whole planned route, nothing driven", () => {
+    expect(loadRouteLines({ ...multi, status: "invited", stopIndex: 0 })).toEqual({ driven: null, togo: [ll(toronto), ll(kingston), ll(ottawa), ll(montreal)] });
+    expect(loadRouteLines({ ...two, status: "in_transit", stopIndex: 1, position: null }).togo).toEqual([ll(toronto), ll(montreal)]);
+  });
+
+  it("heading to the pickup: the line goes to the pickup first, never straight to the delivery", () => {
+    expect(loadRouteLines({ ...two, status: "tracking", stopIndex: 0, position: brampton })).toEqual({ driven: null, togo: [ll(brampton), ll(toronto), ll(montreal)] });
+    expect(loadRouteLines({ ...multi, status: "at_pickup", stopIndex: 0, position: toronto }).togo).toEqual([ll(toronto), ll(toronto), ll(kingston), ll(ottawa), ll(montreal)]);
+  });
+
+  it("under way: the stops left behind are driven, the rest is still to go, in route order", () => {
+    expect(loadRouteLines({ ...two, status: "in_transit", stopIndex: 1, position: kingston })).toEqual({ driven: [ll(toronto), ll(kingston)], togo: [ll(kingston), ll(montreal)] });
+    const pos = { latitude: 44.9, longitude: -76.0 };
+    expect(loadRouteLines({ ...multi, status: "in_transit", stopIndex: 2, position: pos })).toEqual({ driven: [ll(toronto), ll(kingston), ll(pos)], togo: [ll(pos), ll(ottawa), ll(montreal)] });
+    expect(loadRouteLines({ ...multi, status: "at_delivery", stopIndex: 3, position: montreal })).toEqual({ driven: [ll(toronto), ll(kingston), ll(ottawa), ll(montreal)], togo: [ll(montreal), ll(montreal)] });
+  });
+
+  it("a load past its pickup is never drawn back to it, even when no stop index was sent", () => {
+    expect(loadRouteLines({ ...two, status: "in_transit", position: kingston })).toEqual({ driven: [ll(toronto), ll(kingston)], togo: [ll(kingston), ll(montreal)] });
+    expect(loadRouteLines({ ...two, status: "in_transit", stopIndex: 0, position: kingston }).togo).toEqual([ll(kingston), ll(montreal)]);
+    expect(loadRouteLines({ ...multi, status: "in_transit", stopIndex: 9, position: kingston }).togo).toEqual([ll(kingston), ll(montreal)]);
+  });
+
+  it("an ended load has nothing left to go", () => {
+    for (const status of ["delivered", "cancelled", "declined"]) expect(loadRouteLines({ ...two, status, stopIndex: 1, position: montreal })).toEqual({ driven: null, togo: [] });
   });
 });

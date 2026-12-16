@@ -322,6 +322,40 @@ export function loadSignalNote(l: Omit<LoadLookInput, "late" | "missed"> & { tra
   return null;
 }
 
+/** The light background of a load's row or card: one of five washes, the same on every loads list. */
+export type LoadTint = "good" | "brand" | "warn" | "bad" | "neutral";
+
+export interface LoadTintInput extends LoadLookInput {
+  trackingMode: "phone" | "vehicle";
+  /** Carrier lists: nobody is on the load yet ("Needs a driver"). Brokers never set it. */
+  needsDriver?: boolean;
+}
+
+/**
+ * One rule for the tint behind a load in a list (the fleet owner's and the broker's, website and
+ * app), so a row's background always agrees with its status pill:
+ * - red: Late (also a missed appointment), declined, needs a driver, sharing stopped, a phone's location off;
+ * - grey: a truck tracker with no signal, cancelled, starts later / not started (truck);
+ * - amber: waiting for the driver to accept, or for the first location;
+ * - blue: at a pickup or a delivery;
+ * - green: on the way (to pickup, in transit) and delivered.
+ */
+export function loadTint(l: LoadTintInput): LoadTint {
+  if (l.status === "delivered") return "good";
+  if (l.status === "cancelled") return "neutral";
+  if (l.status === "declined") return "bad";
+  if (l.needsDriver) return "bad";
+  const look = loadLook(l);
+  if (look === "late") return "bad";
+  if (l.sharingStopped) return "bad";
+  if (l.stale) return l.trackingMode === "vehicle" ? "neutral" : "bad";
+  if (l.startsLater) return "neutral";
+  if (l.status === "invited") return l.trackingMode === "phone" ? "warn" : "neutral";
+  if (look === "waiting") return "warn";
+  if (l.status === "at_pickup" || l.status === "at_delivery") return "brand";
+  return "good";
+}
+
 /**
  * One rule for "is this load's location off", so the driver card and the load card agree
  * (2026-12-10, Priya Nair: Drivers said "Driving · 60 mph", the load said "Location off").

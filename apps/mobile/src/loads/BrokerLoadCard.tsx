@@ -9,7 +9,7 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { memo } from "react";
 import { Text, View } from "react-native";
-import { meaningOf, loadMeaning, type ChipTone } from "../components/chipMeaning";
+import { meaningOf, loadMeaning } from "../components/chipMeaning";
 import { InfoChip, StatusEdge, StatusPill, toneColors } from "../components/chips";
 import { PressableScale } from "../components/motion";
 import { useFleet } from "../fleet/FleetProvider";
@@ -19,7 +19,7 @@ import { docsChip, driverCarrier, progressText, progressTone, routeLine, whereLi
 import { LoadProgress } from "./LoadProgress";
 import { LoadStatusPill } from "./StagePill";
 import { canSetStage } from "./stageModel";
-import { loadState, type LoadSummary } from "./model";
+import { loadCardTint, loadState, type LoadSummary } from "./model";
 import { toneWash } from "./parts";
 
 /** The pill's word: short ("Late"); how late is said once, on the progress line. */
@@ -28,17 +28,12 @@ export function pillLabel(l: LoadSummary): string {
   return m === "late" ? "Late" : loadState(l).label;
 }
 
-/** The card's light wash for a chip tone (U1); finished loads stay plain white. */
-function wash(tone: ChipTone): { bg: string; border: string } {
-  if (tone === "quiet" || tone === "neutral") return { bg: colors.background, border: colors.border };
-  return toneWash(tone === "good" || tone === "brand" || tone === "warn" || tone === "bad" ? tone : "neutral");
-}
-
 export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now, floating, onStatus }: { load: LoadSummary; onPress: (id: string) => void; now: number; floating?: boolean; /** Set for people who can change loads: tapping the status pill opens the stage sheet. */ onStatus?: (load: LoadSummary) => void }) {
   const { units } = useFleet();
   const meaning = loadMeaning(load);
   const tone = meaningOf(meaning).tone;
-  const w = wash(tone);
+  // The same wash as the carrier's load cards (core loadTint): every status has one, also grey ones.
+  const w = toneWash(loadCardTint(load, now));
   const label = pillLabel(load);
   const { route, extra } = routeLine(load);
   const prog = progressText(load, now);

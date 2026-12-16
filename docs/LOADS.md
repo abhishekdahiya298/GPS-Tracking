@@ -21,6 +21,12 @@ A broker tracks a shipment through the driver's phone, with the driver's consent
 - Side panel (bottom sheet on phones): filter chips with counts (All, Moving, Stopped, Needs attention, Waiting for driver), search, and the list with problems first.
 - Picking a load shows its pickup/delivery pins and arrival areas, the trail so far, a dashed line to the next stop, and a card with status, speed, ETA, distance remaining, last update, and Open load / Call driver.
 - Loads waiting for the driver have no position yet: they are listed but not on the map.
+- The map shows the same loads as the list: the chosen filter and the search narrow the dots and the route lines too (2026-12-16).
+- **Show routes** draws each load's line with one rule on the website and in the app (`packages/core` `loadRouteLines`): solid where it has driven, dashed for what is left, through every stop not reached yet in route order. While heading to the pickup the line goes to the pickup first. Extra stops are marked (green pickup, red delivery).
+
+## Row and card tint
+
+One rule (`packages/core` `loadTint`) gives a load its background in a list, so it always agrees with the status pill: red (late, missed appointment, declined, needs a driver, sharing stopped, phone location off), grey (tracker with no signal, cancelled, starts later), amber (waiting for the driver or the first location), blue (at a pickup or delivery), green (on the way, delivered). The app's carrier and broker load cards use it (`loadCardTint`); the website has `loadRowTint` / `LOAD_TINT_ROW` in `lib/load-meta.ts` (the Loads list tints late rows red today).
 
 ## Tracking with your own RIO tracker
 
