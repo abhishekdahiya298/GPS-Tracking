@@ -6,7 +6,9 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { requireAuthenticatedUserFromHeaders, resolveTenantContext, type AuthenticatedUser } from "./authz";
+import { getFeatureRules, planAccessFor } from "./entitlements";
 import { AppError, OrganizationUnavailableError, PlatformOnlyError } from "./errors";
+import { getOrgSettings } from "./organization";
 import type { OrganizationStatus } from "./organization-status";
 
 export type RequestContext =
@@ -89,3 +91,12 @@ export const getUnacknowledgedAlertCount = cache(async (organizationId: string):
     .where(and(eq(schema.alertEvents.organizationId, organizationId), isNull(schema.alertEvents.acknowledgedAt)));
   return row?.n ?? 0;
 });
+
+/**
+ * The frame (layout), its tab bars and the page all need the same plan, feature rules and company
+ * settings. Asked once per request here (React cache), so a page render does not repeat the
+ * layout's database reads. Pages and APIs keep their own permission checks.
+ */
+export const getPlanAccessOnce = cache((organizationId: string) => planAccessFor(organizationId));
+export const getFeatureRulesOnce = cache(() => getFeatureRules());
+export const getOrgSettingsOnce = cache((organizationId: string) => getOrgSettings(organizationId));
