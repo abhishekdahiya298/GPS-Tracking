@@ -36,7 +36,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { NavProgress } from "./nav-progress";
 import { api, errorMessage } from "@/lib/client/api";
 import { ThemeToggle } from "./theme-toggle";
 import { cn } from "@/lib/cn";
@@ -209,6 +210,9 @@ export function AppShell({
         {mode.kind === "platform" && mode.viewAsName && <StillViewingBanner name={mode.viewAsName} />}
         {mode.kind === "tenant" && <TrialBanner />}
 
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         <main id="main" className={cn("min-w-0 flex-1", fullBleed && "relative h-[calc(100dvh-3.5rem)] overflow-hidden")}>
           <UnitsProvider system={unitSystem}>{fullBleed ? children : <div className="mx-auto w-full max-w-[1680px] px-4 py-5 sm:px-6 sm:py-6">{children}</div>}</UnitsProvider>
         </main>
