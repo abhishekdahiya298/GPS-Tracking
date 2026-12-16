@@ -306,6 +306,8 @@ export function LoadDetail({ initial, canWrite, truckRouting = false, ownDrivers
           <LoadStopsCard load={load} />
           {truckRouting && !load.intermediateStops.length && <TruckRoutePanel loadId={load.id} canWrite={canWrite} ended={ended} onRoute={setRouteLine} />}
           <LoadDriverCard load={load} onChangeDriver={canChangeDriver ? () => setChangingDriver(true) : undefined} />
+          {/* The load's invoice, near the people it is about (nothing when the plan or role has no invoicing). */}
+          <LoadInvoiceSlot load={load} canWrite={canWrite} />
         </div>
       </div>
 
@@ -317,8 +319,6 @@ export function LoadDetail({ initial, canWrite, truckRouting = false, ownDrivers
         <LoadTimelineCard load={load} />
         <div className="grid min-w-0 gap-4">
           <LoadDetailsCard load={load} />
-          {/* INVOICE SLOT: the load's Invoice card goes here (load-invoice-slot.tsx; renders nothing for now). */}
-          <LoadInvoiceSlot load={load} canWrite={canWrite} />
         </div>
       </div>
 

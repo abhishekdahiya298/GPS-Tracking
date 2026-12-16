@@ -53,7 +53,7 @@ export function LoadInvoiceSlot({ load, canWrite }: { load: { id: string; refere
   }
 
   return (
-    <section aria-label="Invoices for this load" className="grid gap-2 rounded-xl border border-border p-2.5">
+    <section aria-label="Invoices for this load" className="grid gap-2 rounded-xl border border-border bg-background p-4 shadow-card sm:px-5">
       <div className="flex items-center gap-2">
         <ReceiptText className="size-4 shrink-0 text-primary" aria-hidden="true" />
         <h3 className="m-0 flex-1 text-ui font-bold">{invoices.length > 1 ? "Invoices" : "Invoice"}</h3>
