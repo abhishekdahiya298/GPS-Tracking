@@ -116,7 +116,9 @@ export function sortBroker(list: LoadSummary[]): LoadSummary[] {
 
 /** The loads in the window and the search (counted for the chips), and those under the chosen chip. */
 export function brokerList(loads: LoadSummary[], opts: { filter: BrokerFilter; q: string; window: { start: Date; end: Date } | null; sort?: LoadSort }): { scoped: LoadSummary[]; rows: LoadSummary[]; counts: Record<BrokerFilter, number> } {
-  const scoped = loads.filter((l) => inWindow(l, opts.window) && matches(l, opts.q));
+  // Archived loads sit outside the period (their chip lists them all), so opening that chip
+  // never changes the other chips' counts.
+  const scoped = loads.filter((l) => (l.archivedAt ? true : inWindow(l, opts.window)) && matches(l, opts.q));
   const under = scoped.filter((l) => brokerChipsOf(l).includes(opts.filter));
   const rows = !opts.sort || opts.sort === "soonest" ? sortBroker(under) : sortLoads(under, opts.sort);
   return { scoped, rows, counts: countBroker(scoped) };

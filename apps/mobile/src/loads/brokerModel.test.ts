@@ -247,3 +247,23 @@ describe("the still-to-go line on a load's map", () => {
     expect(planLine({ ...noStatus, stopIndex: 1 })).toEqual([at, b]);
   });
 });
+
+describe("the Archived chip and the period", () => {
+  const week = loadsWindow("week", TZ, new Date(NOW));
+  const list = [
+    load(),
+    load({ id: "l2", status: "delivered", endedAt: "2026-12-09T15:00:00Z" }),
+    // Delivered a month ago: outside this week.
+    load({ id: "l3", status: "delivered", endedAt: "2026-11-05T15:00:00Z", updatedAt: "2026-11-05T15:00:00Z" }),
+    // Archived long ago: listed under Archived whatever the period.
+    load({ id: "l4", status: "delivered", endedAt: "2026-10-01T15:00:00Z", updatedAt: "2026-10-01T15:00:00Z", archivedAt: "2026-10-02T00:00:00Z" })
+  ];
+  it("opening Archived shows every archived load and leaves the other chips' counts as they were", () => {
+    const all = brokerList(list, { filter: "all", q: "", window: week });
+    const archived = brokerList(list, { filter: "archived", q: "", window: week });
+    expect(archived.rows.map((l) => l.id)).toEqual(["l4"]);
+    expect(archived.counts).toEqual(all.counts);
+    expect(all.counts).toMatchObject({ all: 2, done: 1, archived: 1 });
+    expect(all.rows.map((l) => l.id)).toEqual(["l1", "l2"]);
+  });
+});

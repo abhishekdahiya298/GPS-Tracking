@@ -194,6 +194,15 @@ export function visibleChips<T extends { key: string; count?: number }>(chips: r
   return chips.filter((c, i) => i === 0 || c.key === selected || c.count === undefined || c.count > 0);
 }
 
+/**
+ * A chip whose loads are only read once it is opened (Archived): until then its number is not
+ * known, so it shows with no number instead of counting 0 and dropping out of the row
+ * (visibleChips hides a 0). Opened, it shows its real count.
+ */
+export function lazyChip<T extends { key: string; count?: number }>(chips: readonly T[], key: string, selected: string): T[] {
+  return chips.map((c) => (c.key === key && selected !== key ? { ...c, count: undefined } : c));
+}
+
 /** WCAG contrast ratio of two #rrggbb colours (tests prove every tone reads at 4.5:1). */
 export function contrast(a: string, b: string): number {
   const lum = (hex: string) => {

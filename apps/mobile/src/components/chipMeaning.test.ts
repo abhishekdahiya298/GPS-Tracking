@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { contrast, driverMeaning, loadMeaning, MEANINGS, meaningOf, TONES, toneOf, vehicleMeaning, visibleChips, WASHES, type Meaning } from "./chipMeaning";
+import { contrast, driverMeaning, loadMeaning, MEANINGS, meaningOf, TONES, toneOf, vehicleMeaning, visibleChips, WASHES, lazyChip, type Meaning } from "./chipMeaning";
 
 const require_ = createRequire(import.meta.url);
 const glyphs = (set: string) => {
@@ -128,5 +128,20 @@ describe("toneOf / visibleChips", () => {
     ];
     expect(visibleChips(chips).map((c) => c.key)).toEqual(["all", "driving"]);
     expect(visibleChips(chips, "late").map((c) => c.key)).toEqual(["all", "driving", "late"]);
+  });
+});
+
+describe("lazyChip (Archived: read only when opened)", () => {
+  const chips = [{ key: "all", count: 4 }, { key: "late", count: 0 }, { key: "archived", count: 0 }];
+  it("stays in the row with no number until it is opened", () => {
+    const row = visibleChips(lazyChip(chips, "archived", "all"), "all");
+    expect(row.map((c) => c.key)).toEqual(["all", "archived"]);
+    expect(row[1]!.count).toBeUndefined();
+    // Without it, a count of 0 hid the chip, so archived loads could never be opened.
+    expect(visibleChips(chips, "all").map((c) => c.key)).toEqual(["all"]);
+  });
+  it("shows its real count once opened", () => {
+    const opened = lazyChip([{ key: "all", count: 4 }, { key: "archived", count: 3 }], "archived", "archived");
+    expect(opened[1]!.count).toBe(3);
   });
 });
