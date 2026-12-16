@@ -1,5 +1,12 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## iPhone builds: Xcode 27 crash on iOS 18, and Apple's April 2027 SDK rule · 2026-12-17
+
+- **What happened:** builds 3.1.3 (40) and (41) were made on the owner's Mac with Xcode 27.3 (iOS 27.3 SDK). They ran on an iPhone Air (iOS 27.2) and crashed at launch on an iPhone 12 (iOS 18.7.8, 5 crashes). Build 42, same code made in Expo's cloud with Xcode 26.6 (iOS 26.5 SDK), is the one in TestFlight; 40 and 41 are expired.
+- **Until fixed:** make iPhone builds in Expo's cloud ("RIO GPS: A iPhone cloud build + Transporter": cloud build, then Transporter upload, no Expo submit queue). The local Mac build script refuses to run unless `ALLOW_XCODE27=1`.
+- **Deadline:** from April 2027 Apple only accepts apps built with the iOS 27 SDK (Transporter warning 90725). Before then: reproduce the crash on an iOS 18 (and 16/17) simulator with an Xcode 27 build, find the module that breaks (crash log), and fix or update it.
+- **Which iPhones:** the app needs iOS 16.4 or later (Expo SDK 57): iPhone 8 / X and newer. iPhone 7 and older stop at iOS 15 and cannot install it.
+
 ## Driver Today redesign and fuel receipts on broker loads · 2026-12-17 (PR #222; app only, new TestFlight build)
 
 - Driver Today after the owner's "Stop timeline" reference: skyline header, load card with pickup → delivery timeline, Navigate, three tiles (Add BOL / POD, Add fuel receipt, Call dispatch), warm Assigned vehicle card with rows.
