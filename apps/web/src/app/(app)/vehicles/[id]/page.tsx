@@ -7,8 +7,7 @@ import { offlineThresholdSeconds } from "@/lib/env";
 import { getVehicleDetail, vehicleWeek } from "@/lib/fleet-list";
 import { listItems } from "@/lib/maintenance";
 import { vehiclePaperworkOrganizations } from "@/lib/vehicle-documents";
-import { getOrgSettings } from "@/lib/organization";
-import { requireTenantPage } from "@/lib/request-context";
+import { getOrgSettingsOnce, requireTenantPage } from "@/lib/request-context";
 import { VehiclePageView } from "./vehicle-page-view";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq } from "drizzle-orm";
@@ -33,7 +32,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
   if (!detail) notFound();
   const canLocations = contextHasPermission(ctx, "locations.read");
   if (!canLocations) detail.location = null;
-  const org = await getOrgSettings(ctx.organizationId);
+  const org = await getOrgSettingsOnce(ctx.organizationId);
   const [week, drivers, alerts, maintenance] = await Promise.all([
     canLocations ? vehicleWeek(ctx.organizationId, id, org.timeZone) : null,
     assignmentHistory(ctx.organizationId, { vehicleId: id }, 12),

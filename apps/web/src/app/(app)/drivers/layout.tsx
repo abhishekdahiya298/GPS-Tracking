@@ -3,8 +3,7 @@ import { sql } from "drizzle-orm";
 import type { ReactNode } from "react";
 import { tabGroup } from "@/components/app/nav-config";
 import { PageTabsProvider } from "@/components/app/page-tabs";
-import { getFeatureRules } from "@/lib/entitlements";
-import { getRequestContext } from "@/lib/request-context";
+import { getFeatureRulesOnce, getRequestContext } from "@/lib/request-context";
 
 /**
  * Drivers and Loads share one menu item; their tabs sit under the page header, the same tab bar
@@ -14,7 +13,7 @@ import { getRequestContext } from "@/lib/request-context";
 export default async function GroupLayout({ children }: { children: ReactNode }) {
   const rc = await getRequestContext();
   if (rc.status !== "ok") return <>{children}</>;
-  const group = tabGroup("drivers", rc.ctx, await getFeatureRules());
+  const group = tabGroup("drivers", rc.ctx, await getFeatureRulesOnce());
   const tabs = group.tabs.filter((t) => !("locked" in t && t.locked));
   if (tabs.length < 2) return <PageTabsProvider group={{ ...group, tabs }}>{children}</PageTabsProvider>;
   // One small query for both numbers.

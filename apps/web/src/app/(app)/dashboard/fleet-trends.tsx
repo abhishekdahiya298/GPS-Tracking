@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { CHART_RANGES, getFleetCharts, type ChartRange } from "@/lib/daily-stats";
-import { getOrgSettings } from "@/lib/organization";
+import { getOrgSettingsOnce } from "@/lib/request-context";
 
 /** "45 min", "3h 05m", and for fleet-sized totals "4,195 h". */
 const hm = (m: number) => (m < 60 ? `${m} min` : m >= 6000 ? `${Math.round(m / 60).toLocaleString("en-US")} h` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`);
@@ -19,7 +19,7 @@ const hm = (m: number) => (m < 60 ? `${m} min` : m >= 6000 ? `${Math.round(m / 6
  * organization's time zone so everyone in the company sees the same days.
  */
 export async function FleetTrends({ organizationId, u, canSeeAlerts, now, days = 30 }: { organizationId: string; u: Units; canSeeAlerts: boolean; now: Date; days?: ChartRange }) {
-  const org = await getOrgSettings(organizationId);
+  const org = await getOrgSettingsOnce(organizationId);
   const c = await getFleetCharts(organizationId, org.timeZone, now, days);
   // Honest about history: say so when the chosen range reaches back before the first recorded day.
   const shortHistory = c.firstDay !== null && c.mileage[0] !== undefined && c.firstDay > c.mileage[0].day;

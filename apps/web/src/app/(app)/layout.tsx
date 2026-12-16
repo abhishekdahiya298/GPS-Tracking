@@ -5,11 +5,9 @@ import { AppShell } from "@/components/app/app-shell";
 import { buildNav } from "@/components/app/nav-config";
 import { PlatformFrame } from "@/components/app/platform-frame";
 import { PlanProvider } from "@/components/app/plan/plan-ui";
-import { getFeatureRules, planAccessFor } from "@/lib/entitlements";
 import { listMyOrganizations } from "@/lib/my-organizations";
-import { getOrgSettings } from "@/lib/organization";
 import { orgMapAccess } from "@/lib/org-map-settings";
-import { getRequestContext, getUnacknowledgedAlertCount } from "@/lib/request-context";
+import { getFeatureRulesOnce, getOrgSettingsOnce, getPlanAccessOnce, getRequestContext, getUnacknowledgedAlertCount } from "@/lib/request-context";
 
 const ROLE_LABEL: Record<string, string> = { ORG_ADMIN: "Org admin", FLEET_MANAGER: "Fleet manager", DISPATCHER: "Dispatcher", VIEWER: "Viewer" };
 
@@ -35,9 +33,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const [unack, mine, org, plan, rules, maps] = await Promise.all([
     canSeeAlerts ? getUnacknowledgedAlertCount(ctx.organizationId) : 0,
     user.isSuperAdmin ? [] : listMyOrganizations(user.userId),
-    getOrgSettings(ctx.organizationId),
-    planAccessFor(ctx.organizationId),
-    getFeatureRules(),
+    getOrgSettingsOnce(ctx.organizationId),
+    getPlanAccessOnce(ctx.organizationId),
+    getFeatureRulesOnce(),
     orgMapAccess(ctx.organizationId)
   ]);
   const viewingAs = ctx.isSuperAdmin && ctx.role === null;
