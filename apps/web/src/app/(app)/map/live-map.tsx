@@ -750,6 +750,7 @@ export function LiveMap({
   const untrackedInScope = useMemo(() => (groupSet ? untracked.filter((v) => groupSet.has(v.id)) : untracked), [untracked, groupSet]);
   const countLine = fleetCountLine(counts.all, untrackedInScope.length);
   const [trackerFor, setTrackerFor] = useState<UntrackedVehicle | null>(null);
+  const fleetTotal = counts.all + untrackedInScope.length;
   // Power cut gets its own chip only when a truck has it, so the usual five still fit.
   const chipStates = MAP_STATES.filter((f) => f !== "power_cut" || counts.power_cut > 0 || filter === "power_cut");
   const q = search.trim().toLowerCase();
@@ -757,6 +758,7 @@ export function LiveMap({
     () => scoped.filter((r) => (filter === "all" || stateBucket(r.state) === filter) && (!q || r.name.toLowerCase().includes(q) || (r.d.vehicle?.licensePlate ?? "").toLowerCase().includes(q) || (r.d.vehicle ? (drivers[r.d.vehicle.id]?.name ?? "") : "").toLowerCase().includes(q) || (r.d.vehicle ? (vehicleInfo[r.d.vehicle.id]?.vin ?? "") : "").toLowerCase().includes(q))),
     [scoped, filter, q, drivers, vehicleInfo]
   );
+  const shownTotal = rows.length + noTracker.length;
 
   // Keep the map filter in step with the list.
   useEffect(() => {
@@ -974,8 +976,9 @@ export function LiveMap({
     <>
       <div className="flex items-center gap-2 px-3 pb-2 pt-3">
         <h1 className="m-0 text-base font-extrabold tracking-tight text-primary">Live map</h1>
-        <span className="text-xs text-muted-foreground">
-          {mode === "drivers" ? "Driver phones" : <>{rows.length === counts.all ? `${counts.all}` : `${rows.length} of ${counts.all}`} vehicle{counts.all === 1 ? "" : "s"}</> }
+        {/* Every vehicle of the company counts here, with how many have no tracker; the status chips count tracked ones. */}
+        <span className="min-w-0 truncate text-xs text-muted-foreground" data-fleet-count title={countLine ?? undefined}>
+          {mode === "drivers" ? "Driver phones" : shownTotal === fleetTotal ? (countLine ?? `${fleetTotal} vehicle${fleetTotal === 1 ? "" : "s"}`) : `${shownTotal} of ${fleetTotal} vehicle${fleetTotal === 1 ? "" : "s"}`}
         </span>
         <span role="status" className={cn("ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-2xs font-semibold", conn === "live" ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
           {conn === "live" ? <span aria-hidden="true" className="live-ping inline-block size-1.5 rounded-full bg-current" /> : <Radio className="size-3" aria-hidden="true" />} {connLabel}
@@ -1087,11 +1090,6 @@ export function LiveMap({
                 );
               })}
             </div>
-            {countLine && (
-              <p className="m-0 text-2xs text-muted-foreground" data-fleet-count>
-                {countLine}
-              </p>
-            )}
             {groups.length > 0 && (
               <div className="flex items-center gap-1">
                 {groups.length > 4 ? (

@@ -174,7 +174,8 @@ export function LoadMap({ pickup, delivery, middle = NO_STOPS, trail = [], posit
 
   return (
     <div className={cn("relative h-full min-h-[280px] w-full overflow-hidden rounded-xl", className)}>
-      <div ref={div} className="absolute inset-0" />
+      {/* The map library sets position: relative on its container; keep it filling the box. */}
+      <div ref={div} className="!absolute inset-0" />
       {far && position && (
         <div role="status" className="absolute inset-x-2 bottom-8 z-[1] flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-warning/40 bg-background/95 px-3 py-2 text-xs shadow-card sm:left-2 sm:right-auto sm:max-w-[min(30rem,calc(100%-1rem))]">
           <span className="min-w-0 flex-1 basis-48 font-medium text-foreground">{farFromRouteNote({ distanceM: far.distanceM, near, unit: unit ?? companyUnit })}</span>
