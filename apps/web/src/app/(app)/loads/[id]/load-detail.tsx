@@ -1,89 +1,51 @@
 "use client";
-import { ink } from "@/lib/ink";
-import { stopTime, etaStop, viewerTime } from "@rio-gps/core/stop-time";
-import { StopWhen } from "@/components/app/stop-when";
-import { stopAtIndex } from "@rio-gps/core/appointments";
-import type { TimeFormat } from "@rio-gps/core/timezones";
-import { CancelLoadDialog } from "../load-popups";
-import { NewLoadDialog } from "../new-load-dialog";
-import { formatLoadDistance, isLoadEnded } from "@rio-gps/core/loads";
-import { Milestone, AlertTriangle, Archive, ArchiveRestore, CalendarClock, CheckCircle2, Clock, Hash, Link2, MapPin, MoreHorizontal, Pencil, Phone, Route, Send, Share2, Trash2, XCircle } from "lucide-react";
-import { LOAD_MANUAL_STAGE_LABEL, manualStagesFor, type LoadManualStage } from "@rio-gps/core/loads";
-import { EndedLoadDialog } from "./ended-load-dialog";
+import { isLoadEnded } from "@rio-gps/core/loads";
+import { AlertTriangle, Archive, ArchiveRestore, ArrowRight, Copy, Link2, MoreHorizontal, PackageCheck, PauseCircle, Pencil, Send, Share2, Trash2, Users, XCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { LoadMap } from "@/components/app/load-map";
-import { RelativeTime } from "@/components/app/local-time";
-import { PageHeader } from "@/components/app/page-header";
+import { LoadStatusPill } from "@/components/app/load-status-pill";
+import { Breadcrumbs } from "@/components/app/page-header";
+import { AppointmentBadge } from "@/components/app/stop-when";
 import { useTime } from "@/components/app/time-context";
-import { useUnits } from "@/components/app/units-context";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/cn";
-import { PaperworkPanel } from "./paperwork-panel";
-import { TruckRoutePanel } from "./truck-route-panel";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
-import { fmtDistanceM, loadEventText, shortPlace } from "@/lib/load-meta";
-import type { DriverShare, LoadDetailDto, LoadStopDto } from "@/lib/loads";
+import { cn } from "@/lib/cn";
+import { isLoadLate, shortPlace } from "@/lib/load-meta";
+import type { DriverShare, LoadDetailDto } from "@/lib/loads";
 import type { SmsResult } from "@/lib/sms";
 import { CopyLink, ShareDriverLink, SmsOutcome } from "../load-form";
-import { LoadStatusCell } from "../loads-view";
+import { CancelLoadDialog, ChangeDriverDialog } from "../load-popups";
+import { fmtMinutes } from "../loads-view";
+import { NewLoadDialog } from "../new-load-dialog";
+import { EndedLoadDialog } from "./ended-load-dialog";
+import { LoadInvoiceSlot } from "./load-invoice-slot";
+import { LoadDetailsCard, LoadDriverCard, LoadStopsCard, LoadSummaryStrip, LoadTimelineCard, StopKindTag } from "./load-sections";
+import { PaperworkPanel } from "./paperwork-panel";
+import { TruckRoutePanel } from "./truck-route-panel";
 
 const REFRESH_MS = 20_000;
-type DetailTab = "overview" | "paperwork" | "timeline";
-
-function StopCard({ title, color, stop, arrivedAt, departedAt, number, numberLabel = "Pickup #" }: { title: string; color: string; stop: LoadStopDto; arrivedAt?: string; departedAt?: string; /** Pickup number for this stop. */ number?: string | null; numberLabel?: string }) {
-  const t = useTime();
-  const name = shortPlace(stop.name, stop.address);
-  // The stop's own zone always; the viewer's clock only as a small second line (2026-12-10).
-  const yours = stop.appointmentAt ? viewerTime(stop, stop.appointmentAt, t.timeZone, t.timeFormat) : null;
-  const when = [number ? `${numberLabel} ${number}` : null, stop.appointmentAt ? `Appt ${stopTime(stop, stop.appointmentAt, t.timeFormat)}` : "No appointment", arrivedAt ? `Arrived ${stopTime(stop, arrivedAt, t.timeFormat, true)}` : null, departedAt ? `Left ${stopTime(stop, departedAt, t.timeFormat, true)}` : null].filter(Boolean).join(" · ");
-  return (
-    <div className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-2 leading-snug">
-      <span aria-hidden="true" className="mt-1 size-3 rounded-full border-[3px] bg-background" style={{ borderColor: color }} />
-      <div className="min-w-0">
-        <span className="text-2xs font-bold uppercase tracking-wide" style={{ color: ink(color) }}>
-          {title}
-        </span>
-        <p className="m-0 truncate text-ui font-semibold" title={stop.address}>
-          {name}
-        </p>
-        {name !== stop.address && (
-          <p className="m-0 truncate text-[12px] text-muted-foreground" title={stop.address}>
-            {stop.address}
-          </p>
-        )}
-        <p className={cn("m-0 truncate text-[12px] tabular-nums", arrivedAt ? "text-success" : "text-foreground/80")} suppressHydrationWarning>{when}</p>
-        {yours && !arrivedAt && <p className="m-0 truncate text-2xs text-muted-foreground" suppressHydrationWarning>{`Appt ${yours}`}</p>}
-      </div>
-    </div>
-  );
-}
-
-/** Arrived / left / delivered: in that stop's own zone ("Today · 10:42 AM EST"); null for other events. */
-function eventWhen(load: LoadDetailDto, e: LoadDetailDto["events"][number], format: TimeFormat): string | null {
-  const m = /^(arrived|departed)_(pickup|delivery)$|^delivered$/.exec(e.type);
-  if (!m) return null;
-  const extra = load.intermediateStops.length;
-  const index = typeof e.stopIndex === "number" ? e.stopIndex : m[2] === "pickup" ? 0 : extra + 1;
-  const stop = stopAtIndex(load, e.type === "delivered" ? extra + 1 : index)?.stop ?? (m[2] === "pickup" ? load.pickup : load.delivery);
-  return stopTime(stop, e.at, format);
-}
 
 type LinkDialog = { kind: "driver"; link: string; sms: SmsResult | null; share: DriverShare } | { kind: "shipper"; link: string } | null;
 
-export function LoadDetail({ initial, canWrite, truckRouting = false }: { initial: LoadDetailDto; canWrite: boolean; /** Truck-safe routes are on for this company. */ truckRouting?: boolean }) {
+/**
+ * One load on one page (A03). Top to bottom: the header (load number, the status as a control,
+ * late or on time, route, actions), a summary strip, the map beside the stops and the driver, then
+ * full-width Paperwork, and the Timeline beside Details (with the Invoice slot under Details).
+ */
+export function LoadDetail({ initial, canWrite, truckRouting = false, ownDrivers = false }: { initial: LoadDetailDto; canWrite: boolean; /** Truck-safe routes are on for this company. */ truckRouting?: boolean; /** A carrier whose own drivers haul its loads: "Change driver" is offered. */ ownDrivers?: boolean }) {
   const t = useTime();
-  const u = useUnits();
   const [load, setLoad] = useState(initial);
   const [confirm, setConfirm] = useState<"delivered" | "cancel" | "delete" | "driver-link" | null>(null);
   const [editingEnded, setEditingEnded] = useState(false);
   const [dialog, setDialog] = useState<LinkDialog>(null);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<DetailTab>("overview");
+  const [changingDriver, setChangingDriver] = useState(false);
   const [editing, setEditing] = useState(false);
   const [shipperBusy, setShipperBusy] = useState(false);
   const [routeLine, setRouteLine] = useState<[number, number][] | null>(null);
@@ -105,21 +67,10 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
     return () => clearInterval(timer);
   }, [ended, refresh]);
 
-  const firstAt = (type: string, index: number) => load.events.find((e) => e.type === type && (e.stopIndex == null || e.stopIndex === index))?.at;
-
   async function outcome(action: "delivered" | "cancel") {
     try {
       setLoad(await api<LoadDetailDto>(`/api/loads/${load.id}/status`, { method: "POST", json: { action } }));
       toast.success(action === "delivered" ? "Marked delivered. Tracking has stopped." : "Load cancelled. Tracking has stopped.");
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
-  }
-
-  async function setStage(stage: LoadManualStage) {
-    try {
-      setLoad(await api<LoadDetailDto>(`/api/loads/${load.id}/status`, { method: "POST", json: { action: "stage", stage } }));
-      toast.success(`Status set to ${LOAD_MANUAL_STAGE_LABEL[stage]}. Tracking carries on from here.`);
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -172,217 +123,204 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
     }
   }
 
-  const actions = canWrite && (
-    <>
-      {!ended && (
-        <Button onClick={() => setEditing(true)}>
-          <Pencil aria-hidden="true" /> Edit load
-        </Button>
-      )}
-      {/* A finished load: its details can still be corrected; the trip stays as it happened. */}
-      {ended && (
-        <Button variant="secondary" onClick={() => setEditingEnded(true)}>
-          <Pencil aria-hidden="true" /> Edit details
-        </Button>
-      )}
-      {!ended && load.trackingMode === "phone" && (
-        <Button variant="secondary" onClick={() => setConfirm("driver-link")} >
-          <Send aria-hidden="true" /> Send to driver
-        </Button>
-      )}
-      {load.status !== "cancelled" && load.status !== "declined" && (
-        <Button variant="secondary" onClick={() => void shipperLink()} loading={shipperBusy}>
-          <Share2 aria-hidden="true" /> Shipper link
-        </Button>
-      )}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="secondary" size="icon" aria-label="More actions">
-            <MoreHorizontal aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          {!ended && (
-            <>
-              {/* When the tracker or phone missed a stop: the dispatcher says where the load really is. */}
-              {manualStagesFor(load.status).map((stage) => (
-                <DropdownMenuItem key={stage} onSelect={() => void setStage(stage)}>
-                  <Milestone className="size-4" aria-hidden="true" /> Set status: {LOAD_MANUAL_STAGE_LABEL[stage]}
-                </DropdownMenuItem>
-              ))}
-              {manualStagesFor(load.status).length > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuItem onSelect={() => setConfirm("delivered")}>
-                <CheckCircle2 className="size-4" aria-hidden="true" /> Mark delivered
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setConfirm("cancel")}>
-                <XCircle className="size-4" aria-hidden="true" /> Cancel load
-              </DropdownMenuItem>
-            </>
-          )}
-          {load.hasShipperLink && (
-            <DropdownMenuItem onSelect={() => void revokeShipper()}>
-              <Link2 className="size-4" aria-hidden="true" /> Turn off shipper link
-            </DropdownMenuItem>
-          )}
-          {ended && (
-            <DropdownMenuItem onSelect={() => void archive(!load.archivedAt)}>
-              {load.archivedAt ? <ArchiveRestore className="size-4" aria-hidden="true" /> : <Archive className="size-4" aria-hidden="true" />} {load.archivedAt ? "Bring back to the list" : "Archive"}
-            </DropdownMenuItem>
-          )}
-          {/* Only a load that never started can be removed for good; one that ran is archived (it stays in the plan's count). */}
-          {load.canDelete !== false && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem destructive onSelect={() => setConfirm("delete")}>
-                <Trash2 className="size-4" aria-hidden="true" /> Delete load
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
-  );
+  const canChangeDriver = canWrite && ownDrivers && !ended;
+  const late = isLoadLate(load) && load.status !== "at_pickup" && load.status !== "at_delivery";
+  const pw = load.paperwork;
 
   // Company clock, named: "Dec 10, 6:52 AM PST" (never an unlabelled time).
   const sent = load.inviteSentAt ? `Sent to their app ${t.dateTime(load.inviteSentAt)} ${t.abbr(load.inviteSentAt)}.` : null;
   const notice = load.startsLater
     ? { tone: "info" as const, title: "Starts later.", text: `${load.driverName?.split(" ")[0] ?? "The driver"} is on another load now; tracking starts when this one is next. ${sent ?? ""}`.trim() }
     : load.status === "invited"
-    ? { tone: "info" as const, title: "Waiting for the driver to accept.", text: sent ?? "If they don't have the app yet, send them the app link." }
-    : load.sharingStopped
-      ? { tone: "warning" as const, title: "The driver paused location sharing.", text: "Call them; tracking continues when they tap Resume." }
+      ? { tone: "info" as const, title: "Waiting for the driver to accept.", text: sent ?? "If they don't have the app yet, send them the app link." }
+      : load.sharingStopped
+        ? { tone: "warning" as const, title: "The driver paused location sharing.", text: "Call them; tracking continues when they tap Resume." }
         : null;
+
+  const sections = [
+    ["stops", "Stops"],
+    ["driver", "Driver & carrier"],
+    ["paperwork", pw && pw.requiredCount > 0 ? `Paperwork · ${pw.requiredDone}/${pw.requiredCount}` : "Paperwork"],
+    ["timeline", `Timeline · ${load.events.length}`],
+    ["details", "Details"]
+  ] as const;
 
   return (
     <>
-      <PageHeader
-        title={`Load ${load.reference}`}
-        description={`${shortPlace(load.pickup.name, load.pickup.address)} → ${shortPlace(load.delivery.name, load.delivery.address)}`}
-        breadcrumbs={[{ label: "Loads", href: "/loads" }, { label: load.reference }]}
-        actions={actions}
-      />
+      {/* Header: what load, where it stands (the status is the control), and the main actions. */}
+      <header className="mb-4 flex flex-wrap items-start gap-x-3 gap-y-3">
+        <div className="min-w-0 flex-1 basis-0">
+          <Breadcrumbs items={[{ label: "Loads", href: "/loads" }, { label: load.reference }]} />
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 className="m-0 min-w-0 text-2xl font-bold leading-8 tracking-tight text-navy [overflow-wrap:anywhere] dark:text-foreground">Load {load.reference}</h1>
+            <LoadStatusPill load={load} canWrite={canWrite} size="lg" onChanged={() => void refresh()} />
+            {late && <Badge tone="danger">Late</Badge>}
+            {!late && !ended && load.eta && load.eta.lateByMinutes !== null && <Badge tone="success">On time</Badge>}
+            {load.status === "delivered" && load.delivered && <Badge tone={load.delivered.late ? "danger" : "success"}>{load.delivered.late ? `${fmtMinutes(load.delivered.lateByMinutes)} late` : "On time"}</Badge>}
+          </div>
+          <p className="m-0 mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <StopKindTag kind="pickup" />
+              <b className="min-w-0 font-semibold [overflow-wrap:anywhere]">{shortPlace(load.pickup.name, load.pickup.address)}</b>
+            </span>
+            <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-label="to" />
+            {load.intermediateStops.length > 0 && (
+              <>
+                <span className="rounded-full bg-muted px-2 py-px text-xs font-semibold text-muted-foreground">
+                  {load.intermediateStops.length} more stop{load.intermediateStops.length === 1 ? "" : "s"}
+                </span>
+                <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-label="to" />
+              </>
+            )}
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <StopKindTag kind="delivery" />
+              <b className="min-w-0 font-semibold [overflow-wrap:anywhere]">{shortPlace(load.delivery.name, load.delivery.address)}</b>
+            </span>
+            {load.customerName && <span className="text-muted-foreground">· for {load.customerName}</span>}
+          </p>
+          {/* What needs attention right now, in words. */}
+          {(late || load.sharingStopped || load.stale) && !ended && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <AppointmentBadge load={load} />
+              {load.sharingStopped && (
+                <Badge tone="warning">
+                  <PauseCircle className="size-3" aria-hidden="true" /> Driver paused
+                </Badge>
+              )}
+              {load.stale && (
+                <Badge tone="warning">
+                  <AlertTriangle className="size-3" aria-hidden="true" /> No recent location
+                </Badge>
+              )}
+            </div>
+          )}
+        </div>
 
-      {/* One screen (no page scroll on a laptop): the map on the left, everything else in tabs on the right. */}
-      <div className="grid gap-4 lg:h-[calc(100dvh-176px)] lg:min-h-[500px] lg:grid-cols-[minmax(0,1fr)_380px]">
-        <Card className="h-[360px] overflow-hidden p-0 lg:h-full">
+        {canWrite && (
+          <>
+            {/* Phones: the buttons sit in one tidy row under the title; ⋯ stays beside the title. */}
+            <div className="order-3 grid w-full auto-cols-fr grid-flow-col gap-2 sm:order-2 sm:flex sm:w-auto sm:shrink-0 sm:items-center sm:pt-5">
+              {!ended && (
+                <Button onClick={() => setEditing(true)} className="px-3 sm:px-4">
+                  <Pencil aria-hidden="true" /> Edit load
+                </Button>
+              )}
+              {/* A finished load: its details can still be corrected; the trip stays as it happened. */}
+              {ended && (
+                <Button variant="secondary" onClick={() => setEditingEnded(true)} className="px-3 sm:px-4">
+                  <Pencil aria-hidden="true" /> Edit details
+                </Button>
+              )}
+              {!ended && load.trackingMode === "phone" && (
+                <Button variant="secondary" onClick={() => setConfirm("driver-link")} className="px-3 sm:px-4">
+                  <Send aria-hidden="true" /> Send to driver
+                </Button>
+              )}
+              {load.status !== "cancelled" && load.status !== "declined" && (
+                <Button variant="secondary" onClick={() => void shipperLink()} loading={shipperBusy} className="px-3 sm:px-4">
+                  <Share2 aria-hidden="true" /> Shipper link
+                </Button>
+              )}
+            </div>
+            <div className="order-2 shrink-0 pt-5 sm:order-3">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="secondary" size="icon" aria-label="More actions">
+                    <MoreHorizontal aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-[230px]">
+                  {canChangeDriver && (
+                    <DropdownMenuItem onSelect={() => setChangingDriver(true)}>
+                      <Users aria-hidden="true" /> Change driver
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(load.reference).then(() => toast.success("Load number copied."))}>
+                    <Copy aria-hidden="true" /> Copy load number
+                  </DropdownMenuItem>
+                  {!ended && (
+                    <>
+                      <DropdownMenuSeparator />
+                      {/* The stage itself is set from the status pill beside the title. */}
+                      <DropdownMenuItem onSelect={() => setConfirm("delivered")}>
+                        <PackageCheck aria-hidden="true" /> Mark as delivered
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setConfirm("cancel")}>
+                        <XCircle aria-hidden="true" /> Cancel load
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {load.hasShipperLink && (
+                    <DropdownMenuItem onSelect={() => void revokeShipper()}>
+                      <Link2 aria-hidden="true" /> Turn off shipper link
+                    </DropdownMenuItem>
+                  )}
+                  {ended && (
+                    <DropdownMenuItem onSelect={() => void archive(!load.archivedAt)}>
+                      {load.archivedAt ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />} {load.archivedAt ? "Bring back to the list" : "Archive"}
+                    </DropdownMenuItem>
+                  )}
+                  {/* Only a load that never started can be removed for good; one that ran is archived (it stays in the plan's count). */}
+                  {load.canDelete !== false && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem destructive onSelect={() => setConfirm("delete")}>
+                        <Trash2 aria-hidden="true" /> Delete load
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </>
+        )}
+      </header>
+
+      {notice && (
+        <p role="status" className={cn("m-0 mb-4 flex items-start gap-2.5 rounded-xl px-4 py-3 text-sm leading-snug", notice.tone === "info" ? "bg-info-soft text-info" : "bg-warning-soft text-warning")}>
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>
+            <b className="font-semibold">{notice.title}</b> <span className="text-foreground/80">{notice.text}</span>
+          </span>
+        </p>
+      )}
+
+      <LoadSummaryStrip load={load} />
+
+      <nav aria-label="Sections of this load" className="mb-4 flex gap-1.5 overflow-x-auto pb-0.5">
+        {sections.map(([id, label]) => (
+          <a key={id} href={`#${id}`} className="inline-flex h-8 shrink-0 items-center rounded-full border border-border bg-background px-3 text-ui font-semibold text-foreground no-underline shadow-card hover:bg-muted">
+            {label}
+          </a>
+        ))}
+      </nav>
+
+      {/* Where it is: the map with the stops beside it (under it on a narrow screen). */}
+      <div className="mb-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] 2xl:grid-cols-[minmax(0,1fr)_440px]">
+        <Card className="h-[340px] overflow-hidden p-0 sm:h-[420px] lg:sticky lg:top-4 lg:h-[min(640px,calc(100dvh-120px))] lg:min-h-[440px]">
           <LoadMap middle={load.intermediateStops} pickup={load.pickup} delivery={load.delivery} trail={load.trail} position={ended ? null : load.lastPosition} label={`Map of load ${load.reference}`} className="rounded-none" route={routeLine} />
         </Card>
-
-        <Card className="flex min-h-0 flex-col overflow-hidden p-0">
-          <div role="tablist" aria-label="Load details" className="flex shrink-0 gap-0.5 border-b border-border px-2 pt-2">
-            {(
-              [
-                ["overview", "Overview"],
-                ["paperwork", "Paperwork"],
-                ["timeline", `Timeline · ${load.events.length}`]
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                role="tab"
-                aria-selected={tab === k}
-                onClick={() => setTab(k)}
-                className={cn("relative h-9 cursor-pointer rounded-t-lg border-0 bg-transparent px-3 text-sm font-semibold", tab === k ? "text-navy dark:text-foreground" : "text-muted-foreground hover:text-foreground")}
-              >
-                {label}
-                {tab === k && <span aria-hidden="true" className="absolute inset-x-2 -bottom-px h-[3px] rounded-t bg-navy-2 dark:bg-primary" />}
-              </button>
-            ))}
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {tab === "overview" && (
-              <div className="grid gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <LoadStatusCell load={load} />
-                </div>
-                {notice && (
-                  <p role="status" title={notice.text} className={cn("m-0 flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-ui leading-snug", notice.tone === "info" ? "bg-info-soft text-info" : "bg-warning-soft text-warning")}>
-                    <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-                    <span>
-                      <b className="font-semibold">{notice.title}</b> <span className="text-foreground/75">{notice.text}</span>
-                    </span>
-                  </p>
-                )}
-                <dl className="m-0 grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      ["Remaining", load.eta ? fmtDistanceM(load.eta.distanceM, u.system === "imperial") : ended ? (load.status === "delivered" ? "Delivered" : load.status === "cancelled" ? "Cancelled" : "Ended") : load.lastPosition ? "No fresh ping" : "—", Route],
-                      [load.eta?.target === "pickup" ? "ETA to pickup" : "ETA", load.eta ? stopTime(etaStop(load), load.eta.at, t.timeFormat, true) : "—", Clock],
-                      ["Deliver by", load.delivery.appointmentAt ? <StopWhen key="dw" place={load.delivery} at={load.delivery.appointmentAt} /> : "No appointment", CalendarClock],
-                      ["Last location", load.lastPosition ? <RelativeTime key="rt" iso={load.lastPosition.at} /> : "None yet", MapPin],
-                      ["Distance", formatLoadDistance(load.distance, u.system) ?? "—", Route],
-                      ["Pickup #", load.pickupNumber ?? "—", Hash]
-                    ] as const
-                  ).map(([label, value, Icon]) => (
-                    <div key={label} className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-1.5" title={label.startsWith("ETA") && load.eta ? "An estimate from distance and average truck speed." : undefined}>
-                      <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                      <span className="min-w-0">
-                        {/* Wraps instead of cutting off ("Dec 12, 4:22 PM EST" in a half-width tile at 1366). */}
-                        <dd className={cn("m-0 text-ui font-semibold leading-tight tabular-nums [overflow-wrap:anywhere]", label.startsWith("ETA") && load.eta?.late && "text-danger")}>
-                          {value}
-                        </dd>
-                        <dt className="truncate text-2xs text-muted-foreground">{label}</dt>
-                      </span>
-                    </div>
-                  ))}
-                </dl>
-                <div className="grid gap-2.5 rounded-xl border border-border p-2.5">
-                  <StopCard title={load.intermediateStops.length ? "1 · Pickup" : "Pickup"} number={load.pickupNumber} color="#0e7c66" stop={load.pickup} arrivedAt={firstAt("arrived_pickup", 0)} departedAt={firstAt("departed_pickup", 0)} />
-                  {load.intermediateStops.map((s, i) => (
-                    <StopCard key={i} title={`${i + 2} · ${s.kind === "pickup" ? "Pickup" : "Delivery"}${load.stopIndex === i + 1 && !ended ? " · Current" : ""}`}
-                      color={s.kind === "pickup" ? "#0e7c66" : "#d81e2c"} stop={s} number={s.number} numberLabel={s.kind === "pickup" ? "Pickup #" : "Delivery #"}
-                      arrivedAt={firstAt("arrived_" + s.kind, i + 1)} departedAt={firstAt("departed_" + s.kind, i + 1)} />
-                  ))}
-                  <StopCard title="Final delivery" color="#d81e2c" stop={load.delivery} number={load.deliveryNumber} numberLabel="Delivery #" arrivedAt={firstAt("arrived_delivery", load.intermediateStops.length + 1)} departedAt={firstAt("departed_delivery", load.intermediateStops.length + 1)} />
-                </div>
-                {truckRouting && !load.intermediateStops.length && <TruckRoutePanel loadId={load.id} canWrite={canWrite} ended={ended} onRoute={setRouteLine} />}
-                <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-muted/50 px-2.5 py-2 text-ui">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#c2410c,#9a3412)] text-2xs font-bold text-white" aria-hidden="true">
-                    {(load.driverName ?? "D")
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((w) => w[0]?.toUpperCase())
-                      .join("")}
-                  </span>
-                  <span className="min-w-0 flex-1 leading-tight">
-                    <b className="block truncate text-ui">{load.driverName ?? "Driver"}</b>
-                    <span className="block truncate text-muted-foreground">{[load.vehicle ? `${load.vehicle.name} tracker` : load.trackingMode === "phone" ? "Driver's phone" : null, load.carrierName, load.customerName ? `For ${load.customerName}` : null].filter(Boolean).join(" · ")}</span>
-                  </span>
-                  {load.driverPhone && (
-                    <a href={`tel:${load.driverPhone}`} aria-label={`Call ${load.driverPhone}`} title={load.driverPhone} className="grid size-8 shrink-0 place-items-center rounded-lg bg-background text-primary ring-1 ring-inset ring-border hover:bg-primary-soft">
-                      <Phone className="size-4" aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-                {/* Delivered: in the delivery's own zone, like "Arrived …" above; otherwise the company clock, named (bugs-matrix W-4). */}
-                {load.endedAt && <p className="m-0 text-xs text-muted-foreground" suppressHydrationWarning>Ended {load.status === "delivered" ? stopTime(load.delivery, load.endedAt, t.timeFormat) : `${t.dateTime(load.endedAt)} ${t.abbr(load.endedAt)}`}</p>}
-                {load.status === "cancelled" && load.cancelReason && <p className="m-0 rounded-lg bg-muted px-2.5 py-1.5 text-ui">Cancelled: {load.cancelReason}</p>}
-                {load.notes && (
-                  <p className="m-0 line-clamp-3 whitespace-pre-wrap text-ui text-muted-foreground" title={load.notes}>
-                    Note: {load.notes}
-                  </p>
-                )}
-              </div>
-            )}
-            {tab === "paperwork" && <PaperworkPanel loadId={load.id} reference={load.reference} canWrite={canWrite} compact />}
-            {tab === "timeline" && (
-              <ol className="m-0 grid list-none gap-3 p-0">
-                {[...load.events].reverse().map((e, i) => (
-                  <li key={`${e.type}-${e.at}-${i}`} className="grid gap-0.5 border-l-2 border-border pl-3 text-sm">
-                    <span className="font-medium">
-                      {loadEventText(e).label}
-                      {e.actorName && <span className="font-normal text-muted-foreground"> · {e.actorName}</span>}
-                      {loadEventText(e).setBy && <span className="font-normal text-muted-foreground"> · {loadEventText(e).setBy}</span>}
-                    </span>
-                    <span className="text-xs tabular-nums text-muted-foreground" suppressHydrationWarning>{eventWhen(load, e, t.timeFormat) ?? `${t.dateTime(e.at)} ${t.abbr(e.at)}`}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
-        </Card>
+        <div className="grid min-w-0 gap-4">
+          <LoadStopsCard load={load} />
+          {truckRouting && !load.intermediateStops.length && <TruckRoutePanel loadId={load.id} canWrite={canWrite} ended={ended} onRoute={setRouteLine} />}
+          <LoadDriverCard load={load} onChangeDriver={canChangeDriver ? () => setChangingDriver(true) : undefined} />
+        </div>
       </div>
+
+      <section id="paperwork" aria-label="Paperwork" className="mb-4 scroll-mt-4">
+        <PaperworkPanel loadId={load.id} reference={load.reference} canWrite={canWrite} />
+      </section>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] 2xl:grid-cols-[minmax(0,1fr)_440px]">
+        <LoadTimelineCard load={load} />
+        <div className="grid min-w-0 gap-4">
+          <LoadDetailsCard load={load} />
+          {/* INVOICE SLOT: the load's Invoice card goes here (load-invoice-slot.tsx; renders nothing for now). */}
+          <LoadInvoiceSlot load={load} canWrite={canWrite} />
+        </div>
+      </div>
+
+      {changingDriver && <ChangeDriverDialog load={load} onClose={() => setChangingDriver(false)} onDone={() => void refresh()} />}
 
       {editing && (
         <NewLoadDialog
