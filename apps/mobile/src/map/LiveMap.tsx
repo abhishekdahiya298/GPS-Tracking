@@ -412,7 +412,7 @@ export default function LiveMap() {
   const address = useAddress(mode === "drivers" ? driver?.where?.latitude : selected?.location?.latitude, mode === "drivers" ? driver?.where?.longitude : selected?.location?.longitude, mode === "drivers" ? driverSt?.key === "driving" : selectedState === "moving");
   // After the address: "Updated just now", "Here since 7:42 AM", "Seen 6 h ago".
   const silentNow = selectedState === "offline" || selectedState === "parked" || selectedState === "never_seen";
-  const placeLine = !selected || !selectedState ? "" : updatedLine(selectedState, timeAgo(silentNow ? selected.lastSeenAt : (selected.location?.recordedAt ?? selected.lastSeenAt), now), still ? fmt.time(still.since) : null);
+  const placeLine = !selected || !selectedState ? "" : updatedLine(selectedState, timeAgo(silentNow ? selected.lastSeenAt : (selected.location?.recordedAt ?? selected.lastSeenAt), now), still ? `${fmt.time(still.since)} ${fmt.abbr(still.since)}` : null);
   const silent =
     selected && (selectedState === "offline" || selectedState === "parked" || selectedState === "never_seen")
       ? {
