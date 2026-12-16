@@ -1,6 +1,7 @@
 "use client";
 import { Segmented } from "@/components/ui/segmented";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
+import { LOAD_MANUAL_STAGE_LABEL, manualStagesFor, type LoadManualStage } from "@rio-gps/core/loads";
 import { appointmentWords } from "@rio-gps/core/appointments";
 /**
  * Drivers → Loads (A09L): every load of your own drivers on one list. One row per load: who
@@ -8,7 +9,7 @@ import { appointmentWords } from "@rio-gps/core/appointments";
  * paperwork. Every action opens as a popup on this screen (quick view, change driver, paperwork,
  * share link, edit, cancel) and closing it leaves the list exactly where it was.
  */
-import { Hourglass, AlarmClock, Archive, CalendarClock, MapPinned, Truck, XCircle, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
+import { Milestone, Hourglass, AlarmClock, Archive, CalendarClock, MapPinned, Truck, XCircle, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
@@ -89,6 +90,15 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
   const [newFor, setNewFor] = useState<NewLoadDriverPick | null>(null);
   const refresh = () => router.refresh();
   /** Archive a finished load (off the lists, under Archived, everything kept) or bring it back. */
+  async function setStage(l: LoadSummaryDto, stage: LoadManualStage) {
+    try {
+      await api(`/api/loads/${l.id}/status`, { method: "POST", json: { action: "stage", stage } });
+      toast.success(`Load ${l.reference} is now ${LOAD_MANUAL_STAGE_LABEL[stage].toLowerCase()}.`);
+      refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
   async function archive(l: LoadSummaryDto, on: boolean) {
     try {
       await api(`/api/loads/${l.id}/status`, { method: "POST", json: { action: on ? "archive" : "restore" } });
@@ -390,6 +400,13 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
                                   <Users aria-hidden="true" /> <MenuText title={noDriver(l) ? "Assign driver" : "Change driver"} sub="Pick another driver or truck" />
                                 </DropdownMenuItem>
                               )}
+                              {/* When the tracker or phone missed a stop: say where the load really is. */}
+                              {canWrite &&
+                                manualStagesFor(l.status).map((stage) => (
+                                  <DropdownMenuItem key={stage} onSelect={() => void setStage(l, stage)}>
+                                    <Milestone aria-hidden="true" /> <MenuText title={`Set status: ${LOAD_MANUAL_STAGE_LABEL[stage]}`} sub="Tracking carries on from here" />
+                                  </DropdownMenuItem>
+                                ))}
                               <DropdownMenuItem onSelect={() => setPopup({ kind: "paperwork", load: l })}>
                                 <FileText aria-hidden="true" /> <MenuText title="Paperwork" sub="See, upload or ask the driver" />
                               </DropdownMenuItem>
