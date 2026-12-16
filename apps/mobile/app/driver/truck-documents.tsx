@@ -1,28 +1,26 @@
+import { Ionicons } from "@expo/vector-icons";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
-import { SectionLabel } from "@/components/kit";
 import { VEHICLE_COMPANY_DOCS_TITLE } from "@rio-gps/core/vehicle-service";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Card, SectionLabel } from "@/components/kit";
+import { Button } from "@/components/ui";
 import { API_BASE_URL } from "@/config";
-import { driverApi } from "@/driver/api";
-import { expiryLabel } from "@/driver/model";
-import { driverStyles as ds } from "@/driver/parts";
+import { attentionPill, expiryPill, sortByUrgency, sortTruckPaperwork, VEHICLE_DOC_LABEL, vehicleDocIcon, type TruckPaperwork } from "@/docs/model";
 import { ServiceRecords } from "@/docs/ServiceRecords";
-import { colors, radius, space } from "@/theme";
+import { driverApi } from "@/driver/api";
+import { driverStyles as ds } from "@/driver/parts";
+import { ToneChip } from "@/loads/parts";
+import { colors, space, themed, type } from "@/theme";
 
-/** Expired red, expiring soon amber, otherwise the normal grey (read at render time: it follows light/dark). */
-const expiryInk = (tone: "good" | "warn" | "bad" | "neutral") => (tone === "bad" ? colors.danger : tone === "warn" ? colors.warning : colors.mutedForeground);
-
-type VehiclePaperwork = {
-  id: string;
-  name: string;
-  company: string;
-  documents: { id: string; category: string; title: string; expiresOn: string | null }[];
-};
-
+/**
+ * Driver app: the paperwork of the truck the driver drives. Add a receipt or invoice first (what a
+ * driver does most), then the company's documents, one clear row each (what it is, whether it is
+ * valid, tap to open), then the receipts, invoices and repairs on file.
+ */
 export default function TruckDocumentsScreen() {
-  const [assignments, setAssignments] = useState<VehiclePaperwork[] | null>(null);
+  const [assignments, setAssignments] = useState<TruckPaperwork[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -34,8 +32,8 @@ export default function TruckDocumentsScreen() {
     setLoading(true);
     setError("");
     try {
-      const { assignments } = await driverApi.get<{ assignments: VehiclePaperwork[] }>("driver-app/vehicle-documents");
-      if (isCurrent()) setAssignments(assignments.sort((a, b) => Number(b.documents.length > 0) - Number(a.documents.length > 0) || a.company.localeCompare(b.company)));
+      const { assignments } = await driverApi.get<{ assignments: TruckPaperwork[] }>("driver-app/vehicle-documents");
+      if (isCurrent()) setAssignments(sortTruckPaperwork(assignments));
     } catch {
       if (isCurrent()) {
         setAssignments(null);
@@ -49,12 +47,12 @@ export default function TruckDocumentsScreen() {
   useFocusEffect(useCallback(() => {
     let current = true;
     setSeen((n) => n + 1);
-    setAssignments(null);
     void refresh(() => current);
     return () => { current = false; };
   }, [refresh]));
 
   async function open(vehicleId: string, docId: string) {
+    if (opening) return;
     setOpening(docId);
     try {
       const filePath = `driver-app/vehicles/${encodeURIComponent(vehicleId)}/documents/${encodeURIComponent(docId)}`;
@@ -66,38 +64,83 @@ export default function TruckDocumentsScreen() {
       setOpening(null);
     }
   }
+  const add = (vehicle: TruckPaperwork) => router.push({ pathname: "/driver/truck-service", params: { id: vehicle.id, name: vehicle.name } });
 
   return (
-    <ScrollView style={ds.screen} contentContainerStyle={[ds.body, { paddingTop: space.lg }]}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void refresh()} />}>
+    <ScrollView style={ds.screen} contentContainerStyle={[ds.body, styles.body]}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => (setSeen((n) => n + 1), void refresh())} tintColor={colors.primary} colors={[colors.primary]} />}>
       <Stack.Screen options={{ title: "Truck documents" }} />
       {error ? <Text accessibilityRole="alert" style={ds.sub}>{error}</Text> : null}
       {!loading && assignments?.length === 0 ? <Text style={ds.sub}>You don’t have a truck assignment with vehicle paperwork yet.</Text> : null}
-      {assignments?.map(vehicle => (
-        <View key={vehicle.id} style={{ gap: space.sm }}>
-          <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: "700" }}>{vehicle.name} · {vehicle.company}</Text>
-          <SectionLabel text={VEHICLE_COMPANY_DOCS_TITLE} />
-          {vehicle.documents.length === 0 && <Text style={ds.sub}>Your company has not added documents for this truck yet.</Text>}
-          {vehicle.documents.map(doc => (
-            <Pressable key={doc.id} accessibilityRole="button" accessibilityLabel={`View ${doc.title}`} disabled={!!opening} onPress={() => void open(vehicle.id, doc.id)}
-              style={{ flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background }}>
-              <View style={{ flex: 1, gap: 3 }}>
-                <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 16 }}>{doc.title}</Text>
-                <Text style={ds.sub}>
-                  {doc.category}
-                  {doc.expiresOn ? (
-                    // Same words and colours as the driver's own documents: Expired, Expires in N days, Valid until.
-                    <Text style={{ color: expiryInk(expiryLabel(doc.expiresOn).tone), fontWeight: expiryLabel(doc.expiresOn).tone === "good" ? "400" : "700" }}> · {expiryLabel(doc.expiresOn).label}</Text>
-                  ) : null}
-                </Text>
-              </View>
-              {opening === doc.id ? <ActivityIndicator color={colors.primary} /> : <Text style={{ color: colors.primary, fontWeight: "700" }}>View</Text>}
-            </Pressable>
-          ))}
-          <Text style={ds.sub}>Registration, insurance and permits are added by your company. Your receipts and invoices go in the next section.</Text>
-          <ServiceRecords side="driver" vehicleId={vehicle.id} canAdd canRemoveAny={false} refreshKey={seen} onAdd={() => router.push({ pathname: "/driver/truck-service", params: { id: vehicle.id, name: vehicle.name } })} />
-        </View>
-      ))}
+      {assignments?.map((vehicle) => {
+        const docs = sortByUrgency(vehicle.documents);
+        const due = attentionPill(docs);
+        return (
+          <View key={vehicle.id} style={styles.truck}>
+            <View>
+              <Text style={styles.name} accessibilityRole="header">{vehicle.name}</Text>
+              <Text style={ds.sub}>{vehicle.company}</Text>
+            </View>
+            <Button title="Add receipt or invoice" icon="receipt-outline" onPress={() => add(vehicle)} />
+
+            <View style={styles.heading}>
+              <SectionLabel text={docs.length ? `${VEHICLE_COMPANY_DOCS_TITLE} · ${docs.length}` : VEHICLE_COMPANY_DOCS_TITLE} />
+              {due ? <ToneChip label={due.label} tone={due.tone} /> : null}
+            </View>
+            {docs.length === 0 ? (
+              <Text style={ds.sub}>Your company has not added documents for this truck yet.</Text>
+            ) : (
+              <Card style={styles.card}>
+                {docs.map((doc, i) => {
+                  const pill = expiryPill(doc.expiresOn);
+                  const kind = VEHICLE_DOC_LABEL[doc.category] ?? doc.category;
+                  return (
+                    <Pressable key={doc.id} disabled={!!opening} onPress={() => void open(vehicle.id, doc.id)}
+                      style={({ pressed }) => [styles.row, i > 0 && styles.line, pressed && styles.pressed]}
+                      accessibilityRole="button" accessibilityLabel={`${doc.title}, ${kind}, ${pill.label}`} accessibilityHint="Opens the document">
+                      <View style={styles.well}>
+                        <Ionicons name={vehicleDocIcon(doc.category)} size={20} color={colors.primary} />
+                      </View>
+                      <View style={styles.flex}>
+                        <Text style={type.rowTitle} numberOfLines={2}>{doc.title}</Text>
+                        <View style={styles.meta}>
+                          {kind.toLowerCase() === doc.title.trim().toLowerCase() ? null : <Text style={type.small}>{kind}</Text>}
+                          <ToneChip label={pill.label} tone={pill.tone} />
+                        </View>
+                      </View>
+                      {opening === doc.id ? <ActivityIndicator color={colors.primary} /> : (
+                        <View style={styles.view}>
+                          <Text style={styles.viewText}>View</Text>
+                          <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+                        </View>
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </Card>
+            )}
+            <Text style={type.caption}>Registration, insurance and permits are added by your company. Tap one to open it.</Text>
+
+            <ServiceRecords side="driver" vehicleId={vehicle.id} canAdd canRemoveAny={false} refreshKey={seen} onAdd={() => add(vehicle)} />
+          </View>
+        );
+      })}
     </ScrollView>
   );
 }
+
+const styles = themed(() => ({
+  body: { paddingTop: space.lg, gap: space.xl },
+  truck: { gap: space.md },
+  name: { fontSize: 18, lineHeight: 24, fontWeight: "700", color: colors.foreground },
+  heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, marginTop: space.xs },
+  card: { padding: 0, gap: 0 },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, paddingVertical: space.sm + 2, paddingHorizontal: space.md },
+  line: { borderTopWidth: 1, borderTopColor: colors.border },
+  pressed: { opacity: 0.7 },
+  well: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  flex: { flex: 1, minWidth: 0, gap: 4 },
+  meta: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.sm },
+  view: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44 },
+  viewText: { fontSize: 14, fontWeight: "700", color: colors.primary }
+}));
