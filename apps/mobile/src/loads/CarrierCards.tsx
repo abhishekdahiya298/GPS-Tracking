@@ -19,7 +19,7 @@ import { colors, elevation, radius, space, themed } from "../theme";
 import { currentLoad, licencePill, loadLine, loadTag, carrierLoadPill, pendingRequest, whereLine, WHEN_OPTIONS, type When } from "./carrierModel";
 import { driverMeaning, MEANINGS } from "../components/chipMeaning";
 import { LoadProgress } from "./LoadProgress";
-import { agoText, driverState, isEnded, stopTown, type DriverItem, type LoadSummary, type Tone } from "./model";
+import { agoText, driverState, isEnded, loadCardTint, stopTown, type DriverItem, type LoadSummary, type Tone } from "./model";
 import { toneWash } from "./parts";
 import type { UnitSystem } from "@rio-gps/core/units";
 
@@ -183,8 +183,8 @@ const initials = (name: string) =>
 
 export const CarrierLoadCard = memo(function CarrierLoadCard({ load, now, system, onOpen }: { load: LoadSummary; now: number; system: UnitSystem; onOpen: (id: string) => void }) {
   const pill = carrierLoadPill(load);
-  const tone = MEANINGS[pill.meaning].tone;
-  const oldTone: Tone = tone === "quiet" ? "neutral" : tone === "good" || tone === "brand" || tone === "warn" || tone === "bad" ? tone : "neutral";
+  // One rule with the broker's cards and the website's rows (core loadTint).
+  const oldTone: Tone = loadCardTint(load, now, pill.meaning === "needs_driver");
   const wash = toneWash(oldTone);
   const line = loadLine(load);
   const pos = load.lastPosition;

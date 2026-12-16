@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { manualStage, manualStagesFor, advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, canArchiveLoad, canDeleteLoad, endedLoadLockedFields, fcfsWindowProblem, isLoadDriverPhone, loadDriverPhones, stopDeadline, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
+import { manualStage, manualStagesFor, advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, loadTint, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, canArchiveLoad, canDeleteLoad, endedLoadLockedFields, fcfsWindowProblem, isLoadDriverPhone, loadDriverPhones, stopDeadline, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -308,6 +308,37 @@ describe("loadLook / loadSignalNote (web, owner app and broker app agree, 2026-1
     expect(n({})).toBeNull();
     expect(n({ status: "delivered", stale: true })).toBeNull();
     expect(n({ status: "invited", hasPosition: false })).toBeNull();
+  });
+});
+
+describe("loadTint (the background of a load's row or card, fleet and broker lists)", () => {
+  const base = { status: "in_transit", trackingMode: "phone" as const, stale: false, sharingStopped: false, hasPosition: true, late: false, missed: false };
+  it("green on the way and delivered, blue at a stop", () => {
+    expect(loadTint(base)).toBe("good");
+    expect(loadTint({ ...base, status: "tracking" })).toBe("good");
+    expect(loadTint({ ...base, status: "delivered", late: true })).toBe("good");
+    expect(loadTint({ ...base, status: "at_pickup" })).toBe("brand");
+    expect(loadTint({ ...base, status: "at_delivery" })).toBe("brand");
+  });
+  it("red when it needs someone: late, missed, declined, no driver, sharing stopped, phone location off", () => {
+    expect(loadTint({ ...base, late: true })).toBe("bad");
+    expect(loadTint({ ...base, status: "invited", late: true, missed: true })).toBe("bad");
+    expect(loadTint({ ...base, status: "declined" })).toBe("bad");
+    expect(loadTint({ ...base, status: "invited", needsDriver: true })).toBe("bad");
+    expect(loadTint({ ...base, sharingStopped: true })).toBe("bad");
+    expect(loadTint({ ...base, stale: true })).toBe("bad");
+    // Late wins over a truck's "No signal" grey.
+    expect(loadTint({ ...base, trackingMode: "vehicle", stale: true, late: true })).toBe("bad");
+  });
+  it("grey for a silent truck tracker, cancelled and not started; amber while waiting", () => {
+    expect(loadTint({ ...base, trackingMode: "vehicle", stale: true })).toBe("neutral");
+    expect(loadTint({ ...base, status: "cancelled" })).toBe("neutral");
+    expect(loadTint({ ...base, status: "tracking", startsLater: true })).toBe("neutral");
+    expect(loadTint({ ...base, status: "invited", trackingMode: "vehicle", hasPosition: false })).toBe("neutral");
+    expect(loadTint({ ...base, status: "invited", hasPosition: false })).toBe("warn");
+    // An ETA that is late before the driver accepted is not Late yet (loadLook).
+    expect(loadTint({ ...base, status: "invited", late: true })).toBe("warn");
+    expect(loadTint({ ...base, status: "tracking", hasPosition: false })).toBe("warn");
   });
 });
 

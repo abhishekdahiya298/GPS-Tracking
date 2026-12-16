@@ -32,6 +32,19 @@ export const TONES: Record<ChipTone, { color: string; soft: string }> = {
   parked: { color: "#5a1fc0", soft: "#d0bbf9" }
 };
 
+/**
+ * The light wash behind a whole status row or card (U1) and its border, light mode. In dark mode
+ * the card keeps the normal dark surface and only its border and left edge carry the status.
+ * Body text, muted text and every status text colour read on each wash at 4.5:1 (tested).
+ */
+export const WASHES: Record<"good" | "brand" | "warn" | "bad" | "neutral", { bg: string; border: string }> = {
+  good: { bg: "#e9f7ee", border: "#b4e0c2" },
+  brand: { bg: "#eaf1ff", border: "#bcd0fb" },
+  warn: { bg: "#fff3e6", border: "#fbcd9b" },
+  bad: { bg: "#fdeeee", border: "#f4bcbc" },
+  neutral: { bg: "#f1f3f7", border: "#c6cdd8" }
+};
+
 export type ChipIcon =
   | { set: "ion"; name: keyof typeof Ionicons.glyphMap }
   | { set: "mci"; name: keyof typeof MaterialCommunityIcons.glyphMap };
