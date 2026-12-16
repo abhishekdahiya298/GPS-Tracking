@@ -162,6 +162,8 @@ export const driver = {
   requests: () => driverApi.get<{ requests: DriverRequest[]; companies: DriverCompany[]; loads?: LoadRequest[] }>("driver-app/requests"),
   /** Finish a delivery (D6B): the load ends, the company gets the POD and who signed for it. */
   deliver: (id: string, receivedBy: string | null) => driverApi.post<{ loads: DriverLoad[]; requests: LoadRequest[] }>(`driver-app/loads/${id}`, { action: "delivered", receivedBy }),
+  /** The driver sets the load's status by hand (servers since 2026-12-16): heading to pickup, at pickup, in transit, at delivery. */
+  setStage: (id: string, stage: import("@rio-gps/core/loads").LoadManualStage) => driverApi.post<{ loads: DriverLoad[]; requests: LoadRequest[] }>(`driver-app/loads/${id}`, { action: "stage", stage }),
   answerLoad: (id: string, action: LoadAnswer) => driverApi.post<{ loads: DriverLoad[]; requests: LoadRequest[] }>(`driver-app/loads/${id}`, { action }),
   respond: (id: string, accept: boolean) => driverApi.post<{ requests: DriverRequest[]; companies: DriverCompany[] }>(`driver-app/requests/${id}`, { accept }),
   leave: (id: string) => driverApi.post<{ signedOut: boolean; movedTo: { id: string; name: string } | null }>(`driver-app/companies/${id}/leave`),
