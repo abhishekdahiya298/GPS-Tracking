@@ -192,7 +192,7 @@ export function InvoiceDialog({ invoiceId, loadId, canWrite, onClose, onChanged 
             <fieldset disabled={!editable} className="m-0 grid min-w-0 gap-3 border-0 p-0">
               <div className="grid gap-3 md:grid-cols-2">
                 {/* Bill to */}
-                <div className="grid min-w-0 content-start gap-2">
+                <div className="grid min-w-0 grid-cols-1 content-start gap-2">
                   <div className="grid gap-1">
                     <Label htmlFor="inv-name">Bill to</Label>
                     <Input id="inv-name" value={form.billToName} maxLength={INVOICE_LIMITS.name} placeholder="Customer or broker name" aria-invalid={!!problems.billToName} onChange={(e) => set({ billToName: e.target.value })} autoFocus={!invoice && !form.billToName} />
@@ -201,7 +201,7 @@ export function InvoiceDialog({ invoiceId, loadId, canWrite, onClose, onChanged 
                   <Input type="email" aria-label="Bill-to email" value={form.billToEmail} maxLength={INVOICE_LIMITS.email} placeholder="Email (optional)" aria-invalid={!!problems.billToEmail} onChange={(e) => set({ billToEmail: e.target.value })} />
                 </div>
                 {/* From + dates */}
-                <div className="grid min-w-0 content-start gap-2">
+                <div className="grid min-w-0 grid-cols-1 content-start gap-2">
                   <div className="flex min-h-[62px] items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2">
                     {draft?.from.logoUrl && (
                       // eslint-disable-next-line @next/next/no-img-element -- a private, signed-in file route
@@ -282,7 +282,7 @@ export function InvoiceDialog({ invoiceId, loadId, canWrite, onClose, onChanged 
 
               {/* Notes, tax and totals */}
               <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_300px]">
-                <div className="grid min-w-0 content-start gap-2">
+                <div className="grid min-w-0 grid-cols-1 content-start gap-2">
                   <div className="grid grid-cols-[110px_minmax(0,1fr)_110px] gap-2">
                     <div className="grid gap-1">
                       <Label htmlFor="inv-cur">Currency</Label>

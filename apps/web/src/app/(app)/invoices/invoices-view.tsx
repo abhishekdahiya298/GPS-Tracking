@@ -1,6 +1,6 @@
 "use client";
 import { formatMoney } from "@rio-gps/core/invoices";
-import { AlertTriangle, Ban, CheckCircle2, CircleDollarSign, Download, Layers, Plus, ReceiptText, Settings2, Undo2 } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, CircleDollarSign, Download, Eye, Layers, Plus, ReceiptText, Settings2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -211,9 +211,9 @@ export function InvoicesView({ initial, canManageSettings }: { initial: InvoiceL
                               <Download aria-hidden="true" />
                             </a>
                           </IconButton>
-                          <Button size="sm" variant="secondary" onClick={() => setDialog({ invoiceId: i.id })}>
-                            Open
-                          </Button>
+                          <IconButton label={`Open invoice ${i.number}`} size="icon-sm" variant="secondary" onClick={() => setDialog({ invoiceId: i.id })}>
+                            <Eye aria-hidden="true" />
+                          </IconButton>
                         </span>
                       </TD>
                     </TR>

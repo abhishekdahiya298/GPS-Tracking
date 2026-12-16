@@ -179,11 +179,7 @@ export function AppShell({
           </Link>
           <div className="hidden min-w-0 flex-1 items-center gap-2 truncate text-sm text-muted-foreground lg:flex">
             {mode.kind === "platform" && <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />}
-            {mode.kind === "tenant" && orgLogoUrl && (
-              // On a white chip so a dark logo stays readable in dark mode; h-8 keeps the bar's height.
-              // eslint-disable-next-line @next/next/no-img-element -- a private, signed-in file route
-              <img src={orgLogoUrl} alt="" data-company-logo className="h-8 max-w-[132px] shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-border" />
-            )}
+            {mode.kind === "tenant" && orgLogoUrl && <CompanyLogo key={orgLogoUrl} src={orgLogoUrl} />}
             <span className="truncate">{orgName}</span>
           </div>
           <div className="ml-auto flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-1">
@@ -538,6 +534,17 @@ const STATUS_NOTE: Record<"suspended" | "archived", string> = {
   suspended: "This customer is suspended: its users can't sign in and no alerts go out.",
   archived: "This customer is archived: its users can't sign in and tracker positions aren't stored."
 };
+
+/**
+ * The company's own logo in the top bar. On a white chip so a dark logo stays readable in dark
+ * mode; h-8 keeps the bar's height. If the file can't be loaded the name alone remains.
+ */
+function CompanyLogo({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  // eslint-disable-next-line @next/next/no-img-element -- a private, signed-in file route
+  return <img src={src} alt="" data-company-logo onError={() => setFailed(true)} className="h-8 max-w-[132px] shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-border" />;
+}
 
 function ViewAsBanner({ orgName, orgStatus }: { orgName: string; orgStatus: "active" | "suspended" | "archived" }) {
   return (

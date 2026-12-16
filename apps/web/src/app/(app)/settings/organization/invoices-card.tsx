@@ -124,7 +124,7 @@ export function InvoiceSettingsCard({ name, initial }: { name: string; initial: 
                 <Select id="is-cur" value={v.currency} onChange={(e) => set({ currency: e.target.value as InvoiceCurrency })}>
                   {INVOICE_CURRENCIES.map((c) => (
                     <option key={c} value={c}>
-                      {c === "USD" ? "US dollars (USD)" : "Canadian dollars (CAD)"}
+                      {c === "USD" ? "US dollars" : "Canadian dollars"}
                     </option>
                   ))}
                 </Select>
