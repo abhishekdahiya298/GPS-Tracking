@@ -97,8 +97,8 @@ describe("add a company document to a vehicle (owner app)", () => {
     expect(checkVehicleDocForm(form, true)).toBeNull();
     expect(checkVehicleDocForm({ ...form, expiresOn: "" }, true)).toBeNull();
     expect(checkVehicleDocForm({ ...form, title: "  " }, true)).toMatch(/name/);
-    expect(checkVehicleDocForm({ ...form, expiresOn: "30/06/2027" }, true)).toMatch(/YYYY-MM-DD/);
-    expect(checkVehicleDocForm({ ...form, expiresOn: "2027-13-01" }, true)).toMatch(/YYYY-MM-DD/);
+    expect(checkVehicleDocForm({ ...form, expiresOn: "30/06/2027" }, true)).toMatch(/expiry date/);
+    expect(checkVehicleDocForm({ ...form, expiresOn: "2027-13-01" }, true)).toMatch(/expiry date/);
     expect(checkVehicleDocForm(form, false)).toMatch(/file/);
   });
   it("sends the website's fields", () => {

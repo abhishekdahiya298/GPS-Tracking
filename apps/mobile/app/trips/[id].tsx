@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { ApiError, api } from "@/api";
+import { DateSheet } from "@/calendar/DateField";
 import { EmptyState, ListSkeleton } from "@/components/kit";
 import { FadeInUp, LoadingBar, PressableScale } from "@/components/motion";
 import { Button } from "@/components/ui";
@@ -24,6 +25,7 @@ export default function TripsScreen() {
   const name = device ? displayName(device) : "Vehicle";
   const today = todayKey(timeZone);
   const [day, setDay] = useState(today);
+  const [picking, setPicking] = useState(false);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [pulling, setPulling] = useState(false);
   const bottom = useBottomInset();
@@ -83,6 +85,7 @@ export default function TripsScreen() {
     <View style={styles.wrap}>
       <Stack.Screen options={{ title: "Trip history" }} />
       <LoadingBar active={load.state === "loading"} />
+      <DateSheet visible={picking} title="Trip history" value={day} today={today} max={today} onPick={setDay} onClose={() => setPicking(false)} />
 
       <View style={styles.top}>
         <Text style={[type.small, styles.vehicle]} numberOfLines={1}>{name} · times in {fmt.abbr()}</Text>
@@ -98,7 +101,7 @@ export default function TripsScreen() {
           >
             <Ionicons name="chevron-back" size={size.icon} color={colors.foreground} />
           </Pressable>
-          <Pressable onPress={() => setDay(today)} style={styles.dayLabel} accessibilityRole="button" accessibilityLabel="Go to today">
+          <Pressable onPress={() => setPicking(true)} style={styles.dayLabel} accessibilityRole="button" accessibilityLabel={`${dayLabel(day, today)}. Choose another day`}>
             <Ionicons name="calendar-outline" size={18} color={colors.primary} />
             <Text style={styles.dayText}>{dayLabel(day, today)}</Text>
           </Pressable>

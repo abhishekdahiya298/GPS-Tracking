@@ -70,7 +70,7 @@ export function totalsLabel(totals: Record<string, number>): string | null {
 /** Plain words for what is wrong with the form; null = ready to send. */
 export function checkServiceForm(f: ServiceForm, today: string): string | null {
   if (!f.title.trim()) return "Say what it is for, like \"Tire shop invoice\" or \"Brake chamber replaced\".";
-  if (!isDateOnly(f.servicedOn)) return "Enter the date as YYYY-MM-DD, like 2026-12-10.";
+  if (!isDateOnly(f.servicedOn)) return "Choose the date.";
   if (f.servicedOn > today) return "The date can't be in the future.";
   if (Number.isNaN(parseServiceCost(f.cost))) return "Enter the cost as an amount, like 1240.50.";
   if (f.odometer.trim() && !/^\d{1,7}$/.test(f.odometer.trim())) return "Enter the odometer as a whole number.";

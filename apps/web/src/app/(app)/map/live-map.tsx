@@ -31,7 +31,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
 import type { GeofenceDto } from "@/lib/alerts";
 import { cn } from "@/lib/cn";
-import { RoadLoader } from "./road-loader";
 import { availableStyles, MAP_STYLES, type MapStyleId, saveStyle, savedStyle, setBuildings3d, styleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import type { CurrentDeviceLocation } from "@/lib/locations";
 import { FleetLayer, STATE_COLORS, type FleetPoint } from "./fleet-layer";
@@ -1471,7 +1470,7 @@ export function LiveMap({
         {/* maplibre's CSS sets position:relative on the map element, so size it via a wrapper. */}
         <div className="absolute inset-0 isolate bg-[#0b1e42]">
           <div ref={mapDiv} className="h-full w-full" />
-          {!loaded && !mapError && <div className="pointer-events-none absolute inset-0 grid place-items-center"><RoadLoader /></div>}
+          {!loaded && !mapError && <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center text-sm font-medium text-sky-100">Loading the map…</div>}
         </div>
 
         {/* Top bar: view tools on the left, base map on the right. */}

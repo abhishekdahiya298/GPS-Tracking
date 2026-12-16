@@ -223,7 +223,7 @@ export interface VehicleDocForm {
 /** What is wrong with the Add company document form, in plain words; null when it can be sent. */
 export function checkVehicleDocForm(f: VehicleDocForm, hasFile: boolean): string | null {
   if (!f.title.trim()) return "Give the document a name, like \"Insurance 2027\".";
-  if (f.expiresOn.trim() && !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(f.expiresOn.trim())) return "Enter the expiry date as YYYY-MM-DD, like 2027-06-30, or leave it empty.";
+  if (f.expiresOn.trim() && !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(f.expiresOn.trim())) return "Choose the expiry date again, or leave it empty.";
   if (!hasFile) return "Add the file: scan it, take a photo or choose a PDF.";
   return null;
 }
