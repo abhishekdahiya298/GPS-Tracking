@@ -468,6 +468,28 @@ export function progressText(l: DriverLoad): string | null {
   return `${line} · ${wholeDistance(p.leftM, system)} left`;
 }
 
+/** "333 mi left" on the Today card's timeline; null when there is no route yet or the load is done. */
+export function leftText(l: DriverLoad): string | null {
+  if (l.status === "delivered") return null;
+  const p = loadProgress(progressInput(l));
+  if (!(p.totalM > 0)) return null;
+  return `${wholeDistance(p.leftM, l.units ?? "imperial")} left`;
+}
+
+/**
+ * A stop's appointment split for the timeline: "8:00 AM" big, "EST" small, the day above it when
+ * it is not today ("Fri, Dec 4"). A no-appointment (FCFS) window stays whole in `clock`.
+ */
+export function timeParts(when: string | null): { day: string | null; clock: string; zone: string | null } | null {
+  if (!when) return null;
+  const at = when.lastIndexOf(" · ");
+  const day = at >= 0 ? when.slice(0, at) : null;
+  const rest = at >= 0 ? when.slice(at + 3) : when;
+  const m = /^(\d{1,2}(?::\d{2})?\s?(?:AM|PM)?)\s+([A-Z]{2,5}|GMT[+-]\d{1,2}(?::\d{2})?)$/.exec(rest);
+  if (!m) return { day: null, clock: when, zone: null };
+  return { day: day === "Today" ? null : day, clock: m[1]!, zone: m[2]! };
+}
+
 /** The town of an address: "1046 Gardiners Rd, Kingston, ON K7P 1R7" → "Kingston". */
 export function cityOf(address: string): string {
   const parts = address.split(",").map((x) => x.trim()).filter(Boolean);
@@ -742,6 +764,26 @@ export function fuelLoad(loads: DriverLoad[] | null | undefined, ctx: DriverCont
   return done[0] ?? null;
 }
 
+/** The truck the driver was given by a company they work for (Today's "Assigned vehicle"). */
+export interface FuelTruck { id: string; name: string; company?: { id: string; name: string } | null }
+
+/**
+ * Where "Add fuel receipt" on a load sends the receipt. The carrier's own load: onto the load
+ * (fuel receipts list). A broker's or another company's load the driver hauls with a carrier's
+ * truck: to that truck's receipts at the carrier, preset to Fuel and naming the load, so the
+ * carrier that pays for fuel gets it and the broker never sees it. No truck and not the
+ * carrier's load: no button. Closed a day after delivery, like the load's paperwork.
+ */
+export type FuelTarget =
+  | { to: "load" }
+  | { to: "truck"; vehicleId: string; vehicleName: string; company: string | null; title: string; note: string };
+
+export function fuelTarget(l: DocLoad & Pick<DriverLoad, "reference">, truck: FuelTruck | null | undefined, now = Date.now()): FuelTarget | null {
+  if (canAddFuel(l, now)) return { to: "load" };
+  if (!truck || closedForAdding(l, now) || l.status === "cancelled" || l.status === "declined") return null;
+  return { to: "truck", vehicleId: truck.id, vehicleName: truck.name, company: truck.company?.name ?? null, title: `Fuel · load ${l.reference}`, note: `Fuel for load ${l.reference}.` };
+}
+
 export type DriverDocAction = "paperwork" | "fuel" | "documents" | "fuel_list";
 
 /**
@@ -749,11 +791,11 @@ export type DriverDocAction = "paperwork" | "fuel" | "documents" | "fuel_list";
  * while adding is open; a day after delivery "View documents" and "Fuel receipts" (read only).
  * A request not accepted yet has none; a broker's load never has the fuel ones.
  */
-export function driverDocActions(l: DocLoad, now = Date.now()): DriverDocAction[] {
+export function driverDocActions(l: DocLoad & Partial<Pick<DriverLoad, "reference">>, now = Date.now(), truck?: FuelTruck | null): DriverDocAction[] {
   const out: DriverDocAction[] = [];
   if (paperworkOpen(l, now)) out.push("paperwork");
   else if (l.status === "delivered") out.push("documents");
-  if (canAddFuel(l, now)) out.push("fuel");
+  if (canAddFuel(l, now) || fuelTarget({ ...l, reference: l.reference ?? "" }, truck, now)) out.push("fuel");
   else if (fuelAllowed(l)) out.push("fuel_list");
   return out;
 }

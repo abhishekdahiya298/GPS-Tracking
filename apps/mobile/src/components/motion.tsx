@@ -32,7 +32,12 @@ export function PressableScale({
   scaleTo?: number;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
-  const to = (value: number) => Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
+  // Critically damped (no bounce), from the live value so a quick tap can reverse it mid-way;
+  // with Reduce Motion the press shows by the tick and the screen change only.
+  const to = (value: number) => {
+    if (reduceMotion) return;
+    Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 40, bounciness: 0 }).start();
+  };
   return (
     <Pressable
       {...rest}

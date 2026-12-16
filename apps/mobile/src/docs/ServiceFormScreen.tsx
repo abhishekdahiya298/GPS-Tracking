@@ -20,10 +20,10 @@ import { colors, radius, space, themed, type } from "../theme";
 import { serviceApi, type ServiceSide } from "./serviceApi";
 import { checkServiceForm, kindLabel, serviceFields, type ServiceForm } from "./serviceModel";
 
-export function ServiceFormScreen({ side, vehicleId, vehicleName, timeZone }: { side: ServiceSide; vehicleId: string; vehicleName: string; /** For "today": the company's zone (owner) or the phone's (driver). */ timeZone?: string }) {
+export function ServiceFormScreen({ side, vehicleId, vehicleName, timeZone, initial }: { side: ServiceSide; vehicleId: string; vehicleName: string; /** For "today": the company's zone (owner) or the phone's (driver). */ timeZone?: string; /** Opened from "Add fuel receipt" on a broker's load: Fuel, with the load named in the note. */ initial?: Partial<Pick<ServiceForm, "kind" | "title" | "note">> }) {
   const router = useRouter();
   const today = toWallTime(Date.now(), timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone).slice(0, 10);
-  const [form, setForm] = useState<ServiceForm>({ kind: "receipt", title: "", servicedOn: today, cost: "", currency: "CAD", vendor: "", odometer: "", note: "" });
+  const [form, setForm] = useState<ServiceForm>({ kind: "receipt", title: "", servicedOn: today, cost: "", currency: "CAD", vendor: "", odometer: "", note: "", ...initial });
   const [file, setFile] = useState<Captured | null>(null);
   const [kindOpen, setKindOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
