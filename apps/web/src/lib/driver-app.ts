@@ -953,7 +953,9 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
     reference: r.reference,
     status: r.status,
     notes: r.notes,
-    canAddFuelReceipt: r.is_own && carriers.has(r.org_id) && r.status !== "invited",
+    // The driver's own carrier, at any point of the load: a truck load whose tracker has not reported yet
+    // (still "invited") or a load waiting its turn gets fuel receipts too; drivers fuel before the pickup.
+    canAddFuelReceipt: r.is_own && carriers.has(r.org_id),
     intermediateStops: r.intermediate_stops,
     stopIndex: r.stop_index,
     pickup: { name: r.pickup_name, address: r.pickup_address, lat: Number(r.pickup_lat), lon: Number(r.pickup_lon), appointmentAt: iso(r.pickup_appointment_at), timeZone: r.pickup_time_zone, fcfs: Boolean(r.pickup_fcfs), windowEndAt: iso(r.pickup_window_end_at) },

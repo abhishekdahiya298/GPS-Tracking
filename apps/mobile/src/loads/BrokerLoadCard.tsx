@@ -15,12 +15,12 @@ import { PressableScale } from "../components/motion";
 import { useFleet } from "../fleet/FleetProvider";
 import { useAddress } from "../map/useAddress";
 import { colors, elevation, isDark, radius, space, themed } from "../theme";
-import { docsChip, driverCarrier, progressText, progressTone, routeLine, whereLine } from "./brokerModel";
+import { docsChip, driverCarrier, progressText, progressTone, whereLine } from "./brokerModel";
 import { LoadProgress } from "./LoadProgress";
 import { LoadStatusPill } from "./StagePill";
 import { canSetStage } from "./stageModel";
-import { loadCardTint, loadState, type LoadSummary } from "./model";
-import { toneWash } from "./parts";
+import { loadCardTint, loadState, stopEnds, type LoadSummary } from "./model";
+import { StopsPair, toneWash } from "./parts";
 
 /** The pill's word: short ("Late"); how late is said once, on the progress line. */
 export function pillLabel(l: LoadSummary): string {
@@ -35,7 +35,7 @@ export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now,
   // The same wash as the carrier's load cards (core loadTint): every status has one, also grey ones.
   const w = toneWash(loadCardTint(load, now));
   const label = pillLabel(load);
-  const { route, extra } = routeLine(load);
+  const ends = stopEnds(load, now);
   const prog = progressText(load, now);
   const addr = useAddress(load.lastPosition?.latitude, load.lastPosition?.longitude, (load.lastPosition?.speedKph ?? 0) > 5);
   const where = whereLine(load, addr?.label ?? null, now);
@@ -64,10 +64,8 @@ export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now,
         </Text>
         <LoadStatusPill load={load} label={label} meaning={meaning} onStatus={setStatus} />
       </View>
-      <View style={styles.row}>
-        <Text style={styles.route} numberOfLines={2}>{route}</Text>
-        {extra ? <Text style={styles.extra}>{extra}</Text> : null}
-      </View>
+      {/* Pickup (green) and delivery (red) with their appointments, each in its stop's time zone. */}
+      <StopsPair pickup={ends.pickup} delivery={ends.delivery} extra={load.intermediateStops?.length} />
       <LoadProgress load={load} system={units.system} text={prog.text} after={after} color={toneColors(progressTone(load)).fg} />
       <View style={styles.where}>
         <SourceIcon source={where.source} />
@@ -122,8 +120,6 @@ const styles = themed(() => ({
   title: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 20, color: colors.foreground },
   ref: { fontWeight: "700" },
   customer: { fontWeight: "600", color: colors.mutedForeground },
-  route: { flexShrink: 1, fontSize: 13, lineHeight: 18, fontWeight: "600", color: colors.foreground },
-  extra: { fontSize: 13, lineHeight: 18, fontWeight: "500", color: colors.mutedForeground, flexShrink: 0 },
   after: { fontSize: 12, lineHeight: 16, fontWeight: "600", flexShrink: 0 },
   where: { flexDirection: "row", alignItems: "flex-start", gap: space.xs },
   icon: { paddingTop: 2 },

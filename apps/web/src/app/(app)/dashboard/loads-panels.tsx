@@ -4,6 +4,7 @@ import { AlarmClock, ArrowRight, CalendarClock, CheckCircle2, CircleDot, Clock, 
 import Link from "next/link";
 import { ColumnChart } from "@/components/app/charts";
 import { IconTitle } from "@/components/app/icon-title";
+import { LoadStatusPill } from "@/components/app/load-status-pill";
 import { UsageMeter } from "@/components/app/usage-meter";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
@@ -21,12 +22,12 @@ import { Tile } from "./parts";
 export function LoadTiles({ d }: { d: LoadDashboard }) {
   const n = d.active;
   return (
-    <section aria-label="Loads summary" className="stagger-in grid grid-cols-2 gap-3 md:grid-cols-5">
+    <section aria-label="Loads summary" className="stagger-in grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
       <Tile label="Waiting for driver" value={d.counts.waiting} total={n} totalNoun="active loads" icon={Hourglass} look="waiting" href="/loads" />
       <Tile label="To pickup" value={d.counts.toPickup} total={n} totalNoun="active loads" icon={CircleDot} look="pickup" href="/loads" />
       <Tile label="In transit" value={d.counts.inTransit} total={n} totalNoun="active loads" icon={Navigation} look="moving" href="/loads?chip=transit" />
       <Tile label="At delivery" value={d.counts.atDelivery} total={n} totalNoun="active loads" icon={PackageCheck} look="stopped" href="/loads?chip=atdelivery" />
-      <Tile label="Need attention" value={d.counts.attention} icon={Siren} look={d.counts.attention > 0 ? "alert" : "calm"} href="/loads/map" className="col-span-2 md:col-span-1" />
+      <Tile label="Need attention" value={d.counts.attention} icon={Siren} look={d.counts.attention > 0 ? "alert" : "calm"} href="/loads/map" className="col-span-2 xl:col-span-1" />
     </section>
   );
 }
@@ -37,7 +38,7 @@ const REASON: Record<LoadAttentionReason, { label: (m: number | null) => string;
   paused: { label: () => "Driver paused sharing", icon: PauseCircle, cls: "bg-warning-soft text-warning" }
 };
 
-export function LoadAttentionCard({ d, limit = 6, className }: { d: LoadDashboard; limit?: number; className?: string }) {
+export function LoadAttentionCard({ d, limit = 6, className, canWrite = false }: { d: LoadDashboard; limit?: number; className?: string; /** May change loads (loads.write): the status pill of each row is the status menu. */ canWrite?: boolean }) {
   return (
     <Card className={cn("min-w-0", className)}>
       <CardHeader>
@@ -63,21 +64,25 @@ export function LoadAttentionCard({ d, limit = 6, className }: { d: LoadDashboar
           {d.attention.slice(0, limit).map(({ load: l, reason }) => {
             const r = REASON[reason];
             return (
-              <li key={l.id}>
-                <Link href={`/loads/${l.id}`} className="group flex items-center gap-3 px-4 py-3 text-sm text-foreground no-underline transition-colors hover:bg-primary-soft/40 sm:px-5">
-                  <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", r.cls)}>
-                    <r.icon className="size-4" aria-hidden="true" />
+              <li key={l.id} className="group flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-primary-soft/40 sm:px-5">
+                <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", r.cls)}>
+                  <r.icon className="size-4" aria-hidden="true" />
+                </span>
+                <Link href={`/loads/${l.id}`} className="min-w-0 flex-1 text-foreground no-underline">
+                  <span className="block font-semibold leading-snug [overflow-wrap:anywhere]">
+                    {l.reference} <span className="font-normal text-muted-foreground">· {l.driverName ?? l.vehicle?.name ?? "Driver"}</span>
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold leading-snug [overflow-wrap:anywhere]">
-                      {l.reference} <span className="font-normal text-muted-foreground">· {l.driverName ?? l.vehicle?.name ?? "Driver"}</span>
-                    </span>
-                    <span className="block text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">
-                      {shortPlace(l.pickup.name, l.pickup.address)} → {shortPlace(l.delivery.name, l.delivery.address)}
-                    </span>
+                  <span className="block text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">
+                    {shortPlace(l.pickup.name, l.pickup.address)} → {shortPlace(l.delivery.name, l.delivery.address)}
                   </span>
-                  <span className={cn("hidden shrink-0 rounded-full px-2.5 py-1 text-xs font-medium sm:inline", r.cls)}>{r.label(l.eta?.lateByMinutes ?? null)}</span>
-                  <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </Link>
+                {/* The load's status, and for people who can change loads the menu to set it right here. */}
+                <span className="grid shrink-0 justify-items-end gap-1">
+                  <LoadStatusPill load={l} canWrite={canWrite} />
+                  <span className={cn("hidden rounded-full px-2 py-0.5 text-2xs font-medium sm:inline", r.cls)}>{r.label(l.eta?.lateByMinutes ?? null)}</span>
+                </span>
+                <Link href={`/loads/${l.id}`} aria-label={`Open load ${l.reference}`} className="shrink-0 text-muted-foreground">
+                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </Link>
               </li>
             );
@@ -114,7 +119,7 @@ export function TodayStopsCard({ d, timeZone, timeFormat }: { d: LoadDashboard; 
               <li key={`${l.id}-${middleIndex ?? stop}`}>
                 <Link href={`/loads/${l.id}`} className="flex items-center gap-3 px-4 py-3 text-sm text-foreground no-underline hover:bg-primary-soft/40 sm:px-5">
                   <span className={cn("w-[7.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums", past ? "text-muted-foreground" : "text-navy dark:text-foreground")}>{stopTime(s, at, f.timeFormat, true)}</span>
-                  <span className={cn("size-2.5 shrink-0 rounded-full", stop === "pickup" ? "bg-[#0f5c2c]" : "bg-[#c81e2b]")} aria-hidden="true" />
+                  <span className={cn("size-2.5 shrink-0 rounded-full", stop === "pickup" ? "bg-stop-pickup" : "bg-stop-delivery")} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium leading-snug [overflow-wrap:anywhere]">
                       {stop === "pickup" ? "Pickup" : "Delivery"} · {shortPlace(s.name, s.address)}

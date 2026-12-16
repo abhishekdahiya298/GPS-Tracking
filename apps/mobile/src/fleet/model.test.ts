@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { compassPoint, coordsText, countByFilter, displayName, fleetState, freshnessLine, hasStaleFix, selectDevices, sheetFacts, sheetHeadline, statusLine, timeAgo, untrackedVehicles, vehicleFacts, type FleetDevice } from "./model";
+import { companyTime, compassPoint, coordsText, countByFilter, displayName, fleetState, freshnessLine, hasStaleFix, selectDevices, sheetFacts, sheetHeadline, statusLine, timeAgo, untrackedVehicles, vehicleFacts, type FleetDevice } from "./model";
 
 const NOW = Date.parse("2026-10-09T12:00:00Z");
 const ago = (s: number) => new Date(NOW - s * 1000).toISOString();
@@ -222,5 +222,18 @@ describe("vehicles with no tracker", () => {
   });
   it("searches by name or plate", () => {
     expect(untrackedVehicles(list, [], "trl").map((v) => v.id)).toEqual(["3"]);
+  });
+});
+
+describe("times on owner screens name the company's zone", () => {
+  const NOW = Date.parse("2026-12-16T18:00:00Z");
+  it("today: the clock with the zone's letters; another day: the day too", () => {
+    expect(companyTime("2026-12-16T15:40:00Z", "America/Toronto", "12h", NOW)).toBe("10:40 AM EST");
+    expect(companyTime("2026-12-11T10:25:00Z", "America/Toronto", "12h", NOW)).toBe("Fri, Dec 11 · 5:25 AM EST");
+    expect(companyTime("2026-12-11T10:25:00Z", "America/Chicago", "12h", NOW)).toBe("Fri, Dec 11 · 4:25 AM CST");
+  });
+  it("follows the company's 24-hour clock and summer time", () => {
+    expect(companyTime("2026-12-16T15:40:00Z", "America/Toronto", "24h", NOW)).toBe("10:40 EST");
+    expect(companyTime("2026-07-03T15:40:00Z", "America/Toronto", "12h", Date.parse("2026-07-03T18:00:00Z"))).toBe("11:40 AM EDT");
   });
 });

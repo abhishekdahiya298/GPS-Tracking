@@ -10,7 +10,7 @@ import { Linking, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Loading } from "../components/kit";
 import { Placeholder } from "../components/Placeholder";
-import { Button } from "../components/ui";
+import { ActionButton } from "../components/ActionButton";
 import { useNow } from "../fleet/FleetProvider";
 import { colors, elevation, radius, space, themed } from "../theme";
 import { loadsApi } from "./api";
@@ -69,7 +69,7 @@ function BrokerMapInner() {
       {chosen ? (
         <View style={styles.bottom}>
           <BrokerLoadCard load={chosen} now={now} floating onPress={(id) => router.push({ pathname: "/load/[id]", params: { id } })} />
-          {chosen.driverPhone ? <Button variant="outline" title="Call driver" icon="call-outline" onPress={() => void Linking.openURL(`tel:${chosen.driverPhone}`)} /> : null}
+          {chosen.driverPhone ? <ActionButton action="call" grow={false} label={`Call ${chosen.driverName ?? "the driver"}`} onPress={() => void Linking.openURL(`tel:${chosen.driverPhone}`)} /> : null}
         </View>
       ) : null}
     </View>

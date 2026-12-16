@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkVehicleDocForm, vehicleDocFields, VEHICLE_DOC_CATEGORIES, attentionPill, expiryCounts, expiryPill, loadAttentionPill, loadDocumentGroups, loadFileCount, sortByUrgency, uploadedText, vehicleDocSub, type LoadPaperworkLike, myTruckPaperwork, sortTruckPaperwork, truckPaperworkSummary, vehicleDocIcon, type TruckPaperwork } from "./model";
+import { fuelReceiptsNote, loadDocActions, checkVehicleDocForm, vehicleDocFields, VEHICLE_DOC_CATEGORIES, attentionPill, expiryCounts, expiryPill, loadAttentionPill, loadDocumentGroups, loadFileCount, sortByUrgency, uploadedText, vehicleDocSub, type LoadPaperworkLike, myTruckPaperwork, sortTruckPaperwork, truckPaperworkSummary, vehicleDocIcon, type TruckPaperwork } from "./model";
 
 const now = new Date("2026-12-10T12:00:00Z");
 
@@ -139,5 +139,30 @@ describe("the driver's truck paperwork at a glance (Today card)", () => {
   it("gives each kind of document its icon", () => {
     expect(vehicleDocIcon("Insurance")).toBe("shield-checkmark-outline");
     expect(vehicleDocIcon("Something new")).toBe("document-outline");
+  });
+});
+
+describe("document buttons on the owner's load screen", () => {
+  const file = (id: string) => ({ id, itemKey: "x", at: "2026-12-10T14:41:00Z", by: "driver" as const, byName: "Harjit", contentType: "image/jpeg" });
+  const base: LoadPaperworkLike = { items: [{ key: "bol", stop: "pickup", label: "Bill of lading (BOL)", kind: "doc", mode: "required", docs: [file("d1")], missing: false }], other: [] };
+
+  it("a carrier sees View documents, Fuel receipts with the count, and Add a document when allowed", () => {
+    const pw = { ...base, fuelReceipts: [file("f1"), file("f2")] };
+    expect(loadDocActions(pw, true)).toEqual([{ key: "documents", count: 3 }, { key: "fuel_list", count: 2 }, { key: "add_document", count: null }]);
+    // A viewer reads: no Add.
+    expect(loadDocActions(pw, false).map((a) => a.key)).toEqual(["documents", "fuel_list"]);
+  });
+
+  it("a carrier's load with no receipt yet still shows Fuel receipts (0) and says how they arrive", () => {
+    const pw = { ...base, fuelReceipts: [] };
+    expect(loadDocActions(pw, false)).toContainEqual({ key: "fuel_list", count: 0 });
+    expect(fuelReceiptsNote(pw)).toMatch(/Add fuel receipt/);
+    expect(fuelReceiptsNote({ ...base, fuelReceipts: [file("f1")] })).toBeNull();
+  });
+
+  it("a broker never sees fuel receipts (the server leaves them out); nothing shows while loading", () => {
+    expect(loadDocActions(base, true).map((a) => a.key)).toEqual(["documents", "add_document"]);
+    expect(fuelReceiptsNote(base)).toBeNull();
+    expect(loadDocActions(null, true)).toEqual([]);
   });
 });

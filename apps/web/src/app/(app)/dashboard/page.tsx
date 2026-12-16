@@ -17,7 +17,7 @@ import { listCurrentLocations, type CurrentDeviceLocation } from "@/lib/location
 import { dueCounts } from "@/lib/maintenance";
 import { renewalCounts } from "@/lib/renewals";
 import { buildTripReport } from "@/lib/reports";
-import { requireTenantPage, getUnacknowledgedAlertCount } from "@/lib/request-context";
+import { getPlanAccessOnce, requireTenantPage, getUnacknowledgedAlertCount } from "@/lib/request-context";
 import { FleetGlance } from "./fleet-glance";
 import { StarterDashboard } from "./starter-dashboard";
 import { DashHeader, greeting, HeaderLink, QuickAction, Tile } from "./parts";
@@ -25,7 +25,6 @@ import { AttentionList, StatusDonut, type AttentionItem } from "./dash-cards";
 import { BrokerDashboard } from "./broker-dashboard";
 import { ColumnChart } from "@/components/app/charts";
 import { getFleetCharts } from "@/lib/daily-stats";
-import { planAccessFor } from "@/lib/entitlements";
 import { dateFormatter } from "@rio-gps/core/timezones";
 import type { Feature } from "@rio-gps/core";
 import { DeliveriesCard, LoadAttentionCard, LoadTiles, LoadUsageCard, TodayStopsCard } from "./loads-panels";
@@ -54,7 +53,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const open = (f: Feature) => !ctx.lockedFeatures?.includes(f);
   const hasGps = can("locations.read") && open("live_map");
   const hasLoads = can("loads.read") && open("loads");
-  const plan = await planAccessFor(ctx.organizationId);
+  const plan = await getPlanAccessOnce(ctx.organizationId);
   const menu = plan?.menu ?? "full";
   const brokerView = hasLoads && open("broker_dashboard") && (menu === "broker" || !hasGps);
 
@@ -92,7 +91,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
           <div className="grid min-w-0 content-start gap-5 lg:col-span-3">
-            <LoadAttentionCard d={loadsDash} />
+            <LoadAttentionCard d={loadsDash} canWrite={can("loads.write")} />
             <DeliveriesCard d={loadsDash} timeZone={rc.timeZone} timeFormat={rc.timeFormat} />
             {can("alerts.read") && <RecentAlertsCard alerts={recentAlerts} now={now} timeZone={rc.timeZone} canWrite={can("alerts.write")} emptyHint="Late, no-signal and delivery alerts will appear here." />}
           </div>
@@ -130,7 +129,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </div>
       <LoadTiles d={loadsDash} />
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <LoadAttentionCard d={loadsDash} limit={4} />
+        <LoadAttentionCard d={loadsDash} limit={4} canWrite={can("loads.write")} />
         <TodayStopsCard d={loadsDash} timeZone={rc.timeZone} timeFormat={rc.timeFormat} />
       </div>
     </section>

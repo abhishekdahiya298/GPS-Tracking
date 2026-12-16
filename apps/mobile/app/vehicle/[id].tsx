@@ -2,9 +2,10 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Linking, Platform, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { AddressCard, Card, EmptyState, IconWell, StatusPill, VehiclePicture, type IconName } from "@/components/kit";
+import { ACTIONS } from "@/components/actions";
 import { FadeInUp, PressableScale } from "@/components/motion";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
-import { STATE_META, coordsText, displayName, fleetState, freshnessLine, statusLine, timeAgo, typeLabel } from "@/fleet/model";
+import { STATE_META, companyTime, coordsText, displayName, fleetState, freshnessLine, statusLine, timeAgo, typeLabel } from "@/fleet/model";
 import { useBottomInset } from "@/layout";
 import { MiniFleetMap } from "@/map/MiniFleetMap";
 import { useAddress } from "@/map/useAddress";
@@ -32,7 +33,7 @@ export default function VehicleScreen() {
   const bottom = useBottomInset();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { devices, units, timeZone } = useFleet();
+  const { devices, units, timeZone, timeFormat } = useFleet();
   const now = useNow();
   const device = devices.find((d) => d.deviceId === id);
   const { role } = useRole();
@@ -102,7 +103,7 @@ export default function VehicleScreen() {
           <AddressCard title={address?.line1 ?? null} line={address?.line2} coords={coordsText(device) ?? "No position yet"} label={loc ? (silent ? `Last known position · ${freshnessLine(device, now)}` : freshnessLine(device, now)) : undefined} />
           {loc ? (
             <ActionBar
-              main={hasMap ? { icon: "map-outline", label: "On map", onPress: showOnMap } : { icon: "navigate-outline", label: "Navigate", onPress: openInMaps }}
+              main={hasMap ? { icon: "map-outline", label: ACTIONS.map.label, onPress: showOnMap } : { icon: "navigate-outline", label: "Navigate", onPress: openInMaps }}
               items={[
                 { icon: "git-commit-outline", label: "Trips", onPress: () => router.push({ pathname: "/trips/[id]", params: { id: device.deviceId } }) },
                 ...(hasMap ? [{ icon: "navigate-outline" as const, label: "Navigate", onPress: openInMaps }] : []),
@@ -127,7 +128,7 @@ export default function VehicleScreen() {
 
       <FadeInUp index={2}>
         <Card style={styles.rows}>
-          <Row icon="location-outline" label="Last position" value={loc ? new Date(loc.recordedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone }) : "None yet"} />
+          <Row icon="location-outline" label="Last position" value={loc ? companyTime(loc.recordedAt, timeZone, timeFormat, now) : "None yet"} />
           <Row icon="pulse-outline" color={STATE_META.moving.color} soft={STATE_META.moving.soft} label="Tracker last heard" value={device.lastSeenAt ? timeAgo(device.lastSeenAt, now) : "Never"} last={!kind && !device.model} />
           {kind ? <Row icon="car-outline" color={STATE_META.parked.color} soft={STATE_META.parked.soft} label="Type" value={typeLabel(kind) ?? kind} last={!device.model} /> : null}
           {/* Never the tracker's model code (supplier names stay off customer screens). */}

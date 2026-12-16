@@ -1,5 +1,6 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { ApiError } from "../api";
 
 /** How often an open list or load refreshes on its own. */
@@ -31,9 +32,14 @@ export function usePolled<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
   useFocusEffect(
     useCallback(() => {
       void refresh();
-      const t = setInterval(() => void refresh(), LOADS_POLL_MS);
-      return () => clearInterval(t);
-      
+      // Only while the app is in front: Android keeps timers running for a while after the app is
+      // put away, and nobody is looking then. Coming back refreshes at once.
+      const t = setInterval(() => AppState.currentState === "active" && void refresh(), LOADS_POLL_MS);
+      const sub = AppState.addEventListener("change", (st) => st === "active" && void refresh());
+      return () => {
+        clearInterval(t);
+        sub.remove();
+      };
     }, [refresh, ...deps])
   );
 

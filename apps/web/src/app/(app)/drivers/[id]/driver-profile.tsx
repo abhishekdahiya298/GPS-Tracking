@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { DriverDocsCard } from "./driver-docs-card";
 import { useMemo, useState, type ReactNode } from "react";
 import { LoadMap } from "@/components/app/load-map";
+import { LoadStatusPill } from "@/components/app/load-status-pill";
 import { RelativeTime } from "@/components/app/local-time";
 import { useNow, useTime } from "@/components/app/time-context";
 import { useUnits } from "@/components/app/units-context";
@@ -239,7 +240,7 @@ export function DriverProfile({
                       {now.reference}
                     </Link>
                   </h2>
-                  <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">{loadStatusLabel(now)}</span>
+                  <LoadStatusPill load={now} canWrite={can.loads} size="md" onChanged={refresh} />
                   {now.eta && <span className={cn("ml-auto text-base font-bold", now.eta.late ? "text-danger" : "text-success")}>ETA {stopTime(etaStop(now), now.eta.at, t.timeFormat, true)}{now.eta.late && now.eta.lateByMinutes ? ` · ${now.eta.lateByMinutes} min late` : ""}</span>}
                 </div>
                 <div className="grid gap-5 p-5 lg:grid-cols-2">
@@ -254,7 +255,7 @@ export function DriverProfile({
                         </Link>
                       </Button>
                       <Button variant="secondary" onClick={() => setPopup({ kind: "share", load: now })}>
-                        <Share2 /> Share tracking link
+                        <Share2 /> Shipper link
                       </Button>
                       <Button variant="secondary" onClick={() => setPopup({ kind: "paperwork", load: now })}>
                         <FileText /> Paperwork

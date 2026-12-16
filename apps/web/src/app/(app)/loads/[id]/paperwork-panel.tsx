@@ -32,7 +32,7 @@ export function PaperworkPanel({
   loadId: string;
   canWrite: boolean;
   reference: string;
-  /** Inside the load page's side panel: one column. */
+  /** A narrow column: one column of cards, two tiles a row. Default (the load page): full width, large thumbnails, the packet beside. */
   compact?: boolean;
   /** Inside the Paperwork dialog: two columns, pickup and delivery side by side, smaller tiles, so the whole dialog and "Send now" fit 1366×768 without scrolling (U-1). */
   dialog?: boolean;
@@ -125,11 +125,11 @@ export function PaperworkPanel({
   }
 
   const docUrl = (d: LoadDocumentDto, download = false) => `/api/loads/${loadId}/documents/${d.id}${download ? "?download=1" : ""}`;
-  const tile = dialog ? "h-16" : "h-24";
+  const tile = dialog ? "h-16" : compact ? "h-24" : "h-36";
   const stops = (["pickup", "delivery"] as const).map((s) => ({ s, items: pw?.items.filter((i) => i.stop === s) ?? [] })).filter((x) => x.items.length);
 
   return (
-    <div className={compact ? "grid gap-3" : dialog ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]" : "mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]"}>
+    <div className={compact ? "grid gap-3" : dialog ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]" : "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] 2xl:grid-cols-[minmax(0,1fr)_440px]"}>
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center gap-2">
           <CardTitle className="flex items-center gap-2">
@@ -207,10 +207,13 @@ export function PaperworkPanel({
               {stops.map(({ s, items }) => (
                 <section key={s} className="grid content-start gap-2">
                   <h3 className="m-0 flex items-center gap-2 text-sm font-bold">
-                    <i className={cn("size-2.5 rounded-full", s === "pickup" ? "bg-success" : "bg-danger")} aria-hidden="true" />
+                    <i className={cn("size-2.5 rounded-full", s === "pickup" ? "bg-stop-pickup" : "bg-stop-delivery")} aria-hidden="true" />
                     {s === "pickup" ? "Pickup" : "Delivery"}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {items.filter((i) => i.docs.length).length} of {items.length} in
+                    </span>
                   </h3>
-                  <ul className={compact ? "m-0 grid list-none grid-cols-2 gap-2.5 p-0" : dialog ? "m-0 grid list-none grid-cols-3 gap-2 p-0" : "m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 xl:grid-cols-4"}>
+                  <ul className={compact ? "m-0 grid list-none grid-cols-2 gap-2.5 p-0" : dialog ? "m-0 grid list-none grid-cols-3 gap-2 p-0" : "m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 2xl:grid-cols-4"}>
                     {items.map((i) => (
                       <li key={i.key} className="grid min-w-0 content-start gap-1.5">
                         {i.docs.length ? (

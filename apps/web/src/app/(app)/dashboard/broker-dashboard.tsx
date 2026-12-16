@@ -25,6 +25,7 @@ import {
 import Link from "next/link";
 import { ColumnChart } from "@/components/app/charts";
 import { IconTitle } from "@/components/app/icon-title";
+import { LoadStatusPill } from "@/components/app/load-status-pill";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import { relativeTime } from "@/lib/format";
@@ -47,14 +48,16 @@ const lateBy = (m: number | null | undefined) => (!m || m <= 0 ? "Running late" 
 const who = (l: LoadSummaryDto) => [l.carrierName, l.driverName].filter(Boolean).join(" · ");
 const telHref = (phone: string | null, kind: "tel" | "sms", fallback: string) => (phone ? `${kind}:${phone.replace(/[^+\d]/g, "")}` : fallback);
 
-function needsYou(d: LoadDashboard, now: number): AttentionItem[] {
+function needsYou(d: LoadDashboard, now: number, canWrite: boolean): AttentionItem[] {
   const items: AttentionItem[] = d.attention.map(({ load: l, reason }) => {
     const open = `/loads/${l.id}`;
+    // The load's status under its words; for people who can change loads it is the status menu.
+    const extra = <LoadStatusPill load={l} canWrite={canWrite} />;
     if (reason === "late")
-      return { key: l.id, tone: "red", icon: AlarmClock, title: `${l.reference} running late`, word: lateBy(l.eta?.lateByMinutes), sub: who(l), href: open, action: { label: l.driverPhone ? "Call driver" : "Open", href: telHref(l.driverPhone, "tel", open) } };
+      return { key: l.id, tone: "red", icon: AlarmClock, title: `${l.reference} running late`, word: lateBy(l.eta?.lateByMinutes), sub: who(l), href: open, extra, action: { label: l.driverPhone ? "Call driver" : "Open", href: telHref(l.driverPhone, "tel", open) } };
     if (reason === "paused")
-      return { key: l.id, tone: "orange", icon: PauseCircle, title: `${l.reference} sharing paused`, word: "Paused", sub: who(l), href: open, action: { label: l.driverPhone ? "Text driver" : "Open", href: telHref(l.driverPhone, "sms", open) } };
-    return { key: l.id, tone: "orange", icon: MapPinOff, title: `${l.reference} location off`, word: "Location", sub: who(l), href: open, action: { label: l.driverPhone ? "Text driver" : "Open", href: telHref(l.driverPhone, "sms", open) } };
+      return { key: l.id, tone: "orange", icon: PauseCircle, title: `${l.reference} sharing paused`, word: "Paused", sub: who(l), href: open, extra, action: { label: l.driverPhone ? "Text driver" : "Open", href: telHref(l.driverPhone, "sms", open) } };
+    return { key: l.id, tone: "orange", icon: MapPinOff, title: `${l.reference} location off`, word: "Location", sub: who(l), href: open, extra, action: { label: l.driverPhone ? "Text driver" : "Open", href: telHref(l.driverPhone, "sms", open) } };
   });
   // One row per load: an unaccepted load that is already listed as late is not listed again.
   for (const l of unacceptedLoads(d.loads, new Set(items.map((i) => i.key)), now)) {
@@ -114,7 +117,7 @@ export function BrokerDashboard({
   const moving = d.counts.inTransit;
   const carriersNow = new Set(d.loads.map((l) => l.carrierName).filter(Boolean)).size;
   const deliveredToday = d.delivered.at(-1)?.count ?? 0;
-  const items = needsYou(d, nowMs);
+  const items = needsYou(d, nowMs, canWrite);
   const f = dateFormatter(timeZone, timeFormat);
   const week = d.delivered.slice(-7);
   const weekTotal = week.reduce((a, x) => a + x.count, 0);
@@ -218,7 +221,7 @@ export function BrokerDashboard({
           <CardContent className="grid grid-cols-3 gap-2.5">
             {canWrite && <QuickAction href="/loads/new" icon={Plus} label="New load" hint="Pickup, delivery, driver" tone="navy" />}
             {canWrite && <QuickAction href="/loads/new" icon={Phone} label="Find a driver" hint="Look up a driver by phone" tone="green" />}
-            {canShare && <QuickAction href="/loads" icon={Share2} label="Share link" hint="Send the shipper a live link" tone="purple" />}
+            {canShare && <QuickAction href="/loads" icon={Share2} label="Shipper link" hint="Send the shipper a live link" tone="purple" />}
             {canMap && <QuickAction href="/loads/map" icon={MapIcon} label="Loads map" hint="Every active load now" tone="navy" />}
             <QuickAction href="/loads?chip=delivered&when=any" icon={PackageCheck} label="Completed" hint="Delivered loads and packets" tone="amber" />
             {canTeam ? <QuickAction href="/settings/organization" icon={FileText} label="Paperwork" hint="What drivers must send" tone="red" /> : <QuickAction href="/loads" icon={Users} label="All loads" hint="Search and filter" tone="red" />}
@@ -313,7 +316,7 @@ function TodayCard({ d, f, nowMs }: { d: LoadDashboard; f: ReturnType<typeof dat
               <li key={`${l.id}-${middleIndex ?? stop}`}>
                 <Link href={`/loads/${l.id}`} className="flex items-center gap-3 px-4 py-2.5 text-sm text-foreground no-underline hover:bg-primary-soft/40 sm:px-5">
                   <span className={cn("w-[7.5rem] shrink-0 whitespace-nowrap font-semibold tabular-nums", Date.parse(at) < nowMs ? "text-muted-foreground" : "text-navy dark:text-foreground")}>{stopTime(s, at, f.timeFormat, true)}</span>
-                  <span className={cn("size-3.5 shrink-0 rounded-full border-[3px]", stop === "pickup" ? "border-status-moving" : "border-[#c81e2b]")} aria-hidden="true" />
+                  <span className={cn("size-3.5 shrink-0 rounded-full border-[3px]", stop === "pickup" ? "border-stop-pickup" : "border-stop-delivery")} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">
                       <strong className="font-semibold">{l.reference}</strong> · {stop === "pickup" ? "Pickup" : "Delivery"} · {shortPlace(s.name, s.address)}

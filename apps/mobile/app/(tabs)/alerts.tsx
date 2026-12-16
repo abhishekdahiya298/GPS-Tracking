@@ -9,14 +9,14 @@ import { FadeInUp, LoadingBar, PressableScale } from "@/components/motion";
 import { Button } from "@/components/ui";
 import { haptic } from "@/haptics";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
-import { timeAgo } from "@/fleet/model";
+import { companyTime, timeAgo } from "@/fleet/model";
 import { useRole } from "@/loads/RoleProvider";
 import { LinearGradient } from "expo-linear-gradient";
 import { colors, elevation, font, ink, isDark, radius, size, softTint, space, themed, type } from "@/theme";
 
 export default function AlertsScreen() {
   const { events, unread, unreadOnly, loading, loadingMore, hasMore, error, setUnreadOnly, refresh, loadMore, acknowledge } = useAlerts();
-  const { units, orgName, timeZone } = useFleet();
+  const { units, orgName, timeZone, timeFormat } = useFleet();
   const router = useRouter();
   const now = useNow();
   const [pulling, setPulling] = useState(false);
@@ -66,7 +66,7 @@ export default function AlertsScreen() {
           </View>
           <Text style={styles.sub} numberOfLines={2}>
             {detail ? `${detail} · ` : ""}
-            {new Date(item.occurredAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone })}
+            {companyTime(item.occurredAt, timeZone, timeFormat)}
             {item.ruleName ? ` · ${item.ruleName}` : ""}
           </Text>
         </View>

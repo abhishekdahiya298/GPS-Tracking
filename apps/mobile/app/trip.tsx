@@ -139,7 +139,7 @@ export default function TripScreen() {
             <Text style={styles.tripName} numberOfLines={1}>{name ?? "Trip"}</Text>
             <View style={styles.summaryLine}>
               <Ionicons name="time-outline" size={14} color={colors.mutedForeground} />
-              <Text style={styles.summaryText} numberOfLines={1}>{`${fmt.time(track.startT)} – ${fmt.time(track.endT)} (${durationText(summary.durationMs / 60000)})`}</Text>
+              <Text style={styles.summaryText} numberOfLines={1}>{`${fmt.time(track.startT)} – ${fmt.time(track.endT)} ${fmt.abbr(track.endT)} (${durationText(summary.durationMs / 60000)})`}</Text>
             </View>
           </View>
         </View>

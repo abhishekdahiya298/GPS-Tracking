@@ -82,9 +82,12 @@ export function Tile({ label, value, total, icon: Icon, look, hint, badge, href,
       </span>
       <span className="relative min-w-0 flex-1">
         <span className="block text-ui font-semibold leading-tight text-white/95 [overflow-wrap:anywhere]">{label}</span>
-        <span className="mt-0.5 flex min-w-0 items-center justify-between gap-2">
-          <span className="truncate text-[28px] font-bold leading-8 tabular-nums">{value}</span>
-          {pill && shortPill && <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-white/25">{pill}</span>}
+        {/* The number is never cut ("1.." for 12): it keeps its full width and the pill gives way,
+            shrinking first and dropping to the next line when the tile is too narrow for both. Four
+            digits and more use a smaller size so they fit the narrowest tile too. */}
+        <span className="mt-0.5 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+          <span data-tile-value className={cn("shrink-0 whitespace-nowrap font-bold leading-8 tabular-nums", String(value).length >= 4 ? "text-[22px]" : "text-[28px]")}>{value}</span>
+          {pill && shortPill && <span className="min-w-0 max-w-full truncate rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-white/25">{pill}</span>}
         </span>
         {/* A long hint ("6 paying customers") gets its own line, so it is never cut off by the tile. */}
         {pill && !shortPill && <span className="block truncate text-xs font-medium text-white/85">{pill}</span>}

@@ -1,16 +1,16 @@
 "use client";
-import { appointmentWords } from "@rio-gps/core/appointments";
-import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import "maplibre-gl/dist/maplibre-gl.css";
 /**
- * Loads map: every active load on one map, coloured by what it is doing (moving, stopped,
- * driver paused, no signal), with the ones needing attention ringed in red. The side panel
- * (a bottom sheet on phones) filters and lists them; picking one shows its stops, the trail
- * so far, a dashed line to its next stop and a summary card. Refreshes every 20 seconds
- * while the tab is visible.
+ * Loads map: every active load as one dot on the map, coloured by how it is going (on time, late,
+ * location off, not started), with the ones needing attention ringed in red. The side panel
+ * (a bottom sheet on phones) filters and lists them. Picking a load (its card or its dot) draws
+ * that load's route only: its stops, solid where driven, dashed still to go, the view fitted to
+ * it, and a summary card. Closing it returns to all the dots. "Show all routes" draws every
+ * load's route at once for people who want that. Refreshes every 20 seconds while the tab is
+ * visible.
  */
 import { circleRing } from "@rio-gps/core/geo";
-import { loadRouteLines } from "@rio-gps/core/load-progress";
+import { farFromRouteNote } from "@rio-gps/core/load-map-view";
 import { AlertTriangle, ArrowRight, ChevronUp, Clock, Cpu, FileText, Info, List, MapPinOff, Maximize2, Package, PanelLeftClose, PanelLeftOpen, Phone, Plus, Route as RouteIcon, Share2, Smartphone, X } from "lucide-react";
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type MapLayerMouseEvent, type Marker } from "maplibre-gl";
 import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
@@ -26,11 +26,12 @@ import { Button, IconButton } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import { mainCluster } from "@/lib/map-fit";
-import { loadStatusLabel, loadLook, loadMotion, MOTION_META, needsAttention, shortPlace, waitingForFirstLocation, type LoadLook, type LoadMotion } from "@/lib/load-meta";
+import { LOAD_TINT_ROW, loadStatusLabel, loadLook, loadMotion, loadRowTint, MOTION_META, needsAttention, shortPlace, waitingForFirstLocation, type LoadLook, type LoadMotion } from "@/lib/load-meta";
 import { LOAD_SIGNAL_WORDS } from "@rio-gps/core/loads";
 import type { LoadDetailDto, LoadSummaryDto } from "@/lib/loads";
 import { progress, ProgressLine, ShareLinkDialog, StopsTimeline } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
+import { keepSelection, loadCardText, loadRouteDrawing, matchesFilter, routeFitPadding, type LoadsMapFilter } from "./loads-map-model";
 
 const REFRESH_MS = 20_000;
 const CLUSTER_MAX_ZOOM = 7;
@@ -46,7 +47,7 @@ function fitPadding(base: number, legendOpen: boolean) {
   return { top: base, right: base, left: legendOpen ? base + 150 : base, bottom: base };
 }
 
-type Filter = "all" | "moving" | "late" | "off" | "waiting";
+type Filter = LoadsMapFilter;
 const FILTERS: { value: Filter; label: string; color: string }[] = [
   { value: "all", label: "All", color: "#0a2463" },
   { value: "moving", label: "Moving", color: "#15803d" },
@@ -76,8 +77,6 @@ function ago(iso: string, now: number) {
   return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
 }
 
-const matches = (r: Row, f: Filter) => f === "all" || (f === "moving" ? r.motion === "moving" : r.look === f);
-
 export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSummaryDto[]; canWrite: boolean; orgName?: string }) {
   const u = useUnits();
   const [loads, setLoads] = useState(initial);
@@ -92,7 +91,10 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
   const [loaded, setLoaded] = useState(false);
   // Legend open by default; the choice is remembered in this browser.
   const [legendOpen, setLegendOpen] = useState(true);
-  const [routes, setRoutes] = useState(true);
+  // Every load's route at once is a tangle: off unless asked for. A selected load always shows its own.
+  const [allRoutes, setAllRoutes] = useState(false);
+  // The last location of the selected load is far from its route: the person asked to see it.
+  const [showingFar, setShowingFar] = useState(false);
   const [creating, setCreating] = useState(false);
   const [share, setShare] = useState<LoadSummaryDto | null>(null);
   useEffect(() => {
@@ -115,6 +117,9 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
   const map = useRef<MlMap | null>(null);
   const stopMarkers = useRef<Marker[]>([]);
   const fitted = useRef(false);
+  /** The view before a load was picked, to return to "all the dots" as they were. */
+  const viewBefore = useRef<{ center: [number, number]; zoom: number } | null>(null);
+  const cardEls = useRef(new Map<string, HTMLElement>());
 
   // ---- data ----
   const refresh = useCallback(async () => {
@@ -161,13 +166,19 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     return rows.filter((r) => {
-      if (!matches(r, filter)) return false;
+      if (!matchesFilter(r, filter)) return false;
       if (!s) return true;
       const l = r.load;
       return [l.reference, l.driverName, l.driverPhone, l.carrierName, l.vehicle?.name, l.pickup.address, l.delivery.address, ...l.intermediateStops.flatMap(s => [s.name, s.address]), l.pickup.name, l.delivery.name].some((v) => v?.toLowerCase().includes(s));
     });
   }, [rows, filter, q]);
-  const sel = rows.find((r) => r.load.id === selected) ?? null;
+  const sel = shown.find((r) => r.load.id === selected) ?? null;
+  // A filter or search that hides the selected load also drops its route and card.
+  useEffect(() => {
+    const keep = keepSelection(selected, shown.map((r) => r.load.id));
+    if (keep !== selected) deselect(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, selected]);
 
   // Selected load's trail (and fresh detail) — refetched when it changes or the list refreshes.
   useEffect(() => {
@@ -187,7 +198,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
   // ---- map ----
   useEffect(() => {
     if (!mapDiv.current || map.current) return;
-    const m = new maplibregl.Map({ container: mapDiv.current, style: preferredStyleUrl(), center: FALLBACK.center, zoom: FALLBACK.zoom, attributionControl: { compact: true } });
+    const m = new maplibregl.Map({ container: mapDiv.current, style: preferredStyleUrl(), center: FALLBACK.center, zoom: FALLBACK.zoom, attributionControl: { compact: true }, renderWorldCopies: false });
     attachGoogleAttribution(m);
     m.getCanvas().setAttribute("aria-label", "Map of active loads. Use the load list for keyboard access.");
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "top-right");
@@ -198,12 +209,12 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
       // Selected load: arrival circles, trail, dashed line to the next stop (under the dots).
       m.addSource("sel-stops", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "sel-stops-fill", type: "fill", source: "sel-stops", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.12 } });
-      m.addSource("sel-trail", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      m.addLayer({ id: "sel-trail", type: "line", source: "sel-trail", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#1d4fb8", "line-width": 3.5, "line-opacity": 0.8 } });
-      m.addSource("sel-next", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      m.addLayer({ id: "sel-next", type: "line", source: "sel-next", paint: { "line-color": "#1d4fb8", "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.7 } });
+      m.addSource("sel-route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "sel-driven-casing", type: "line", source: "sel-route", filter: ["==", ["get", "part"], "driven"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.9 } });
+      m.addLayer({ id: "sel-driven", type: "line", source: "sel-route", filter: ["==", ["get", "part"], "driven"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#1d4fb8", "line-width": 4 } });
+      m.addLayer({ id: "sel-togo", type: "line", source: "sel-route", filter: ["==", ["get", "part"], "togo"], paint: { "line-color": "#1d4fb8", "line-width": 3, "line-dasharray": [1.5, 1.5], "line-opacity": 0.85 } });
 
-      // "Show routes": every load's line, solid where driven (pickup → now), dotted still to go.
+      // "Show all routes": every load's line, solid where driven (pickup → now), dotted still to go.
       m.addSource("all-routes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "all-driven", type: "line", source: "all-routes", filter: ["==", ["get", "part"], "driven"], layout: { "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3, "line-opacity": 0.85 } });
       m.addLayer({ id: "all-togo", type: "line", source: "all-routes", filter: ["==", ["get", "part"], "togo"], paint: { "line-color": ["get", "color"], "line-width": 2, "line-dasharray": [1, 2], "line-opacity": 0.8 } });
@@ -211,8 +222,11 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
       m.addSource("loads", { type: "geojson", data: { type: "FeatureCollection", features: [] }, cluster: true, clusterMaxZoom: CLUSTER_MAX_ZOOM, clusterRadius: 40, clusterProperties: { attention: ["+", ["get", "attentionN"]] } });
       m.addLayer({ id: "clusters", type: "circle", source: "loads", filter: ["has", "point_count"], paint: { "circle-color": "#0a2463", "circle-radius": ["step", ["get", "point_count"], 15, 10, 19, 50, 24], "circle-stroke-width": ["case", [">", ["get", "attention"], 0], 3, 2], "circle-stroke-color": ["case", [">", ["get", "attention"], 0], "#d81e2c", "#ffffff"] } });
       m.addLayer({ id: "load-ring", type: "circle", source: "loads", filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "attention"], true]], paint: { "circle-radius": 13, "circle-color": "rgba(216,30,44,0.18)", "circle-stroke-color": "#d81e2c", "circle-stroke-width": 2 } });
-      m.addLayer({ id: "load-sel", type: "circle", source: "loads", filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "selected"], true]], paint: { "circle-radius": 16, "circle-color": "rgba(29,79,184,0.15)", "circle-stroke-color": "#1d4fb8", "circle-stroke-width": 2 } });
       m.addLayer({ id: "load-dot", type: "circle", source: "loads", filter: ["!", ["has", "point_count"]], paint: { "circle-radius": 8, "circle-color": ["case", ["get", "nopos"], "#ffffff", ["get", "color"]], "circle-stroke-color": ["case", ["get", "nopos"], ["get", "color"], "#ffffff"], "circle-stroke-width": ["case", ["get", "nopos"], 3, 2.5] } });
+      // The selected load's own dot: never inside a cluster, always on top.
+      m.addSource("sel-pos", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "sel-pos-halo", type: "circle", source: "sel-pos", paint: { "circle-radius": 17, "circle-color": "rgba(29,79,184,0.18)", "circle-stroke-color": "#1d4fb8", "circle-stroke-width": 2 } });
+      m.addLayer({ id: "sel-pos-dot", type: "circle", source: "sel-pos", paint: { "circle-radius": 9, "circle-color": ["case", ["get", "nopos"], "#ffffff", ["get", "color"]], "circle-stroke-color": ["case", ["get", "nopos"], ["get", "color"], "#ffffff"], "circle-stroke-width": 3 } });
       if (m.getStyle().glyphs) {
         m.addLayer({ id: "cluster-count", type: "symbol", source: "loads", filter: ["has", "point_count"], layout: { "text-field": ["get", "point_count_abbreviated"], "text-size": 12, "text-font": ["Noto Sans Bold"] }, paint: { "text-color": "#ffffff" } });
         m.addLayer({
@@ -224,10 +238,11 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
           layout: { "text-field": ["get", "label"], "text-size": 12, "text-font": ["Noto Sans Bold"], "text-offset": [0, 1.3], "text-anchor": "top", "text-optional": true },
           paint: { "text-color": "#0a2463", "text-halo-color": "#ffffff", "text-halo-width": 1.6 }
         });
+        m.addLayer({ id: "sel-pos-label", type: "symbol", source: "sel-pos", layout: { "text-field": ["get", "label"], "text-size": 13, "text-font": ["Noto Sans Bold"], "text-offset": [0, 1.5], "text-anchor": "top", "text-allow-overlap": true }, paint: { "text-color": "#0a2463", "text-halo-color": "#ffffff", "text-halo-width": 2 } });
       }
       const pick = (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties?.id as string | undefined;
-        if (id) select(id, false);
+        if (id) selectRef.current(id);
       };
       m.on("click", "load-dot", pick);
       m.on("click", "clusters", (e) => {
@@ -250,42 +265,47 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Dots.
+  // Dots: the same loads as the list (the chosen filter and the search). The selected load is
+  // drawn on its own layer so it never hides in a cluster; the others fade while one is picked.
   useEffect(() => {
     const m = map.current;
     if (!m || !loaded) return;
-    // The same loads as the list: the chosen filter and the search.
-    const features: GeoJSON.Feature[] = shown
-      .map((r) => ({
-        type: "Feature",
-        properties: { id: r.load.id, label: r.load.reference, color: LOOK_COLOR[r.look], attention: r.attention, attentionN: r.attention ? 1 : 0, selected: r.load.id === selected, nopos: !r.load.lastPosition },
-        geometry: { type: "Point", coordinates: anchorOf(r.load) }
-      }));
-    (m.getSource("loads") as GeoJSONSource).setData({ type: "FeatureCollection", features });
-  }, [shown, loaded, selected]);
+    const dot = (r: Row): GeoJSON.Feature => ({
+      type: "Feature",
+      properties: { id: r.load.id, label: r.load.reference, color: LOOK_COLOR[r.look], attention: r.attention, attentionN: r.attention ? 1 : 0, nopos: !r.load.lastPosition },
+      geometry: { type: "Point", coordinates: anchorOf(r.load) }
+    });
+    (m.getSource("loads") as GeoJSONSource).setData({ type: "FeatureCollection", features: shown.filter((r) => r.load.id !== sel?.load.id).map(dot) });
+    (m.getSource("sel-pos") as GeoJSONSource).setData({ type: "FeatureCollection", features: sel ? [dot(sel)] : [] });
+    const fade = sel ? 0.45 : 1;
+    for (const id of ["clusters", "load-dot"]) {
+      m.setPaintProperty(id, "circle-opacity", fade);
+      m.setPaintProperty(id, "circle-stroke-opacity", fade);
+    }
+    m.setPaintProperty("load-ring", "circle-opacity", fade);
+    m.setPaintProperty("load-ring", "circle-stroke-opacity", fade);
+  }, [shown, loaded, sel]);
 
+  // "Show all routes": every shown load's route (core guardedRouteLines: nothing drawn across the
+  // world to a far-away last location).
   useEffect(() => {
     const m = map.current;
     if (!m || !loaded) return;
     const features: GeoJSON.Feature[] = [];
-    if (routes) {
+    if (allRoutes) {
       for (const r of shown) {
+        if (r.load.id === sel?.load.id) continue; // drawn by the selected-load overlay
         const l = r.load;
         const color = LOOK_COLOR[r.look];
-        const pu: [number, number] = [l.pickup.longitude, l.pickup.latitude];
-        const de: [number, number] = [l.delivery.longitude, l.delivery.latitude];
-        // One rule with the app's load map (core loadRouteLines): driven so far, and what is left in stop order.
-        const line = loadRouteLines({ status: l.status, stopIndex: l.stopIndex, pickup: l.pickup, delivery: l.delivery, intermediateStops: l.intermediateStops, position: l.lastPosition });
-        if (line.driven) features.push({ type: "Feature", properties: { part: "driven", color }, geometry: { type: "LineString", coordinates: line.driven } });
-        if (line.togo.length >= 2) features.push({ type: "Feature", properties: { part: "togo", color }, geometry: { type: "LineString", coordinates: line.togo } });
-        features.push({ type: "Feature", properties: { color: "#15803d" }, geometry: { type: "Point", coordinates: pu } });
+        features.push(...loadRouteDrawing(l, { properties: { color } }).features);
+        features.push({ type: "Feature", properties: { color: "#15803d" }, geometry: { type: "Point", coordinates: [l.pickup.longitude, l.pickup.latitude] } });
         // Extra stops too, so a multi-stop route's corners are stops you can see (green pickup, red delivery).
         for (const st of l.intermediateStops) features.push({ type: "Feature", properties: { color: st.kind === "pickup" ? "#15803d" : "#b91c1c" }, geometry: { type: "Point", coordinates: [st.longitude, st.latitude] } });
-        features.push({ type: "Feature", properties: { color: "#b91c1c" }, geometry: { type: "Point", coordinates: de } });
+        features.push({ type: "Feature", properties: { color: "#b91c1c" }, geometry: { type: "Point", coordinates: [l.delivery.longitude, l.delivery.latitude] } });
       }
     }
     (m.getSource("all-routes") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
-  }, [shown, loaded, routes]);
+  }, [shown, loaded, allRoutes, sel]);
 
   const fitAll = useCallback(
     (animate: boolean) => {
@@ -305,7 +325,10 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
     }
   }, [loaded, rows, fitAll]);
 
-  // Selected load overlay: stops, trail, dashed line to the next stop.
+  // The selected load's route: stop markers (A pickup, numbered extra stops, B delivery), solid
+  // where driven (the real trail once it is loaded), dashed still to go.
+  const selRoute = useMemo(() => (sel ? loadRouteDrawing(sel.load, { trail: detail?.id === sel.load.id ? detail.trail : null }) : null), [sel, detail]);
+  const selFar = selRoute?.position && !selRoute.position.onRoute ? selRoute.position : null;
   useEffect(() => {
     const m = map.current;
     if (!m || !loaded) return;
@@ -313,8 +336,8 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
     stopMarkers.current = [];
     const empty: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
     const s = sel?.load;
-    if (!s) {
-      for (const id of ["sel-stops", "sel-trail", "sel-next"]) (m.getSource(id) as GeoJSONSource).setData(empty);
+    if (!s || !selRoute) {
+      for (const id of ["sel-stops", "sel-route"]) (m.getSource(id) as GeoJSONSource).setData(empty);
       return;
     }
     const ring = (st: { latitude: number; longitude: number; radiusM: number }) => circleRing([st.longitude, st.latitude], st.radiusM);
@@ -327,18 +350,16 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
     });
     stopMarkers.current = [
       ...s.intermediateStops.map((stop, i) => new maplibregl.Marker({ element: pin(String(i + 2), stop.kind === "pickup" ? "#0e7c66" : "#d81e2c"), anchor: "bottom" }).setLngLat([stop.longitude, stop.latitude]).addTo(m)),
-      new maplibregl.Marker({ element: pin("P", "#0e7c66"), anchor: "bottom" }).setLngLat([s.pickup.longitude, s.pickup.latitude]).addTo(m),
-      new maplibregl.Marker({ element: pin("D", "#d81e2c"), anchor: "bottom" }).setLngLat([s.delivery.longitude, s.delivery.latitude]).addTo(m)
+      new maplibregl.Marker({ element: pin("A", "#0e7c66"), anchor: "bottom" }).setLngLat([s.pickup.longitude, s.pickup.latitude]).addTo(m),
+      new maplibregl.Marker({ element: pin("B", "#d81e2c"), anchor: "bottom" }).setLngLat([s.delivery.longitude, s.delivery.latitude]).addTo(m)
     ];
-    const trail = detail?.id === s.id ? detail.trail.map(([lon, lat]) => [lon, lat]) : [];
-    (m.getSource("sel-trail") as GeoJSONSource).setData(trail.length >= 2 ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: trail } }] } : empty);
-    const next = s.intermediateStops[s.stopIndex - 1] ?? (s.status === "invited" || s.status === "tracking" ? s.pickup : s.delivery);
-    (m.getSource("sel-next") as GeoJSONSource).setData(
-      s.lastPosition && s.status !== "at_delivery"
-        ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[s.lastPosition.longitude, s.lastPosition.latitude], [next.longitude, next.latitude]] } }] }
-        : empty
-    );
-  }, [sel, detail, loaded]);
+    (m.getSource("sel-route") as GeoJSONSource).setData({ type: "FeatureCollection", features: selRoute.features });
+  }, [sel, selRoute, loaded]);
+
+  // Picked from the map: bring its card into view in the list, the same as picking the card.
+  useEffect(() => {
+    if (selected) cardEls.current.get(selected)?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [selected]);
 
   // /loads/map?focus=<loadId> (from the Loads list): select it once the map is ready.
   const focused = useRef(false);
@@ -350,17 +371,43 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, rows]);
 
-  function select(id: string, fly = true) {
-    setSelected(id);
-    setSheetOpen(false);
+  /** Room around a fitted route: the buttons, the load's card on the right, the legend, the phone sheet. */
+  function routePadding(cardOpen: boolean) {
+    const box = mapDiv.current?.getBoundingClientRect();
+    const phone = window.innerWidth < 768;
+    return routeFitPadding({ width: box?.width ?? 800, height: box?.height ?? 600, phone, cardOpen, legendOpen, sheetHeight: phone ? 330 : undefined });
+  }
+  function fitPoints(pts: [number, number][], cardOpen: boolean) {
+    const m = map.current;
+    if (!m || pts.length === 0) return;
+    const b = new maplibregl.LngLatBounds();
+    pts.forEach((p) => b.extend(p));
+    m.fitBounds(b, { padding: routePadding(cardOpen), maxZoom: 12, duration: 600 });
+  }
+
+  /** Pick a load (from its card or its dot): its route shows and the view fits it. */
+  function select(id: string) {
     const r = rows.find((x) => x.load.id === id);
     const m = map.current;
-    if (!fly || !m || !r) return;
-    const b = new maplibregl.LngLatBounds();
-    if (r.load.lastPosition) b.extend([r.load.lastPosition.longitude, r.load.lastPosition.latitude]);
-    r.load.intermediateStops.forEach(stop => b.extend([stop.longitude, stop.latitude]));
-    b.extend([r.load.pickup.longitude, r.load.pickup.latitude]).extend([r.load.delivery.longitude, r.load.delivery.latitude]);
-    m.fitBounds(b, { padding: fitPadding(80, legendOpen), maxZoom: 12, duration: 600 });
+    if (!r) return;
+    if (m && !selected) viewBefore.current = { center: m.getCenter().toArray() as [number, number], zoom: m.getZoom() };
+    setSelected(id);
+    setShowingFar(false);
+    setSheetOpen(false);
+    // The stops, and the position when it is on this trip: a far-away last location never decides the view.
+    fitPoints(loadRouteDrawing(r.load).fit, true);
+  }
+  const selectRef = useRef(select);
+  selectRef.current = select;
+
+  /** Close the selected load: back to all the dots, where the map was before. */
+  function deselect(goBack = true) {
+    setSelected(null);
+    setShowingFar(false);
+    const m = map.current;
+    const before = viewBefore.current;
+    viewBefore.current = null;
+    if (goBack && m && before) m.easeTo({ center: before.center, zoom: before.zoom, duration: 600 });
   }
 
   // ---- panel ----
@@ -382,7 +429,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
           </p>
           <p className="m-0 truncate text-xs text-muted-foreground">{[sel.load.carrierName, sel.load.driverName, sel.load.vehicle?.name].filter(Boolean).join(" · ") || "No driver yet"}</p>
         </div>
-        <IconButton label="Close load details" size="icon-sm" onClick={() => setSelected(null)} className="shrink-0 text-muted-foreground hover:text-foreground">
+        <IconButton label="Close load details" size="icon-sm" onClick={() => deselect()} className="shrink-0 text-muted-foreground hover:text-foreground">
           <X aria-hidden="true" />
         </IconButton>
       </div>
@@ -394,6 +441,22 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
             {sel.load.lastPosition ? `${motionText(sel)} · ping ${ago(sel.load.lastPosition.at, now)}` : "No location yet"}
           </span>
         </div>
+        {selFar && selRoute && sel.load.lastPosition && (
+          <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-warning/40 bg-warning-soft/40 px-3 py-2 text-xs">
+            <span className="min-w-0 flex-1 basis-40 font-medium">{farFromRouteNote({ distanceM: selFar.distanceM, near: sel.load.near, unit: u.distance === "km" ? "km" : "mi" })}</span>
+            <button
+              type="button"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-semibold text-primary hover:bg-muted"
+              onClick={() => {
+                const pos = sel.load.lastPosition!;
+                fitPoints(showingFar ? selRoute.fit : [...selRoute.fit, [pos.longitude, pos.latitude]], true);
+                setShowingFar((v) => !v);
+              }}
+            >
+              {showingFar ? "Back to the route" : "Show last location"}
+            </button>
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-2">
           <Button asChild size="sm">
             <Link href={`/loads/${sel.load.id}`}>Open load</Link>
@@ -485,7 +548,16 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
           <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-2 p-0" aria-label="Loads">
             {shown.map((r) => (
               <li key={r.load.id}>
-                <LoadCard r={r} active={r.load.id === selected} now={now} onSelect={() => select(r.load.id)} />
+                <LoadCard
+                  r={r}
+                  active={r.load.id === selected}
+                  now={now}
+                  onSelect={() => (r.load.id === selected ? deselect() : select(r.load.id))}
+                  elRef={(el) => {
+                    if (el) cardEls.current.set(r.load.id, el);
+                    else cardEls.current.delete(r.load.id);
+                  }}
+                />
               </li>
             ))}
           </ul>
@@ -507,8 +579,8 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
           <Button size="sm" variant="secondary" onClick={() => fitAll(true)} disabled={rows.length === 0}>
             <Maximize2 /> Fit all loads
           </Button>
-          <Button size="sm" variant="secondary" aria-pressed={routes} onClick={() => setRoutes((v) => !v)}>
-            <RouteIcon /> {routes ? "Hide routes" : "Show routes"}
+          <Button size="sm" variant="secondary" aria-pressed={allRoutes} title="Draw every load's route at once. Pick a load to see only its route." onClick={() => setAllRoutes((v) => !v)}>
+            <RouteIcon /> {allRoutes ? "Hide all routes" : "Show all routes"}
           </Button>
         </div>
         {canWrite && (
@@ -536,13 +608,24 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
                     {LOOK_LABEL[k]}
                   </li>
                 ))}
-                <li className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-[3px] w-4 rounded bg-[#1d4fb8]" /> Driven
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="w-4 border-t-2 border-dotted border-[#1d4fb8]" /> Still to go
-                </li>
+                {(sel || allRoutes) && (
+                  <>
+                    <li className="flex items-center gap-1.5">
+                      <span aria-hidden="true" className="h-[3px] w-4 rounded bg-[#1d4fb8]" /> Driven
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                      <span aria-hidden="true" className="w-4 border-t-2 border-dashed border-[#1d4fb8]" /> Still to go
+                    </li>
+                  </>
+                )}
+                {sel && (
+                  <li className="flex items-center gap-1.5">
+                    <span aria-hidden="true" className="grid size-3.5 place-items-center rounded-full bg-[#0e7c66] text-[8px] font-bold leading-none text-white">A</span> Pickup
+                    <span aria-hidden="true" className="ml-1.5 grid size-3.5 place-items-center rounded-full bg-[#d81e2c] text-[8px] font-bold leading-none text-white">B</span> Delivery
+                  </li>
+                )}
               </ul>
+              {!sel && !allRoutes && <p className="m-0 mt-1 text-2xs text-muted-foreground">Pick a load to see its route.</p>}
             </div>
           ) : (
             <Button size="sm" variant="secondary" onClick={toggleLegend} aria-label="Show legend">
@@ -615,8 +698,13 @@ function FollowChip({ r }: { r: Row }) {
   );
 }
 
-/** A38B load card: status and ETA, lane, carrier · driver and how it is followed, progress, docs. */
-function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: number; onSelect: () => void }) {
+/**
+ * A38B load card, laid out to read at the panel's width: load number and status pill; the lane;
+ * the late or missed note on one full-width red line; carrier · driver and how it is followed;
+ * progress with distance and paperwork. The background follows the load's status (the shared
+ * rule, core loadTint); the selected card is outlined.
+ */
+function LoadCard({ r, active, now, onSelect, elRef }: { r: Row; active: boolean; now: number; onSelect: () => void; elRef?: (el: HTMLDivElement | null) => void }) {
   const t = useTime();
   const u = useUnits();
   const l = r.load;
@@ -624,71 +712,80 @@ function LoadCard({ r, active, now, onSelect }: { r: Row; active: boolean; now: 
   const color = LOOK_COLOR[r.look];
   const pw = l.paperwork;
   const late = r.look === "late";
-  const statusText = late && l.appointment?.state === "missed" ? (appointmentWords(l, l.appointment, { format: t.timeFormat }) ?? "Late") : late && l.eta?.lateByMinutes ? `Late ${l.eta.lateByMinutes >= 60 ? `${Math.floor(l.eta.lateByMinutes / 60)} h ${l.eta.lateByMinutes % 60} min` : `${l.eta.lateByMinutes} min`}` : r.look === "waiting" ? (l.startsLater ? "Starts later" : waitingForFirstLocation(l) ? LOAD_SIGNAL_WORDS.first_location : "Not started") : loadStatusLabel(l);
+  const text = loadCardText(l, r.look, { format: t.timeFormat, now });
   const silentMin = l.lastPosition ? Math.round((now - Date.parse(l.lastPosition.at)) / 60_000) : null;
+  const pingText = l.lastPosition ? (r.look === "off" && l.driverPhone ? "" : `${r.look === "off" ? "last" : "ping"} ${ago(l.lastPosition.at, now)}`) : l.status === "invited" ? "not accepted" : "";
   return (
     <div
+      ref={elRef}
       role="button"
       tabIndex={0}
       aria-pressed={active}
+      data-load-card={l.reference}
       onClick={onSelect}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSelect())}
-      className="relative grid cursor-pointer gap-1.5 overflow-hidden rounded-xl bg-background py-2.5 pl-3.5 pr-3 text-sm transition-shadow"
-      style={{ boxShadow: active ? "inset 0 0 0 2px #1d4ed8, 0 6px 16px -8px rgb(29 78 216 / .45)" : `inset 0 0 0 1px color-mix(in srgb, ${color} 25%, var(--color-border))` }}
+      className="relative cursor-pointer scroll-my-2 overflow-hidden rounded-xl bg-background text-sm transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      style={{ boxShadow: active ? "inset 0 0 0 2px var(--color-primary), 0 8px 18px -8px color-mix(in srgb, var(--color-primary) 60%, transparent)" : `inset 0 0 0 1px color-mix(in srgb, ${color} 25%, var(--color-border))` }}
     >
-      <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r" style={{ background: color }} />
-      <span className="flex items-center gap-2">
-        <b className="text-[14px] text-navy dark:text-foreground">{l.reference}</b>
-        <span className={cn("rounded-full px-1.5 py-px text-2xs font-semibold", r.look === "off" && "bg-primary-soft text-primary")} style={r.look === "off" ? undefined : { color: ink(color), background: `color-mix(in srgb, ${color} 12%, transparent)` }}>
-          {statusText}
+      <span className={cn("grid gap-1.5 py-2.5 pl-3.5 pr-3", LOAD_TINT_ROW[loadRowTint(l)])}>
+        <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r" style={{ background: color }} />
+        <span className="flex min-w-0 items-center gap-2">
+          <b className="min-w-0 truncate text-[14px] text-navy dark:text-foreground">{l.reference}</b>
+          <span className={cn("ml-auto shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-semibold", r.look === "off" && "bg-primary-soft text-primary")} style={r.look === "off" ? undefined : { color: ink(color), background: `color-mix(in srgb, ${color} 14%, var(--color-background))` }}>
+            {text.pill}
+          </span>
         </span>
-        <span className={cn("ml-auto shrink-0 text-ui font-bold tabular-nums", late ? "text-danger" : r.look === "waiting" ? "text-foreground" : "text-success")}>
-          {l.eta ? `ETA ${stopTime(etaStop(l), l.eta.at, t.timeFormat, true)}` : (r.look === "waiting" || l.status === "invited" || l.status === "at_pickup") && l.pickup.appointmentAt ? `Pickup ${stopTime(l.pickup, l.pickup.appointmentAt, t.timeFormat, true)}` : l.delivery.appointmentAt ? <span className="font-semibold text-muted-foreground">Appt {stopTime(l.delivery, l.delivery.appointmentAt, t.timeFormat, true)}</span> : null}
+        <span className="flex min-w-0 items-center gap-1 text-ui">
+          <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
+          <span className="truncate">{shortPlace(l.pickup.name, l.pickup.address)}</span>
+          <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-label="to" />
+          <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
+          <span className="truncate">{shortPlace(l.delivery.name, l.delivery.address)}</span>
         </span>
-      </span>
-      <span className="flex min-w-0 items-center gap-1 text-ui">
-        <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
-        <span className="truncate">{shortPlace(l.pickup.name, l.pickup.address)}</span>
-        <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-label="to" />
-        <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
-        <span className="truncate">{shortPlace(l.delivery.name, l.delivery.address)}</span>
-      </span>
-      <span className="flex min-w-0 items-center gap-1.5 text-ui">
-        <span className="min-w-0 truncate">
-          <b>{l.carrierName ?? "No carrier"}</b>
-          {l.customerName ? <span className="text-muted-foreground"> · for {l.customerName}</span> : null}
-          {l.driverName ? <span className="text-muted-foreground"> · {l.driverName}</span> : null}
+        {text.lateNote && (
+          <span className="flex items-start gap-1 text-xs font-semibold leading-snug text-danger">
+            <Clock className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">{text.lateNote}</span>
+          </span>
+        )}
+        {text.when && <span className={cn("truncate text-xs tabular-nums", late ? "text-muted-foreground" : r.look === "on_time" && l.eta ? "font-semibold text-success" : "text-muted-foreground")}>{text.when}</span>}
+        <span className="flex min-w-0 items-center gap-1.5 text-ui">
+          <span className="min-w-0 truncate">
+            <b>{l.carrierName ?? "No carrier"}</b>
+            {l.customerName ? <span className="text-muted-foreground"> · for {l.customerName}</span> : null}
+            {l.driverName ? <span className="text-muted-foreground"> · {l.driverName}</span> : null}
+          </span>
+          <span className="ml-auto shrink-0">
+            <FollowChip r={r} />
+          </span>
         </span>
-        <span className="ml-auto shrink-0">
-          <FollowChip r={r} />
+        <span className="flex items-center gap-2">
+          <span className="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-muted">
+            <span className="block h-full rounded-full" style={{ width: `${p.pct}%`, background: color }} />
+          </span>
+          <span className="shrink-0 whitespace-nowrap text-2xs font-semibold tabular-nums">
+            {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")}/{u.fmtDist(p.total / 1000, 0)}
+          </span>
+          {pingText && <span className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">· {pingText}</span>}
+          {pw && pw.requiredCount > 0 && (
+            <span title="Required paperwork in" className={cn("inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 text-2xs font-semibold tabular-nums", pw.missing > 0 && (l.status === "in_transit" || l.status === "at_delivery") ? "bg-danger-soft text-danger" : pw.requiredDone >= pw.requiredCount ? "bg-success-soft text-success" : "bg-muted text-muted-foreground")}>
+              <FileText className="size-3" aria-hidden="true" />
+              {pw.requiredDone}/{pw.requiredCount}
+            </span>
+          )}
         </span>
-      </span>
-      <span className="flex items-center gap-2">
-        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-          <span className="block h-full rounded-full" style={{ width: `${p.pct}%`, background: color }} />
-        </span>
-        <span className="shrink-0 text-2xs font-semibold tabular-nums">
-          {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")}/{u.fmtDist(p.total / 1000, 0)}
-        </span>
-        <span className="shrink-0 text-2xs text-muted-foreground">{l.lastPosition ? (r.look === "off" && l.driverPhone ? "" : `· ${r.look === "off" ? "last" : "ping"} ${ago(l.lastPosition.at, now)}`) : l.status === "invited" ? "· not accepted" : ""}</span>
-        {pw && pw.requiredCount > 0 && (
-          <span className={cn("inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 text-2xs font-semibold tabular-nums", pw.missing > 0 && (l.status === "in_transit" || l.status === "at_delivery") ? "bg-danger-soft text-danger" : pw.requiredDone >= pw.requiredCount ? "bg-success-soft text-success" : "bg-muted text-muted-foreground")}>
-            <FileText className="size-3" aria-hidden="true" />
-            {pw.requiredDone}/{pw.requiredCount}
+        {r.look === "off" && l.driverPhone && (
+          <span className="flex items-center justify-between gap-2 rounded-md bg-danger-soft px-2 py-1 text-[12px] font-semibold text-danger">
+            <span className="flex min-w-0 items-center gap-1">
+              <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{l.sharingStopped ? "Driver paused sharing" : `No location${silentMin !== null ? ` for ${silentFor(silentMin)}` : " yet"}`}</span>
+            </span>
+            <a href={`sms:${l.driverPhone}`} onClick={(e) => e.stopPropagation()} className="shrink-0 text-danger no-underline hover:underline">
+              Text driver
+            </a>
           </span>
         )}
       </span>
-      {r.look === "off" && l.driverPhone && (
-        <span className="flex items-center justify-between gap-2 rounded-md bg-danger-soft px-2 py-1 text-[12px] font-semibold text-danger">
-          <span className="flex items-center gap-1">
-            <AlertTriangle className="size-3.5" aria-hidden="true" />
-            {l.sharingStopped ? "Driver paused sharing" : `No location${silentMin !== null ? ` for ${silentFor(silentMin)}` : " yet"}`}
-          </span>
-          <a href={`sms:${l.driverPhone}`} onClick={(e) => e.stopPropagation()} className="text-danger no-underline hover:underline">
-            Text driver
-          </a>
-        </span>
-      )}
     </div>
   );
 }

@@ -22,6 +22,7 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `gps.ts`, `geo.ts`, `units.ts` | Position normalisation helpers, distances, unit conversion |
 | `place-text.ts` | How a position reads: `townText(town, unit)` in the company's unit ("6 mi NE of …"), `placeText` (street, else town, else "Location received"; never coordinates) |
 | `load-progress.ts` | Load progress bar maths shared by web and app: done/left distance, percent, stop dot positions, "Stop 2 of 4 · 228 of 541 km done" in company units |
+| `load-map-view.ts` | What a load's map fits and draws: `positionOnRoute` (a last position far from the trip, e.g. a phone abroad, never decides the view), `loadMapView` (fit points, trail without far-away jumps), `guardedRouteLines` (no driven / still-to-go line from an off-route position), `splitAtAntimeridian`, `farFromRouteNote` ("Last location is far from this route (…)") |
 | `loads.ts` | Load status machine and ETA (`estimateLoadEta`; since PR #87 also `etaPositionFresh`: no ETA if the ping is > 12 h old or > 6,000 km away); `deliveryPunctuality` (delivered on time or late vs the delivery appointment, judged at the arrival at the delivery when known); `loadSignal` (is a load "location off": the driver's phone counts, so load and driver cards agree); `driverWork` ("on PO-1" vs "Request sent · PO-2"); `phoneLoadTurn` (which of one phone's loads tracks now; the others "Starts later"); `loadLook` / `loadSignalNote` (one grouping for web and both apps: Late wins over Location off, which becomes a second line; "Waiting for first location"); `reachedStopChange` (reached stops are locked whole) |
 | `dates.ts` | `isDateOnly` / `parseDateOnly`: real calendar dates typed as YYYY-MM-DD (licence and document expiry, renewals), shared by API and app |
 | `alerts.ts` | Alert rule evaluation helpers |
@@ -35,6 +36,7 @@ Pure TypeScript used by `apps/web`, `apps/worker` and `apps/mobile` (the app imp
 | `app-version.ts` | Mobile version compare for the update gate |
 | `map-usage.ts` | Map/address services RIO pays for: items, free allowances, prices, monthly cost estimate and per-company share |
 | `map-packages.ts` | Map packages per company (Standard / Google), truck routing add-on, caps, add-on charges |
+| `invoices.ts` | Invoices a company sends its customers: money in whole cents (`invoiceTotals`, `formatMoney`, `parseMoney`), numbers (`formatInvoiceNumber` "INV-0007"), due dates and terms, status rules (`invoiceStatusAfter`: unpaid ↔ paid, void is final), `invoiceLineFromLoad`, `invoiceProblems`, `invoiceListSummary` |
 | `csv.ts` | Spreadsheet exports: `csvFile` (starts with `CSV_BOM`, the UTF-8 byte order mark Excel needs), `csvTime` (company zone, "2026-12-10 05:52"), `csvZone`, status words (`VEHICLE_STATUS_WORD`, `DRIVER_APP_WORD`, `statusWord`) |
 | `sort.ts` | `naturalCompare` / `sortNatural` ("Truck 2" before "Truck 10") for lists and emails |
 | `truck.ts` | Truck profiles, HERE Routing v8 truck parameters, reading HERE routes, Flexible Polyline decoding |

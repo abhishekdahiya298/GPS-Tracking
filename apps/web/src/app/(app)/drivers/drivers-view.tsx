@@ -6,6 +6,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Archive, CircleHelp, ArchiveRestore, ArrowRight, Car, ChevronDown, Hourglass, Layers, MapPinOff, PackageOpen, SmartphoneNfc, Unplug, MessageSquare, MoreHorizontal, PackagePlus, Download, History, IdCard, LocateFixed, Map as MapIcon, MapPin, Satellite, Navigation, Package, Pencil, Phone, Plus, RefreshCw, Send, Trash2, UserMinus, UserPlus, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AssignLoadDialog } from "./assign-load-dialog";
+import { LoadStatusPill } from "@/components/app/load-status-pill";
 import { NewLoadDialog } from "../loads/new-load-dialog";
 import { Battery } from "./driver-app-bits";
 import { InviteDriversDialog } from "./invite-drivers-dialog";
@@ -107,7 +108,6 @@ const LINK_CHIP: Record<string, { label: string; cls: string; title: string }> =
   declined: { label: "Declined", cls: "bg-danger-soft text-danger", title: "The driver declined. You can ask again." },
   left: { label: "Left", cls: "bg-muted text-muted-foreground", title: "The driver stopped working with you in the app. You can ask again." }
 };
-const LOAD_STATUS: Record<string, string> = { invited: "Waiting", tracking: "Heading to pickup", at_pickup: "At pickup", in_transit: "In transit", at_delivery: "At delivery" };
 
 /** The Drivers list as CSV, with the words the list shows ("Active", "No app yet"), never internal codes. */
 function toCsv(rows: DriverRow[]): string {
@@ -314,16 +314,19 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
         cell: ({ row: { original: d } }) =>
           d.load ? (
             <div className="grid min-w-0 gap-1">
-              <Link href={`/loads/${d.load.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-1.5 text-foreground no-underline hover:underline">
-                <Package className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <b className="truncate text-primary">{d.load.reference}</b>
-                <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-2xs font-bold text-primary">{LOAD_STATUS[d.load.status] ?? d.load.status}</span>
-              </Link>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" onClick={(e) => e.stopPropagation()}>
+                <Link href={`/loads/${d.load.id}`} className="flex min-w-0 items-center gap-1.5 text-foreground no-underline hover:underline">
+                  <Package className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <b className="truncate text-primary">{d.load.reference}</b>
+                </Link>
+                {/* The status is the control: people who can change loads set the stage right here. */}
+                <LoadStatusPill load={d.load} canWrite={can.loads} />
+              </span>
               <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground" title={`${d.load.pickup.address} → ${d.load.delivery.address}`}>
-                <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
+                <i className="size-2 shrink-0 rounded-full bg-stop-pickup" aria-hidden="true" />
                 <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(d.load.pickup.name, d.load.pickup.address)}</span>
                 <ArrowRight className="size-3 shrink-0" aria-label="to" />
-                <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
+                <i className="size-2 shrink-0 rounded-full bg-stop-delivery" aria-hidden="true" />
                 <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(d.load.delivery.name, d.load.delivery.address)}</span>
               </span>
             </div>

@@ -49,6 +49,9 @@ export const organizations = pgTable("organizations", {
   signupPhone: text("signup_phone"),
   /** Code drivers type to join the company ("DHILLON-4821"). */
   joinCode: text("join_code").unique(),
+  /** The company's logo (document store key, never public): shown in the top bar and printed on invoices. */
+  logoKey: text("logo_key"),
+  logoUpdatedAt: timestamp("logo_updated_at", { withTimezone: true }),
   mapPrefs: jsonb("map_prefs").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apptWhen, countLoads, driverState, loadLook, signalNote, etaText, isLoadLate, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary, trialNotice, pastedStop } from "./model";
+import { stopEnds, stopEndWhen, apptWhen, countLoads, driverState, loadLook, signalNote, etaText, isLoadLate, filterLoads, licenceChip, licenceDays, loadState, stopName, stopTimes, stopTown, time, whoText, type DriverItem, type LoadSummary, trialNotice, pastedStop } from "./model";
 
 const stop = (address: string, name: string | null = null) => ({ name, address, latitude: 43.6, longitude: -79.6, radiusM: 300, appointmentAt: null });
 const load = (over: Partial<LoadSummary> = {}): LoadSummary => ({
@@ -205,5 +205,29 @@ describe("owner app: appointments in the stop's zone (2026-12-10, load 4903116-1
     expect(etaText(l, undefined, after)).toBe("Missed 10:30 AM EST appt · 1 h 12 min ago");
     expect(isLoadLate(l, after)).toBe(true);
     expect(loadState({ ...l, status: "at_delivery" }, after).label).toBe("At delivery");
+  });
+});
+
+describe("pickup and delivery on a load card", () => {
+  const NOW = Date.parse("2026-12-10T17:00:00Z");
+  it("names the town and the appointment in the stop's own zone, never without the zone", () => {
+    const l = load({
+      pickup: { ...stop("6300 Kennedy Road, Mississauga, ON L5T 2Z1, Canada"), appointmentAt: "2026-12-11T10:25:00Z", timeZone: "America/Toronto" },
+      delivery: { ...stop("1200 W Fulton St, Chicago, IL 60607, USA"), latitude: 41.88, longitude: -87.66, appointmentAt: "2026-12-12T15:00:00Z", timeZone: "America/Chicago" }
+    });
+    expect(stopEnds(l, NOW)).toEqual({
+      pickup: { place: "Mississauga", when: "Fri, Dec 11 · 5:25 AM EST" },
+      delivery: { place: "Chicago", when: "Sat, Dec 12 · 9:00 AM CST" }
+    });
+  });
+
+  it("an appointment today reads Today, a stop with no time reads nothing", () => {
+    expect(stopEndWhen({ latitude: 43.6, longitude: -79.6, timeZone: "America/Toronto", appointmentAt: "2026-12-10T20:30:00Z" }, NOW)).toBe("Today · 3:30 PM EST");
+    expect(stopEndWhen({ latitude: 43.6, longitude: -79.6, appointmentAt: null }, NOW)).toBeNull();
+  });
+
+  it("a stop with no appointment shows its open hours, or says so", () => {
+    expect(stopEndWhen({ timeZone: "America/Toronto", fcfs: true, appointmentAt: "2026-12-11T12:00:00Z", windowEndAt: "2026-12-11T20:00:00Z" }, NOW)).toBe("Fri, Dec 11 · open 7:00 AM – 3:00 PM EST");
+    expect(stopEndWhen({ timeZone: "America/Toronto", fcfs: true, appointmentAt: null }, NOW)).toBe("No appointment (FCFS)");
   });
 });
