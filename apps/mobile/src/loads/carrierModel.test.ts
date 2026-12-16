@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine, loadTag } from "./carrierModel";
+import { driverLoadHistory, carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine, loadTag } from "./carrierModel";
 import type { DriverItem, LoadSummary } from "./model";
 
 const NOW = Date.parse("2026-12-10T17:00:00Z"); // Thu Dec 10, 12:00 PM in Toronto
@@ -112,7 +112,9 @@ describe("load chips (F2)", () => {
 
   it("counts each chip, cancelled left out", () => {
     const c = Object.fromEntries(loadChips(list).map((x) => [x.key, x.count]));
-    expect(c).toEqual({ all: 5, heading: 0, at_pickup: 1, transit: 1, at_delivery: 0, road: 1, late: 0, needs_driver: 1, later: 1, delivered: 1, cancelled: 1, paperwork: 1, archived: 0 });
+    expect(c).toEqual({ all: 5, heading: 0, at_pickup: 1, transit: 1, at_delivery: 0, road: 1, late: 0, needs_driver: 1, waiting: c.waiting, later: c.later, delivered: 1, cancelled: 1, paperwork: 1, archived: 0 });
+    // The invited load is under exactly one of the two: waiting when its pickup is due, later when it is ahead.
+    expect((c.waiting ?? 0) + (c.later ?? 0)).toBe(1);
     expect(loadChips(list)[0]!.tone).toBe("quiet");
   });
 
@@ -269,5 +271,19 @@ describe("missed appointment on the carrier's cards (2026-12-10)", () => {
     const after = Date.parse("2026-12-10T16:42:00Z");
     expect(loadLine(l, after)).toEqual({ text: "Stop 2 of 2", after: { label: "Missed 10:30 AM EST appt · 1 h 12 min ago", tone: "bad" } });
     expect(carrierLoadPill(l, after).meaning).toBe("late");
+  });
+});
+
+describe("driver page: load history", () => {
+  it("lists the driver's other loads newest first, without the one shown as their load now", () => {
+    const rows = [
+      { id: "a", createdAt: "2026-12-01T10:00:00Z" },
+      { id: "now", createdAt: "2026-12-12T10:00:00Z" },
+      { id: "b", createdAt: "2026-12-08T10:00:00Z" }
+    ];
+    expect(driverLoadHistory(rows, "now").map((l) => l.id)).toEqual(["b", "a"]);
+    expect(driverLoadHistory(rows, null).map((l) => l.id)).toEqual(["now", "b", "a"]);
+    expect(driverLoadHistory(rows, null, 1)).toHaveLength(1);
+    expect(driverLoadHistory(undefined, "now")).toEqual([]);
   });
 });

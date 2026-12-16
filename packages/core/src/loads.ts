@@ -542,3 +542,41 @@ export function canDeleteLoad(l: { status: LoadStatus; acceptedAt: Date | string
   if (l.acceptedAt || l.hasPosition) return false;
   return l.status === "invited" || l.status === "cancelled" || l.status === "declined";
 }
+
+/**
+ * Stages a dispatcher can set by hand when the tracker or phone missed a stop (the driver accepted
+ * after loading, the phone was off at the dock): heading to pickup, at pickup, in transit, at delivery.
+ * Ending the load (delivered, cancelled) has its own actions.
+ */
+export const LOAD_MANUAL_STAGES = ["tracking", "at_pickup", "in_transit", "at_delivery"] as const;
+export type LoadManualStage = (typeof LOAD_MANUAL_STAGES)[number];
+export const LOAD_MANUAL_STAGE_LABEL: Record<LoadManualStage, string> = { tracking: "Heading to pickup", at_pickup: "At pickup", in_transit: "In transit", at_delivery: "At delivery" };
+
+/** The stages offered for a load now: none once it ended or while the driver has not accepted; never the one it is in. */
+export function manualStagesFor(status: LoadStatus): LoadManualStage[] {
+  if (!isLoadTracking(status)) return [];
+  return LOAD_MANUAL_STAGES.filter((s) => s !== status);
+}
+
+/**
+ * The status, route position and timeline events of a stage set by hand. `index` is the stop the
+ * load is heading to or standing at (0 = first pickup, stopCount - 1 = final delivery). With extra
+ * stops, "in transit" keeps the stop already reached and only leaves the first pickup behind.
+ * Positions that arrive later carry on from here (advanceRoute). Null when the change is not allowed.
+ */
+export function manualStage(status: LoadStatus, index: number, stopCount: number, target: LoadManualStage): { status: LoadManualStage; index: number; events: LoadEventType[] } | null {
+  if (!isLoadTracking(status) || status === target || stopCount < 2) return null;
+  const last = stopCount - 1;
+  switch (target) {
+    case "tracking":
+      return { status: target, index: 0, events: [] };
+    case "at_pickup":
+      return { status: target, index: 0, events: ["arrived_pickup"] };
+    case "in_transit": {
+      const next = Math.min(last, Math.max(index, 1));
+      return { status: target, index: next, events: index === 0 ? ["departed_pickup"] : [] };
+    }
+    case "at_delivery":
+      return { status: target, index: last, events: ["arrived_delivery"] };
+  }
+}

@@ -6,6 +6,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
+import { VEHICLE_RECEIPTS_TITLE } from "@rio-gps/core/vehicle-service";
 import { ApiError } from "../api";
 import { Card, SectionLabel } from "../components/kit";
 import { Button } from "../components/ui";
@@ -67,10 +68,11 @@ export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, r
   const both = data ? Object.keys(data.totals).length > 1 : false;
   return (
     <View style={styles.wrap}>
-      <SectionLabel text="Service & repairs" />
+      <SectionLabel text={VEHICLE_RECEIPTS_TITLE} />
+      <Text style={type.caption}>{side === "driver" ? "Added by you or your company. Your company sees everything you add here." : "Added by your team or by the truck's driver from the road. Both see them."}</Text>
       {error ? <Text style={type.small}>{error}</Text> : null}
       {!data && !error ? <ActivityIndicator color={colors.primary} /> : null}
-      {data && data.records.length === 0 ? <Text style={type.small}>{side === "driver" ? "Nothing here yet. Add a repair, service or receipt for this truck and your company sees it." : "Nothing here yet. Add repairs and services with what they cost; drivers can add them from the road too."}</Text> : null}
+      {data && data.records.length === 0 ? <Text style={type.small}>{side === "driver" ? "Nothing here yet. Add a receipt, invoice or repair for this truck and your company sees it." : "Nothing here yet. Add repairs and services with what they cost; drivers can add them from the road too."}</Text> : null}
       {data && data.records.length > 0 ? (
         <Card style={styles.card}>
           {total ? (
@@ -113,7 +115,7 @@ export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, r
           })}
         </Card>
       ) : null}
-      {canAdd ? <Button variant="outline" title="Add a repair or service" icon="add" onPress={onAdd} /> : null}
+      {canAdd ? <Button variant="outline" title="Add a receipt, invoice or repair" icon="add" onPress={onAdd} /> : null}
       {side === "driver" ? <Text style={type.caption}>You can remove a record you added for one day. After that it is part of your company&apos;s history.</Text> : null}
     </View>
   );

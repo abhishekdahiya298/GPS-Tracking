@@ -36,7 +36,12 @@ describe("filter chips", () => {
     expect(brokerChipsOf(load({ status: "at_pickup" }))).toEqual(["all", "pickup"]);
     expect(brokerChipsOf(load({ eta: { target: "delivery", at: "2026-12-10T21:55:00Z", distanceM: 1, lateByMinutes: 25, late: true } }))).toEqual(["all", "transit", "road", "late"]);
     expect(brokerChipsOf(load({ stale: true }))).toEqual(["all", "transit", "road", "off"]);
-    expect(brokerChipsOf(load({ status: "invited", lastPosition: null, eta: null }))).toEqual(["all", "later"]);
+    // Not accepted yet: "Not started" while the pickup is ahead, "Waiting for driver" once it is due.
+    const soon = new Date(Date.now() + 86_400_000).toISOString();
+    const due = new Date(Date.now() - 3_600_000).toISOString();
+    const invited = load({ status: "invited", lastPosition: null, eta: null });
+    expect(brokerChipsOf({ ...invited, pickup: { ...invited.pickup, appointmentAt: soon } })).toEqual(["all", "later"]);
+    expect(brokerChipsOf({ ...invited, pickup: { ...invited.pickup, appointmentAt: due } })).toContain("waiting");
     expect(brokerChipsOf(load({ status: "delivered" }))).toEqual(["all", "done"]);
     expect(brokerChipsOf(load({ status: "cancelled" }))).toEqual(["all", "cancelled"]);
   });

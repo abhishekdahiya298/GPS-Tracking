@@ -17,18 +17,6 @@ import { useRole } from "@/loads/RoleProvider";
 import { useFleet } from "@/fleet/FleetProvider";
 import { colors, radius, space, themed, type } from "@/theme";
 
-/** Next free load number from the ones in use: "L-2062" after "L-2061". */
-function nextReference(refs: string[], prefix: string): string {
-  let best: { pre: string; n: number; width: number } | null = null;
-  for (const r of refs) {
-    const m = /^(.*?)(\d+)$/.exec(r.trim());
-    if (!m) continue;
-    const n = Number(m[2]);
-    if (!best || n > best.n) best = { pre: m[1]!, n, width: m[2]!.length };
-  }
-  return best ? `${best.pre}${String(best.n + 1).padStart(best.width, "0")}` : `${prefix}1001`;
-}
-
 /** Busy: on a load, or a load was sent and is waiting for the driver's yes. */
 const busy = (d: DriverItem) => Boolean(currentLoad(d) || pendingRequest(d));
 /** "On PO-4470", "Request sent · PO-4470", or the truck. */
@@ -70,10 +58,6 @@ export default function NewLoadScreen() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    void loadsApi
-      .list("all")
-      .then((ls) => setReference((r) => r || nextReference(ls.map((l) => l.reference), broker ? "NL-" : "L-")))
-      .catch(() => setReference((r) => r || (broker ? "NL-1001" : "L-1001")));
     if (!broker)
       void loadsApi
         .drivers()
@@ -213,7 +197,8 @@ export default function NewLoadScreen() {
         )}
 
         {broker || driver ? <TeamDriverField broker={broker} value={team} onChange={setTeam} drivers={drivers} mainPhone={broker ? e164 : driver?.phone} /> : null}
-        <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" />
+        {/* Typed by the person, as on the website: a guessed next number (one more than the highest in use) was easy to send by mistake. */}
+        <Field label="Load #" value={reference} onChangeText={setReference} autoCapitalize="characters" placeholder="Your load number" />
         <Field label="Customer (optional)" value={customer} onChangeText={setCustomer} placeholder="Who the load is for" icon="business-outline" />
         <StopsEditor stops={stops} pickup={pickup} onPickup={setPickup} final={delivery} onFinal={setDelivery} />
 

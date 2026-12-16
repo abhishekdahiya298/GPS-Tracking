@@ -233,7 +233,8 @@ export async function listDriversPage(organizationId: string, q: DriverListQuery
              (select l.id from loads l
                 where l.organization_id = d.organization_id and l.status not in ('invited', 'delivered', 'cancelled', 'declined')
                   and ((d.phone is not null and (l.driver_phone = d.phone or l.co_driver_phone = d.phone)) or (d.vehicle_id is not null and l.vehicle_id = d.vehicle_id))
-                order by l.created_at desc limit 1) as l_load,
+                -- The load being driven: one under way first, then the earliest pickup (the newest-made load is often the next one, not this one).
+                order by (l.status in ('at_pickup', 'in_transit', 'at_delivery')) desc, coalesce(l.pickup_appointment_at, l.created_at) asc, l.created_at asc limit 1) as l_load,
              (select json_build_object('id', l.id, 'reference', l.reference, 'sentAt', coalesce(l.invite_sent_at, l.created_at)) from loads l
                 where l.organization_id = d.organization_id and l.status = 'invited'
                   and l.tracking_mode = 'phone' and l.accepted_at is null
@@ -557,13 +558,15 @@ export async function driverRecord(organizationId: string, driverId: string, now
       where e.organization_id = ${organizationId} and e.type = 'speeding' and e.occurred_at > ${now.toISOString()}::timestamptz - interval '7 days'`)
   ]);
   const st = stats[0];
-  const [me] = await getDb().select({ phone: schema.drivers.phone }).from(schema.drivers).where(and(eq(schema.drivers.id, driverId), eq(schema.drivers.organizationId, organizationId)));
-  const loadRows = me?.phone
+  const [me] = await getDb().select({ phone: schema.drivers.phone, vehicleId: schema.drivers.vehicleId }).from(schema.drivers).where(and(eq(schema.drivers.id, driverId), eq(schema.drivers.organizationId, organizationId)));
+  // The driver's loads: by their phone (team loads too), and truck loads made without a phone number for the truck they drive.
+  const mine = me ? or(me.phone ? eq(schema.loads.driverPhone, me.phone) : undefined, me.phone ? eq(schema.loads.coDriverPhone, me.phone) : undefined, me.vehicleId ? and(eq(schema.loads.trackingMode, "vehicle"), eq(schema.loads.vehicleId, me.vehicleId), isNull(schema.loads.driverPhone)) : undefined) : undefined;
+  const loadRows = mine && (opts.loads ?? 12) > 0
     ? await getDb()
         .select({ l: schema.loads, vehicleName: schema.vehicles.name })
         .from(schema.loads)
         .leftJoin(schema.vehicles, eq(schema.vehicles.id, schema.loads.vehicleId))
-        .where(and(eq(schema.loads.organizationId, organizationId), or(eq(schema.loads.driverPhone, me.phone), eq(schema.loads.coDriverPhone, me.phone))))
+        .where(and(eq(schema.loads.organizationId, organizationId), mine))
         .orderBy(sql`${schema.loads.createdAt} desc`)
         .limit(opts.loads ?? 12)
     : [];

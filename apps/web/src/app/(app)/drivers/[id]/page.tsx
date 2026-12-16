@@ -13,8 +13,9 @@ export const metadata = { title: "Driver · RIO GPS" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A driver's profile (A42): now, current load, load history, paperwork and vehicles driven. */
-export default async function DriverPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function DriverPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string | string[] }> }) {
   const { id } = await params;
+  const { tab } = await searchParams;
   const { ctx } = await requireTenantPage(`/drivers/${id}`);
   if (!contextHasPermission(ctx, "vehicles.read")) redirect("/dashboard");
   if (!UUID.test(id)) notFound();
@@ -38,6 +39,7 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
     : [];
   return (
     <DriverProfile
+      initialTab={typeof tab === "string" ? tab : undefined}
       driver={driver}
       record={canLoads ? record : { ...record, loads: [] }}
       vehicleModel={vehicle ? [vehicle.modelYear, vehicle.make, vehicle.model].filter(Boolean).join(" ") || null : null}

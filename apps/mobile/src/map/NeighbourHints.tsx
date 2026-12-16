@@ -6,7 +6,7 @@ import { displayName, fleetState, STATE_META, type FleetDevice } from "@/fleet/m
 import { haptic } from "@/haptics";
 import { colors, elevation, softTint, themed } from "@/theme";
 import { hitchedTrailers, liveKind } from "./model";
-import { fleetFrames } from "./liveFrames";
+import { fleetFrames, liveState } from "./liveFrames";
 import { railLabel } from "./railModel";
 
 const SIZE = 30;
@@ -68,7 +68,7 @@ export function EdgeChips({
       {chips.map(({ d, y, side }) => {
         const state = fleetState(d);
         const meta = STATE_META[state === "never_seen" ? "offline" : state];
-        const icon = fleetFrames[liveKind(d.vehicle?.type) + "-3"];
+        const icon = fleetFrames[liveKind(d.vehicle?.type) + "-" + liveState(state) + "-3"];
         const name = displayName(d);
         return (
           <View key={d.deviceId} style={[styles.slot, { top: y }, side === "left" ? { left: 72 } : { right: 6 }]}>

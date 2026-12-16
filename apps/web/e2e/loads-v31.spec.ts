@@ -109,7 +109,7 @@ test("vehicle page: add a repair with its cost, see the total, remove it", async
   await page.goto(`/vehicles/${v.id}?tab=documents`);
   const card = page.locator("#vehicle-service");
   await expect(card).toBeVisible();
-  await card.getByRole("button", { name: "Add a repair or service" }).click();
+  await card.getByRole("button", { name: "Add a receipt, invoice or repair" }).click();
   const title = `Brake chamber ${RUN}`;
   await card.locator(`#vs-${v.id}-title`).fill(title);
   await card.locator(`#vs-${v.id}-cost`).fill("1240.50");

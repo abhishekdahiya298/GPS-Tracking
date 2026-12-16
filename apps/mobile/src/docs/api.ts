@@ -2,6 +2,7 @@
  * Company documents in the owner app: driver, vehicle and load files (website /api/drivers/:id/documents,
  * /api/vehicles/:id/documents, /api/loads/:id/documents), read with the signed-in token.
  */
+import { File } from "expo-file-system";
 import * as WebBrowser from "expo-web-browser";
 import { api, ApiError, buildUrl } from "../api";
 import { API_BASE_URL } from "../config";
@@ -17,7 +18,16 @@ export interface VehicleDocument {
 }
 
 export const docsApi = {
-  vehicle: (vehicleId: string) => api.get<{ documents: VehicleDocument[] }>(`vehicles/${vehicleId}/documents`).then((r) => r.documents)
+  vehicle: (vehicleId: string) => api.get<{ documents: VehicleDocument[] }>(`vehicles/${vehicleId}/documents`).then((r) => r.documents),
+  /** Adds a company document (registration, insurance, permit) with its file; for team members who can edit vehicles. */
+  addVehicle: (vehicleId: string, fields: Record<string, string>, file: { uri: string; name: string }) => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    const f = new File(file.uri);
+    if (!f.exists || !f.size) throw new Error("This file is no longer available. Choose it again.");
+    form.append("file", f, file.name);
+    return api.upload<{ documents: VehicleDocument[] }>(`vehicles/${encodeURIComponent(vehicleId)}/documents`, form).then((r) => r.documents);
+  }
 };
 
 export type DocumentOwner = "drivers" | "vehicles" | "loads";

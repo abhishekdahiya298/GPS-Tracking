@@ -3,6 +3,7 @@
  * pill, icon well, vehicle avatar, filter chip, segmented control, search box, card, grouped
  * rows, empty state, loading rows.
  */
+import { vehicleArtState } from "./vehicleArt";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
@@ -177,13 +178,14 @@ const SYMBOL_OF: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = 
  * The vehicle's 3D picture by its type (truck with trailer, tractor only, trailer, box truck,
  * tanker, dump truck, mixer, garbage truck, van, pickup, car, bus, school bus), in its status
  * colour: green moving, orange idling, red stopped, purple parked, grey not reporting. The type
- * is set per vehicle on the website. Without a state it is the plain truck or trailer picture, unless showTypeArt is set.
+ * is set per vehicle on the website. Without a state (no tracker yet) it is the same picture in
+ * neutral grey, like the website, so a trailer still looks like a trailer.
  */
 export const VehiclePicture = memo(function VehiclePicture({ type: kind, state, showTypeArt, width = 72, height = 56 }: { type: string | undefined; state?: FleetState; showTypeArt?: boolean; width?: number; height?: number }) {
   const st = state === "never_seen" ? "offline" : state;
-  const artState = st ?? (showTypeArt ? "idle" : undefined);
-  const symbol = artState && kind ? SYMBOL_OF[kind] : undefined;
-  const source = artState && !symbol ? PICTURES_3D[`${PICTURE_OF[kind ?? "truck"] ?? "truck"}-${artState}`] : undefined;
+  const artState = vehicleArtState(st, showTypeArt);
+  const symbol = kind ? SYMBOL_OF[kind] : undefined;
+  const source = !symbol ? PICTURES_3D[`${PICTURE_OF[kind ?? "truck"] ?? "truck"}-${artState}`] : undefined;
   const tint = st ? { backgroundColor: softTint(STATE_META[st].color, STATE_META[st].soft), borderColor: colors.border } : null;
   return (
     <View style={[styles.picture, showTypeArt && !st && styles.unframedPicture, { width, height }, tint]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

@@ -60,7 +60,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       renderedAt={Date.now()}
     >
       {/* The company's map icon choice (Settings → Map display), read by every map on the page. */}
-      <span hidden data-org-map-icons={`${org.mapPrefs.iconStyle}-${org.mapPrefs.iconColor}`} />
+      {org.ownMapIcons && <span hidden data-org-map-icons={`${org.mapPrefs.iconStyle}-${org.mapPrefs.iconColor}`} />}
       {/* Google package: the maps offer Google styles (lib/map-style.ts). */}
       {maps.google && <span hidden data-org-map-google="1" />}
       {children}

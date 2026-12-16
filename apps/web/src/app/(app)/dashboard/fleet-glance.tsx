@@ -50,6 +50,9 @@ function toPoint(d: CurrentDeviceLocation, now: number, offlineSeconds: number, 
   };
 }
 
+/** Camera tilt for Live 3D icons. */
+const TILT = 45;
+
 type Chip = "all" | "moving" | "idle" | "stopped" | "power_cut" | "offline";
 const CHIPS: { key: Chip; label: string; on: string; off: string }[] = [
   { key: "all", label: "All", on: "bg-navy text-white border-navy", off: "border-border text-foreground" },
@@ -175,7 +178,12 @@ function GlanceMap({ offlineSeconds, filter, onDevices }: { offlineSeconds: numb
   const mapRef = useRef<MlMap | null>(null);
   const layer = useRef<FleetLayer | null>(null);
   const icons = useMapIcons();
-  useEffect(() => layer.current?.setIconPrefs(icons), [icons]);
+  useEffect(() => {
+    layer.current?.setIconPrefs(icons);
+    // Live 3D models are seen from an angle, like on the live map.
+    const m = mapRef.current;
+    if (m && m.getPitch() !== (icons.style === "top" ? TILT : 0)) m.easeTo({ pitch: icons.style === "top" ? TILT : 0, duration: 300 });
+  }, [icons]);
   const fitted = useRef(false);
   const [failed, setFailed] = useState(false);
 
@@ -191,7 +199,7 @@ function GlanceMap({ offlineSeconds, filter, onDevices }: { offlineSeconds: numb
       s = Math.min(s, p.lngLat[1]);
       n = Math.max(n, p.lngLat[1]);
     }
-    m.fitBounds([[w, s], [e, n]], { padding: 48, maxZoom: 12, duration: 0 });
+    m.fitBounds([[w, s], [e, n]], { padding: 48, maxZoom: 12, duration: 0, pitch: readMapIcons().style === "top" ? TILT : 0 });
   };
 
   const { devices } = useFleetStream({
@@ -246,6 +254,8 @@ function GlanceMap({ offlineSeconds, filter, onDevices }: { offlineSeconds: numb
         let popup: Popup | null = null;
         const fl = new FleetLayer(m, {
           iconScale: 1.35,
+          // Live 3D draws the same 3D models as the live map.
+          liveModels: true,
           onSelect: (id) => window.location.assign(`/map?focus=${encodeURIComponent(id)}`),
           onHover: (id, ll) => {
             popup?.remove();

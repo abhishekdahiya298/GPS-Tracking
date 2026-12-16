@@ -22,7 +22,7 @@ import { checkServiceForm, kindLabel, serviceFields, type ServiceForm } from "./
 export function ServiceFormScreen({ side, vehicleId, vehicleName, timeZone }: { side: ServiceSide; vehicleId: string; vehicleName: string; /** For "today": the company's zone (owner) or the phone's (driver). */ timeZone?: string }) {
   const router = useRouter();
   const today = toWallTime(Date.now(), timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone).slice(0, 10);
-  const [form, setForm] = useState<ServiceForm>({ kind: "repair", title: "", servicedOn: today, cost: "", currency: "CAD", vendor: "", odometer: "", note: "" });
+  const [form, setForm] = useState<ServiceForm>({ kind: "receipt", title: "", servicedOn: today, cost: "", currency: "CAD", vendor: "", odometer: "", note: "" });
   const [file, setFile] = useState<Captured | null>(null);
   const [kindOpen, setKindOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
@@ -67,7 +67,7 @@ export function ServiceFormScreen({ side, vehicleId, vehicleName, timeZone }: { 
           </View>
           <Ionicons name="chevron-down" size={18} color={colors.mutedForeground} />
         </Pressable>
-        <Field label="What was done" value={form.title} onChangeText={(title) => set({ title })} placeholder="Brake chamber replaced" maxLength={100} />
+        <Field label="What it is for" value={form.title} onChangeText={(title) => set({ title })} placeholder="Tire shop invoice, brake chamber replaced" maxLength={100} />
         <Field label="Date (YYYY-MM-DD)" value={form.servicedOn} onChangeText={(servicedOn) => set({ servicedOn: latinDigits(servicedOn) })} placeholder={today} keyboardType="numbers-and-punctuation" maxLength={10} icon="calendar-outline" />
         <View style={styles.pair}>
           <View style={styles.flex}>

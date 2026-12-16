@@ -1,4 +1,5 @@
 import { fleetFrames, liveFrame } from "./liveFrames";
+import type { FleetState } from "../fleet/model";
 import type { liveKind } from "./model";
 import { Ionicons } from "@expo/vector-icons";
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
@@ -21,7 +22,7 @@ export interface CameraLike {
   fitBounds(b: [number, number, number, number], o?: { padding?: { top: number; right: number; bottom: number; left: number }; duration?: number }): void;
 }
 
-type VehicleFeature = GeoJSON.Feature<GeoJSON.Point, { deviceId: string; body: ReturnType<typeof liveKind>; pin: string; rot?: number; name?: string; sub?: string; color?: string }>;
+type VehicleFeature = GeoJSON.Feature<GeoJSON.Point, { deviceId: string; body: ReturnType<typeof liveKind>; pin: string; state?: FleetState; rot?: number; name?: string; sub?: string; color?: string }>;
 
 /** Which map to draw: the street map (default) or satellite photos. */
 export type NativeMapType = "street" | "satellite" | "dark";
@@ -228,7 +229,7 @@ export const NativeLiveMap = forwardRef<
       ))}
       {placed.singles.map((f) => {
         const on = f.properties.deviceId === selectedId;
-        const frame3d = liveFrame(f.properties.body, f.properties.rot ?? 0, bearing);
+        const frame3d = liveFrame(f.properties.body, f.properties.rot ?? 0, bearing, f.properties.state);
         return (
           <GlideMarker
             key={f.properties.deviceId}

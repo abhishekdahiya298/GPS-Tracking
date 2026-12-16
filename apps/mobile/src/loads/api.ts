@@ -153,6 +153,8 @@ export const loadsApi = {
   create: (input: NewLoadInput) => api.post<{ id: string; driverLink: string | null; hasApp?: boolean; share?: { phone: string | null; message: string } | null }>("loads", input),
   shipperLink: (id: string) => api.post<{ shipperLink: string }>(`loads/${id}/shipper-link`),
   outcome: (id: string, action: "delivered" | "cancel") => api.post<unknown>(`loads/${id}/status`, { action }),
+  /** Sets heading to pickup / at pickup / in transit / at delivery by hand, when a stop was missed. */
+  setStage: (id: string, stage: "tracking" | "at_pickup" | "in_transit" | "at_delivery") => api.post<unknown>(`loads/${id}/status`, { action: "stage", stage }),
   /** Archive a finished load (off the everyday lists, everything kept) or bring it back. */
   archive: (id: string, archived: boolean) => api.post<unknown>(`loads/${id}/status`, { action: archived ? "archive" : "restore" }),
   /** Delete for good: only a load that never started (the server refuses any other with 409). */
@@ -174,6 +176,8 @@ export const loadsApi = {
     form.append("file", f, file.name);
     return api.upload<LoadPaperwork>(`loads/${id}/documents`, form);
   },
+  /** The driver's newest loads (current, delivered, cancelled), for the load history on their page. Empty when the plan or role has no loads. */
+  driverLoads: (driverId: string) => api.get<{ loads?: LoadSummary[] }>(`drivers/${driverId}/record`).then((r) => r.loads ?? []),
   driverDocs: (driverId: string) => api.get<{ documents: DriverDocument[] }>(`drivers/${driverId}/documents`).then((r) => r.documents),
   /** Every active driver (up to 2,000), for pickers: the first page tells how many more to ask for at once. */
   async drivers(): Promise<DriverItem[]> {

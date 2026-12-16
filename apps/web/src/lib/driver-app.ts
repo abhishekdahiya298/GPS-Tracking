@@ -24,7 +24,7 @@ import { createSelfDriver, feedingLoadIds, ownOrgIds, startOwnLoads } from "./dr
 import { laterPhoneLoads } from "./phone-load-turns";
 import { assertDriverAccountInput, checkDriverPassword, driverHasPassword, findDriverAccount, setDriverPassword } from "./driver-password";
 import { recordAppLoadPositions } from "./load-public";
-import { raiseLoadAlerts } from "./load-tracking";
+import { raiseLoadAlerts, updateTruckLoadsFromDriverPhone } from "./load-tracking";
 import { chooseSessionRow, pickAssignedVehicle, sessionHomeRow, type SessionCandidate } from "./driver-vehicle-model";
 
 /**
@@ -451,7 +451,8 @@ export async function recordDriverReport(auth: DriverAuth, report: DriverReport,
   // Driver-first: one phone, every company the driver said yes to. A company that only asked
   // (pending), was declined or was left gets nothing.
   let stored = 0;
-  for (const driver of await sharingTargets(auth.driverId)) {
+  const targets = await sharingTargets(auth.driverId);
+  for (const driver of targets) {
     stored = Math.max(stored, await storeFor(driver, points, report, now));
   }
   // Loads sent to this phone (own company or accepted from a broker) follow the same points.
@@ -466,6 +467,8 @@ export async function recordDriverReport(auth: DriverAuth, report: DriverReport,
       });
       if (r) stored = Math.max(stored, r.accepted);
     }
+    // Truck loads whose tracker has gone silent follow this phone until the tracker is back.
+    await updateTruckLoadsFromDriverPhone(d.phone, targets.map((t) => t.organizationId), points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracyM: p.accuracyM ?? null, speedKph: p.speedKph ?? null, at: p.recordedAt })), now);
   }
   return { stored };
 }

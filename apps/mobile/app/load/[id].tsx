@@ -1,4 +1,5 @@
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
+import { LOAD_MANUAL_STAGES, LOAD_MANUAL_STAGE_LABEL, manualStagesFor, type LoadManualStage } from "@rio-gps/core/loads";
 import { stopZone } from "@rio-gps/core/stop-time";
 import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
@@ -166,7 +167,17 @@ export default function LoadScreen() {
     ]);
   }
 
-  type More = "delivered" | "cancel" | "edit" | "archive" | "restore" | "delete";
+  const isManualStage = (v: string): v is LoadManualStage => (LOAD_MANUAL_STAGES as readonly string[]).includes(v);
+  async function setStage(stage: LoadManualStage) {
+    try {
+      await loadsApi.setStage(l!.id, stage);
+      void load.refresh();
+    } catch (e) {
+      Alert.alert("Couldn't change the status", e instanceof Error ? e.message : "Try again.");
+    }
+  }
+
+  type More = "delivered" | "cancel" | "edit" | "archive" | "restore" | "delete" | LoadManualStage;
   const moreOptions: SheetOption<More>[] = ended
     ? [
         { value: "edit", label: "Edit details", note: "Load number, customer, numbers and notes. Stops, times and driver stay as they happened.", icon: "create-outline" },
@@ -174,12 +185,15 @@ export default function LoadScreen() {
         ...(l.canDelete ? [{ value: "delete" as const, label: "Delete load", note: "It never started, so it can be removed for good.", icon: "trash-outline" as const, danger: true }] : [])
       ]
     : [
+        // When the tracker or phone missed a stop: say where the load really is.
+        ...manualStagesFor(l.status).map((stage) => ({ value: stage, label: `Set status: ${LOAD_MANUAL_STAGE_LABEL[stage]}`, icon: "flag-outline" as const })),
         { value: "delivered", label: "Mark as delivered", icon: "checkmark-circle-outline" },
         { value: "cancel", label: "Cancel load", icon: "close-circle-outline", danger: true },
         ...(l.canDelete ? [{ value: "delete" as const, label: "Delete load", note: "It hasn't started, so it can be removed for good.", icon: "trash-outline" as const, danger: true }] : [])
       ];
   function onMore(v: More) {
-    if (v === "delivered" || v === "cancel") outcome(v);
+    if (isManualStage(v)) void setStage(v);
+    else if (v === "delivered" || v === "cancel") outcome(v);
     else if (v === "edit") router.push({ pathname: "/load/edit", params: { id: l!.id } });
     else if (v === "archive" || v === "restore") void archive(v === "archive");
     else remove();
