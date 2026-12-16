@@ -10,6 +10,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
  * while the tab is visible.
  */
 import { circleRing } from "@rio-gps/core/geo";
+import { loadRouteLines } from "@rio-gps/core/load-progress";
 import { AlertTriangle, ArrowRight, ChevronUp, Clock, Cpu, FileText, Info, List, MapPinOff, Maximize2, Package, PanelLeftClose, PanelLeftOpen, Phone, Plus, Route as RouteIcon, Share2, Smartphone, X } from "lucide-react";
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type MapLayerMouseEvent, type Marker } from "maplibre-gl";
 import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
@@ -253,38 +254,38 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
   useEffect(() => {
     const m = map.current;
     if (!m || !loaded) return;
-    const features: GeoJSON.Feature[] = rows
-      .filter((r) => matches(r, filter))
+    // The same loads as the list: the chosen filter and the search.
+    const features: GeoJSON.Feature[] = shown
       .map((r) => ({
         type: "Feature",
         properties: { id: r.load.id, label: r.load.reference, color: LOOK_COLOR[r.look], attention: r.attention, attentionN: r.attention ? 1 : 0, selected: r.load.id === selected, nopos: !r.load.lastPosition },
         geometry: { type: "Point", coordinates: anchorOf(r.load) }
       }));
     (m.getSource("loads") as GeoJSONSource).setData({ type: "FeatureCollection", features });
-  }, [rows, loaded, filter, selected]);
+  }, [shown, loaded, selected]);
 
   useEffect(() => {
     const m = map.current;
     if (!m || !loaded) return;
     const features: GeoJSON.Feature[] = [];
     if (routes) {
-      for (const r of rows) {
-        if (!matches(r, filter)) continue;
+      for (const r of shown) {
         const l = r.load;
         const color = LOOK_COLOR[r.look];
         const pu: [number, number] = [l.pickup.longitude, l.pickup.latitude];
         const de: [number, number] = [l.delivery.longitude, l.delivery.latitude];
-        const at: [number, number] | null = l.lastPosition ? [l.lastPosition.longitude, l.lastPosition.latitude] : null;
-        const middle = l.intermediateStops.map(s => [s.longitude, s.latitude]);
-        const picked = l.stopIndex > 0 || ["in_transit", "at_delivery"].includes(l.status);
-        if (at && picked) features.push({ type: "Feature", properties: { part: "driven", color }, geometry: { type: "LineString", coordinates: [pu, ...middle.slice(0, Math.max(0, l.stopIndex - 1)), at] } });
-        features.push({ type: "Feature", properties: { part: "togo", color }, geometry: { type: "LineString", coordinates: at && picked ? [at, ...middle.slice(Math.max(0, l.stopIndex - 1)), de] : [...(at ? [at] : []), pu, ...middle, de] } });
+        // One rule with the app's load map (core loadRouteLines): driven so far, and what is left in stop order.
+        const line = loadRouteLines({ status: l.status, stopIndex: l.stopIndex, pickup: l.pickup, delivery: l.delivery, intermediateStops: l.intermediateStops, position: l.lastPosition });
+        if (line.driven) features.push({ type: "Feature", properties: { part: "driven", color }, geometry: { type: "LineString", coordinates: line.driven } });
+        if (line.togo.length >= 2) features.push({ type: "Feature", properties: { part: "togo", color }, geometry: { type: "LineString", coordinates: line.togo } });
         features.push({ type: "Feature", properties: { color: "#15803d" }, geometry: { type: "Point", coordinates: pu } });
+        // Extra stops too, so a multi-stop route's corners are stops you can see (green pickup, red delivery).
+        for (const st of l.intermediateStops) features.push({ type: "Feature", properties: { color: st.kind === "pickup" ? "#15803d" : "#b91c1c" }, geometry: { type: "Point", coordinates: [st.longitude, st.latitude] } });
         features.push({ type: "Feature", properties: { color: "#b91c1c" }, geometry: { type: "Point", coordinates: de } });
       }
     }
     (m.getSource("all-routes") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
-  }, [rows, loaded, filter, routes]);
+  }, [shown, loaded, routes]);
 
   const fitAll = useCallback(
     (animate: boolean) => {
@@ -376,7 +377,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
         <div className="min-w-0 flex-1">
           <p className="m-0 flex flex-wrap items-center gap-1.5 text-base font-bold text-navy dark:text-foreground">
             {sel.load.reference}
-            <span className="rounded-full bg-primary-soft px-2 py-0.5 text-2xs font-semibold text-primary">{loadStatusLabel(sel.load)}</span>
+            <span className={cn("rounded-full px-2 py-0.5 text-2xs font-semibold", sel.look === "late" ? "bg-danger-soft text-danger" : "bg-primary-soft text-primary")}>{sel.look === "late" ? "Late" : loadStatusLabel(sel.load)}</span>
             <FollowChip r={sel} />
           </p>
           <p className="m-0 truncate text-xs text-muted-foreground">{[sel.load.carrierName, sel.load.driverName, sel.load.vehicle?.name].filter(Boolean).join(" · ") || "No driver yet"}</p>
@@ -447,7 +448,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
                 className={cn("grid cursor-pointer justify-items-center gap-px rounded-lg border-0 px-0.5 py-1", on ? "text-white shadow-sm" : "hover:brightness-95")}
                 style={on ? { background: `linear-gradient(135deg, ${f.color}, color-mix(in srgb, ${f.color} 70%, #000))` } : { background: `color-mix(in srgb, ${f.color} 10%, var(--color-background))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${f.color} 28%, transparent)` }}
               >
-                <span className="text-[15px] font-extrabold leading-[18px] tabular-nums" style={on ? undefined : { color: f.color }}>
+                <span className="text-[15px] font-extrabold leading-[18px] tabular-nums" style={on ? undefined : { color: ink(f.color) }}>
                   {counts[f.value]}
                 </span>
                 <span className={cn("w-full truncate text-center text-2xs font-semibold", !on && "text-foreground")}>{f.label}</span>
@@ -479,7 +480,7 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
             }
           />
         ) : shown.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">No loads match this filter.</p>
+          <p className="p-4 text-sm text-muted-foreground">No loads match this filter or search.</p>
         ) : (
           <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-2 p-0" aria-label="Loads">
             {shown.map((r) => (
