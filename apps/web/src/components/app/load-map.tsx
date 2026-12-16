@@ -15,13 +15,19 @@ type Feature = GeoJSON.Feature;
 const fc = (features: Feature[]): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features });
 
 export function pin(label: string, color: string): HTMLElement {
+  // The map library positions a marker by setting `transform` on its element, which would wipe out
+  // the teardrop's own rotation (the letter then sat tilted in a lopsided shape). So the element
+  // handed to the map is a plain box and the rotated teardrop lives inside it.
   const el = document.createElement("div");
   el.setAttribute("aria-hidden", "true");
-  el.style.cssText = `width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center`;
+  el.style.cssText = "width:26px;height:32px";
+  const drop = document.createElement("div");
+  drop.style.cssText = `box-sizing:border-box;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center`;
   const t = document.createElement("span");
   t.textContent = label;
   t.style.cssText = "transform:rotate(45deg);color:#fff;font:600 12px system-ui,sans-serif";
-  el.appendChild(t);
+  drop.appendChild(t);
+  el.appendChild(drop);
   return el;
 }
 
