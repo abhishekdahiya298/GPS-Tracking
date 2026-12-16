@@ -18,6 +18,7 @@ export const FEATURES = [
   "maintenance",
   "loads",
   "load_paperwork",
+  "invoicing",
   "carrier_requests",
   "broker_dashboard",
   "send_any_driver",
@@ -39,6 +40,7 @@ export const FEATURE_GROUPS: readonly { title: string; features: readonly Featur
   { title: "Loads · own drivers (carrier)", features: ["loads", "load_paperwork", "carrier_requests"] },
   { title: "Loads · any carrier (broker)", features: ["broker_dashboard", "loads_map", "send_any_driver", "shipper_links"] },
   { title: "Monitoring", features: ["alerts", "zones", "reports", "emailed_reports"] },
+  { title: "Office", features: ["invoicing"] },
   { title: "Account", features: ["team", "mobile_app", "csv_export"] }
 ];
 
@@ -52,6 +54,7 @@ export const FEATURE_LABEL: Readonly<Record<Feature, string>> = {
   maintenance: "Maintenance and renewals",
   loads: "Loads to your drivers",
   load_paperwork: "Load paperwork (BOL, POD, photos)",
+  invoicing: "Invoices to your customers",
   carrier_requests: "Accept loads from brokers",
   broker_dashboard: "Broker dashboard",
   send_any_driver: "Send loads to any driver's phone",
@@ -88,6 +91,7 @@ export const FEATURE_PITCH: Readonly<Record<Feature, string>> = {
   maintenance: "Services and renewals",
   loads: "Create, assign and follow loads for your own drivers",
   load_paperwork: "Drivers scan BOL and POD; you get one packet",
+  invoicing: "Make an invoice from a load and track what is paid",
   carrier_requests: "Brokers send you loads; you pick the driver",
   broker_dashboard: "Every load and carrier at a glance",
   send_any_driver: "Look up any driver by phone and send the load",
@@ -113,6 +117,7 @@ export const FEATURE_PERMISSIONS: Readonly<Partial<Record<Feature, readonly Perm
   vehicles: ["vehicles.create", "vehicles.update", "vehicles.delete"],
   maintenance: ["maintenance.read", "maintenance.write"],
   loads: ["loads.read", "loads.write"],
+  invoicing: ["invoices.read", "invoices.write"],
   alerts: ["alerts.read", "alerts.write"],
   zones: ["geofences.read", "geofences.write"],
   emailed_reports: ["reports.manage"],
@@ -209,7 +214,7 @@ export function planMenuOf(options: { menu?: unknown; loadsInMenu?: unknown } | 
  * the platform hides that feature); it is never on top. GPS devices and Maintenance are tabs
  * inside Vehicles, Zones a tab inside Alerts & zones, so they are not menu items.
  */
-export const MENU_ITEMS = ["live_map", "cameras", "loads_map", "drivers_loads", "loads", "vehicles", "trip_history", "alerts", "reports", "settings"] as const;
+export const MENU_ITEMS = ["live_map", "cameras", "loads_map", "drivers_loads", "loads", "invoices", "vehicles", "trip_history", "alerts", "reports", "settings"] as const;
 export type MenuItemKey = (typeof MENU_ITEMS)[number];
 export const MENU_PLACES = ["top", "more", "off"] as const;
 export type MenuPlace = (typeof MENU_PLACES)[number];
@@ -221,6 +226,7 @@ export const MENU_ITEM_LABEL: Readonly<Record<MenuItemKey, string>> = {
   loads_map: "Live loads map",
   drivers_loads: "Drivers & loads",
   loads: "Loads",
+  invoices: "Invoices",
   vehicles: "Vehicles",
   trip_history: "Trip history",
   alerts: "Alerts & zones",
@@ -235,6 +241,7 @@ export const MENU_ITEM_NOTE: Readonly<Record<MenuItemKey, string>> = {
   loads_map: "Every load moving",
   drivers_loads: "Drivers · Loads tabs",
   loads: "Broker load list",
+  invoices: "Invoices to your customers",
   vehicles: "Vehicles · GPS devices · Maintenance",
   trip_history: "Replay any day",
   alerts: "Alerts · Zones",
@@ -248,6 +255,7 @@ export const MENU_ITEM_FEATURE: Readonly<Partial<Record<MenuItemKey, Feature>>> 
   cameras: "cameras",
   loads_map: "loads_map",
   loads: "loads",
+  invoices: "invoicing",
   vehicles: "vehicles",
   trip_history: "trip_history",
   alerts: "alerts",
@@ -259,9 +267,9 @@ export const MENU_ITEM_ALWAYS: readonly MenuItemKey[] = ["settings"];
 
 /** The starting layout for each menu style; the matrix changes it per plan. */
 export const DEFAULT_MENU_LAYOUT: Readonly<Record<PlanMenu, MenuLayout>> = {
-  carrier: { live_map: "top", cameras: "top", loads_map: "off", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" },
-  broker: { live_map: "off", cameras: "off", loads_map: "top", drivers_loads: "off", loads: "top", vehicles: "more", trip_history: "off", alerts: "top", reports: "more", settings: "more" },
-  full: { live_map: "top", cameras: "top", loads_map: "top", drivers_loads: "top", loads: "off", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" }
+  carrier: { live_map: "top", cameras: "top", loads_map: "off", drivers_loads: "top", loads: "off", invoices: "more", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" },
+  broker: { live_map: "off", cameras: "off", loads_map: "top", drivers_loads: "off", loads: "top", invoices: "more", vehicles: "more", trip_history: "off", alerts: "top", reports: "more", settings: "more" },
+  full: { live_map: "top", cameras: "top", loads_map: "top", drivers_loads: "top", loads: "off", invoices: "more", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" }
 };
 
 function isMenuPlace(v: unknown): v is MenuPlace {
