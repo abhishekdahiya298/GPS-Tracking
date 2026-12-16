@@ -388,3 +388,53 @@ export function replayHeading(points: ReadonlyArray<{ longitude: number; latitud
   }
   return 0;
 }
+
+/** A vehicle of the company with no GPS tracker on it: listed under "No tracker yet", never on the map. */
+export interface UntrackedVehicle {
+  id: string;
+  name: string;
+  licensePlate: string | null;
+  type: string;
+}
+
+/**
+ * The company's active vehicles that have no tracker, by name ("Truck 2" before "Truck 10").
+ * A vehicle whose tracker already reports live is never listed here, even if the page's vehicle
+ * list is a moment older than the live data.
+ */
+export function untrackedVehicles(vehicles: readonly (UntrackedVehicle & { status: string; trackers: number })[], liveVehicleIds: ReadonlySet<string>): UntrackedVehicle[] {
+  return vehicles
+    .filter((v) => v.status === "active" && v.trackers === 0 && !liveVehicleIds.has(v.id))
+    .map(({ id, name, licensePlate, type }) => ({ id, name, licensePlate, type }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/**
+ * Which of them the list shows: only under "All" (they have no status, so no status chip counts or
+ * shows them), narrowed by the group and by the search (name or plate).
+ */
+export function shownUntracked(list: readonly UntrackedVehicle[], o: { filter: string; search: string; group: ReadonlySet<string> | null }): UntrackedVehicle[] {
+  if (o.filter !== "all") return [];
+  const q = o.search.trim().toLowerCase();
+  return list.filter((v) => (!o.group || o.group.has(v.id)) && (!q || v.name.toLowerCase().includes(q) || (v.licensePlate ?? "").toLowerCase().includes(q)));
+}
+
+/** "12 vehicles · 3 without a tracker"; null when every vehicle has one (the chips already say it all). */
+export function fleetCountLine(tracked: number, untracked: number): string | null {
+  if (untracked <= 0) return null;
+  const total = tracked + untracked;
+  return `${total} vehicle${total === 1 ? "" : "s"} · ${untracked} without a tracker`;
+}
+
+/**
+ * What a person is offered on a vehicle with no tracker:
+ * - "assign": put one of the company's trackers on it (the same dialog as Vehicles and GPS devices);
+ * - "plan": the plan has no trackers, and this person can see plans;
+ * - null: they cannot manage vehicles, so they only read the line.
+ */
+export type TrackerOffer = "assign" | "plan" | null;
+export function trackerOffer(o: { canManageVehicles: boolean; canAssignTrackers: boolean; trackersLocked: boolean; canSeePlans: boolean }): TrackerOffer {
+  if (!o.canManageVehicles) return null;
+  if (o.trackersLocked) return o.canSeePlans ? "plan" : null;
+  return o.canAssignTrackers ? "assign" : null;
+}

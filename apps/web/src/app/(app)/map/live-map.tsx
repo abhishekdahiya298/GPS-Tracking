@@ -34,7 +34,7 @@ import { cn } from "@/lib/cn";
 import { availableStyles, MAP_STYLES, type MapStyleId, saveStyle, savedStyle, setBuildings3d, styleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import type { CurrentDeviceLocation } from "@/lib/locations";
 import { FleetLayer, STATE_COLORS, type FleetPoint } from "./fleet-layer";
-import { compass, csvSafe, deviceLabel, FALLBACK_VIEW, hasStaleFix, iconName, mapState, MAP_STATES, noTruckPower, STATE_ORDER, stateBucket, stateWords, type MapState } from "./fleet-model";
+import { compass, csvSafe, deviceLabel, FALLBACK_VIEW, fleetCountLine, hasStaleFix, iconName, mapState, MAP_STATES, noTruckPower, shownUntracked, STATE_ORDER, stateBucket, stateWords, untrackedVehicles, type MapState, type TrackerOffer, type UntrackedVehicle } from "./fleet-model";
 import { useFleetStream } from "./use-fleet-stream";
 
 // Loaded on first use: most sessions never open history.
@@ -139,6 +139,62 @@ export interface VehicleInfo {
 }
 
 /** One vehicle in the list: name, plate/VIN, status, driver, speed and the full address. */
+/**
+ * The company's vehicles that have no tracker, after the tracked ones: greyed (they are not on the
+ * map), each with its picture, name and plate, one friendly line and, for people who can manage
+ * vehicles, the way to put a tracker on it (the same dialog as Vehicles and GPS devices).
+ */
+function NoTrackerGroup({ vehicles, offer, supportEmail, onAdd }: { vehicles: UntrackedVehicle[]; offer: TrackerOffer; supportEmail: string | null; onAdd: (v: UntrackedVehicle) => void }) {
+  return (
+    <section aria-label="Vehicles with no tracker yet" className="mt-2 pb-1" data-no-tracker>
+      <h3 className="m-0 flex items-center gap-1.5 px-1 pb-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">
+        No tracker yet <span className="rounded-full bg-muted px-1.5 tabular-nums">{vehicles.length}</span>
+      </h3>
+      <ul className="m-0 grid list-none gap-1.5 p-0">
+        {vehicles.map((v) => {
+          const nm = splitName(v.name);
+          return (
+            <li key={v.id} className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2.5 rounded-xl border border-dashed border-border bg-muted/40 py-2 pl-3 pr-2.5">
+              <VehiclePicture type={v.type} state="offline" className="h-12 w-16 rounded-[10px] bg-background/70 opacity-60 grayscale" />
+              <span className="grid min-w-0 gap-1">
+                <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+                  <Link href={`/vehicles/${v.id}`} className="min-w-0 truncate text-ui font-bold text-muted-foreground no-underline hover:underline">
+                    {nm.main}
+                  </Link>
+                  <PlateTag plate={v.licensePlate} className="bg-background/70" />
+                  <span className="ml-auto shrink-0 pl-1 text-2xs text-muted-foreground">{VEHICLE_TYPE_LABEL[asVehicleType(v.type)]}</span>
+                </span>
+                <span className="text-2xs leading-[15px] text-muted-foreground">Not on the map yet. Add a RIO GPS tracker to see it live.</span>
+                {offer === "assign" && (
+                  <span>
+                    <Button size="sm" variant="secondary" className="h-7 px-2 text-xs" onClick={() => onAdd(v)}>
+                      <Plus /> Add tracker
+                    </Button>
+                  </span>
+                )}
+                {offer === "plan" && (
+                  <Link href="/settings/plan" className="text-xs font-semibold text-primary no-underline hover:underline">
+                    See plans with GPS trackers
+                  </Link>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {offer && supportEmail && (
+        <p className="m-0 px-1 pt-2 text-2xs leading-4 text-muted-foreground">
+          RIO GPS trackers show each vehicle live, with trips, stops and alerts, trailers too. Need more?{" "}
+          <a href={`mailto:${supportEmail}?subject=${encodeURIComponent("RIO GPS trackers for my vehicles")}`} className="font-semibold text-primary">
+            Ask RIO GPS for trackers
+          </a>
+          .
+        </p>
+      )}
+    </section>
+  );
+}
+
 function ListRow({
   r,
   info,
@@ -229,6 +285,8 @@ function ListRow({
 }
 
 /** Up to this many vehicles, icons show at every zoom instead of dots. */
+const NO_VEHICLES: (UntrackedVehicle & { status: string; trackers: number })[] = [];
+const AssignDialog = dynamic(() => import("../_fleet/assign-dialog").then((m) => m.AssignDialog));
 const SMALL_FLEET = 60;
 const CONTROL_SPACE = 62;
 
@@ -245,8 +303,17 @@ export function LiveMap({
   canDrivers = false,
   canAddDriver = false,
   canLoads = false,
-  initialView = "vehicles"
+  initialView = "vehicles",
+  fleetVehicles = NO_VEHICLES,
+  trackerOffer = null,
+  supportEmail = null
 }: {
+  /** Every vehicle of the company (id, name, plate, type, status, tracker count): the ones with no tracker are listed too. */
+  fleetVehicles?: (UntrackedVehicle & { status: string; trackers: number })[];
+  /** What this person may do about a vehicle with no tracker (pure rule: fleet-model trackerOffer). */
+  trackerOffer?: TrackerOffer;
+  /** Where to ask RIO GPS for trackers; only sent for people who can manage vehicles. */
+  supportEmail?: string | null;
   /** ?view=drivers opens the Drivers list first. */
   initialView?: "vehicles" | "drivers";
   /** May invite drivers (Add driver on the Drivers view). */
@@ -677,6 +744,12 @@ export function LiveMap({
     for (const r of scoped) c[stateBucket(r.state)]++;
     return c;
   }, [scoped]);
+  // Vehicles with no tracker: in the list (under "No tracker yet"), never on the map or in a status count.
+  const untracked = useMemo(() => untrackedVehicles(fleetVehicles, new Set(all.flatMap((r) => (r.d.vehicle ? [r.d.vehicle.id] : [])))), [fleetVehicles, all]);
+  const noTracker = useMemo(() => shownUntracked(untracked, { filter, search, group: groupSet }), [untracked, filter, search, groupSet]);
+  const untrackedInScope = useMemo(() => (groupSet ? untracked.filter((v) => groupSet.has(v.id)) : untracked), [untracked, groupSet]);
+  const countLine = fleetCountLine(counts.all, untrackedInScope.length);
+  const [trackerFor, setTrackerFor] = useState<UntrackedVehicle | null>(null);
   // Power cut gets its own chip only when a truck has it, so the usual five still fit.
   const chipStates = MAP_STATES.filter((f) => f !== "power_cut" || counts.power_cut > 0 || filter === "power_cut");
   const q = search.trim().toLowerCase();
@@ -1014,6 +1087,11 @@ export function LiveMap({
                 );
               })}
             </div>
+            {countLine && (
+              <p className="m-0 text-2xs text-muted-foreground" data-fleet-count>
+                {countLine}
+              </p>
+            )}
             {groups.length > 0 && (
               <div className="flex items-center gap-1">
                 {groups.length > 4 ? (
@@ -1062,7 +1140,7 @@ export function LiveMap({
                   <Skeleton key={i} className="h-12" />
                 ))}
               </div>
-            ) : all.length === 0 ? (
+            ) : all.length === 0 && untracked.length === 0 ? (
               <EmptyState
                 icon={Truck}
                 title="No vehicles on the map yet"
@@ -1073,12 +1151,14 @@ export function LiveMap({
                   </Button>
                 }
               />
-            ) : rows.length === 0 ? (
+            ) : rows.length === 0 && noTracker.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <p className="m-0 text-sm font-semibold">No vehicles in this view</p>
                 <p className="m-0 text-xs text-muted-foreground">Vehicles appear here as soon as their status changes or they match your search.</p>
               </div>
             ) : (
+              <>
+              {rows.length > 0 && (
               <ul className="relative m-0 list-none p-0" style={{ paddingTop, paddingBottom }} aria-label="Vehicles">
                 {rows.slice(start, end).map((r, i) => {
                   const d = r.d;
@@ -1101,10 +1181,14 @@ export function LiveMap({
                   );
                 })}
               </ul>
+              )}
+              {noTracker.length > 0 && <NoTrackerGroup vehicles={noTracker} offer={trackerOffer} supportEmail={supportEmail} onAdd={setTrackerFor} />}
+              </>
             )}
           </div>
         </>
       )}
+      {trackerFor && <AssignDialog open onOpenChange={(o) => !o && setTrackerFor(null)} mode="device" fixedId={trackerFor.id} title={`Add a tracker to ${trackerFor.name}`} onDone={() => window.location.reload()} />}
     </>
   );
 

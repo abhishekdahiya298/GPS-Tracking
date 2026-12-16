@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { vehicleLiveState } from "@rio-gps/core/vehicle-status";
-import { replayHeading, turnHeading, edgeRows, isVehicleTracker, bearing, catchUp, compass, csvSafe, GLIDE_MIN_MS, glideMs, hasStaleFix, iconName, iconNames, indexAtTime, isPowerCut, lerpLngLat, lineLngLat, mapState, noTruckPower, quickRange, shouldAnimate, stateBucket, timeline, trackStats } from "./fleet-model";
+import { replayHeading, turnHeading, edgeRows, isVehicleTracker, bearing, catchUp, compass, csvSafe, GLIDE_MIN_MS, glideMs, hasStaleFix, iconName, iconNames, indexAtTime, isPowerCut, lerpLngLat, lineLngLat, mapState, noTruckPower, quickRange, shouldAnimate, stateBucket, timeline, trackStats, fleetCountLine, shownUntracked, trackerOffer, untrackedVehicles } from "./fleet-model";
 
 const now = Date.parse("2026-09-25T12:00:00Z");
 const loc = (speedKph: number | null, ignition: boolean | null = null) => ({ latitude: 0, longitude: 0, speedKph, headingDeg: 0, altitudeM: null, ignition, motion: null, recordedAt: "2026-09-25T11:59:00Z", receivedAt: "2026-09-25T11:59:00Z" });
@@ -229,5 +229,42 @@ describe("trip replay direction", () => {
     expect(replayHeading(points, 0)).toBeCloseTo(90);
     expect(replayHeading(points, 3)).toBeCloseTo(90);
     expect(replayHeading([fix(1)], 0)).toBe(0);
+  });
+});
+
+describe("vehicles with no tracker", () => {
+  const v = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, name, licensePlate: null as string | null, type: "truck", status: "active", trackers: 0, ...over });
+  const fleet = [v("a", "Truck 10"), v("b", "Truck 2", { licensePlate: "ABC 123" }), v("c", "Truck 3", { trackers: 1 }), v("d", "Old van", { status: "inactive" }), v("e", "Trailer 7", { type: "trailer" })];
+
+  it("lists active vehicles without a tracker, by name, and never one that reports live", () => {
+    expect(untrackedVehicles(fleet, new Set()).map((x) => x.name)).toEqual(["Trailer 7", "Truck 2", "Truck 10"]);
+    expect(untrackedVehicles(fleet, new Set(["a"])).map((x) => x.name)).toEqual(["Trailer 7", "Truck 2"]);
+  });
+  it("carries only what the row shows", () => {
+    expect(untrackedVehicles(fleet, new Set())[1]).toEqual({ id: "b", name: "Truck 2", licensePlate: "ABC 123", type: "truck" });
+  });
+  it("shows them only under All: they are not Moving, Stopped or any other status", () => {
+    const list = untrackedVehicles(fleet, new Set());
+    expect(shownUntracked(list, { filter: "all", search: "", group: null })).toHaveLength(3);
+    for (const f of ["moving", "idle", "stopped", "power_cut", "offline"]) expect(shownUntracked(list, { filter: f, search: "", group: null })).toEqual([]);
+  });
+  it("narrows by search (name or plate) and by group", () => {
+    const list = untrackedVehicles(fleet, new Set());
+    expect(shownUntracked(list, { filter: "all", search: "abc", group: null }).map((x) => x.id)).toEqual(["b"]);
+    expect(shownUntracked(list, { filter: "all", search: " trailer ", group: null }).map((x) => x.id)).toEqual(["e"]);
+    expect(shownUntracked(list, { filter: "all", search: "", group: new Set(["a", "c"]) }).map((x) => x.id)).toEqual(["a"]);
+  });
+  it("says the truth about the count", () => {
+    expect(fleetCountLine(9, 3)).toBe("12 vehicles · 3 without a tracker");
+    expect(fleetCountLine(0, 1)).toBe("1 vehicle · 1 without a tracker");
+    expect(fleetCountLine(9, 0)).toBeNull();
+  });
+  it("offers the add button only to people who can manage vehicles, and respects the plan", () => {
+    const base = { canManageVehicles: true, canAssignTrackers: true, trackersLocked: false, canSeePlans: true };
+    expect(trackerOffer(base)).toBe("assign");
+    expect(trackerOffer({ ...base, canManageVehicles: false })).toBeNull();
+    expect(trackerOffer({ ...base, canAssignTrackers: false })).toBeNull();
+    expect(trackerOffer({ ...base, trackersLocked: true, canAssignTrackers: false })).toBe("plan");
+    expect(trackerOffer({ ...base, trackersLocked: true, canSeePlans: false })).toBeNull();
   });
 });
