@@ -15,6 +15,8 @@ import { CarrierLoadCard, DriverCard, SearchWithWhen } from "@/loads/CarrierCard
 import { driverChips, filterCarrierLoads, filterDrivers, inWhen, loadChips, sortCarrierLoads, type CarrierLoadFilter, type DriverFilter, type LoadSort, type When } from "@/loads/carrierModel";
 import { SortButton } from "@/loads/SortButton";
 import { BrokerLoadCard } from "@/loads/BrokerLoadCard";
+import { DEFAULT_LOAD_WINDOW } from "@rio-gps/core/load-list";
+import { LoadStageSheet } from "@/loads/StagePill";
 import { BROKER_FILTERS, brokerList, loadsWindow, type BrokerFilter, type LoadWindow } from "@/loads/brokerModel";
 import { WhenPicker } from "@/loads/WhenPicker";
 import { Locked } from "@/loads/Locked";
@@ -68,7 +70,9 @@ function DriverAndLoad() {
   const [loadFilter, setLoadFilter] = useState<CarrierLoadFilter>("all");
   const [driverSearch, setDriverSearch] = useState("");
   const [loadSearch, setLoadSearch] = useState("");
-  const [when, setWhen] = useState<When>("week");
+  const [when, setWhen] = useState<When>(DEFAULT_LOAD_WINDOW);
+  /** The load whose status pill was tapped (its stage sheet is open). */
+  const [stageFor, setStageFor] = useState<LoadSummary | null>(null);
   const [sort, setSort] = useState<LoadSort>("soonest");
   useEffect(() => {
     if (params.side === "loads" || params.side === "drivers") setSide(params.side);
@@ -131,7 +135,7 @@ function DriverAndLoad() {
   const driverRow = ({ item }: { item: DriverItem }) => (
     <DriverCard d={item} now={now} system={units.system} fmtSpeed={fmtSpeed} canWrite={can("loads.write")} onOpen={openDriver} onOpenLoad={openLoad} onNewLoad={newLoad} onDocs={openDocs} />
   );
-  const loadRow = ({ item }: { item: LoadSummary }) => <CarrierLoadCard load={item} now={now} system={units.system} onOpen={openLoad} />;
+  const loadRow = ({ item }: { item: LoadSummary }) => <CarrierLoadCard load={item} now={now} system={units.system} onOpen={openLoad} onStatus={can("loads.write") ? setStageFor : undefined} />;
 
   const filtered = side === "drivers" ? driverList.length > 0 : loadsInWindow.length > 0;
   const empty = filtered ? (
@@ -190,6 +194,7 @@ function DriverAndLoad() {
           )}
         </FadeInUp>
       )}
+      <LoadStageSheet load={stageFor} onClose={() => setStageFor(null)} onChanged={() => void loads.refresh()} />
     </View>
   );
 }
@@ -200,7 +205,9 @@ function BrokerLoads() {
   const { orgName, timeZone } = useFleet();
   const now = useNow();
   const [filter, setFilter] = useState<BrokerFilter>("all");
-  const [when, setWhen] = useState<LoadWindow>("week");
+  const [when, setWhen] = useState<LoadWindow>(DEFAULT_LOAD_WINDOW);
+  /** The load whose status pill was tapped (its stage sheet is open). */
+  const [stageFor, setStageFor] = useState<LoadSummary | null>(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<LoadSort>("soonest");
   const [pulling, setPulling] = useState(false);
@@ -247,7 +254,7 @@ function BrokerLoads() {
           <FlatList
             data={rows}
             keyExtractor={(l) => l.id}
-            renderItem={({ item }) => <BrokerLoadCard load={item} onPress={open} now={now} />}
+            renderItem={({ item }) => <BrokerLoadCard load={item} onPress={open} now={now} onStatus={can("loads.write") ? setStageFor : undefined} />}
             contentContainerStyle={rows.length ? styles.list : styles.emptyList}
             ItemSeparatorComponent={Gap}
             initialNumToRender={8}
@@ -266,6 +273,7 @@ function BrokerLoads() {
           />
         </FadeInUp>
       )}
+      <LoadStageSheet load={stageFor} onClose={() => setStageFor(null)} onChanged={() => void loads.refresh()} />
     </View>
   );
 }

@@ -10,8 +10,8 @@ import type { LoadSummaryDto } from "./loads";
  * the search. What is left (every active load plus the finished ones in the window) gets its
  * filter counts, sort and page here on the server, so the browser only ever receives one page.
  */
-export { LOAD_CHIPS, LOAD_CHIP_WORDS, LOAD_SORTS, LOAD_SORT_WORDS, LOAD_WINDOWS, type LoadChip, type LoadWindow } from "@rio-gps/core/load-list";
-import { LOAD_CHIPS, LOAD_SORTS, LOAD_WINDOWS, chipsOf as coreChipsOf, isOnRoad, loadInWindow, loadWindow, needsDriver, sortLoads as coreSortLoads, type LoadChip, type LoadWindow } from "@rio-gps/core/load-list";
+export { DEFAULT_LOAD_WINDOW, LOAD_CHIPS, LOAD_CHIP_WORDS, LOAD_SORTS, LOAD_SORT_WORDS, LOAD_WINDOWS, type LoadChip, type LoadWindow } from "@rio-gps/core/load-list";
+import { DEFAULT_LOAD_WINDOW, LOAD_CHIPS, LOAD_SORTS, LOAD_WINDOWS, chipsOf as coreChipsOf, isOnRoad, loadInWindow, loadWindow, needsDriver, sortLoads as coreSortLoads, type LoadChip, type LoadWindow } from "@rio-gps/core/load-list";
 export { isOnRoad, needsDriver, loadInWindow, loadWindow };
 
 /** Most finished loads one "All time" view reads; older ones are reached by search. */
@@ -19,7 +19,7 @@ export const ALL_TIME_LIMIT = 2000;
 
 export const LoadListQuery = z.object({
   chip: z.enum(LOAD_CHIPS).catch("all").default("all"),
-  when: z.enum(LOAD_WINDOWS).catch("week").default("week"),
+  when: z.enum(LOAD_WINDOWS).catch(DEFAULT_LOAD_WINDOW).default(DEFAULT_LOAD_WINDOW),
   sort: z.enum(LOAD_SORTS).catch("soonest").default("soonest"),
   q: z.string().trim().max(80).catch("").default(""),
   page: z.coerce.number().int().min(1).max(100_000).catch(1).default(1),

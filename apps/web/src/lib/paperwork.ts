@@ -5,7 +5,7 @@ import { loadDriverPhones } from "@rio-gps/core/loads";
 import { stopDocTime } from "@rio-gps/core/stop-time";
 import { dateFormatter } from "@rio-gps/core/timezones";
 import { displayPhone } from "@rio-gps/core/phone";
-import { packetDocuments, packetShowsStop, PACKET_PART_META, type PacketPart } from "@rio-gps/core/packet";
+import { inPacketByDefault, packetDocuments, packetShowsStop, PACKET_PART_META, type PacketPart } from "@rio-gps/core/packet";
 import { z } from "zod";
 import { carrierIds, FUEL_RECEIPT } from "./fuel-receipts";
 import { writeAudit } from "./audit";
@@ -297,7 +297,7 @@ export interface NewDocument {
   capturedAt?: Date | null;
   driverId?: string | null;
   userId?: string | null;
-  /** Company documents only. */
+  /** Company documents only. Left out = the default for that kind (core inPacketByDefault: a rate confirmation is in). */
   includeInPacket?: boolean;
 }
 
@@ -331,7 +331,7 @@ export async function addLoadDocument(input: NewDocument): Promise<LoadDocumentD
       loadId: input.loadId,
       itemKey: input.itemKey,
       stop: fuel ? "fuel" : office ? OFFICE_STOP : stop,
-      includeInPacket: office && input.includeInPacket === true,
+      includeInPacket: office && (input.includeInPacket ?? inPacketByDefault(input.itemKey)),
       fileKey: key,
       fileName: (input.fileName?.replace(/[^\w .()-]/g, "").slice(0, 80) || `${item?.label ?? OFFICE_LABEL[input.itemKey] ?? "Document"}.${ext}`).trim(),
       contentType: type,

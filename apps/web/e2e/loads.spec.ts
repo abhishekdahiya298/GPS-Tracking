@@ -189,7 +189,9 @@ test.describe("list", () => {
     const { page } = s;
     await gotoList(page);
     await expect(page.getByRole("heading", { name: "Drivers & loads", level: 1 })).toBeVisible();
-    await expect(page.getByText(/\d+ loads? this week/)).toBeVisible();
+    // The list opens on All time.
+    await expect(page.getByText(/\d+ loads? in all/)).toBeVisible();
+    await expect(page.getByRole("radio", { name: "All time", exact: true })).toBeChecked();
     await expect(page.getByRole("button", { name: "New load", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /Export/ })).toHaveAttribute("href", /\/api\/loads\/export\?/);
     await expect(page.getByRole("link", { name: /Email settings/ })).toBeVisible();
@@ -216,13 +218,17 @@ test.describe("list", () => {
     await expect.poll(() => page.url(), { timeout: 15_000 }).not.toMatch(/chip=/);
 
     // When: This week / Today / All time
-    for (const w of ["Today", "All time", "This week"]) {
+    for (const w of ["Today", "This week", "All time"]) {
       await page.getByRole("radio", { name: w, exact: true }).click();
       await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
       await expect(page.getByText(/load.* (this week|today|in all)/)).toBeVisible();
     }
+    // All time is the default, so it leaves the address clean; This week is written to it.
+    await expect.poll(() => page.url()).not.toMatch(/when=/);
+    await page.getByRole("radio", { name: "This week", exact: true }).click();
+    await expect.poll(() => page.url()).toMatch(/when=week/);
     await page.getByRole("radio", { name: "All time", exact: true }).click();
-    await expect.poll(() => page.url()).toMatch(/when=any/);
+    await expect.poll(() => page.url()).not.toMatch(/when=/);
 
     // Search
     const search = page.getByRole("searchbox", { name: "Search loads" }).or(page.getByPlaceholder(/Search load, driver/)).first();
@@ -779,6 +785,8 @@ test.describe("roles", () => {
     await gotoList(page, `${listUrl}?when=any&q=PO-4461`);
     await expect(page.getByRole("button", { name: "New load", exact: true })).toHaveCount(0);
     await expect(page.getByRole("row").filter({ hasText: "PO-4461" }).first()).toBeVisible();
+    // The status pill is plain text for a viewer (no "Change status" control).
+    await expect(page.getByRole("button", { name: /^Change status of load/ })).toHaveCount(0);
     await openRowMenu(page, "PO-4461");
     const items = (await page.getByRole("menuitem").allInnerTexts()).join("|");
     expect(items).not.toMatch(/Edit load|Cancel load|Change driver/);

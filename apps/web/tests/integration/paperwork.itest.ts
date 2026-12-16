@@ -381,7 +381,8 @@ it("company documents (rate confirmation) are for the team only and join the pac
   expect(r.status).toBe(201);
   const pw = (await r.json()) as { office: { id: string; label: string; includeInPacket: boolean; stop: string }[]; items: { docs: unknown[] }[]; other: unknown[] };
   expect(pw.office).toHaveLength(1);
-  expect(pw.office[0]).toMatchObject({ label: "Rate confirmation", includeInPacket: false, stop: "office" });
+  // A rate confirmation is "In packet" from the start.
+  expect(pw.office[0]).toMatchObject({ label: "Rate confirmation", includeInPacket: true, stop: "office" });
   // It is not driver paperwork: not under any item, not under "other", and no timeline event.
   expect(pw.items.flatMap((i) => i.docs)).toHaveLength(0);
   expect(pw.other).toHaveLength(0);
@@ -402,14 +403,24 @@ it("company documents (rate confirmation) are for the team only and join the pac
   expect((await docPATCH(req("PATCH", "", "other", { includeInPacket: true }), at)).status).toBe(404);
   expect((await docGET(req("GET", "", "dispatch"), at)).status).toBe(200);
 
-  // Out of the packet until the team turns it on; out again when turned off.
+  // In the packet from the start; out when the team turns it off, in again when turned back on.
+  expect(await pages()).toBe(before + 1);
+  const off = await docPATCH(req("PATCH", "", "dispatch", { includeInPacket: false }), at);
+  expect(off.status).toBe(200);
+  expect(((await off.json()) as { office: { includeInPacket: boolean }[] }).office[0]!.includeInPacket).toBe(false);
   expect(await pages()).toBe(before);
   const on = await docPATCH(req("PATCH", "", "dispatch", { includeInPacket: true }), at);
   expect(on.status).toBe(200);
   expect(((await on.json()) as { office: { includeInPacket: boolean }[] }).office[0]!.includeInPacket).toBe(true);
   expect(await pages()).toBe(before + 1);
-  expect((await docPATCH(req("PATCH", "", "dispatch", { includeInPacket: false }), at)).status).toBe(200);
-  expect(await pages()).toBe(before);
+  // Other company documents stay out until turned on; an upload that says "0" keeps a rate confirmation out.
+  type Office = { office: { id: string; label: string; includeInPacket: boolean }[] };
+  const inv = (await (await docPOST(upload(`/api/loads/${id}/documents`, h, { itemKey: "office_invoice" }, PNG, "invoice.png"), p(id))).json()) as Office;
+  expect(inv.office.find((d) => d.label === "Invoice")!.includeInPacket).toBe(false);
+  const out = (await (await docPOST(upload(`/api/loads/${id}/documents`, h, { itemKey: "office_rate_con", includeInPacket: "0" }, PNG, "rate-con-2.png"), p(id))).json()) as Office;
+  expect(out.office.filter((d) => d.label === "Rate confirmation").map((d) => d.includeInPacket).sort()).toEqual([false, true]);
+  const asked = (await (await docPOST(upload(`/api/loads/${id}/documents`, h, { itemKey: "office_other", includeInPacket: "1" }, PNG, "note.png"), p(id))).json()) as Office;
+  expect(asked.office.find((d) => d.label === "Other company document")!.includeInPacket).toBe(true);
   // The switch is for company documents only.
   const bol = (await (await docPOST(upload(`/api/loads/${id}/documents`, h, { itemKey: "pickup_bol" }, PNG), p(id))).json()) as { items: { key: string; docs: { id: string }[] }[] };
   const bolId = bol.items.find((i) => i.key === "pickup_bol")!.docs[0]!.id;
@@ -433,8 +444,9 @@ it("sends one part of the packet: pickup only, delivery only, or chosen files", 
     expect(r.status).toBe(200);
     return { pages: (await PDFDocument.load(Buffer.from(await r.arrayBuffer()))).getPageCount(), file: r.headers.get("content-disposition") };
   };
-  // Summary page plus that stop's documents; company documents stay out unless chosen.
-  expect(await pages("")).toMatchObject({ pages: 3 });
+  // The whole packet: summary page, both stop documents and the rate confirmation (In packet from the start).
+  // One stop only: summary page plus that stop's documents; company documents stay out unless chosen.
+  expect(await pages("")).toMatchObject({ pages: 4 });
   expect(await pages("?part=pickup")).toMatchObject({ pages: 2, file: expect.stringContaining("PW-PARTS-pickup.pdf") });
   expect(await pages("?part=delivery")).toMatchObject({ pages: 2, file: expect.stringContaining("PW-PARTS-delivery.pdf") });
   expect(await pages(`?part=custom&docs=${rateCon}`)).toMatchObject({ pages: 2 });

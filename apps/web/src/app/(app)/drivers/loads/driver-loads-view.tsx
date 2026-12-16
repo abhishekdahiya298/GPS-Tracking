@@ -1,7 +1,6 @@
 "use client";
 import { Segmented } from "@/components/ui/segmented";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
-import { LOAD_MANUAL_STAGE_LABEL, manualStagesFor, type LoadManualStage } from "@rio-gps/core/loads";
 import { appointmentWords } from "@rio-gps/core/appointments";
 /**
  * Drivers → Loads (A09L): every load of your own drivers on one list. One row per load: who
@@ -9,7 +8,7 @@ import { appointmentWords } from "@rio-gps/core/appointments";
  * paperwork. Every action opens as a popup on this screen (quick view, change driver, paperwork,
  * share link, edit, cancel) and closing it leaves the list exactly where it was.
  */
-import { Milestone, Hourglass, AlarmClock, Archive, CalendarClock, MapPinned, Truck, XCircle, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
+import { Hourglass, AlarmClock, Archive, CalendarClock, MapPinned, Truck, XCircle, Copy, Download, Eye, FileText, FileWarning, Fuel, Layers, Navigation, PackageCheck, PackageOpen, UserX, type LucideIcon, Mail, MoreHorizontal, Package, Pencil, Plus, Share2, Smartphone, Cpu, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
@@ -19,6 +18,7 @@ import { loadsCsv } from "@/lib/load-csv";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/app/data-table";
 import { FilterTiles } from "@/components/app/list-kit";
+import { LoadStatusControl } from "@/components/app/load-status-control";
 import { RelativeTime } from "@/components/app/local-time";
 import { PageHeader } from "@/components/app/page-header";
 import { SearchInput } from "@/components/app/search-input";
@@ -32,7 +32,7 @@ import { Select } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
 import { isLoadLate, loadStatusLabel, shortPlace } from "@/lib/load-meta";
 import type { LoadSummaryDto } from "@/lib/loads";
-import { isOnRoad, needsDriver, type LoadChip, type LoadListPage, type LoadListQuery, type LoadWindow } from "@/lib/load-list-core";
+import { DEFAULT_LOAD_WINDOW, isOnRoad, needsDriver, type LoadChip, type LoadListPage, type LoadListQuery, type LoadWindow } from "@/lib/load-list-core";
 import { useListParams } from "@/components/app/use-list-params";
 import { DriverAvatar } from "../drivers-view";
 import { CancelLoadDialog, ChangeDriverDialog, LoadQuickView, NowLine, PaperworkDialog, PickDriverDialog, progress, ShareLinkDialog, type NewLoadDriverPick } from "../../loads/load-popups";
@@ -90,15 +90,6 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
   const [newFor, setNewFor] = useState<NewLoadDriverPick | null>(null);
   const refresh = () => router.refresh();
   /** Archive a finished load (off the lists, under Archived, everything kept) or bring it back. */
-  async function setStage(l: LoadSummaryDto, stage: LoadManualStage) {
-    try {
-      await api(`/api/loads/${l.id}/status`, { method: "POST", json: { action: "stage", stage } });
-      toast.success(`Load ${l.reference} is now ${LOAD_MANUAL_STAGE_LABEL[stage].toLowerCase()}.`);
-      refresh();
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
-  }
   async function archive(l: LoadSummaryDto, on: boolean) {
     try {
       await api(`/api/loads/${l.id}/status`, { method: "POST", json: { action: on ? "archive" : "restore" } });
@@ -277,10 +268,11 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
           <div className="grid min-w-0 gap-1.5">
             {/* 1. Status and how far along. */}
             <span className="flex min-w-0 items-center justify-between gap-2">
-              <span className={cn("inline-flex h-5 min-w-0 items-center gap-1 rounded-full px-2 text-2xs font-semibold", statusPill(l))}>
+              {/* The pill is the control: people who can change loads set the stage right here. */}
+              <LoadStatusControl load={l} canWrite={canWrite} plain={noDriver(l)} onChanged={refresh} className={cn("inline-flex h-5 min-w-0 items-center gap-1 rounded-full px-2 text-2xs font-semibold", statusPill(l))}>
                 {isOnRoad(l) && <i className="size-1.5 rounded-full bg-current" aria-hidden="true" />}
                 {statusLabel(l)}
-              </span>
+              </LoadStatusControl>
               <span className="shrink-0 text-2xs tabular-nums text-muted-foreground" title={`${u.fmtDist(p.done / 1000, 0)} of ${u.fmtDist(p.total / 1000, 0)}`}>
                 {started ? <b className="text-ui font-bold text-foreground">{Math.round(delivered ? 100 : p.pct)}%</b> : <>{u.fmtDist(p.total / 1000, 0)} trip</>}
               </span>
@@ -400,13 +392,6 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
                                   <Users aria-hidden="true" /> <MenuText title={noDriver(l) ? "Assign driver" : "Change driver"} sub="Pick another driver or truck" />
                                 </DropdownMenuItem>
                               )}
-                              {/* When the tracker or phone missed a stop: say where the load really is. One line each, so the menu still fits a 768 px high screen. */}
-                              {canWrite &&
-                                manualStagesFor(l.status).map((stage) => (
-                                  <DropdownMenuItem key={stage} onSelect={() => void setStage(l, stage)}>
-                                    <Milestone aria-hidden="true" /> Set status: {LOAD_MANUAL_STAGE_LABEL[stage]}
-                                  </DropdownMenuItem>
-                                ))}
                               <DropdownMenuItem onSelect={() => setPopup({ kind: "paperwork", load: l })}>
                                 <FileText aria-hidden="true" /> <MenuText title="Paperwork" sub="See, upload or ask the driver" />
                               </DropdownMenuItem>
@@ -483,7 +468,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
           size="md"
           className="ml-auto"
           value={when}
-          onChange={(k) => set({ when: k === "week" ? null : k })}
+          onChange={(k) => set({ when: k === DEFAULT_LOAD_WINDOW ? null : k })}
           options={[
             { value: "week", label: "This week" },
             { value: "today", label: "Today" },
@@ -564,8 +549,8 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
           onRowClick={(l) => setPopup({ kind: "quick", load: l })}
           rowLabel={(l) => `Open ${l.reference}`}
           rowClassName={(l) => isLoadLate(l) && !checked.has(l.id) && "bg-danger-soft/25"}
-          mobileRow={(l) => <LoadCard load={l} label={statusLabel(l)} pill={statusPill(l)} eta={etaText(l)} />}
-          empty={<EmptyState icon={Package} title={counts.all || q ? "No loads in this view" : "No loads yet"} description={counts.all || q ? "Try another filter or search, or All time." : "Create a load and give it to one of your drivers."} />}
+          mobileRow={(l) => <LoadCard load={l} label={statusLabel(l)} pill={statusPill(l)} eta={etaText(l)} canWrite={canWrite} plain={noDriver(l)} onChanged={refresh} />}
+          empty={<EmptyState icon={Package} title={counts.all || q ? "No loads in this view" : "No loads yet"} description={counts.all || q ? (when === "any" ? "Try another filter or search." : "Try another filter or search, or All time.") : "Create a load and give it to one of your drivers."} />}
           footer={data.truncated ? `Showing the latest ${data.inWindow.toLocaleString("en-US")} loads. Search to find older ones.` : "Driving now → ETA soonest first. Late and missing paperwork stand out in red."}
         />
       </Card>
@@ -608,12 +593,14 @@ function MenuText({ title, sub }: { title: string; sub?: string }) {
 }
 
 /** Phone layout: one card per load with the same facts as the table row. */
-function LoadCard({ load: l, label, pill, eta }: { load: LoadSummaryDto; label: string; pill: string; eta: { text: string; tone: "success" | "danger" | "muted"; sub?: string } }) {
+function LoadCard({ load: l, label, pill, eta, canWrite, plain, onChanged }: { load: LoadSummaryDto; label: string; pill: string; eta: { text: string; tone: "success" | "danger" | "muted"; sub?: string }; canWrite: boolean; plain: boolean; onChanged: () => void }) {
   return (
     <div className="grid min-w-0 gap-1.5">
       <span className="flex min-w-0 items-center gap-2">
         <b className="min-w-0 flex-1 truncate text-sm text-primary">{l.reference}</b>
-        <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-2 text-2xs font-semibold", pill)}>{label}</span>
+        <LoadStatusControl load={l} canWrite={canWrite} plain={plain} onChanged={onChanged} className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-2xs font-semibold", pill)}>
+          {label}
+        </LoadStatusControl>
       </span>
       <span className="truncate text-xs text-muted-foreground">{l.driverName ?? l.vehicle?.name ?? l.driverPhone ?? "No driver yet"}</span>
       <span className="flex min-w-0 items-center gap-1.5 text-ui">

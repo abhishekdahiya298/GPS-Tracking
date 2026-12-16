@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { manualStage, manualStagesFor, advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, canArchiveLoad, canDeleteLoad, endedLoadLockedFields, fcfsWindowProblem, isLoadDriverPhone, loadDriverPhones, stopDeadline, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
+import { manualStage, manualStageChoices, manualStagesFor, advanceRoute, awaitingFirstLocation, deliveryPunctuality, orderedStops, loadDistance, estimateLoadEta, etaPositionFresh, driverWork, isLoadPositionStale, loadLook, loadSignal, loadSignalNote, nextLoadStatus, reachedExtraStops, reachedStopChange, phoneLoadTurn, canArchiveLoad, canDeleteLoad, endedLoadLockedFields, fcfsWindowProblem, isLoadDriverPhone, loadDriverPhones, stopDeadline, type LoadStatus, type LoadStop, type PhoneQueueLoad } from "./loads.js";
 
 // Pickup in Toronto, delivery in Montreal (about 504 km apart in a straight line).
 const pickup: LoadStop = { latitude: 43.6532, longitude: -79.3832, radiusM: 500 };
@@ -388,6 +388,18 @@ describe("load stage set by hand", () => {
     expect(manualStagesFor("invited")).toEqual([]);
     expect(manualStagesFor("delivered")).toEqual([]);
     expect(manualStagesFor("cancelled")).toEqual([]);
+  });
+
+  it("the status pill's menu lists every stage in trip order with the current one marked", () => {
+    expect(manualStageChoices("in_transit")).toEqual([
+      { stage: "tracking", label: "Heading to pickup", current: false },
+      { stage: "at_pickup", label: "At pickup", current: false },
+      { stage: "in_transit", label: "In transit", current: true },
+      { stage: "at_delivery", label: "At delivery", current: false }
+    ]);
+    expect(manualStageChoices("tracking").filter((c) => c.current).map((c) => c.stage)).toEqual(["tracking"]);
+    // No menu before the driver accepts or once the load ended.
+    for (const s of ["invited", "delivered", "cancelled", "declined"] as const) expect(manualStageChoices(s)).toEqual([]);
   });
 
   it("a load stuck on 'heading to pickup' becomes in transit to the delivery", () => {
