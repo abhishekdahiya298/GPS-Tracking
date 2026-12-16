@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { packetDocuments, packetShowsStop, PACKET_PART_META } from "./packet.js";
+import { inPacketByDefault, packetDocuments, packetShowsStop, PACKET_PART_META } from "./packet.js";
 
 const docs = [
   { id: "rc", stop: "office", includeInPacket: true },
@@ -21,6 +21,16 @@ describe("packetDocuments", () => {
   it("chosen files: exactly those of this load, even a company document not marked In packet", () => {
     expect(ids(packetDocuments(docs, "custom", ["pod", "inv", "not-on-this-load"]))).toEqual(["inv", "pod"]);
     expect(packetDocuments(docs, "custom", [])).toEqual([]);
+  });
+});
+
+describe("inPacketByDefault", () => {
+  it("a new rate confirmation is in the packet; other company documents and driver paperwork are not", () => {
+    expect(inPacketByDefault("office_rate_con")).toBe(true);
+    expect(inPacketByDefault("office_carrier_packet")).toBe(false);
+    expect(inPacketByDefault("office_invoice")).toBe(false);
+    expect(inPacketByDefault("office_other")).toBe(false);
+    expect(inPacketByDefault("pickup_bol")).toBe(false);
   });
 });
 

@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
+import { inPacketByDefault } from "@rio-gps/core/packet";
 import type { LoadDocumentDto, LoadPaperworkDto } from "@/lib/paperwork";
 
 /** Kept in step with OFFICE_DOCUMENT_TYPES in lib/paperwork.ts (that file is server-only). */
@@ -41,7 +42,7 @@ export function CompanyDocuments({ loadId, docs, canWrite, onChange }: { loadId:
       const body = await res.json();
       if (!res.ok) throw new Error(body?.error?.message ?? "Upload failed");
       onChange(body);
-      toast.success("Added. Only your team can see it.");
+      toast.success(inPacketByDefault(type) ? "Added to the load packet. Only your team can see it; turn off “In packet” to leave it out." : "Added. Only your team can see it.");
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -69,7 +70,7 @@ export function CompanyDocuments({ loadId, docs, canWrite, onChange }: { loadId:
           <Lock className="size-3" aria-hidden="true" /> Not shown to the driver
         </span>
       </div>
-      <p className="m-0 text-xs text-muted-foreground">Rate confirmation, invoice and other office files. Turn on “In packet” to add a file to the load packet you send.</p>
+      <p className="m-0 text-xs text-muted-foreground">Rate confirmation, invoice and other office files. A rate confirmation goes in the load packet you send; use “In packet” to add or leave out any file.</p>
       {docs.length > 0 && (
         <DocumentList className="gap-1.5">
           {docs.map((d) => (

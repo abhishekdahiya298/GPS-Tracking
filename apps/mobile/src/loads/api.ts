@@ -167,12 +167,13 @@ export const loadsApi = {
    * Adds a company document to a load from the app (N8): a rate confirmation, carrier packet, invoice
    * or other file. Company documents stay with the load's team; the driver never sees them.
    */
-  addDocument: (id: string, itemKey: OfficeDocKey, file: { uri: string; name: string; type: string }, includeInPacket = false) => {
+  addDocument: (id: string, itemKey: OfficeDocKey, file: { uri: string; name: string; type: string }, includeInPacket?: boolean) => {
     const f = new File(file.uri);
     if (!f.exists || !f.size) throw new Error("This file is no longer available. Choose it again.");
     const form = new FormData();
     form.append("itemKey", itemKey);
-    form.append("includeInPacket", includeInPacket ? "1" : "0");
+    // Left out, the server decides: a rate confirmation goes in the packet, other kinds stay out.
+    if (includeInPacket !== undefined) form.append("includeInPacket", includeInPacket ? "1" : "0");
     form.append("file", f, file.name);
     return api.upload<LoadPaperwork>(`loads/${id}/documents`, form);
   },
