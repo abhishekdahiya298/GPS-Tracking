@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildNav, isActive, isViewingAsCustomer, PLATFORM_NAV, settingsTabs } from "./nav-config";
+import { DEFAULT_FEATURE_RULES } from "@rio-gps/core";
+import { buildNav, isActive, isViewingAsCustomer, PLATFORM_NAV, settingsTabs, tabGroup } from "./nav-config";
 
 const labels = (ctx: Parameters<typeof buildNav>[0]) => buildNav(ctx).flatMap((s) => s.items.map((i) => i.label));
 const base = { userId: "u", organizationId: "o", isSuperAdmin: false };
@@ -83,5 +84,22 @@ describe("navigation respects RBAC", () => {
     const item = { href: "/drivers", label: "D", icon: "driver" as const, match: ["/loads"], not: ["/loads/map"] };
     expect(isActive("/loads/123", item)).toBe(true);
     expect(isActive("/loads/map", item)).toBe(false);
+  });
+});
+
+describe("Alerts & zones without zones", () => {
+  const admin = { ...base, role: "ORG_ADMIN" as const };
+  const hideZones = { ...DEFAULT_FEATURE_RULES, zones: "hide" as const };
+  const navLabels = (ctx: Parameters<typeof buildNav>[0], rules = DEFAULT_FEATURE_RULES) => buildNav(ctx, rules).flatMap((sec) => sec.items.map((i) => i.label));
+  it("says only Alerts when the plan hides Zones (a broker plan), like the page's tabs", () => {
+    const ctx = { ...admin, lockedFeatures: ["zones"] as never };
+    expect(navLabels(ctx, hideZones)).toContain("Alerts");
+    expect(navLabels(ctx, hideZones)).not.toContain("Alerts & zones");
+    expect(tabGroup("alerts", ctx, hideZones).tabs.map((t) => t.label)).toEqual(["Alerts"]);
+  });
+  it("keeps Alerts & zones while the Zones tab shows, open or with a lock", () => {
+    expect(navLabels(admin)).toContain("Alerts & zones");
+    expect(navLabels({ ...admin, lockedFeatures: ["zones"] as never })).toContain("Alerts & zones");
+    expect(navLabels(admin, hideZones)).toContain("Alerts & zones");
   });
 });
