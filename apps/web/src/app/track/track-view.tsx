@@ -115,7 +115,7 @@ export function TrackView() {
       </header>
       <div className="mx-auto grid w-full max-w-5xl flex-1 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="h-[340px] overflow-hidden rounded-xl border border-border bg-background shadow-card lg:h-[540px]">
-          <LoadMap middle={v.intermediateStops} pickup={{ ...v.pickup, radiusM: 0 }} delivery={{ ...v.delivery, radiusM: 0 }} position={v.position} label={`Map of load ${v.reference}`} className="rounded-none" />
+          <LoadMap middle={v.intermediateStops} pickup={{ ...v.pickup, radiusM: 0 }} delivery={{ ...v.delivery, radiusM: 0 }} position={v.position} near={v.near} unit={unit} label={`Map of load ${v.reference}`} className="rounded-none" />
         </div>
         <div className="grid content-start gap-3">
           <section className="rounded-2xl border border-border bg-background p-4 shadow-card" aria-live="polite">

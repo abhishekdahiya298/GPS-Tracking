@@ -265,7 +265,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false }: { initia
       {/* One screen (no page scroll on a laptop): the map on the left, everything else in tabs on the right. */}
       <div className="grid gap-4 lg:h-[calc(100dvh-176px)] lg:min-h-[500px] lg:grid-cols-[minmax(0,1fr)_380px]">
         <Card className="h-[360px] overflow-hidden p-0 lg:h-full">
-          <LoadMap middle={load.intermediateStops} pickup={load.pickup} delivery={load.delivery} trail={load.trail} position={ended ? null : load.lastPosition} label={`Map of load ${load.reference}`} className="rounded-none" route={routeLine} />
+          <LoadMap middle={load.intermediateStops} pickup={load.pickup} delivery={load.delivery} trail={load.trail} position={ended ? null : load.lastPosition} label={`Map of load ${load.reference}`} className="rounded-none" route={routeLine} near={load.near} />
         </Card>
 
         <Card className="flex min-h-0 flex-col overflow-hidden p-0">
