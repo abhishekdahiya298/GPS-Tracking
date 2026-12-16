@@ -45,23 +45,23 @@ describe("invoice PDF", () => {
       "100 Example Road",
       "Phone: 555-0100",
       "Email: billing@demo-freight.example",
-      "Invoice date",
+      "Invoice Date:",
       "12/16/2026",
-      "Due date",
+      "Due Date:",
       "01/15/2027",
-      "BILL TO",
+      "Bill To:",
       "Sample Logistics Ltd.",
       "Exampleville, OH 00000",
-      "DESCRIPTION OF SERVICE",
-      "LOAD / TRIP NO.",
+      "Description of Service",
+      "Load / Trip No.",
       "Freight: Hamilton, ON -> Ottawa, ON",
       "PO-1042",
       "12/10/2026",
-      "Subtotal",
+      "Subtotal:",
       "$8,000.00",
-      "Total amount due",
+      "Total Amount Due:",
       "$8,000.00 USD",
-      "PAYMENT INSTRUCTIONS",
+      "Payment Method",
       "E-transfer: pay@demo-freight.example",
       INVOICE_THANKS
     ])
@@ -86,7 +86,7 @@ describe("invoice PDF", () => {
     });
     expect(all).toContain("PAID");
     expect(all).toContain("2.5 × $100.00");
-    expect(all).toContain("HST (13%)");
+    expect(all).toContain("HST (13%):");
     expect(all).toContain("$32.50");
     expect(all).toContain("$282.50 CAD");
     expect(all).toContain("Net 30. Late fee applies.");
@@ -107,11 +107,11 @@ describe("invoice PDF", () => {
     // Every page that holds lines starts with the table header.
     const linePages = new Set(drawn.filter((x) => /^PO-\d+$/.test(x.text)).map((x) => x.page));
     expect(linePages.size).toBeGreaterThan(1);
-    expect(new Set(drawn.filter((x) => x.text === "DESCRIPTION OF SERVICE").map((x) => x.page))).toEqual(linePages);
+    expect(new Set(drawn.filter((x) => x.text === "Description of Service").map((x) => x.page))).toEqual(linePages);
     expect(all).toContain("PO-1039");
     expect(all).toContain(`Page ${doc.getPageCount()} of ${doc.getPageCount()}`);
     // The totals come after the last line, the thank-you line closes the last page.
-    expect(drawn.find((x) => x.text === "Total amount due")!.page).toBeGreaterThanOrEqual(Math.max(...linePages));
+    expect(drawn.find((x) => x.text === "Total Amount Due:")!.page).toBeGreaterThanOrEqual(Math.max(...linePages));
     expect(drawn.find((x) => x.text === INVOICE_THANKS)!.page).toBe(doc.getPageCount());
   }, 30_000);
 
@@ -127,8 +127,8 @@ describe("invoice PDF", () => {
     expect(doc.getPageCount()).toBeGreaterThanOrEqual(1);
     expect(all).toContain("ਹਰਜੀਤ");
     expect(all).toContain("Łukasz");
-    expect(all).not.toContain("Due date");
-    expect(all).not.toContain("PAYMENT INSTRUCTIONS");
+    expect(all).not.toContain("Due Date:");
+    expect(all).not.toContain("Payment Method");
   }, 30_000);
 
   it("keeps typed line breaks and names the file safely", async () => {

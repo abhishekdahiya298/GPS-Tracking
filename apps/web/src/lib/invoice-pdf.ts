@@ -36,7 +36,7 @@ const H = 792;
 const M = 54;
 const BOTTOM = 62;
 const hex = (h: string): RGB => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
-const C = { ink: hex("#0f172a"), body: hex("#334155"), muted: hex("#64748b"), line: hex("#d5dbe5"), soft: hex("#f3f5f9"), paid: hex("#15803d"), void: hex("#b91c1c") };
+const C = { ink: hex("#111111"), body: hex("#1f1f1f"), muted: hex("#64748b"), line: hex("#d5dbe5"), soft: hex("#f3f5f9"), paid: hex("#15803d"), void: hex("#b91c1c") };
 
 /** Lines as typed (addresses, payment details), each wrapped to the width. Blank lines are kept as small gaps. */
 export function wrapBlock(text: string | null | undefined, font: Pick<PacketFace, "widthOfTextAtSize">, size: number, width: number, maxLines = 60): string[] {
@@ -79,79 +79,88 @@ export async function renderInvoicePdf(d: InvoicePdfData, opts: { trace?: (text:
   };
   const rule = (yy: number, color = C.line, x = M, w = W - M * 2) => page.drawRectangle({ x, y: yy, width: w, height: 0.8, color });
 
-  // ---------- top: logo (or the company name) on the left, INVOICE on the right ----------
+  // Laid out like the paper invoices carriers already send (owner's sample): logo top left,
+  // INVOICE centred, the company's details, the invoice's facts, Bill To, a ruled table, then
+  // totals and how to pay on the left.
   const topY = y;
-  let leftBottom = topY;
+  let afterTop = topY - 40;
   if (logo) {
-    const scale = Math.min(190 / logo.width, 64 / logo.height, 1.5);
+    const scale = Math.min(170 / logo.width, 70 / logo.height, 1.5);
     const lw = logo.width * scale;
     const lh = logo.height * scale;
-    page.drawImage(logo, { x: M, y: topY - lh, width: lw, height: lh });
-    leftBottom = topY - lh - 14;
+    page.drawImage(logo, { x: M - 6, y: topY - lh + 14, width: lw, height: lh });
+    afterTop = Math.min(afterTop, topY - lh + 4);
   }
-  text("INVOICE", W - M, topY - 22, { f: bold, size: 26, right: true });
-  text(wrapText(d.number, font, 11, 220, 1)[0] ?? "", W - M, topY - 40, { size: 11, color: C.muted, right: true });
+  const titleW = bold.widthOfTextAtSize("INVOICE", 20);
+  text("INVOICE", (W - titleW) / 2, topY - 34, { f: bold, size: 20 });
   if (d.status !== "unpaid") {
     const label = d.status === "paid" ? "PAID" : "VOID";
     const color = d.status === "paid" ? C.paid : C.void;
     const w = bold.widthOfTextAtSize(label, 10) + 18;
-    page.drawRectangle({ x: W - M - w, y: topY - 66, width: w, height: 19, borderColor: color, borderWidth: 1.2 });
-    text(label, W - M - w + 9, topY - 60, { f: bold, size: 10, color });
+    page.drawRectangle({ x: W - M - w, y: topY - 40, width: w, height: 19, borderColor: color, borderWidth: 1.2 });
+    text(label, W - M - w + 9, topY - 34, { f: bold, size: 10, color });
   }
 
   // The company's details.
-  y = leftBottom;
-  const nameLines = wrapText(d.from.name, bold, 12.5, 300, 2);
-  for (const ln of nameLines) {
+  y = afterTop - 10;
+  for (const ln of wrapText(d.from.name, bold, 10.5, 320, 2)) {
+    text(ln, M, y, { f: bold, size: 10.5 });
     y -= 13;
-    text(ln, M, y, { f: bold, size: 12.5 });
-    y -= 3;
   }
-  const fromLines = [...wrapBlock(d.from.address, font, 9.5, 280, 4).filter(Boolean), ...(d.from.phone ? wrapText(`Phone: ${d.from.phone}`, font, 9.5, 280, 1) : []), ...(d.from.email ? wrapText(`Email: ${d.from.email}`, font, 9.5, 280, 1) : [])];
+  const fromLines = [...wrapBlock(d.from.address, font, 10, 320, 4).filter(Boolean), ...(d.from.phone ? wrapText(`Phone: ${d.from.phone}`, font, 10, 320, 1) : []), ...(d.from.email ? wrapText(`Email: ${d.from.email}`, font, 10, 320, 1) : [])];
   for (const ln of fromLines) {
+    text(ln, M, y, { size: 10, color: C.body });
     y -= 12.5;
-    text(ln, M, y, { size: 9.5, color: C.body });
   }
-  y = Math.min(y, topY - 78) - 20;
-  rule(y);
-  y -= 24;
+  y -= 10;
 
-  // ---------- bill to (left) and the invoice's own facts (right) ----------
-  const blockTop = y;
-  text("BILL TO", M, y, { f: bold, size: 8, color: C.muted });
-  y -= 15;
-  for (const ln of wrapText(d.billTo.name, bold, 11, 280, 2)) {
-    text(ln, M, y, { f: bold, size: 11 });
-    y -= 14;
-  }
-  for (const ln of [...wrapBlock(d.billTo.address, font, 9.5, 280, 5).filter(Boolean), ...(d.billTo.email ? wrapText(d.billTo.email, font, 9.5, 280, 1) : [])]) {
-    text(ln, M, y, { size: 9.5, color: C.body });
-    y -= 12.5;
-  }
+  // The invoice's own facts: bold label, plain value, as on the sample.
   const facts: [string, string][] = [
-    ["Invoice no.", d.number],
-    ["Invoice date", invoiceDateText(d.issueDate)],
-    ...(d.dueDate ? ([["Due date", invoiceDateText(d.dueDate)]] as [string, string][]) : [])
+    ["Invoice No:", d.number],
+    ["Invoice Date:", invoiceDateText(d.issueDate)],
+    ...(d.dueDate ? ([["Due Date:", invoiceDateText(d.dueDate)]] as [string, string][]) : [])
   ];
-  let fy = blockTop;
   for (const [label, value] of facts) {
-    text(label, W - M - 200, fy, { size: 9.5, color: C.muted });
-    text(wrapText(value, bold, 10, 120, 1)[0] ?? "", W - M, fy, { f: bold, size: 10, right: true });
-    fy -= 17;
+    text(label, M, y, { f: bold, size: 10.5 });
+    const lx = M + bold.widthOfTextAtSize(label, 10.5) + 4;
+    text(wrapText(value, font, 10.5, W - M - lx, 1)[0] ?? "", lx, y, { size: 10.5, color: C.body });
+    y -= 13.5;
   }
-  y = Math.min(y, fy) - 16;
+  y -= 10;
 
-  // ---------- the table ----------
-  const col = { desc: M + 8, ref: M + 262, date: M + 366, amountRight: W - M - 8 };
-  const descW = col.ref - col.desc - 12;
-  const refW = col.date - col.ref - 10;
+  // Bill to.
+  text("Bill To:", M, y, { f: bold, size: 9 });
+  y -= 12;
+  for (const ln of [...wrapText(d.billTo.name, font, 9, 320, 2), ...wrapBlock(d.billTo.address, font, 9, 320, 5).filter(Boolean), ...(d.billTo.email ? wrapText(d.billTo.email, font, 9, 320, 1) : [])]) {
+    text(ln, M, y, { size: 9, color: C.body });
+    y -= 11.5;
+  }
+  y -= 22;
+
+  // ---------- the table: every cell ruled, grey header ----------
+  const TL = M - 8;
+  const TR = W - M + 8;
+  const cRef = TL + 176;
+  const cDate = TL + 252;
+  const cAmount = TL + 316;
+  const xs = [cRef, cDate, cAmount];
+  const cx = { desc: TL + 5, ref: cRef + 4, date: cDate + 4, amountRight: TR - 4 };
+  const descW = cRef - TL - 9;
+  const refW = cDate - cRef - 8;
+  const border = hex("#3f3f46");
+  const box = (top: number, h: number, fill?: RGB) => {
+    if (fill) page.drawRectangle({ x: TL, y: top - h, width: TR - TL, height: h, color: fill });
+    page.drawRectangle({ x: TL, y: top - h, width: TR - TL, height: h, borderColor: border, borderWidth: 0.8 });
+    for (const x of xs) page.drawLine({ start: { x, y: top }, end: { x, y: top - h }, thickness: 0.8, color: border });
+  };
   const tableHead = () => {
-    page.drawRectangle({ x: M, y: y - 8, width: W - M * 2, height: 23, color: C.soft });
-    text("DESCRIPTION OF SERVICE", col.desc, y, { f: bold, size: 7.5, color: C.muted });
-    text("LOAD / TRIP NO.", col.ref, y, { f: bold, size: 7.5, color: C.muted });
-    text("DATE", col.date, y, { f: bold, size: 7.5, color: C.muted });
-    text("AMOUNT", col.amountRight, y, { f: bold, size: 7.5, color: C.muted, right: true });
-    y -= 26;
+    box(y, 18, hex("#e5e7eb"));
+    const by = y - 12.5;
+    text("Description of Service", cx.desc, by, { size: 9.5 });
+    text("Load / Trip No.", cx.ref, by, { size: 9.5 });
+    text("Date", cx.date, by, { size: 9.5 });
+    text("Amount", cAmount + 4, by, { size: 9.5 });
+    y -= 18;
   };
   const newPage = (withTable: boolean) => {
     page = pdf.addPage([W, H]);
@@ -160,7 +169,7 @@ export async function renderInvoicePdf(d: InvoicePdfData, opts: { trace?: (text:
     text(wrapText(d.from.name, font, 9.5, 280, 1)[0] ?? "", W - M, y, { size: 9.5, color: C.muted, right: true });
     y -= 12;
     rule(y);
-    y -= 26;
+    y -= 20;
     if (withTable) tableHead();
   };
   const need = (h: number, inTable = false) => {
@@ -169,58 +178,57 @@ export async function renderInvoicePdf(d: InvoicePdfData, opts: { trace?: (text:
 
   tableHead();
   for (const l of d.lines) {
-    const desc = wrapText(l.description, font, 10, descW, 4);
-    const ref = wrapText(l.reference ?? "", font, 10, refW, 2);
+    const desc = wrapText(l.description, font, 9.5, descW, 4);
+    const ref = wrapText(l.reference ?? "", font, 9.5, refW, 2);
     // Only a line that isn't "one of something" shows how the amount was reached.
     const detail = l.quantity !== 1 ? `${Number(l.quantity.toFixed(3))} × ${formatMoney(l.unitCents)}` : null;
     const rows = Math.max(desc.length + (detail ? 1 : 0), ref.length, 1);
-    const rowH = rows * 13 + 9;
+    const rowH = rows * 12 + 6;
     need(rowH + 2, true);
-    desc.forEach((ln, i) => text(ln, col.desc, y - i * 13, { size: 10 }));
-    if (detail) text(detail, col.desc, y - desc.length * 13, { size: 9, color: C.muted });
-    ref.forEach((ln, i) => text(ln, col.ref, y - i * 13, { size: 10, color: C.body }));
-    text(invoiceDateText(l.date), col.date, y, { size: 10, color: C.body });
-    text(formatMoney(l.amountCents ?? lineAmountCents(l)), col.amountRight, y, { size: 10, right: true });
+    box(y, rowH);
+    const by = y - 12.5;
+    desc.forEach((ln, i) => text(ln, cx.desc, by - i * 12, { size: 9.5 }));
+    if (detail) text(detail, cx.desc, by - desc.length * 12, { size: 8.5, color: C.muted });
+    ref.forEach((ln, i) => text(ln, cx.ref, by - i * 12, { size: 9.5 }));
+    text(invoiceDateText(l.date), cx.date, by, { size: 9.5 });
+    text(formatMoney(l.amountCents ?? lineAmountCents(l)), cx.amountRight, by, { size: 9.5, right: true });
     y -= rowH;
-    rule(y + 9);
-    y -= 4;
   }
 
-  // ---------- totals ----------
-  y -= 6;
-  need(78);
-  const totalRow = (label: string, value: string, strong = false) => {
-    text(label, W - M - 210, y, strong ? { f: bold, size: 11.5 } : { size: 10, color: C.body });
-    text(value, col.amountRight, y, strong ? { f: bold, size: 11.5, right: true } : { size: 10, right: true });
-    y -= strong ? 20 : 17;
+  // ---------- totals, on the left as on the sample ----------
+  y -= 18;
+  need(70);
+  const pair = (label: string, value: string, size = 9) => {
+    text(label, M, y, { f: bold, size });
+    text(value, M + bold.widthOfTextAtSize(label, size) + 4, y, { size, color: C.body });
   };
-  totalRow("Subtotal", formatMoney(d.subtotalCents));
-  totalRow(d.taxRateMilli > 0 ? `${d.taxLabel} (${formatTaxRate(d.taxRateMilli)})` : d.taxLabel, formatMoney(d.taxCents));
-  y -= 6;
-  page.drawRectangle({ x: W - M - 218, y: y - 8, width: 218, height: 25, color: C.soft });
-  totalRow("Total amount due", `${formatMoney(d.totalCents)} ${d.currency}`, true);
-  y -= 12;
+  pair("Subtotal:", formatMoney(d.subtotalCents));
+  y -= 22;
+  pair(d.taxRateMilli > 0 ? `${d.taxLabel} (${formatTaxRate(d.taxRateMilli)}):` : `${d.taxLabel}:`, formatMoney(d.taxCents));
+  y -= 13;
+  text("Total Amount Due:", M, y, { f: bold, size: 9.5 });
+  text(`${formatMoney(d.totalCents)} ${d.currency}`, M + bold.widthOfTextAtSize("Total Amount Due:", 9.5) + 4, y, { f: bold, size: 9.5 });
+  y -= 13;
 
-  // ---------- notes, payment instructions, thanks ----------
+  // ---------- payment method, notes, thanks ----------
   const block = (title: string, body: string | null, max: number) => {
-    const lines = wrapBlock(body, font, 9.5, W - M * 2, max);
+    const lines = wrapBlock(body, font, 9, W - M * 2, max);
     if (!lines.length) return;
-    need(30 + Math.min(lines.length, 3) * 12.5);
-    text(title, M, y, { f: bold, size: 8, color: C.muted });
-    y -= 15;
+    need(16 + Math.min(lines.length, 3) * 11.5);
+    text(title, M, y, { f: bold, size: 9 });
+    y -= 12;
     for (const ln of lines) {
-      need(13);
-      if (ln) text(ln, M, y, { size: 9.5, color: C.body });
-      y -= ln ? 12.5 : 6;
+      need(12);
+      if (ln) text(ln, M, y, { size: 9, color: C.body });
+      y -= ln ? 11.5 : 5;
     }
-    y -= 14;
+    y -= 6;
   };
-  block("NOTES", d.notes, 30);
-  block("PAYMENT INSTRUCTIONS", d.paymentInstructions, 50);
-  need(24);
-  rule(y + 6);
-  y -= 12;
-  text(INVOICE_THANKS, M, y, { size: 9.5, color: C.body });
+  block("Payment Method", d.paymentInstructions, 50);
+  block("Notes", d.notes, 30);
+  y -= 8;
+  need(20);
+  text(INVOICE_THANKS, M, y, { size: 10, color: C.body });
 
   // ---------- page numbers (only when there is more than one page) ----------
   const pages = pdf.getPages();
