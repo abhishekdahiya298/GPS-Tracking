@@ -84,10 +84,14 @@ export function DriversMapPanel({
         .then((j: { drivers: MapDriverDto[] }) => live && (setDrivers(j.drivers), setError(null)))
         .catch((e: Error) => live && setError(e.message));
     void load();
-    const t = setInterval(load, 30_000);
+    // A tab nobody is looking at does not ask every 30 s; it catches up the moment it is shown again.
+    const t = setInterval(() => document.visibilityState === "visible" && void load(), 30_000);
+    const onVisible = () => document.visibilityState === "visible" && void load();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       live = false;
       clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [reload]);
 
