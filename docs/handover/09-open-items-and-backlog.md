@@ -1,4 +1,21 @@
-# 09. Open items and backlog (as of 2026-12-03)
+# 09. Open items and backlog (as of 2026-12-17)
+
+## Owner's list of 2026-12-16 (second): loads map, load page, invoicing, logo, vehicle list, speed · 2026-12-17 (PR open on release/2026-12-17; **migration 0060**; web deploy first, then a store build 3.1.3)
+
+- **Live loads map (broker):** dots by default, route only for the selected load ("Show all routes" to see every one), cards tinted by status, missed-appointment line full width. Core `load-map-view.ts`.
+- **Single load map no longer zooms out to the world** when the phone is far away (India): it fits the stops and route; the position is used only when it is on the trip (within max(800 km, half the trip)); otherwise a note "Last location is far from this route" with a Show button. No world copies.
+- **Dashboard tiles never truncate the number** ("1.." fixed).
+- **Load page redesigned:** header with status pill, summary strip (progress, ETA, next stop, last seen), jump chips, map beside Stops and Driver & carrier, full-width Paperwork, Timeline beside Details. Invoice card under Driver & carrier.
+- **Invoicing (fleet and broker):** Invoices menu (under More), create from a load or blank, automatic numbers INV-0001, line items, tax, PDF, Unpaid / Paid / Void, totals. Settings: payment instructions (one free-text box, admins) and invoice defaults. Tables `company_invoices`, `company_invoice_settings` (the old `invoices` table is RIO's own billing). Plan feature `invoicing`, on for every plan. Permissions `invoices.read` (Viewer too) / `invoices.write`. Docs: `docs/INVOICING.md`.
+- **Company logo:** Settings → Company logo; shown in the top bar for that company's users and on its invoices (`organizations.logo_key`).
+- **Live map vehicle list shows every vehicle**, also those without a tracker ("No tracker yet" group, "Add tracker" or "Ask RIO GPS for trackers").
+- **Speed:** the full-page "loading" placeholder is gone (React kept it at least 300 ms; menu clicks went from 350–410 ms to 100–215 ms); a thin bar shows only after 150 ms. Fewer database reads per page (per-request cache), no polling in hidden tabs, app polls only in the foreground and opens from the remembered user.
+- **Load status change everywhere:** status pill menu on the dashboards, Drivers list, driver profile, map driver panel, inside an open load (web), and in the app (owner, broker, driver). "Set status" left the ⋯ menu.
+- **App:** status colours on load screens, one button style (Call, Map, Change status, Add fuel receipt, Add BOL / POD), Pickup in green / Delivery in red, company time zone on fleet cards, **Add fuel receipt is back** on a carrier's own loads at any status (it had been kept only on the "now" card and hidden after delivery).
+
+Checked: typecheck, lint, unit tests (core 394, web 418, mobile 448), full integration suite (557), web build, iOS bundle export; by eye in Chrome on the local site (fleet and broker dashboards, loads list, load page light and dark, loads map, invoice create, PDF, mark paid, live map). **Not checked by eye:** the app on the simulator (Device Hub showed no devices this time), the logo upload, phone layout of the web.
+
+Left for the owner: Viewer can read invoices; invoicing on Free plans; Invoices under "More"; a truck followed only by a phone shows under "No tracker yet"; "Waiting" vs "Not started"; alert to dispatch when a driver changes status; `/api/loads/export` without a `csv_export` check.
 
 ## Owner's list of 2026-12-16: calendar, driver home, status from the list, broker polish · 2026-12-16 (PR open on release/2026-12-16; web deploy first, then a store build; no migration)
 
