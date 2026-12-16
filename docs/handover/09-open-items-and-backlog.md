@@ -1,5 +1,12 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Driver Today redesign and fuel receipts on broker loads · 2026-12-17 (PR #222; app only, new TestFlight build)
+
+- Driver Today after the owner's "Stop timeline" reference: skyline header, load card with pickup → delivery timeline, Navigate, three tiles (Add BOL / POD, Add fuel receipt, Call dispatch), warm Assigned vehicle card with rows.
+- Add fuel receipt on a broker's load goes to the carrier's truck receipts (kind Fuel, load named). Rule `fuelTarget` (mobile driver/model.ts).
+- Press feedback follows the Apple design guidance: critically damped, from the live value, off with Reduce Motion.
+- Live test data to remove when done: test driver number +1 416 555 0199 (Console → Platform settings), driver "Test Driver (Claude check)" and load TEST-FUEL-CLAUDE in RIO GPS Demo.
+
 ## Owner's list of 2026-12-16 (second): loads map, load page, invoicing, logo, vehicle list, speed · 2026-12-17 (PR open on release/2026-12-17; **migration 0060**; web deploy first, then a store build 3.1.3)
 
 - **Live loads map (broker):** dots by default, route only for the selected load ("Show all routes" to see every one), cards tinted by status, missed-appointment line full width. Core `load-map-view.ts`.

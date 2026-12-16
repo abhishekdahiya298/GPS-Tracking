@@ -6,6 +6,7 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 
 | Date | Decision | Why / notes |
 |---|---|---|
+| 2026-12-17 | **Fuel receipts on a broker's load go to the carrier's truck.** A driver hauling a broker's (or another company's) load with a carrier's truck gets "Add fuel receipt"; it opens the truck's receipt form set to Fuel and naming the load, so the carrier receives it and the broker never does. Own carrier loads keep receipts on the load. | Owner (screen recording, BRK-1203-01 from RIO Demo Brokerage had no fuel button; reference mock shows it). Replaces "outside loads never" in the 2026-12-10 row for drivers with a truck. |
 | 2026-12-17 | **Invoicing for carriers and brokers**: create, save, track (numbers INV-0001 per company, PDF, Unpaid/Paid/Void). Payment details are one free-text "Payment instructions" box, admins only. On in every plan, Free too (Console → Plans can lock `invoicing`). Viewers can read. Currency CAD for a Canadian company time zone, else USD. | Owner (create/save/track, free text box); defaults Tech, open for the owner's review. |
 | 2026-12-17 | A company can upload its logo; it shows in the top bar for its own users and on its invoices. | Owner. |
 | 2026-12-17 | Broker loads map draws only the selected load's route; single load map fits the trip and ignores a position far off the route (note + Show). | Owner (screenshots of world zoom and route clutter). |
