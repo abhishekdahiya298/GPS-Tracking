@@ -92,7 +92,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
           <div className="grid min-w-0 content-start gap-5 lg:col-span-3">
-            <LoadAttentionCard d={loadsDash} />
+            <LoadAttentionCard d={loadsDash} canWrite={can("loads.write")} />
             <DeliveriesCard d={loadsDash} timeZone={rc.timeZone} timeFormat={rc.timeFormat} />
             {can("alerts.read") && <RecentAlertsCard alerts={recentAlerts} now={now} timeZone={rc.timeZone} canWrite={can("alerts.write")} emptyHint="Late, no-signal and delivery alerts will appear here." />}
           </div>
@@ -130,7 +130,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </div>
       <LoadTiles d={loadsDash} />
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <LoadAttentionCard d={loadsDash} limit={4} />
+        <LoadAttentionCard d={loadsDash} limit={4} canWrite={can("loads.write")} />
         <TodayStopsCard d={loadsDash} timeZone={rc.timeZone} timeFormat={rc.timeFormat} />
       </div>
     </section>

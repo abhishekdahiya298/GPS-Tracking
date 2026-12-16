@@ -74,6 +74,8 @@ export interface AttentionItem {
   sub: string;
   href: string;
   action: { label: string; href: string };
+  /** A small control under the row's words (a load's status pill, which is its status menu). */
+  extra?: React.ReactNode;
 }
 
 /** Tinted rows, worst first, each with the one thing to do about it. */
@@ -88,13 +90,16 @@ export function AttentionList({ items, empty }: { items: AttentionItem[]; empty:
             <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg shadow-sm", t.icon)}>
               <it.icon className="size-4" aria-hidden="true" />
             </span>
-            <Link href={it.href} className="min-w-0 flex-1 text-sm text-foreground no-underline hover:underline">
-              <span className="block truncate font-semibold">{it.title}</span>
-              <span className="block truncate text-xs text-muted-foreground">
-                <span className={cn("font-semibold", t.word)}>{it.word}</span>
-                {it.sub ? ` · ${it.sub}` : ""}
-              </span>
-            </Link>
+            <span className="grid min-w-0 flex-1 gap-1">
+              <Link href={it.href} className="min-w-0 text-sm text-foreground no-underline hover:underline">
+                <span className="block truncate font-semibold">{it.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  <span className={cn("font-semibold", t.word)}>{it.word}</span>
+                  {it.sub ? ` · ${it.sub}` : ""}
+                </span>
+              </Link>
+              {it.extra && <span className="flex min-w-0">{it.extra}</span>}
+            </span>
             <Link href={it.action.href} className="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-card px-3 text-xs font-semibold text-navy no-underline shadow-sm hover:bg-primary-soft/60 dark:text-foreground">
               {it.action.label}
             </Link>

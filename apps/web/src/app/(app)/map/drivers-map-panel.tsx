@@ -25,9 +25,10 @@ import { AppStateChip, Battery } from "../drivers/driver-app-bits";
 import { AskLocationDialog, canAskAgainAt } from "../drivers/ask-location-dialog";
 import { DriverAvatar } from "../drivers/drivers-view";
 import { AssignLoadDialog } from "../drivers/assign-load-dialog";
+import { LoadStatusPill } from "@/components/app/load-status-pill";
 import { NewLoadDialog } from "../loads/new-load-dialog";
 import { ChangeDriverDialog, LoadQuickView, ProgressLine, progress, StopsTimeline } from "../loads/load-popups";
-import { isLoadLate, loadStatusLabel, shortPlace } from "@/lib/load-meta";
+import { isLoadLate, shortPlace } from "@/lib/load-meta";
 
 type DFilter = "all" | "driving" | "stopped" | "no_signal" | "location_off" | "no_app";
 interface Row {
@@ -313,6 +314,7 @@ export function DriversMapPanel({
                   canLoads={canLoads}
                   onPick={() => pick(r)}
                   onLoad={(load) => setQuick({ load, driver: r.d })}
+                  onLoadChanged={() => setReload((n) => n + 1)}
                   onAssign={() => setAssign(r.d)}
                   onAsk={() => setAsk(r.d)}
                 />
@@ -338,6 +340,7 @@ export function DriversMapPanel({
             onNext={() => step(1)}
             onClose={() => setSelected(null)}
             onLoad={(load) => setQuick({ load, driver: sel.d })}
+            onLoadChanged={() => setReload((n) => n + 1)}
             onAssign={() => setAssign(sel.d)}
             onNewLoad={() => setNewLoad(sel.d)}
             onChangeDriver={(l) => setChangeFor(l)}
@@ -417,16 +420,24 @@ function fmtLate(m: number) {
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 }
 
-function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }) {
+function LoadMini({ load, onOpen, canWrite, onChanged }: { load: LoadSummaryDto; onOpen: () => void; /** May change loads: the status pill is the status menu. */ canWrite: boolean; onChanged: () => void }) {
   const u = useUnits();
   const t = useTime();
   const p = progress(load);
   const late = isLoadLate(load);
   const pw = load.paperwork;
   return (
-    <button
-      type="button"
+    // A button in all but tag: the status pill inside it is a button of its own (its menu sets the stage).
+    <div
+      role="button"
+      tabIndex={0}
       onClick={(e) => {
+        e.stopPropagation();
+        onOpen();
+      }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault();
         e.stopPropagation();
         onOpen();
       }}
@@ -436,18 +447,18 @@ function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }
       <span className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
         <Package className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
         <b className="truncate">{load.reference}</b>
-        <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-2xs font-bold text-primary">{loadStatusLabel(load)}</span>
+        <LoadStatusPill load={load} canWrite={canWrite} onChanged={onChanged} />
         <span className={cn("ml-auto shrink-0 text-2xs font-bold", late ? "text-danger" : "text-success")}>
           {load.appointment?.state === "missed" ? "Missed appt" : load.eta ? (late && load.eta.lateByMinutes ? `${fmtLate(load.eta.lateByMinutes)} late` : `ETA ${stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}`) : ""}
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-xs">
-        <i className="size-2 shrink-0 rounded-full bg-status-moving" aria-hidden="true" />
+        <i className="size-2 shrink-0 rounded-full bg-stop-pickup" aria-hidden="true" />
         <span className="truncate">{shortPlace(load.pickup.name, load.pickup.address)}</span>
         <span className="text-muted-foreground" aria-label="to">
           →
         </span>
-        <i className="size-2 shrink-0 rounded-full bg-status-stopped" aria-hidden="true" />
+        <i className="size-2 shrink-0 rounded-full bg-stop-delivery" aria-hidden="true" />
         <span className="truncate">{shortPlace(load.delivery.name, load.delivery.address)}</span>
       </span>
       <span className="flex items-center gap-2">
@@ -464,7 +475,7 @@ function LoadMini({ load, onOpen }: { load: LoadSummaryDto; onOpen: () => void }
           </span>
         )}
       </span>
-    </button>
+    </div>
   );
 }
 
@@ -489,7 +500,7 @@ function VehicleRow({ d, info, compact }: { d: MapDriverDto; info?: VehicleInfo;
   );
 }
 
-function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onAsk }: { r: Row; info?: VehicleInfo; selected: boolean; canLoads: boolean; onPick: () => void; onLoad: (l: LoadSummaryDto) => void; onAssign: () => void; onAsk: () => void }) {
+function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onLoadChanged, onAssign, onAsk }: { /** After the load's status was changed from its pill: fetch the drivers again. */ onLoadChanged: () => void; r: Row; info?: VehicleInfo; selected: boolean; canLoads: boolean; onPick: () => void; onLoad: (l: LoadSummaryDto) => void; onAssign: () => void; onAsk: () => void }) {
   const u = useUnits();
   const { d, loc, driving, speed } = r;
   const k = driverState(r);
@@ -544,7 +555,7 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onAssign, onA
         </div>
       )}
       {d.load ? (
-        <LoadMini load={d.load} onOpen={() => onLoad(d.load!)} />
+        <LoadMini load={d.load} onOpen={() => onLoad(d.load!)} canWrite={canLoads} onChanged={onLoadChanged} />
       ) : canLoads && k !== "pending" ? (
         <Button
           variant="secondary"
@@ -617,7 +628,7 @@ function useToday(deviceId: string | null): Today | null | "off" {
   return v;
 }
 
-function DriverDock({ inList, r, info, position, canLoads, onPrev, onNext, onClose, onLoad, onAssign, onNewLoad, onChangeDriver, onAsk }: { /** Shown in the list column (map stays clear) instead of floating over the map. */ inList?: boolean; r: Row; info?: VehicleInfo; position: string | null; canLoads: boolean; onPrev: () => void; onNext: () => void; onClose: () => void; onLoad: (l: LoadSummaryDto) => void; onAssign: () => void; onNewLoad: () => void; onChangeDriver: (l: LoadSummaryDto) => void; onAsk: () => void }) {
+function DriverDock({ inList, r, info, position, canLoads, onPrev, onNext, onClose, onLoad, onLoadChanged, onAssign, onNewLoad, onChangeDriver, onAsk }: { onLoadChanged: () => void; /** Shown in the list column (map stays clear) instead of floating over the map. */ inList?: boolean; r: Row; info?: VehicleInfo; position: string | null; canLoads: boolean; onPrev: () => void; onNext: () => void; onClose: () => void; onLoad: (l: LoadSummaryDto) => void; onAssign: () => void; onNewLoad: () => void; onChangeDriver: (l: LoadSummaryDto) => void; onAsk: () => void }) {
   const u = useUnits();
   const t = useTime();
   const { d, loc, driving, speed } = r;
@@ -696,7 +707,7 @@ function DriverDock({ inList, r, info, position, canLoads, onPrev, onNext, onClo
                 <Button variant="link" size="text" onClick={() => onLoad(load)} className="text-base font-bold">
                   {load.reference}
                 </Button>
-                <span className="rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">{loadStatusLabel(load)}</span>
+                <LoadStatusPill load={load} canWrite={canLoads} onChanged={onLoadChanged} />
                 {load.eta && <span className={cn("ml-auto text-xs font-bold", load.eta.late ? "text-danger" : "text-success")}>ETA {stopTime(etaStop(load), load.eta.at, t.timeFormat, true)}</span>}
               </div>
               <StopsTimeline load={load} />
