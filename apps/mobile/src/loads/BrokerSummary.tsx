@@ -8,18 +8,20 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { loadProgress, wholeDistance } from "@rio-gps/core/load-progress";
 import { displayPhone } from "@rio-gps/core/phone";
 import { Linking, Text, View } from "react-native";
-import { loadMeaning } from "../components/chipMeaning";
-import { InfoChip, StatusPill, toneColors } from "../components/chips";
+import { ActionButton } from "../components/ActionButton";
+import { loadMeaning, meaningOf } from "../components/chipMeaning";
+import { InfoChip, StatusEdge, toneColors } from "../components/chips";
 import { Card } from "../components/kit";
-import { PressableScale } from "../components/motion";
 import { useFleet } from "../fleet/FleetProvider";
 import { colors, radius, space, themed } from "../theme";
 import { endLabels, followedLine, initials, progressText, progressTone, routeLine, whereLine } from "./brokerModel";
 import { pillLabel, SourceIcon } from "./BrokerLoadCard";
 import { LoadProgress } from "./LoadProgress";
-import { isEnded, type LoadDetail } from "./model";
+import { isEnded, loadCardTint, type LoadDetail } from "./model";
+import { toneWash } from "./parts";
+import { LoadStatusPill } from "./StagePill";
 
-export function BrokerSummary({ load: l, address, now }: { load: LoadDetail; address: string | null; now: number }) {
+export function BrokerSummary({ load: l, address, now, onStatus }: { load: LoadDetail; address: string | null; now: number; /** Set for people who can change this load: the status pill is a button that opens the stage sheet. */ onStatus?: (load: LoadDetail) => void }) {
   const { units } = useFleet();
   const meaning = loadMeaning(l);
   const { route, extra } = routeLine(l);
@@ -29,11 +31,14 @@ export function BrokerSummary({ load: l, address, now }: { load: LoadDetail; add
   const where = whereLine(l, address, now);
   const ended = isEnded(l.status);
   const verdict = prog.after;
+  const wash = toneWash(loadCardTint(l, now));
   const distance = !ended && l.status !== "invited" && p.totalM > 0 ? { k: "DISTANCE LEFT", v: wholeDistance(p.leftM, units.system) } : p.totalM > 0 ? { k: "DISTANCE", v: wholeDistance(p.totalM, units.system) } : null;
   return (
-    <Card style={styles.card}>
+    <Card style={[styles.card, styles.tinted, { backgroundColor: wash.bg, borderColor: wash.border }]}>
+      {/* The card wears the load's status colour, the same wash and edge as its card on the list. */}
+      <StatusEdge tone={meaningOf(meaning).tone} />
       <View style={styles.row}>
-        <StatusPill label={pillLabel(l)} meaning={meaning} />
+        <LoadStatusPill load={l} label={pillLabel(l)} meaning={meaning} onStatus={onStatus ? () => onStatus(l) : undefined} />
         <Text style={styles.route} numberOfLines={1}>
           {route}
           {extra ? <Text style={styles.extra}>{` ${extra}`}</Text> : null}
@@ -96,12 +101,7 @@ export function BrokerDriver({ load: l, now }: { load: LoadDetail; now: number }
           <Text style={styles.name} numberOfLines={1}>{l.driverName ?? "No driver yet"}</Text>
           {l.carrierName ? <InfoChip label={l.carrierName} icon={{ set: "mci", name: "truck-outline" }} /> : null}
         </View>
-        {l.driverPhone ? (
-          <PressableScale onPress={() => void Linking.openURL(`tel:${l.driverPhone}`)} style={styles.call} accessibilityRole="button" accessibilityLabel={`Call ${l.driverName ?? "the driver"}`}>
-            <Ionicons name="call-outline" size={16} color={colors.primary} />
-            <Text style={styles.callText}>Call</Text>
-          </PressableScale>
-        ) : null}
+        {l.driverPhone ? <ActionButton action="call" size="small" label={`Call ${l.driverName ?? "the driver"}`} onPress={() => void Linking.openURL(`tel:${l.driverPhone}`)} /> : null}
       </View>
       {/* A team load has two equal drivers: the second one is here too, with their own Call. */}
       {l.coDriverPhone ? (
@@ -113,10 +113,7 @@ export function BrokerDriver({ load: l, now }: { load: LoadDetail; now: number }
             <Text style={styles.name} numberOfLines={1}>{l.coDriverName ?? displayPhone(l.coDriverPhone)}</Text>
             <InfoChip label="Team driver" meaning="drivers" />
           </View>
-          <PressableScale onPress={() => void Linking.openURL(`tel:${l.coDriverPhone}`)} style={styles.call} accessibilityRole="button" accessibilityLabel={`Call ${l.coDriverName ?? "the second driver"}`}>
-            <Ionicons name="call-outline" size={16} color={colors.primary} />
-            <Text style={styles.callText}>Call</Text>
-          </PressableScale>
+          <ActionButton action="call" size="small" label={`Call ${l.coDriverName ?? "the second driver"}`} onPress={() => void Linking.openURL(`tel:${l.coDriverPhone}`)} />
         </View>
       ) : null}
       <View style={styles.follow}>
@@ -134,6 +131,7 @@ const loadMeaningTone = (l: LoadDetail) => {
 
 const styles = themed(() => ({
   card: { gap: space.md },
+  tinted: { position: "relative", overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
   flex: { flex: 1, minWidth: 0 },
   route: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 20, fontWeight: "600", color: colors.foreground },
@@ -156,7 +154,5 @@ const styles = themed(() => ({
   avatarText: { fontSize: 14, fontWeight: "700", color: colors.foreground },
   who: { flex: 1, minWidth: 0, gap: space.xs, alignItems: "flex-start" },
   name: { fontSize: 15, lineHeight: 20, fontWeight: "600", color: colors.foreground },
-  call: { flexDirection: "row", alignItems: "center", gap: space.xs, height: 44, paddingHorizontal: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.background },
-  callText: { fontSize: 13, lineHeight: 18, fontWeight: "700", color: colors.primary },
   follow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingTop: space.md, borderTopWidth: 1, borderTopColor: colors.canvas }
 }));

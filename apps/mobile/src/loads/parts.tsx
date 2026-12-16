@@ -7,9 +7,11 @@ import { PressableScale } from "../components/motion";
 import { useAddress } from "../map/useAddress";
 import { useFleet } from "../fleet/FleetProvider";
 import type { IconName } from "../components/kit";
-import { WASHES } from "../components/chipMeaning";
+import { loadMeaning, WASHES } from "../components/chipMeaning";
 import { colors, ink, isDark, radius, size, softTint, space, themed, type } from "../theme";
-import { agoText, etaText, loadState, stopTown, whoText, type LoadSummary, type Tone } from "./model";
+import { agoText, etaText, loadState, stopEnds, whoText, type LoadSummary, type Tone } from "./model";
+import { LoadStatusPill } from "./StagePill";
+import { canSetStage } from "./stageModel";
 
 /** Text colour and pale background for a tone. Read at render so the look can switch. */
 export function toneColors(t: Tone): { fg: string; bg: string } {
@@ -43,35 +45,34 @@ export function ToneChip({ label, tone, icon }: { label: string; tone: Tone; ico
   );
 }
 
-/** One load in a list (F2, B1): reference, customer, state; route; who; where; a warning line when it needs someone. */
-export const LoadCard = memo(function LoadCard({ load, broker, onPress, now }: { load: LoadSummary; broker: boolean; onPress: (id: string) => void; now: number }) {
+/**
+ * One load in a list (F2, B1; the driver page's load history): reference, customer, status; pickup
+ * and delivery with their appointments; who; where; a warning line when it needs someone.
+ * `onStatus` (people who can change loads): the status is a button on a load under way.
+ */
+export const LoadCard = memo(function LoadCard({ load, broker, onPress, now, onStatus }: { load: LoadSummary; broker: boolean; onPress: (id: string) => void; now: number; onStatus?: (load: LoadSummary) => void }) {
   const st = loadState(load);
   const c = toneColors(st.tone);
   const w = toneWash(st.tone);
   const { timeZone } = useFleet();
   const eta = etaText(load, timeZone);
+  const ends = stopEnds(load, now);
   const addr = useAddress(load.lastPosition?.latitude, load.lastPosition?.longitude);
   const where = load.lastPosition ? `${addr?.label ?? NO_PLACE_TEXT} · ${agoText(load.lastPosition.at, now)}` : load.status === "invited" ? "Not started" : load.stale ? "No position yet" : "Waiting for first location";
+  const setStatus = onStatus && canSetStage(load, true, !broker && !load.driverName && !load.vehicle) ? onStatus : undefined;
   return (
     <PressableScale onPress={() => onPress(load.id)} style={[styles.card, { backgroundColor: w.bg, borderColor: w.border }]} accessibilityRole="button" accessibilityLabel={`Load ${load.reference}, ${st.label}`}>
       <View style={[styles.edge, { backgroundColor: c.fg }]} />
       <View style={styles.row}>
         <Text style={styles.ref} numberOfLines={1}>{load.reference}</Text>
         <Text style={styles.customer} numberOfLines={1}>{load.customerName ?? ""}</Text>
-        <ToneChip label={st.label} tone={st.tone} />
+        {setStatus ? <LoadStatusPill load={load} label={st.label} meaning={loadMeaning(load, now)} onStatus={setStatus} /> : <ToneChip label={st.label} tone={st.tone} />}
       </View>
-      <View style={styles.row}>
-        <View style={[styles.dot, { backgroundColor: ink(colors.success) }]} />
-        <Text style={styles.town} numberOfLines={1}>{stopTown(load.pickup)}</Text>
-        {load.intermediateStops?.length ? <Text style={type.caption}>{load.intermediateStops.length + 2} stops</Text> : null}
-        <Ionicons name="arrow-forward" size={13} color={colors.mutedForeground} />
-        <View style={[styles.dot, { backgroundColor: ink(colors.primary) }]} />
-        <Text style={[styles.town, styles.flex]} numberOfLines={1}>{stopTown(load.delivery)}</Text>
-      </View>
+      <StopsPair pickup={ends.pickup} delivery={ends.delivery} extra={load.intermediateStops?.length} />
       <View style={styles.row}>
         <Ionicons name={load.trackingMode === "vehicle" ? "bus-outline" : "phone-portrait-outline"} size={14} color={colors.mutedForeground} />
         <Text style={[type.small, styles.flex]} numberOfLines={1}>{whoText(load, broker)}</Text>
-        {eta ? <Text style={styles.eta}>{eta}</Text> : null}
+        {eta ? <Text style={styles.eta} numberOfLines={1}>{eta}</Text> : null}
       </View>
       <View style={styles.row}>
         <Ionicons name="location-outline" size={14} color={colors.mutedForeground} />
@@ -105,16 +106,24 @@ export function CountTile({ value, label, tone, onPress }: { value: number; labe
   );
 }
 
-/** A stop on the details screens: lettered dot, name, address, times and one chip. */
-export function StopLine({ letter, color, title, address, when, chip, last }: { letter: string; color: string; title: string; address: string; when: string | null; chip?: { label: string; tone: Tone; icon?: IconName } | null; last?: boolean }) {
+/** Green for a pickup, red for a delivery: the same two colours on every card, stop line and marker. */
+export const stopKindColor = (kind: "pickup" | "delivery"): string => ink(kind === "pickup" ? colors.success : colors.danger);
+
+/**
+ * A stop on the details screens: numbered dot, name, address, times and one chip. With `kind` the
+ * dot is green (pickup) or red (delivery) and the word "Pickup" or "Delivery" stands above the name.
+ */
+export function StopLine({ letter, color, kind, title, address, when, chip, last }: { letter: string; color?: string; kind?: "pickup" | "delivery"; title: string; address: string; when: string | null; chip?: { label: string; tone: Tone; icon?: IconName } | null; last?: boolean }) {
+  const ink_ = kind ? stopKindColor(kind) : (color ?? colors.primary);
   return (
     <View style={styles.stop}>
       {!last ? <View style={styles.stopRail} /> : null}
-      <View style={[styles.stopDot, { backgroundColor: color }]}>
+      <View style={[styles.stopDot, { backgroundColor: ink_ }]}>
         <Text style={styles.stopLetter}>{letter}</Text>
       </View>
       <View style={styles.flex}>
-        <Text style={type.rowTitle} numberOfLines={1}>{title}</Text>
+        {kind ? <Text style={[styles.stopKind, { color: ink_ }]}>{kind === "pickup" ? "Pickup" : "Delivery"}</Text> : null}
+        <Text style={type.rowTitle} numberOfLines={2}>{title}</Text>
         <Text style={type.small} numberOfLines={2}>{address}</Text>
         {when || chip ? (
           <View style={[styles.row, styles.stopMeta]}>
@@ -127,6 +136,46 @@ export function StopLine({ letter, color, title, address, when, chip, last }: { 
   );
 }
 
+/**
+ * Pickup and delivery side by side on a load card: a green dot and "Pickup", a red dot and
+ * "Delivery", the town under each and the appointment under the town, in the stop's own time
+ * zone ("Fri, Dec 11 · 5:25 AM EST"). `extra`: stops in between ("+2").
+ */
+export function StopsPair({ pickup, delivery, extra }: { pickup: { place: string; when: string | null }; delivery: { place: string; when: string | null }; extra?: number }) {
+  const side = (kind: "pickup" | "delivery", s: { place: string; when: string | null }) => (
+    <View style={pair.side}>
+      <View style={pair.head}>
+        <View style={[pair.dot, { backgroundColor: stopKindColor(kind) }]} />
+        <Text style={[pair.kind, { color: stopKindColor(kind) }]}>{kind === "pickup" ? "Pickup" : "Delivery"}</Text>
+      </View>
+      <Text style={pair.place} numberOfLines={1}>{s.place}</Text>
+      {s.when ? <Text style={pair.when} numberOfLines={2}>{s.when}</Text> : null}
+    </View>
+  );
+  return (
+    <View style={pair.wrap} accessible accessibilityLabel={`Pickup ${pickup.place}${pickup.when ? `, ${pickup.when}` : ""}. ${extra ? `${extra} more stop${extra === 1 ? "" : "s"}. ` : ""}Delivery ${delivery.place}${delivery.when ? `, ${delivery.when}` : ""}`}>
+      {side("pickup", pickup)}
+      <View style={pair.mid}>
+        <Ionicons name="arrow-forward" size={14} color={colors.mutedForeground} />
+        {extra ? <Text style={pair.extra}>{`+${extra}`}</Text> : null}
+      </View>
+      {side("delivery", delivery)}
+    </View>
+  );
+}
+
+const pair = themed(() => ({
+  wrap: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
+  side: { flex: 1, minWidth: 0, gap: 1 },
+  head: { flexDirection: "row", alignItems: "center", gap: 5 },
+  dot: { width: 9, height: 9, borderRadius: 5 },
+  kind: { fontSize: 12, lineHeight: 16, fontWeight: "700" },
+  place: { fontSize: 14, lineHeight: 19, fontWeight: "700", color: colors.foreground },
+  when: { fontSize: 12, lineHeight: 16, fontWeight: "500", color: colors.mutedForeground },
+  mid: { width: 22, alignItems: "center", paddingTop: 18, gap: 1 },
+  extra: { fontSize: 11, lineHeight: 14, fontWeight: "700", color: colors.mutedForeground }
+}));
+
 const styles = themed(() => ({
   flex: { flex: 1, minWidth: 0 },
   chip: { flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11, flexShrink: 0 },
@@ -138,7 +187,7 @@ const styles = themed(() => ({
   customer: { flex: 1, fontSize: 13, fontWeight: "600", color: colors.mutedForeground },
   dot: { width: 9, height: 9, borderRadius: 5 },
   town: { fontSize: 13, fontWeight: "600", color: colors.foreground, flexShrink: 1 },
-  eta: { fontSize: 12.5, fontWeight: "700", color: colors.foreground },
+  eta: { flexShrink: 1, maxWidth: "62%", fontSize: 12.5, fontWeight: "700", color: colors.foreground, textAlign: "right" },
   warn: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 7, paddingHorizontal: 10, borderRadius: radius.md },
   warnText: { fontSize: 12.5, fontWeight: "700", flex: 1 },
   tile: { borderRadius: radius.xl, paddingVertical: 10, paddingHorizontal: 10, gap: 1, minHeight: size.controlSm + 12 },
@@ -149,6 +198,7 @@ const styles = themed(() => ({
   stopDot: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   stopLetter: { color: "#ffffff", fontWeight: "800", fontSize: 12 },
   stopMeta: { marginTop: 4, flexWrap: "wrap" },
+  stopKind: { fontSize: 12, lineHeight: 16, fontWeight: "700" },
   when: { fontSize: 12.5, fontWeight: "600", color: colors.foreground }
 }));
 

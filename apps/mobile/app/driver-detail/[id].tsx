@@ -10,7 +10,9 @@ import { loadsApi } from "@/loads/api";
 import { useRole } from "@/loads/RoleProvider";
 import { attentionPill } from "@/docs/model";
 import { DocumentsEntry } from "@/docs/parts";
-import { driverState, licenceChip, licenceDays } from "@/loads/model";
+import { driverState, licenceChip, licenceDays, type LoadSummary } from "@/loads/model";
+import { LoadStageSheet } from "@/loads/StagePill";
+import { ActionButton } from "@/components/ActionButton";
 import { LoadCard, toneColors } from "@/loads/parts";
 import { InfoChip, StatusPill } from "@/components/chips";
 import { driverMeaning } from "@/components/chipMeaning";
@@ -20,7 +22,7 @@ import { usePolled } from "@/loads/useLoads";
 import { useAddress } from "@/map/useAddress";
 import { colors, radius, space, themed, type } from "@/theme";
 
-/** A driver (O4 with F6): status pill, truck chip, where now, Call and Locate, their load, licence and documents. */
+/** A driver (O4 with F6): status pill, truck chip, where now, Call and Map, their load, licence and documents. */
 export default function DriverDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -32,6 +34,9 @@ export default function DriverDetail() {
   const history = usePolled(() => (can("loads.read") ? loadsApi.driverLoads(id) : Promise.resolve([])), [id]);
   const [pulling, setPulling] = useState(false);
   const [asking, setAsking] = useState(false);
+  /** The load whose status pill was tapped (its stage sheet is open). */
+  const [stageFor, setStageFor] = useState<LoadSummary | null>(null);
+  const setStatus = can("loads.write") ? setStageFor : undefined;
   const d = one.data ?? null;
   const addr = useAddress(d?.where?.latitude, d?.where?.longitude);
   const past = driverLoadHistory(history.data, d?.load?.id ?? d?.request?.id);
@@ -96,15 +101,15 @@ export default function DriverDetail() {
             </View>
           ) : null}
           <View style={styles.pair}>
-            {d.phone ? <Button variant="outline" title="Call" icon="call-outline" onPress={() => void Linking.openURL(`tel:${d.phone}`)} compact /> : null}
-            {d.where ? <Button variant="outline" title="Locate" icon="locate-outline" onPress={() => locate(router, d)} compact /> : null}
+            {d.phone ? <ActionButton action="call" grow={false} label={`Call ${d.name}`} onPress={() => void Linking.openURL(`tel:${d.phone}`)} /> : null}
+            {d.where ? <ActionButton action="map" grow={false} label={`Show ${d.name} on the map`} onPress={() => locate(router, d)} /> : null}
             {d.app.state === "location_off" && d.app.canNotify && can("vehicles.update") ? <Button title="Ask to turn on" icon="location-outline" loading={asking} onPress={() => void ask()} compact /> : null}
           </View>
         </Card>
 
         <SectionLabel text="Load" />
         {d.load ? (
-          <CarrierLoadCard load={d.load} now={now} system={units.system} onOpen={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} />
+          <CarrierLoadCard load={d.load} now={now} system={units.system} onOpen={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} onStatus={setStatus} />
         ) : d.request ? (
           <Card style={styles.card}>
             <Text style={type.small}>{`Request sent · ${d.request.reference}. Waiting for ${d.name.split(" ")[0]} to accept it in the app.`}</Text>
@@ -123,7 +128,7 @@ export default function DriverDetail() {
             <SectionLabel text={`Load history (${past.length})`} />
             <View style={styles.history}>
               {past.map((l) => (
-                <LoadCard key={l.id} load={l} broker={false} now={now} onPress={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} />
+                <LoadCard key={l.id} load={l} broker={false} now={now} onPress={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} onStatus={setStatus} />
               ))}
             </View>
           </>
@@ -151,6 +156,7 @@ export default function DriverDetail() {
           onPress={() => router.push({ pathname: "/driver-docs/[id]", params: { id: d.id, name: d.name } })}
         />
       </ScrollView>
+      <LoadStageSheet load={stageFor} onClose={() => setStageFor(null)} onChanged={() => void Promise.all([one.refresh(), history.refresh()])} />
     </View>
   );
 }

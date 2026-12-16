@@ -10,8 +10,8 @@ import { VehiclePicture } from "@/components/kit";
 import type { DriverMe, DriverRequest, LoadAnswer, LoadRequest } from "@/driver/api";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { ago, greeting, stopExpectsText, todayLoads, uniqueLoads, vehicleLine } from "@/driver/model";
-import { NowLoadCard, UpNextRow } from "@/driver/cards";
+import { ago, fuelLoad, greeting, stopExpectsText, todayLoads, uniqueLoads, vehicleLine } from "@/driver/model";
+import { FuelReceiptAction, NowLoadCard, UpNextRow } from "@/driver/cards";
 import { DriverHeader, driverStyles as ds, Group, LoadFacts, Row } from "@/driver/parts";
 import { TruckPaperworkActions } from "@/driver/TruckPaperwork";
 import { typeLabel } from "@/fleet/model";
@@ -58,6 +58,10 @@ export default function Today() {
   const open = uniqueLoads(data.loads ?? []).filter((l) => l.status !== "delivered");
   // Your load now: the one under way on this driver's truck (its company), never another company's first.
   const { now, upNext: later } = todayLoads(open, { vehicleId: me.vehicle?.id, companyId: me.vehicle?.company?.id ?? me.company.id });
+  // "Add fuel receipt" never depends on a load being under way: when the card above has no such
+  // button (no load now, or the load now is a broker's), it stands here for the driver's carrier
+  // load: the next one, or the one delivered in the last day.
+  const fuelFor = fuelLoad(data.loads, { vehicleId: me.vehicle?.id, companyId: me.vehicle?.company?.id ?? me.company.id });
   const off = data.permission === "off" || !data.locationEnabled;
   const notAlways = !off && data.permission === "while_using";
   const asked = me.locationRequest && (off || notAlways);
@@ -150,6 +154,8 @@ export default function Today() {
             <Text style={styles.emptyText}>Dispatch can still see where you are. When they give you a load, it shows here and you get a notification.</Text>
           </View>
         ) : null}
+
+        {fuelFor && fuelFor.id !== now?.id ? <FuelReceiptAction load={fuelFor} forLoad /> : null}
 
         {later.length ? (
           <>

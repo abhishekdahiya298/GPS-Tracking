@@ -135,7 +135,7 @@ function DriverAndLoad() {
   );
 
   const driverRow = ({ item }: { item: DriverItem }) => (
-    <DriverCard d={item} now={now} system={units.system} fmtSpeed={fmtSpeed} canWrite={can("loads.write")} onOpen={openDriver} onOpenLoad={openLoad} onNewLoad={newLoad} onDocs={openDocs} />
+    <DriverCard d={item} now={now} system={units.system} fmtSpeed={fmtSpeed} canWrite={can("loads.write")} onOpen={openDriver} onOpenLoad={openLoad} onNewLoad={newLoad} onDocs={openDocs} onStatus={can("loads.write") ? setStageFor : undefined} />
   );
   const loadRow = ({ item }: { item: LoadSummary }) => <CarrierLoadCard load={item} now={now} system={units.system} onOpen={openLoad} onStatus={can("loads.write") ? setStageFor : undefined} />;
 
@@ -196,7 +196,8 @@ function DriverAndLoad() {
           )}
         </FadeInUp>
       )}
-      <LoadStageSheet load={stageFor} onClose={() => setStageFor(null)} onChanged={() => void loads.refresh()} />
+      {/* The sheet serves both sides: a load's card, and the load on a driver's card. */}
+      <LoadStageSheet load={stageFor} onClose={() => setStageFor(null)} onChanged={() => void Promise.all([loads.refresh(), drivers.refresh()])} />
     </View>
   );
 }
