@@ -300,6 +300,8 @@ describe("loads in the driver app (M2, M7, M8, M9, L5, L6, L13)", () => {
     const rows = await db.insert(schema.loads).values([
       { ...base, organizationId: org.complete, reference: "C-OPEN", status: "in_transit", trackingMode: "vehicle", vehicleId: truckId, stopIndex: 1, driverTokenHash: "c-open", acceptedAt: new Date() },
       { ...base, organizationId: org.complete, reference: "C-OLD", status: "delivered", trackingMode: "vehicle", vehicleId: truckId, stopIndex: 1, driverTokenHash: "c-old", endedAt: new Date(Date.now() - 3 * day), deliveryAppointmentAt: new Date(Date.now() - 3 * day - 2 * 3_600_000) },
+      // A truck load whose tracker has not reported yet: still "invited", the driver sees it as "To pickup".
+      { ...base, organizationId: org.complete, reference: "C-WAIT", status: "invited", trackingMode: "vehicle", vehicleId: truckId, driverTokenHash: "c-wait", pickupAppointmentAt: new Date(Date.now() + day) },
       { ...base, organizationId: org.broker, reference: "B-OUT", status: "in_transit", trackingMode: "phone", driverPhone: phone, stopIndex: 1, driverTokenHash: "b-out", acceptedAt: new Date() }
     ]).returning();
     for (const r of rows) ids[r.reference] = r.id;
@@ -310,6 +312,16 @@ describe("loads in the driver app (M2, M7, M8, M9, L5, L6, L13)", () => {
     const by = Object.fromEntries(list.map((l) => [l.reference, l]));
     expect(by["C-OPEN"]).toMatchObject({ kind: "own", canAddFuelReceipt: true, vehicle: { name: "Complete 12" }, from: { broker: false } });
     expect(by["B-OUT"]).toMatchObject({ kind: "outside", canAddFuelReceipt: false, vehicle: null, from: { broker: true } });
+    // Fuel receipts do not wait for the truck's tracker: a load that has not started yet takes them too.
+    expect(by["C-WAIT"]).toMatchObject({ status: "invited", kind: "own", canAddFuelReceipt: true });
+  });
+
+  it("a fuel receipt goes onto a load that has not started yet, and never onto a broker's load", async () => {
+    const send = (ref: string) => paperPOST(multipart("POST", `/api/driver-app/loads/${ids[ref]}/paperwork`, token, { itemKey: "fuel_receipt" }, PNG), p(ids[ref]!));
+    const ok = await send("C-WAIT");
+    expect(ok.status).toBe(201);
+    expect(((await ok.json()) as { fuel?: { count: number } }).fuel).toMatchObject({ count: 1 });
+    expect((await send("B-OUT")).status).toBe(404);
   });
 
   it("a load action answers with the same list as GET (7-day Done list and Docs)", async () => {
