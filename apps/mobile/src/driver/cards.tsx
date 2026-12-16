@@ -7,7 +7,7 @@
  * - DoneLoadRow: a delivered load, on time or late.
  * The words and numbers come from driver/model.ts (unit-tested).
  */
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { memo } from "react";
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
@@ -95,7 +95,7 @@ export const NowLoadCard = memo(function NowLoadCard({ load: l, dispatchPhone, t
           <Ionicons name="cube-outline" size={22} color={colors.primary} />
         </View>
         <View style={styles.flex}>
-          <Text style={styles.nowRef} numberOfLines={1}>{l.reference}</Text>
+          <Text style={styles.nowRef} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{l.reference}</Text>
           {company ? <Text style={styles.nowFrom} numberOfLines={1}>{company}</Text> : null}
         </View>
         <Pill l={l} current />
@@ -110,7 +110,7 @@ export const NowLoadCard = memo(function NowLoadCard({ load: l, dispatchPhone, t
           <View style={styles.tlMidBody}>
             {left ? (
               <View style={styles.tlLeft}>
-                <ChipGlyph icon={MEANINGS.distance.icon} size={16} color={colors.mutedForeground} />
+                <MaterialCommunityIcons name="truck-outline" size={18} color={colors.mutedForeground} />
                 <Text style={styles.tlLeftText}>{left}</Text>
               </View>
             ) : null}
