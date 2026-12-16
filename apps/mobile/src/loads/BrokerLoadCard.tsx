@@ -17,6 +17,8 @@ import { useAddress } from "../map/useAddress";
 import { colors, elevation, isDark, radius, space, themed } from "../theme";
 import { docsChip, driverCarrier, progressText, progressTone, routeLine, whereLine } from "./brokerModel";
 import { LoadProgress } from "./LoadProgress";
+import { LoadStatusPill } from "./StagePill";
+import { canSetStage } from "./stageModel";
 import { loadState, type LoadSummary } from "./model";
 import { toneWash } from "./parts";
 
@@ -32,7 +34,7 @@ function wash(tone: ChipTone): { bg: string; border: string } {
   return toneWash(tone === "good" || tone === "brand" || tone === "warn" || tone === "bad" ? tone : "neutral");
 }
 
-export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now, floating }: { load: LoadSummary; onPress: (id: string) => void; now: number; floating?: boolean }) {
+export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now, floating, onStatus }: { load: LoadSummary; onPress: (id: string) => void; now: number; floating?: boolean; /** Set for people who can change loads: tapping the status pill opens the stage sheet. */ onStatus?: (load: LoadSummary) => void }) {
   const { units } = useFleet();
   const meaning = loadMeaning(load);
   const tone = meaningOf(meaning).tone;
@@ -48,9 +50,12 @@ export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now,
       {` · ${prog.after.label}`}
     </Text>
   ) : null;
+  const setStatus = onStatus && canSetStage(load, true) ? onStatus : undefined;
 
   return (
     <PressableScale
+      accessibilityActions={setStatus ? [{ name: "activate" }, { name: "status", label: "Change status" }] : undefined}
+      onAccessibilityAction={setStatus ? (e) => (e.nativeEvent.actionName === "status" ? setStatus(load) : onPress(load.id)) : undefined}
       onPress={() => onPress(load.id)}
       style={[styles.card, { backgroundColor: w.bg, borderColor: w.border }, floating && styles.floating]}
       accessibilityRole="button"
@@ -62,7 +67,7 @@ export const BrokerLoadCard = memo(function BrokerLoadCard({ load, onPress, now,
           <Text style={styles.ref}>{load.reference}</Text>
           {load.customerName ? <Text style={styles.customer}>{` · ${load.customerName}`}</Text> : null}
         </Text>
-        <StatusPill label={label} meaning={meaning} />
+        <LoadStatusPill load={load} label={label} meaning={meaning} onStatus={setStatus} />
       </View>
       <View style={styles.row}>
         <Text style={styles.route} numberOfLines={2}>{route}</Text>

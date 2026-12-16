@@ -559,6 +559,16 @@ export function manualStagesFor(status: LoadStatus): LoadManualStage[] {
 }
 
 /**
+ * The stage menu behind a load's status pill on a list (website and owner app): every stage in
+ * trip order with the load's own stage marked, so the menu reads as a checklist. Empty when the
+ * stage can't be set by hand (ended, or the driver has not accepted): the pill stays a plain pill.
+ */
+export function manualStageChoices(status: LoadStatus): { stage: LoadManualStage; label: string; current: boolean }[] {
+  if (!isLoadTracking(status)) return [];
+  return LOAD_MANUAL_STAGES.map((stage) => ({ stage, label: LOAD_MANUAL_STAGE_LABEL[stage], current: stage === status }));
+}
+
+/**
  * The status, route position and timeline events of a stage set by hand. `index` is the stop the
  * load is heading to or standing at (0 = first pickup, stopCount - 1 = final delivery). With extra
  * stops, "in transit" keeps the stop already reached and only leaves the first pickup behind.
