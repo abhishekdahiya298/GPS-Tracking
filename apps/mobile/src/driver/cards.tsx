@@ -13,17 +13,34 @@ import { memo } from "react";
 import { Alert, Linking, Pressable, Text, View } from "react-native";
 import { ChipGlyph, InfoChip, StatusEdge, StatusPill, toneColors } from "@/components/chips";
 import { MEANINGS } from "@/components/chipMeaning";
+import { ActionButton, ActionRow } from "@/components/ActionButton";
 import { LoadProgress } from "@/loads/LoadProgress";
+import { StopsPair } from "@/loads/parts";
 import { colors, elevation, ink, radius, space, themed } from "@/theme";
 import { navigateTo } from "./DriverData";
-import { arrivalLine, cityOf, deliveredWords, driverStop, fromLine, loadMiles, loadPill, loadTruckName, placeName, progressInput, progressText, routeTitle, shortCompany, stopOfText, upNextLine, type DriverLoad } from "./model";
+import { arrivalLine, canAddFuel, cityOf, deliveredWords, driverStop, fromLine, loadMiles, loadPill, loadTruckName, paperworkOpen, placeName, progressInput, progressText, routeTitle, shortCompany, stopEnds, stopOfText, upNextLine, type DriverLoad } from "./model";
 
 const openLoad = (l: DriverLoad) => router.push({ pathname: "/driver/load", params: { id: l.id } });
 const openPaperwork = (l: DriverLoad) => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference } });
-const openFuel = (l: DriverLoad) => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference, mode: "fuel" } });
 
-/** Fuel receipts go to the carrier the driver works for: only on its own loads, never a broker's. */
-export const canAddFuel = (l: DriverLoad) => Boolean(l.canAddFuelReceipt) && l.kind === "own" && l.status !== "delivered";
+/** Opens the fuel receipts of a load: add one (while adding is open) and see the ones sent. */
+export const openFuelReceipts = (l: Pick<DriverLoad, "id" | "reference">, readOnly = false) =>
+  router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference, mode: "fuel", ...(readOnly ? { view: "1" } : {}) } });
+
+/**
+ * "Add fuel receipt" with who gets it ("Goes to Dhillon Transport only"): the same button on the
+ * Today card, on Today without a load under way, and on the load screen. `forLoad` names the load
+ * when the button stands outside its card.
+ */
+export function FuelReceiptAction({ load: l, forLoad, sent }: { load: DriverLoad; forLoad?: boolean; /** How many the driver already sent for this load. */ sent?: number | null }) {
+  const company = l.from?.name ?? "your company";
+  return (
+    <View style={styles.gap4}>
+      <ActionButton action="fuel" grow={false} label={`Add a fuel receipt for ${company}, load ${l.reference}`} onPress={() => openFuelReceipts(l)} />
+      <Text style={[styles.caption, styles.center]}>{[forLoad ? `For load ${l.reference}` : null, `Goes to ${shortCompany(company)} only`, sent ? `${sent} sent` : null].filter(Boolean).join(" · ")}</Text>
+    </View>
+  );
+}
 
 function Pill({ l, current }: { l: DriverLoad; current: boolean }) {
   const p = loadPill(l, current);
@@ -51,6 +68,7 @@ export const NowLoadCard = memo(function NowLoadCard({ load: l, dispatchPhone }:
   const extra = l.intermediateStops?.length ?? 0;
   const progress = progressText(l);
   const fuel = canAddFuel(l);
+  const ends = stopEnds(l);
   return (
     <View style={[styles.card, { backgroundColor: colors.background }]}>
       <StatusEdge tone={tone} />
@@ -59,13 +77,13 @@ export const NowLoadCard = memo(function NowLoadCard({ load: l, dispatchPhone }:
           <Text style={styles.ref}>{l.reference}</Text>
           <Pill l={l} current />
         </View>
-        <Text style={styles.small} numberOfLines={1}>{fromLine(l)}</Text>
         <View style={styles.routeRow}>
-          <Text style={styles.route} numberOfLines={1}>{routeTitle(l)}</Text>
+          <Text style={[styles.small, styles.flex]} numberOfLines={1}>{fromLine(l)}</Text>
           {extra ? <InfoChip meaning="extra_stops" label={`+${extra} stop${extra === 1 ? "" : "s"}`} /> : null}
-          <View style={styles.flex} />
           <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
         </View>
+        {/* Pickup (green) and delivery (red), each with its appointment in the stop's time zone. */}
+        <StopsPair pickup={ends.pickup} delivery={ends.delivery} />
       </Pressable>
 
       {progress ? <LoadProgress load={progressInput(l)} system={l.units ?? "imperial"} variant="detail" text={progress} /> : null}
@@ -90,29 +108,14 @@ export const NowLoadCard = memo(function NowLoadCard({ load: l, dispatchPhone }:
           <Text style={styles.mainText}>Navigate</Text>
         </Pressable>
       ) : null}
-      <View style={styles.actions}>
-        {l.status !== "invited" ? (
-          <Pressable onPress={() => openPaperwork(l)} style={({ pressed }) => [styles.action, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Paperwork for ${l.reference}`}>
-            <Ionicons name="document-text-outline" size={18} color={colors.foreground} />
-            <Text style={styles.actionText}>Paperwork</Text>
-          </Pressable>
-        ) : null}
-        {dispatchPhone ? (
-          <Pressable onPress={() => void Linking.openURL(`tel:${dispatchPhone}`)} style={({ pressed }) => [styles.action, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Call dispatch at ${l.from?.name ?? "your company"}`}>
-            <Ionicons name="call-outline" size={18} color={colors.foreground} />
-            <Text style={styles.actionText}>Call dispatch</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      {fuel ? (
-        <View style={styles.gap4}>
-          <Pressable onPress={() => openFuel(l)} style={({ pressed }) => [styles.action, styles.fuel, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Add a fuel receipt for ${l.from?.name ?? "your company"}`}>
-            <ChipGlyph icon={MEANINGS.fuel_receipt.icon} size={18} color={colors.foreground} />
-            <Text style={styles.actionText}>Add fuel receipt</Text>
-          </Pressable>
-          <Text style={[styles.caption, styles.center]}>{`Goes to ${l.from?.name ?? "your company"} only`}</Text>
-        </View>
+      {/* The same labelled buttons as on the load screen: paperwork, dispatch, fuel. */}
+      {paperworkOpen(l) || dispatchPhone ? (
+        <ActionRow>
+          {paperworkOpen(l) ? <ActionButton action="paperwork" label={`Add paperwork (BOL, POD) for ${l.reference}`} onPress={() => openPaperwork(l)} /> : null}
+          {dispatchPhone ? <ActionButton action="call_dispatch" label={`Call dispatch at ${l.from?.name ?? "your company"}`} onPress={() => void Linking.openURL(`tel:${dispatchPhone}`)} /> : null}
+        </ActionRow>
       ) : null}
+      {fuel ? <FuelReceiptAction load={l} /> : null}
     </View>
   );
 });
@@ -141,6 +144,7 @@ export const OpenLoadCard = memo(function OpenLoadCard({ load: l, current, myVeh
   const tone = MEANINGS[pill.meaning].tone;
   const next = driverStop(l);
   const stopOf = stopOfText(l);
+  const ends = stopEnds(l);
   const outside = l.kind === "outside";
   const who = l.from?.name ?? "The company";
   const nextLine = next ? [stopOf, next.kind === "pickup" ? "Pickup" : "Delivery", withTown(placeName(next), next.address)].filter(Boolean).join(" · ") : null;
@@ -159,7 +163,7 @@ export const OpenLoadCard = memo(function OpenLoadCard({ load: l, current, myVeh
           <Text style={styles.refSmall}>{l.reference}</Text>
           <Pill l={l} current={current} />
         </View>
-        <Text style={styles.route} numberOfLines={1}>{routeTitle(l)}</Text>
+        <StopsPair pickup={ends.pickup} delivery={ends.delivery} extra={l.intermediateStops?.length} />
         <Text style={styles.small} numberOfLines={1}>
           {[`From ${shortCompany(who)}${l.from?.broker ? " (broker)" : ""}`, !outside && !l.byPhone ? loadTruckName(l, myVehicle) : null].filter(Boolean).join(" · ")}
         </Text>
@@ -259,9 +263,6 @@ const styles = themed(() => ({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.xs + 2 },
   main: { height: 48, borderRadius: radius.lg, backgroundColor: colors.primary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm },
   mainText: { fontSize: 15, fontWeight: "700", color: "#ffffff" },
-  actions: { flexDirection: "row", gap: space.sm },
-  action: { flex: 1, minHeight: 44, borderRadius: radius.lg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm - 2, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.background, paddingHorizontal: space.sm },
-  fuel: { flex: 0 },
   actionText: { fontSize: 14, fontWeight: "700", color: colors.foreground },
   sees: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: radius.lg, backgroundColor: colors.muted },
   stopBtn: { minWidth: 64, height: 44, paddingHorizontal: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }

@@ -1,8 +1,8 @@
 /**
  * The carrier's compact list cards (canvas F3 Drivers, F2 Loads), built from the shared chips:
- * name + status pill + Call and Locate; vehicle chip + load; progress bar + stop, ETA, on time or
+ * name + status pill + Call and Map; vehicle chip + load; progress bar + stop, ETA, on time or
  * late; where now (full address, wraps, never cut). Radius 12, padding 8 12, row gap 4.
- * The whole card opens the driver or load; Call, Locate and the licence pill are their own targets.
+ * The whole card opens the driver or load; Call, Map and the licence pill are their own targets.
  */
 import { Avatar } from "@/components/Avatar";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
@@ -21,8 +21,8 @@ import { driverMeaning, MEANINGS } from "../components/chipMeaning";
 import { LoadProgress } from "./LoadProgress";
 import { LoadStatusPill } from "./StagePill";
 import { canSetStage } from "./stageModel";
-import { agoText, driverState, isEnded, loadCardTint, stopTown, type DriverItem, type LoadSummary, type Tone } from "./model";
-import { toneWash } from "./parts";
+import { agoText, driverState, isEnded, loadCardTint, stopEnds, stopTown, type DriverItem, type LoadSummary, type Tone } from "./model";
+import { StopsPair, toneWash } from "./parts";
 import type { UnitSystem } from "@rio-gps/core/units";
 
 /** The vehicle picture's colour for a driver's truck, from what the driver list knows. */
@@ -70,7 +70,7 @@ export const routeText = (l: Pick<LoadSummary, "pickup" | "delivery">): string =
 
 /* ---------- F3 driver card ---------- */
 
-export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, canWrite, onOpen, onOpenLoad, onNewLoad, onDocs }: {
+export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, canWrite, onOpen, onOpenLoad, onNewLoad, onDocs, onStatus }: {
   d: DriverItem;
   now: number;
   system: UnitSystem;
@@ -80,6 +80,8 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
   onOpenLoad: (id: string) => void;
   onNewLoad: (driverId: string) => void;
   onDocs: (d: DriverItem) => void;
+  /** Set for people who can change loads: the status of the driver's load is a button that opens the stage sheet. */
+  onStatus?: (load: LoadSummary) => void;
 }) {
   const router = useRouter();
   const st = driverState(d, now, fmtSpeed);
@@ -94,6 +96,9 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
   const request = load ? null : pendingRequest(d);
   const line = load ? loadLine(load) : null;
   const tag = loadTag(d);
+  // The load's own status ("In transit", "Late"), a button for people who may change it: same rule as the Loads list.
+  const loadPill = load ? carrierLoadPill(load, now) : null;
+  const setStatus = load && onStatus && canSetStage(load, true, loadPill?.meaning === "needs_driver") ? onStatus : undefined;
   return (
     <View style={[styles.card, { backgroundColor: wash.bg, borderColor: wash.border }]}>
       <View style={[styles.edge, { backgroundColor: ink4(st.tone) }]} />
@@ -149,6 +154,11 @@ export const DriverCard = memo(function DriverCard({ d, now, system, fmtSpeed, c
             </>
           )}
         </View>
+        {load && loadPill ? (
+          <View style={styles.row}>
+            <LoadStatusPill load={load} label={loadPill.label} meaning={loadPill.meaning} onStatus={setStatus} />
+          </View>
+        ) : null}
         {load && line ? (
           <Pressable onPress={() => onOpenLoad(load.id)} accessibilityRole="button" accessibilityLabel={`Open load ${load.reference}`}>
             <LoadProgress load={load} system={system} text={line.text} after={line.after ? <Text style={[styles.after, { color: line.after.tone === "good" ? colors.success : colors.danger }]}>{` · ${line.after.label}`}</Text> : null} />
@@ -198,6 +208,7 @@ export const CarrierLoadCard = memo(function CarrierLoadCard({ load, now, system
       : load.status === "invited" || !pos
         ? { text: `Pickup: ${load.pickup.name ? `${load.pickup.name}, ` : ""}${load.pickup.address}`, ago: null, source: "stop" as const }
         : { text: `${load.stale ? "Last seen: " : ""}${addr?.label ?? NO_PLACE_TEXT}`, ago: agoText(pos.at, now), source: load.trackingMode === "vehicle" ? ("tracker" as const) : ("phone" as const) };
+  const ends = stopEnds(load, now);
   const pw = load.paperwork;
   const podMissing = load.status === "delivered" && !!pw && pw.missing > 0;
   const setStatus = onStatus && canSetStage(load, true, pill.meaning === "needs_driver") ? onStatus : undefined;
@@ -217,8 +228,8 @@ export const CarrierLoadCard = memo(function CarrierLoadCard({ load, now, system
           <Text style={[styles.name, styles.flex]} numberOfLines={1}>{load.reference}</Text>
           <LoadStatusPill load={load} label={pill.label} meaning={pill.meaning} onStatus={setStatus} />
         </View>
-        {/* The route on its own line (two at most), so the load number is never pushed out. */}
-        <Text style={styles.route} numberOfLines={2}>{routeText(load)}</Text>
+        {/* Pickup (green) and delivery (red) with their appointments, each in its stop's time zone. */}
+        <StopsPair pickup={ends.pickup} delivery={ends.delivery} extra={load.intermediateStops?.length} />
         {ended ? (
           <Text style={styles.lineText} numberOfLines={1}>
             {line.text}
@@ -239,6 +250,8 @@ export const CarrierLoadCard = memo(function CarrierLoadCard({ load, now, system
           ) : null}
           {load.vehicle ? <InfoChip label={load.vehicle.name} meaning="vehicle" /> : load.driverName ? <InfoChip label="No truck" meaning="no_device" /> : <Text style={[styles.lineText, styles.muted]}>No driver or truck yet</Text>}
           {podMissing ? <StatusPill label="POD missing" meaning="paperwork_missing" /> : pw && pw.requiredCount > 0 ? <InfoChip label={`Docs ${pw.requiredDone}/${pw.requiredCount}`} meaning="docs" /> : null}
+          {/* The driver's fuel receipts on this load, like "Fuel (1)" on the website's list. */}
+          {pw?.fuelCount ? <InfoChip label={`Fuel ${pw.fuelCount}`} meaning="fuel_receipt" /> : null}
         </View>
       </View>
     </Pressable>
@@ -320,7 +333,6 @@ const styles = themed(() => ({
   actionFace: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" },
   nameWrap: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, rowGap: 2 },
   driverName: { flexShrink: 1, fontSize: 16, lineHeight: 22, fontWeight: "700", color: colors.foreground },
-  route: { fontSize: 13, lineHeight: 18, fontWeight: "600", color: colors.foreground },
   wrapRow: { flexWrap: "wrap", rowGap: space.xs },
   name: { flexShrink: 1, fontSize: 15, lineHeight: 22, fontWeight: "600", color: colors.foreground },
   action: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },

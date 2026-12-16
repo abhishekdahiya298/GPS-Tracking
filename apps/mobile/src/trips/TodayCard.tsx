@@ -62,7 +62,7 @@ export function TodayCard({ deviceId, name }: { deviceId: string; name: string }
           </View>
           <View style={styles.body}>
             <Text style={styles.title} numberOfLines={1}>{`Drove ${units.fmtDist(t.distanceKm)} · ${durationText(t.drivingMin)}`}</Text>
-            <Text style={type.small} numberOfLines={1}>{`${fmt.time(Date.parse(t.startAt))} – ${fmt.time(Date.parse(t.endAt))} · top ${units.fmtSpeed(t.maxSpeedKph)}`}</Text>
+            <Text style={type.small} numberOfLines={1}>{`${fmt.time(Date.parse(t.startAt))} – ${fmt.time(Date.parse(t.endAt))} ${fmt.abbr(Date.parse(t.endAt))} · top ${units.fmtSpeed(t.maxSpeedKph)}`}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
         </PressableScale>

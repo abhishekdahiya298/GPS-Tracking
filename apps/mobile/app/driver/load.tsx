@@ -5,7 +5,7 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Alert, Linking, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Loading } from "@/components/kit";
 import { OptionSheet } from "@/components/OptionSheet";
@@ -13,12 +13,16 @@ import { Button } from "@/components/ui";
 import { driver as driverCalls, type LoadPaperwork } from "@/driver/api";
 import { navigateTo, useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
-import { StatusPill } from "@/components/chips";
-import { canAddFuel } from "@/driver/cards";
-import { currentLoad, driverStop, canFinish, loadMiles, loadPill, milesLeft, placeName, stageChangedText, stageChoices, stopExpectsText } from "@/driver/model";
+import { ActionButton, ActionRow } from "@/components/ActionButton";
+import { ACTIONS } from "@/components/actions";
+import { MEANINGS, WASHES } from "@/components/chipMeaning";
+import { StatusEdge, StatusPill } from "@/components/chips";
+import { FuelReceiptAction, openFuelReceipts } from "@/driver/cards";
+import { currentLoad, driverDocActions, driverStop, canFinish, loadMiles, loadPill, milesLeft, placeName, stageChangedText, stageChoices, stopExpectsText } from "@/driver/model";
+import { StatusPillButton } from "@/loads/StagePill";
 import { haptic } from "@/haptics";
-import { StopLine } from "@/loads/parts";
-import { colors, ink, radius, space, themed, type } from "@/theme";
+import { StopLine, stopKindColor } from "@/loads/parts";
+import { colors, isDark, radius, space, themed, type } from "@/theme";
 
 const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 const LoadMap = inExpoGo ? null : lazy(() => import("@/loads/LoadMap"));
@@ -86,14 +90,25 @@ export default function DriverLoad() {
 
   const who = state.status === "signedIn" ? state.me : null;
   const pill = loadPill(l, currentLoad(data.loads ?? [], { vehicleId: who?.vehicle?.id, companyId: who?.vehicle?.company?.id ?? who?.company.id })?.id === l.id);
-  // Paperwork can be added for a day after delivery (the server's window); older Done loads are read-only.
-  const paperworkOpen = l.status !== "invited" && (l.status !== "delivered" || !l.deliveredAt || Date.now() - Date.parse(l.deliveredAt) < 24 * 3_600_000);
+  // Paperwork and fuel receipts can be added for a day after delivery (the server's window); older Done loads are read-only.
+  const docActions = driverDocActions(l);
+  // The stop card wears the status colour, like the load's card on Today and Loads (light wash, 4 px edge).
+  const tone = MEANINGS[pill.meaning].tone;
+  const wash = !isDark && tone in WASHES ? WASHES[tone as keyof typeof WASHES] : null;
   const next = driverStop(l);
   const phone = l.from?.phone ?? (state.status === "signedIn" ? state.me.company.phone : null);
   const companyName = l.from?.name ?? (state.status === "signedIn" ? state.me.company.name : "your company");
   const canDeliver = canFinish(l);
   const stages = stageChoices(l.status);
-  async function changeStage(stage: LoadManualStage) {
+  // The sheet of the status pill and of "Change status": the stages, then the way to finish the delivery.
+  type StageOrDone = LoadManualStage | "delivered";
+  const stageOptions: { value: StageOrDone; label: string; note: string }[] = [...stages.options, ...(canDeliver ? [{ value: "delivered" as const, label: ACTIONS.delivered.label, note: "Add the proof of delivery, then finish." }] : [])];
+  const openStages = () => setStageOpen(true);
+  async function changeStage(stage: StageOrDone) {
+    if (stage === "delivered") {
+      router.push({ pathname: "/driver/deliver", params: { id: l!.id } });
+      return;
+    }
     if (stage === stages.current || stageBusy) return;
     setStageBusy(true);
     setStageDone(null);
@@ -135,10 +150,19 @@ export default function DriverLoad() {
         <FactsPanel total={loadMiles(l)} left={l.status === "in_transit" || l.status === "at_pickup" || l.status === "tracking" ? milesLeft(l, here ?? l.lastPosition ?? null) : null} pickupNumber={l.pickupNumber ?? null} />
 
         {next ? (
-          <View style={styles.card}>
+          <View style={[styles.card, styles.tinted, wash ? { backgroundColor: wash.bg, borderColor: wash.border } : null]}>
+            <StatusEdge tone={tone} />
+            {/* The status first: a button on an accepted load (the same sheet as "Change status"). */}
             <View style={styles.row}>
-              <Text style={[type.title, styles.flex]} numberOfLines={1}>{`${next.kind === "pickup" ? "Pickup" : "Delivery"} · ${placeName(next)}`}</Text>
-              <StatusPill meaning={pill.meaning} label={pill.label} detail={pill.detail} />
+              {stages.options.length ? (
+                <StatusPillButton meaning={pill.meaning} label={pill.label} detail={pill.detail} onPress={openStages} a11yLabel={`Change status of load ${l.reference}`} />
+              ) : (
+                <StatusPill meaning={pill.meaning} label={pill.label} detail={pill.detail} />
+              )}
+            </View>
+            <View>
+              <Text style={[styles.kind, { color: stopKindColor(next.kind) }]}>{next.kind === "pickup" ? "Pickup" : "Delivery"}</Text>
+              <Text style={type.title} numberOfLines={2}>{placeName(next)}</Text>
             </View>
             {stopExpectsText(next) ? (
               <View style={styles.row}>
@@ -150,15 +174,27 @@ export default function DriverLoad() {
               <View style={styles.flex}>
                 <Button title="Navigate" icon="navigate" onPress={() => navigateTo(next.lat, next.lon, placeName(next))} />
               </View>
-              {phone ? (
-                <Pressable onPress={() => void Linking.openURL(`tel:${phone}`)} style={styles.call} accessibilityRole="button" accessibilityLabel={`Call ${companyName}`}>
-                  <Ionicons name="call-outline" size={18} color={colors.foreground} />
-                  <Text style={styles.callText}>Call</Text>
-                </Pressable>
-              ) : null}
+              {phone ? <ActionButton action="call" grow={false} style={styles.call} label={`Call ${companyName}`} onPress={() => void Linking.openURL(`tel:${phone}`)} /> : null}
             </View>
           </View>
         ) : null}
+
+        {/* What the driver can do with this load, as labelled buttons: its status and its documents. */}
+        {stageDone ? (
+          <View style={[styles.card, styles.row, styles.done]} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            <Ionicons name="checkmark-circle" size={20} color={colors.success} />
+            <Text style={[styles.body, styles.flex]}>{stageDone}</Text>
+          </View>
+        ) : null}
+        {stages.options.length || docActions.some((a) => a !== "fuel") ? (
+          <ActionRow>
+            {stages.options.length ? <ActionButton action="change_status" loading={stageBusy} label={`Change status of load ${l.reference}`} onPress={openStages} /> : null}
+            {docActions.includes("paperwork") ? <ActionButton action="paperwork" label={`Add paperwork (BOL, POD) for ${l.reference}`} onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference } })} /> : null}
+            {docActions.includes("documents") ? <ActionButton action="documents" label={`View the documents of ${l.reference}`} onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference, view: "1" } })} /> : null}
+            {docActions.includes("fuel_list") ? <ActionButton action="fuel_list" count={pw?.fuel?.count} label={`Fuel receipts of ${l.reference}`} onPress={() => openFuelReceipts(l, true)} /> : null}
+          </ActionRow>
+        ) : null}
+        {docActions.includes("fuel") ? <FuelReceiptAction load={l} sent={pw?.fuel?.count} /> : null}
 
         {l.notes ? (
           <View style={[styles.card, styles.row]}>
@@ -172,28 +208,18 @@ export default function DriverLoad() {
 
         <Text style={type.label}>Stops</Text>
         <View style={styles.card}>
-          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${placeName(l.pickup)} · pickup`} address={l.pickup.address} when={stopExpectsText(l.pickup, Date.now(), "Pickup")} chip={chipFor("pickup")} />
+          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} kind="pickup" title={placeName(l.pickup)} address={l.pickup.address} when={stopExpectsText(l.pickup, Date.now(), "Pickup")} chip={chipFor("pickup")} />
           {l.intermediateStops?.map((s, i) => (
-            <StopLine key={i} letter={String(i + 2)} color={ink(s.kind === "pickup" ? colors.success : colors.primary)}
-              title={`${s.name || s.address.split(",")[0]} · ${s.kind}${s.number ? ` · #${s.number}` : ""}`} address={s.address}
+            <StopLine key={i} letter={String(i + 2)} kind={s.kind}
+              title={`${s.name || s.address.split(",")[0]}${s.number ? ` · #${s.number}` : ""}`} address={s.address}
               when={s.fcfs ? stopExpectsText({ lat: s.latitude, lon: s.longitude, timeZone: s.timeZone, appointmentAt: s.appointmentAt, fcfs: true, windowEndAt: s.windowEndAt }) : s.appointmentAt ? stopTime(s, s.appointmentAt) : null} chip={null} />
           ))}
-          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${placeName(l.delivery)} · delivery${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={l.status === "delivered" && l.deliveredAt ? `Delivered ${stopTime(l.delivery, l.deliveredAt)}` : stopExpectsText(l.delivery, Date.now(), "Appt")} chip={chipFor("delivery")} last />
+          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} kind="delivery" title={`${placeName(l.delivery)}${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={l.status === "delivered" && l.deliveredAt ? `Delivered ${stopTime(l.delivery, l.deliveredAt)}` : stopExpectsText(l.delivery, Date.now(), "Appt")} chip={chipFor("delivery")} last />
         </View>
         <View style={styles.row}>
           <Ionicons name="location-outline" size={15} color={colors.mutedForeground} />
           <Text style={[type.caption, styles.flex]}>{stages.options.length ? "Arrived and left are marked for you from your location. If it missed a stop, change the status yourself." : "Arrived and left are marked for you from your location."}</Text>
         </View>
-        {stageDone ? (
-          <View style={[styles.card, styles.row, styles.done]} accessibilityRole="alert" accessibilityLiveRegion="polite">
-            <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-            <Text style={[styles.body, styles.flex]}>{stageDone}</Text>
-          </View>
-        ) : null}
-        {stages.options.length ? <Button variant="outline" title="Change status" icon="flag-outline" loading={stageBusy} onPress={() => setStageOpen(true)} /> : null}
-
-        {paperworkOpen ? <Button variant="outline" title="Paperwork" icon="document-text-outline" onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference } })} /> : null}
-        {canAddFuel(l) ? <Button variant="outline" title="Fuel receipt" icon="receipt-outline" onPress={() => router.push({ pathname: "/driver/paperwork", params: { id: l.id, ref: l.reference, mode: "fuel" } })} /> : null}
         {canDeliver ? <Button title="Finish delivery" icon="checkmark-done" onPress={() => router.push({ pathname: "/driver/deliver", params: { id: l.id } })} /> : null}
         {l.status === "delivered" ? (
           <View style={[styles.card, styles.row]}>
@@ -203,7 +229,7 @@ export default function DriverLoad() {
         ) : null}
       </ScrollView>
       {stages.current ? (
-        <OptionSheet visible={stageOpen} title="Change status" note={`Load ${l.reference}. ${companyName} sees the change.`} options={stages.options} value={stages.current} onPick={(stage) => void changeStage(stage)} onClose={() => setStageOpen(false)} />
+        <OptionSheet<StageOrDone> visible={stageOpen} title={ACTIONS.change_status.label} note={`Load ${l.reference}. ${companyName} sees the change.`} options={stageOptions} value={stages.current} onPick={(stage) => void changeStage(stage)} onClose={() => setStageOpen(false)} />
       ) : null}
     </View>
   );
@@ -226,6 +252,8 @@ const styles = themed(() => ({
   done: { borderColor: colors.success, backgroundColor: colors.successSoft },
   flex: { flex: 1, minWidth: 0 },
   body: { fontSize: 14.5, lineHeight: 20, color: colors.foreground },
-  call: { flexDirection: "row", alignItems: "center", gap: 6, height: 48, paddingHorizontal: 16, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.background },
-  callText: { fontSize: 15, fontWeight: "700", color: colors.foreground }
+  tinted: { position: "relative", overflow: "hidden", paddingLeft: space.md + 6 },
+  kind: { fontSize: 12, lineHeight: 16, fontWeight: "700" },
+  // As tall as Navigate beside it.
+  call: { minHeight: 48, paddingHorizontal: space.lg }
 }));

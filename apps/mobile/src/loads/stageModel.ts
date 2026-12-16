@@ -4,6 +4,7 @@
  * rule as the website's Loads list.
  */
 import { manualStageChoices, type LoadManualStage, type LoadStatus } from "@rio-gps/core/loads";
+import { ACTIONS } from "../components/actions";
 import type { SheetOption } from "../components/OptionSheet";
 
 export type StageChoice = LoadManualStage | "delivered";
@@ -18,7 +19,7 @@ export function stageSheet(status: LoadStatus): { options: SheetOption<StageChoi
   const choices = manualStageChoices(status);
   if (!choices.length) return { options: [], value: undefined };
   return {
-    options: [...choices.map((c) => ({ value: c.stage as StageChoice, label: c.label })), { value: "delivered", label: "Mark as delivered", note: "Tracking stops. This can't be undone." }],
+    options: [...choices.map((c) => ({ value: c.stage as StageChoice, label: c.label })), { value: "delivered", label: ACTIONS.delivered.label, note: "Tracking stops. This can't be undone." }],
     value: choices.find((c) => c.current)?.stage
   };
 }

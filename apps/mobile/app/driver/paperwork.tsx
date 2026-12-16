@@ -20,8 +20,10 @@ import { colors, radius, space, themed } from "@/theme";
  * show as missing and the company is told; with no signal, captures wait and send later.
  */
 export default function PaperworkScreen() {
-  const { id, ref, mode } = useLocalSearchParams<{ id: string; ref?: string; mode?: string }>();
+  const { id, ref, mode, view } = useLocalSearchParams<{ id: string; ref?: string; mode?: string; view?: string }>();
   const fuel = mode === "fuel";
+  // A day after delivery the load is closed: what was sent can be opened, nothing new is added.
+  const readOnly = view === "1";
   const insets = useSafeAreaInsets();
   const [pw, setPw] = useState<LoadPaperwork | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -144,12 +146,12 @@ export default function PaperworkScreen() {
       contentContainerStyle={[ds.body, { paddingTop: space.lg, paddingBottom: insets.bottom + space.xl }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => (setRefreshing(true), await load(), setRefreshing(false))} />}
     >
-      <Stack.Screen options={{ title: [fuel ? "Fuel receipts" : "Paperwork", ref].filter(Boolean).join(" · ") }} />
+      <Stack.Screen options={{ title: [fuel ? "Fuel receipts" : readOnly ? "Documents" : "Paperwork", ref].filter(Boolean).join(" · ") }} />
       {fuel ? (
         <View style={[styles.banner, { backgroundColor: colors.successSoft }]}>
           <Ionicons name="receipt-outline" size={22} color={colors.success} />
           <Text style={[styles.bannerText, { color: colors.foreground }]}>
-            {pw && !receipt ? "Fuel receipts are unavailable for this load." : "Only your carrier receives these receipts. They stay out of the shipment packet."}
+            {pw && !receipt ? "Fuel receipts are unavailable for this load." : readOnly ? "This load closed a day after delivery. Your receipts are kept: tap one to open it." : "Only your carrier receives these receipts. They stay out of the shipment packet."}
           </Text>
         </View>
       ) : pw && pw.missing > 0 ? (
@@ -192,7 +194,7 @@ export default function PaperworkScreen() {
       {!fuel && pw && pw.items.length === 0 ? <Text style={ds.sub}>No paperwork is needed for this load.</Text> : null}
       {stops.map(({ s, items }) => (
         <View key={s} style={{ gap: space.sm }}>
-          <Text style={ds.section}>{fuel ? "ADD RECEIPTS" : s === "pickup" ? "AT PICKUP" : "AT DELIVERY"}</Text>
+          <Text style={ds.section}>{fuel ? (readOnly ? "FUEL RECEIPTS" : "ADD RECEIPTS") : s === "pickup" ? "AT PICKUP" : "AT DELIVERY"}</Text>
           {items.map((i, n) => {
             const done = i.count > 0;
             const tone = done ? colors.success : i.missing ? colors.danger : colors.mutedForeground;
@@ -211,7 +213,7 @@ export default function PaperworkScreen() {
                       {done ? `${i.count} sent${i.last ? ` · ${new Date(i.last).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}` : i.missing ? "Missing" : i.mode === "required" ? (i.due ? "Missing" : "Needed at this stop") : "Optional"}
                     </Text>
                   </View>
-                  {busy === i.key ? (
+                  {readOnly ? null : busy === i.key ? (
                     <ActivityIndicator color={colors.primary} />
                   ) : (
                     <View style={styles.actions}>
@@ -248,7 +250,7 @@ export default function PaperworkScreen() {
       ))}
       {fuel && receipt ? (
         <View style={{ gap: space.sm }}>
-          <Text style={ds.sub}>Use ••• to select up to 5 photos or files at once. You can add more anytime.</Text>
+          {readOnly ? null : <Text style={ds.sub}>Use ••• to select up to 5 photos or files at once. You can add more anytime.</Text>}
           {pw?.fuel?.receipts?.length ? (
             <>
               <Text style={[ds.section, { marginTop: space.md }]}>YOUR RECEIPTS ({receipt.count})</Text>
@@ -272,7 +274,7 @@ export default function PaperworkScreen() {
             </>
           ) : null}
         </View>
-      ) : !fuel ? <Text style={styles.fine}>Time and place are saved with each item.</Text> : null}
+      ) : !fuel ? <Text style={styles.fine}>{readOnly ? "This load closed a day after delivery. Ask your company to add anything missing." : "Time and place are saved with each item."}</Text> : null}
     </ScrollView>
   );
 }

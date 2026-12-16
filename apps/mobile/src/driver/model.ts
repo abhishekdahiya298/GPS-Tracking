@@ -699,3 +699,85 @@ export function stageChoices(status: string): { current: LoadManualStage | null;
 /** Said on the load after the change went through: "Status changed to In transit. Acme Freight can see it." */
 export const stageChangedText = (stage: LoadManualStage, company: string | null | undefined): string =>
   `Status changed to ${LOAD_MANUAL_STAGE_LABEL[stage]}. ${company?.trim() ? shortCompany(company.trim()) : "Dispatch"} can see it.`;
+
+/* ---------- Documents on a load: paperwork and fuel receipts ---------- */
+
+/** Adding paperwork or a fuel receipt closes this long after delivery (the server's rule, PAPERWORK_OPEN_DAYS). */
+export const PAPERWORK_OPEN_MS = 24 * 3_600_000;
+
+type DocLoad = Pick<DriverLoad, "status" | "deliveredAt" | "canAddFuelReceipt" | "kind">;
+
+/** Delivered more than a day ago: the load's files can be opened, nothing new can be added. */
+const closedForAdding = (l: Pick<DriverLoad, "status" | "deliveredAt">, now: number): boolean =>
+  l.status === "delivered" && !!l.deliveredAt && now - Date.parse(l.deliveredAt) >= PAPERWORK_OPEN_MS;
+
+/** The driver can add shipment paperwork (BOL, POD, photos): once the load has started, until a day after delivery. */
+export function paperworkOpen(l: Pick<DriverLoad, "status" | "deliveredAt">, now = Date.now()): boolean {
+  return l.status !== "invited" && !closedForAdding(l, now);
+}
+
+/** Fuel receipts belong to the carrier the driver works for: its own loads only, never a broker's or an outside company's. */
+export const fuelAllowed = (l: Pick<DriverLoad, "canAddFuelReceipt" | "kind">): boolean => Boolean(l.canAddFuelReceipt) && l.kind === "own";
+
+/**
+ * "Add fuel receipt" shows on a load from before the pickup until a day after delivery (drivers
+ * fuel before they load and after they unload), the same window the server accepts.
+ */
+export function canAddFuel(l: DocLoad, now = Date.now()): boolean {
+  return fuelAllowed(l) && !closedForAdding(l, now);
+}
+
+/**
+ * The load a fuel receipt added from Today goes to: the load the driver is on, else another open
+ * load of their carrier (soonest first), else the one delivered last, within a day. Null when the
+ * driver has no carrier load to put it on.
+ */
+export function fuelLoad(loads: DriverLoad[] | null | undefined, ctx: DriverContext = {}, now = Date.now()): DriverLoad | null {
+  const all = uniqueLoads(loads ?? []);
+  const today = todayLoads(all, ctx);
+  const open = [today.now, ...today.upNext, ...all.filter((l) => l.status !== "delivered")].filter((l): l is DriverLoad => !!l);
+  const hit = open.find((l) => canAddFuel(l, now));
+  if (hit) return hit;
+  const done = all.filter((l) => l.status === "delivered" && canAddFuel(l, now)).sort((a, b) => Date.parse(b.deliveredAt ?? "") - Date.parse(a.deliveredAt ?? ""));
+  return done[0] ?? null;
+}
+
+export type DriverDocAction = "paperwork" | "fuel" | "documents" | "fuel_list";
+
+/**
+ * The document buttons on the driver's load, in order: "Add BOL / POD" and "Add fuel receipt"
+ * while adding is open; a day after delivery "View documents" and "Fuel receipts" (read only).
+ * A request not accepted yet has none; a broker's load never has the fuel ones.
+ */
+export function driverDocActions(l: DocLoad, now = Date.now()): DriverDocAction[] {
+  const out: DriverDocAction[] = [];
+  if (paperworkOpen(l, now)) out.push("paperwork");
+  else if (l.status === "delivered") out.push("documents");
+  if (canAddFuel(l, now)) out.push("fuel");
+  else if (fuelAllowed(l)) out.push("fuel_list");
+  return out;
+}
+
+/* ---------- Pickup and delivery, told apart (cards and the load screen) ---------- */
+
+export interface StopEnd {
+  /** The town: "Toronto". */
+  place: string;
+  /** "Fri, Dec 11 · 5:25 AM EST" in the stop's own zone, the open hours of an FCFS stop, or null with no time. */
+  when: string | null;
+}
+
+/** The appointment of one stop for a card, always with the stop's zone. */
+function stopEndWhen(s: DriverStop, now: number): string | null {
+  const where = place({ name: s.name, address: s.address, lat: s.lat, lon: s.lon, timeZone: s.timeZone });
+  if (s.fcfs) return s.appointmentAt ? fcfsWindowText(where, s.appointmentAt, s.windowEndAt, { now }) : FCFS_LABEL;
+  return s.appointmentAt ? stopTime(where, s.appointmentAt, "12h", false, now) : null;
+}
+
+/** The first pickup and the final delivery of a load: town and appointment, for the green and red markers. */
+export function stopEnds(l: Pick<DriverLoad, "pickup" | "delivery">, now = Date.now()): { pickup: StopEnd; delivery: StopEnd } {
+  return {
+    pickup: { place: cityOf(l.pickup.address), when: stopEndWhen(l.pickup, now) },
+    delivery: { place: cityOf(l.delivery.address), when: stopEndWhen(l.delivery, now) }
+  };
+}

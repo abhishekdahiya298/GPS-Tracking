@@ -1,5 +1,4 @@
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
-import { LOAD_MANUAL_STAGES, LOAD_MANUAL_STAGE_LABEL, manualStagesFor, type LoadManualStage } from "@rio-gps/core/loads";
 import { stopZone } from "@rio-gps/core/stop-time";
 import { Ionicons } from "@expo/vector-icons";
 import Constants, { ExecutionEnvironment } from "expo-constants";
@@ -13,26 +12,30 @@ import { Placeholder } from "@/components/Placeholder";
 import { Button } from "@/components/ui";
 import { useNow } from "@/fleet/FleetProvider";
 import { loadsApi } from "@/loads/api";
-import { agoText, etaText, isEnded, loadState, stopExpects, stopName, stopTimes, time } from "@/loads/model";
+import { agoText, etaText, isEnded, loadCardTint, loadState, stopEnds, stopExpects, stopName, stopTimes, time } from "@/loads/model";
 import { OptionSheet, type SheetOption } from "@/components/OptionSheet";
 import { FileSourceSheet } from "@/components/FileSourceSheet";
 import { OFFICE_DOCS, type OfficeDocKey } from "@/loads/api";
 import { useFleet } from "@/fleet/FleetProvider";
-import { StopLine, ToneChip, toneColors } from "@/loads/parts";
+import { StopLine, StopsPair, ToneChip, toneColors, toneWash } from "@/loads/parts";
+import { LoadStageSheet, LoadStatusPill } from "@/loads/StagePill";
+import { canSetStage } from "@/loads/stageModel";
+import { ActionButton, ActionRow } from "@/components/ActionButton";
+import { ACTIONS } from "@/components/actions";
 import { PacketSheet } from "@/loads/PacketSheet";
 import { ChangeDriverSheet } from "@/loads/ChangeDriverSheet";
 import { BrokerDriver, BrokerSummary } from "@/loads/BrokerSummary";
-import { InfoChip, StatusPill } from "@/components/chips";
-import { loadMeaning } from "@/components/chipMeaning";
+import { InfoChip, StatusEdge } from "@/components/chips";
+import { loadMeaning, meaningOf } from "@/components/chipMeaning";
 import { carrierLoadPill } from "@/loads/carrierModel";
-import { routeText, WhereNow } from "@/loads/CarrierCards";
+import { WhereNow } from "@/loads/CarrierCards";
 import { LoadProgress } from "@/loads/LoadProgress";
 import { useRole } from "@/loads/RoleProvider";
 import { hoursMinutes } from "@/driver/model";
 import { usePolled } from "@/loads/useLoads";
 import { cachedLoad } from "@/loads/summaryCache";
-import { loadAttentionPill, loadDocumentGroups, loadFileCount } from "@/docs/model";
-import { DocRow, DocumentsEntry, docStyles, useOpenDocument } from "@/docs/parts";
+import { fuelReceiptsNote, loadAttentionPill, loadDocActions, loadDocumentGroups, loadFileCount } from "@/docs/model";
+import { DocRow, docStyles, useOpenDocument } from "@/docs/parts";
 import { useAddress } from "@/map/useAddress";
 import { colors, ink, radius, space, themed, type } from "@/theme";
 
@@ -74,6 +77,9 @@ export default function LoadScreen() {
   const [packetOpen, setPacketOpen] = useState(false);
   // Change driver (carriers): another driver or truck for a load that hasn't ended.
   const [changeOpen, setChangeOpen] = useState(false);
+  // Change status: the status pill at the top and the "Change status" button open the same sheet as the list cards.
+  const [stageOpen, setStageOpen] = useState(false);
+  const fuelY = useRef<number | null>(null);
   const l = load.data ?? cached?.load ?? null;
   // Showing the list's summary: the timeline, notes and actions wait for the full load.
   const preview = !load.data && !!cached?.preview;
@@ -97,6 +103,11 @@ export default function LoadScreen() {
   const st = loadState(l);
   const pill = broker ? { label: st.label, meaning: loadMeaning(l) } : carrierLoadPill(l);
   const tone = toneColors(st.tone);
+  // The top card wears the status colour of the load's list card (core loadTint): wash, edge and pill agree.
+  const wash = toneWash(loadCardTint(l, now, pill.meaning === "needs_driver"));
+  // Only an accepted load that has not ended, for people who can change loads (the list's rule).
+  const ends = stopEnds(l, now);
+  const canStage = write && !preview && canSetStage(l, true, pill.meaning === "needs_driver");
   const eta = etaText(l, timeZone);
   const late = l.eta?.lateByMinutes;
   const ended = isEnded(l.status);
@@ -121,7 +132,7 @@ export default function LoadScreen() {
   }
 
   function outcome(action: "delivered" | "cancel") {
-    const verb = action === "delivered" ? "Mark as delivered" : "Cancel load";
+    const verb = action === "delivered" ? ACTIONS.delivered.label : "Cancel load";
     Alert.alert(`${verb}?`, action === "delivered" ? "Tracking stops and the packet goes out if your company sends it on delivery." : "Tracking stops. This can't be undone.", [
       { text: "Back", style: "cancel" },
       {
@@ -169,17 +180,7 @@ export default function LoadScreen() {
     ]);
   }
 
-  const isManualStage = (v: string): v is LoadManualStage => (LOAD_MANUAL_STAGES as readonly string[]).includes(v);
-  async function setStage(stage: LoadManualStage) {
-    try {
-      await loadsApi.setStage(l!.id, stage);
-      void load.refresh();
-    } catch (e) {
-      Alert.alert("Couldn't change the status", e instanceof Error ? e.message : "Try again.");
-    }
-  }
-
-  type More = "delivered" | "cancel" | "edit" | "archive" | "restore" | "delete" | LoadManualStage;
+  type More = "delivered" | "cancel" | "edit" | "archive" | "restore" | "delete" | "status";
   const moreOptions: SheetOption<More>[] = ended
     ? [
         { value: "edit", label: "Edit details", note: "Load number, customer, numbers and notes. Stops, times and driver stay as they happened.", icon: "create-outline" },
@@ -187,14 +188,15 @@ export default function LoadScreen() {
         ...(l.canDelete ? [{ value: "delete" as const, label: "Delete load", note: "It never started, so it can be removed for good.", icon: "trash-outline" as const, danger: true }] : [])
       ]
     : [
-        // When the tracker or phone missed a stop: say where the load really is.
-        ...manualStagesFor(l.status).map((stage) => ({ value: stage, label: `Set status: ${LOAD_MANUAL_STAGE_LABEL[stage]}`, icon: "flag-outline" as const })),
-        { value: "delivered", label: "Mark as delivered", icon: "checkmark-circle-outline" },
+        // When the tracker or phone missed a stop: say where the load really is (the same sheet as the status pill).
+        ...(canStage ? [{ value: "status" as const, label: ACTIONS.change_status.label, note: "To pickup, at pickup, in transit or at delivery.", icon: "flag-outline" as const }] : []),
+        { value: "delivered", label: ACTIONS.delivered.label, icon: "checkmark-circle-outline" },
         { value: "cancel", label: "Cancel load", icon: "close-circle-outline", danger: true },
         ...(l.canDelete ? [{ value: "delete" as const, label: "Delete load", note: "It hasn't started, so it can be removed for good.", icon: "trash-outline" as const, danger: true }] : [])
       ];
   function onMore(v: More) {
-    if (isManualStage(v)) void setStage(v);
+    // Let this sheet close before the next opens (two modals at once fail on iOS).
+    if (v === "status") setTimeout(() => setStageOpen(true), 350);
     else if (v === "delivered" || v === "cancel") outcome(v);
     else if (v === "edit") router.push({ pathname: "/load/edit", params: { id: l!.id } });
     else if (v === "archive" || v === "restore") void archive(v === "archive");
@@ -231,6 +233,9 @@ export default function LoadScreen() {
   const groups = paper.data ? loadDocumentGroups(paper.data) : [];
   const fileCount = paper.data ? loadFileCount(paper.data) : 0;
   const docsPill = paper.data ? loadAttentionPill(paper.data) : null;
+  const docActions = loadDocActions(paper.data ?? null, write);
+  const fuelNote = paper.data ? fuelReceiptsNote(paper.data) : null;
+  const toDocs = (y: number | null = 0) => scroll.current?.scrollTo({ y: Math.max(0, docsY.current + (y ?? 0) - space.md), animated: true });
   return (
     <View style={styles.wrap}>
       <Stack.Screen
@@ -265,11 +270,12 @@ export default function LoadScreen() {
         </View>
 
         {broker ? (
-          <BrokerSummary load={l} address={addr?.label ?? null} now={now} />
+          <BrokerSummary load={l} address={addr?.label ?? null} now={now} onStatus={canStage ? () => setStageOpen(true) : undefined} />
         ) : (
-          <Card style={styles.card}>
+          <Card style={[styles.card, styles.tinted, { backgroundColor: wash.bg, borderColor: wash.border }]}>
+            <StatusEdge tone={meaningOf(pill.meaning).tone} />
             <View style={[styles.row, styles.wrapRow]}>
-              <StatusPill label={pill.label} meaning={pill.meaning} />
+              <LoadStatusPill load={l} label={pill.label} meaning={pill.meaning} onStatus={canStage ? () => setStageOpen(true) : undefined} />
               {eta ? <Text style={styles.strong}>{eta}</Text> : null}
               {/* The website's rule: late after the 15-minute grace (eta.late), in hours and minutes. */}
               {late != null && !ended && !eta.startsWith("Missed") ? <Text style={[type.small, { color: l.eta?.late ? ink(colors.danger) : ink(colors.success), fontWeight: "600" }]}>{l.eta?.late ? `· about ${hoursMinutes(late)} late` : "· on time"}</Text> : null}
@@ -281,10 +287,9 @@ export default function LoadScreen() {
                 <Text style={[type.small, { color: ink(colors.danger), fontWeight: "600" }]}>{st.note}</Text>
               </View>
             ) : null}
-            <View style={[styles.row, styles.wrapRow]}>
-              <Text style={styles.route} numberOfLines={2}>{routeText(l)}</Text>
-              {l.intermediateStops?.length ? <InfoChip label={`+${l.intermediateStops.length} stop${l.intermediateStops.length === 1 ? "" : "s"}`} meaning="extra_stops" /> : null}
-            </View>
+            {/* Pickup (green) and delivery (red) with their appointments, each in its stop's time zone. */}
+            <StopsPair pickup={ends.pickup} delivery={ends.delivery} />
+            {l.intermediateStops?.length ? <InfoChip label={`+${l.intermediateStops.length} stop${l.intermediateStops.length === 1 ? "" : "s"}`} meaning="extra_stops" /> : null}
             {l.status !== "cancelled" && l.status !== "declined" ? <LoadProgress load={l} system={units?.system ?? "imperial"} variant="detail" /> : null}
             {miles || l.pickupNumber ? (
               <View style={styles.facts}>
@@ -318,7 +323,27 @@ export default function LoadScreen() {
           </Card>
         )}
 
-        {paper.data ? <DocumentsEntry count={fileCount} pill={docsPill} onPress={() => scroll.current?.scrollTo({ y: Math.max(0, docsY.current - space.md), animated: true })} /> : null}
+        {/* What can be done with this load, as labelled buttons: its status and its documents. */}
+        {canStage || docActions.length ? (
+          <ActionRow>
+            {canStage ? <ActionButton action="change_status" label={`Change status of load ${l.reference}`} onPress={() => setStageOpen(true)} /> : null}
+            {docActions.map((a) =>
+              a.key === "documents" ? (
+                <ActionButton key={a.key} action="documents" count={a.count} hint={docsPill?.label} onPress={() => toDocs()} />
+              ) : a.key === "fuel_list" ? (
+                <ActionButton key={a.key} action="fuel_list" count={a.count} hint="The driver's fuel receipts for this load" onPress={() => toDocs(fuelY.current)} />
+              ) : (
+                <ActionButton key={a.key} action="add_document" loading={busy === "doc"} onPress={() => setKindOpen(true)} />
+              )
+            )}
+          </ActionRow>
+        ) : null}
+        {/* What still needs attention in the documents ("POD missing"), said beside the buttons. */}
+        {docsPill ? (
+          <View style={docStyles.summary}>
+            <ToneChip label={docsPill.label} tone={docsPill.tone} />
+          </View>
+        ) : null}
 
         {broker ? (
           <BrokerDriver load={l} now={now} />
@@ -339,13 +364,13 @@ export default function LoadScreen() {
 
         <SectionLabel text="Stops" />
         <Card style={styles.card}>
-          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} color={ink(colors.success)} title={`${stopName(l.pickup)} · pickup`} address={l.pickup.address} when={stopTimes(l.events.filter(e => !e.stopIndex), "pickup", stopZone(l.pickup)) ?? stopExpects("Pickup", l.pickup, timeZone)} chip={stopChip("pickup")} />
+          <StopLine letter={l.intermediateStops?.length ? "1" : "A"} kind="pickup" title={stopName(l.pickup)} address={l.pickup.address} when={stopTimes(l.events.filter(e => !e.stopIndex), "pickup", stopZone(l.pickup)) ?? stopExpects("Pickup", l.pickup, timeZone)} chip={stopChip("pickup")} />
           {l.intermediateStops?.map((s, i) => (
-            <StopLine key={i} letter={String(i + 2)} color={ink(s.kind === "pickup" ? colors.success : colors.primary)}
-              title={`${s.name || s.address.split(",")[0]} · ${s.kind}${s.number ? ` · #${s.number}` : ""}`} address={s.address}
+            <StopLine key={i} letter={String(i + 2)} kind={s.kind}
+              title={`${s.name || s.address.split(",")[0]}${s.number ? ` · #${s.number}` : ""}`} address={s.address}
               when={stopTimes(l.events.filter(e => e.stopIndex === i + 1), s.kind, stopZone(s)) ?? stopExpects("", s, timeZone)} chip={null} />
           ))}
-          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} color={ink(colors.primary)} title={`${stopName(l.delivery)} · delivery${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={stopTimes(l.events.filter(e => e.stopIndex == null || e.stopIndex === (l.intermediateStops?.length ?? 0) + 1), "delivery", stopZone(l.delivery)) ?? stopExpects("Appt", l.delivery, timeZone)} chip={stopChip("delivery")} last />
+          <StopLine letter={l.intermediateStops?.length ? String(l.intermediateStops.length + 2) : "B"} kind="delivery" title={`${stopName(l.delivery)}${l.deliveryNumber ? ` · #${l.deliveryNumber}` : ""}`} address={l.delivery.address} when={stopTimes(l.events.filter(e => e.stopIndex == null || e.stopIndex === (l.intermediateStops?.length ?? 0) + 1), "delivery", stopZone(l.delivery)) ?? stopExpects("Appt", l.delivery, timeZone)} chip={stopChip("delivery")} last />
         </Card>
 
         {preview ? <Loading text="Loading the rest of the load…" /> : null}
@@ -368,7 +393,7 @@ export default function LoadScreen() {
                 <Text style={docStyles.note}>{`${fileCount} file${fileCount === 1 ? "" : "s"}${paper.data.packet.sentAt ? ` · packet sent ${time(paper.data.packet.sentAt, timeZone)}` : " · packet not sent yet"}`}</Text>
               </View>
               {groups.map((g) => (
-                <View key={g.key} style={styles.docs}>
+                <View key={g.key} style={styles.docs} onLayout={g.key === "fuel" ? (e) => (fuelY.current = e.nativeEvent.layout.y) : undefined}>
                   <SectionLabel text={g.key === "pickup" ? `Pickup · ${stopName(l.pickup)}` : g.key === "delivery" ? `Delivery · ${stopName(l.delivery)}` : g.title} />
                   <Card style={docStyles.card}>
                     {g.rows.map((r, i) => (
@@ -389,6 +414,13 @@ export default function LoadScreen() {
                 </View>
               ))}
               {groups.length === 0 ? <Text style={docStyles.note}>No paperwork is asked for on this load.</Text> : null}
+              {/* A carrier's load always says where its fuel receipts are, also before the first one. */}
+              {fuelNote ? (
+                <View style={styles.docs} onLayout={(e) => (fuelY.current = e.nativeEvent.layout.y)}>
+                  <SectionLabel text="Fuel receipts · Carrier only" />
+                  <Text style={docStyles.note}>{fuelNote}</Text>
+                </View>
+              ) : null}
             </>
           ) : (
             <Card style={styles.card}>
@@ -398,7 +430,7 @@ export default function LoadScreen() {
           {write && paper.data && fileCount > 0 ? (
             <Button variant="outline" title={paper.data.packet.sentAt ? "Email packet again" : "Email packet"} icon="mail-outline" onPress={() => setPacketOpen(true)} />
           ) : null}
-          {write && paper.data ? <Button variant="outline" title="Add a document" icon="add" loading={busy === "doc"} onPress={() => setKindOpen(true)} /> : null}
+          {write && paper.data ? <ActionButton action="add_document" grow={false} loading={busy === "doc"} onPress={() => setKindOpen(true)} /> : null}
           <Text style={docStyles.note}>{write ? "Add a rate confirmation, carrier packet or invoice here. Company documents stay with your team; the driver doesn't see them. To change what goes into the packet, use the website." : `To add a file or change what goes into the packet, ask your dispatcher or use the website: Loads › ${l.reference} › Paperwork.`}</Text>
         </View>
 
@@ -416,6 +448,7 @@ export default function LoadScreen() {
           }}
         />
       ) : null}
+      {write ? <LoadStageSheet load={stageOpen && canStage ? l : null} onClose={() => setStageOpen(false)} onChanged={() => void load.refresh()} /> : null}
       {write ? <OptionSheet visible={moreOpen} title={`Load ${l.reference}`} options={moreOptions} onPick={onMore} onClose={() => setMoreOpen(false)} /> : null}
       {write ? (
         <OptionSheet
@@ -449,12 +482,7 @@ function Person({ icon, title, phone, onCall, children }: { icon: "person" | "bu
         <Text style={type.rowTitle} numberOfLines={1}>{title}</Text>
         <View style={[styles.row, styles.wrapRow]}>{children}</View>
       </View>
-      {phone ? (
-        <PressableScale onPress={() => onCall(phone)} hitSlop={{ top: 4, bottom: 4 }} style={styles.call} accessibilityRole="button" accessibilityLabel={`Call ${title}`}>
-          <Ionicons name="call-outline" size={16} color={colors.foreground} />
-          <Text style={styles.callText}>Call</Text>
-        </PressableScale>
-      ) : null}
+      {phone ? <ActionButton action="call" size="small" label={`Call ${title}`} onPress={() => onCall(phone)} /> : null}
     </View>
   );
 }
@@ -475,16 +503,14 @@ const styles = themed(() => ({
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
   map: { height: 230, borderRadius: radius.xl + 2, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.muted },
   card: { gap: space.sm + 2 },
+  tinted: { position: "relative", overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
   flex: { flex: 1, minWidth: 0 },
   strong: { fontSize: 14, fontWeight: "800", color: colors.foreground },
   body: { fontSize: 14, lineHeight: 20, color: colors.foreground },
   line: { height: 1, backgroundColor: colors.border },
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
-  call: { flexDirection: "row", alignItems: "center", gap: 5, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
-  callText: { fontSize: 13, fontWeight: "700", color: colors.foreground },
   wrapRow: { flexWrap: "wrap", rowGap: space.xs },
-  route: { fontSize: 17, lineHeight: 22, fontWeight: "600", color: colors.foreground, flexShrink: 1 },
   initials: { fontSize: 13, fontWeight: "700", color: colors.primary },
   personBody: { gap: space.xs },
   hint: { ...type.caption, textAlign: "center", paddingHorizontal: space.md },
