@@ -197,13 +197,20 @@ export function invoiceActionRefusal(status: InvoiceStatus, action: InvoiceActio
 
 // ---------- from a load ----------
 
-/** "Toronto, ON" from "100 Front Street West, Toronto, ON M5J 1E3, Canada"; short addresses stay as typed. */
+/** "Toronto, ON" from "100 Front Street West, Toronto, ON M5J 1E3, Canada"; "Mississauga" from "6300 Kennedy Rd, Mississauga"; other short addresses stay as typed. */
 export function townOfAddress(address: string): string {
   const parts = address.split(",").map((p) => p.trim()).filter(Boolean);
-  if (parts.length <= 2) return address.trim();
-  const city = parts[parts.length - 3]!;
-  const region = parts[parts.length - 2]!.split(" ")[0]!;
-  return region.length <= 3 ? `${city}, ${region}` : city;
+  // A country at the end says nothing about the town.
+  if (parts.length > 1 && /^(canada|usa|u\.?s\.?a?\.?|united states( of america)?|mexico|méxico)$/i.test(parts[parts.length - 1]!)) parts.pop();
+  if (parts.length >= 2) {
+    // "…, Toronto, ON M5J 1E3": the state or province leads the last part, the town is before it.
+    const region = parts[parts.length - 1]!.split(" ")[0]!;
+    if (/^[A-Z]{2,3}$/.test(region)) return `${parts[parts.length - 2]}, ${region}`;
+    // "6300 Kennedy Rd, Mississauga": a street and a town.
+    if (parts.length === 2 && /^\d/.test(parts[0]!) && !/\d/.test(parts[1]!)) return parts[1]!;
+    if (parts.length >= 3) return parts[parts.length - 2]!;
+  }
+  return address.trim();
 }
 
 export interface InvoiceLoadFacts {

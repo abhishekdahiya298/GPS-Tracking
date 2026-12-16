@@ -59,6 +59,13 @@ const create = async (who: string, over: Record<string, unknown> = {}) => {
   return { res, invoice: res.status === 201 ? ((await res.json()) as { invoice: Inv }).invoice : null };
 };
 
+/** The admin's current settings in the shape PUT takes (without the read-only preview). */
+const currentSettings = async () => {
+  const { settings } = (await (await settingsGET(req("GET", "/api/organization/invoice-settings", "admin"))).json()) as { settings: Record<string, unknown> };
+  delete settings.nextNumberText;
+  return settings;
+};
+
 let orgA = "";
 let orgB = "";
 let loadId = "";
@@ -179,8 +186,7 @@ describe("making an invoice", () => {
   });
 
   it("never reuses a number, even when an admin moves the next number back", async () => {
-    const cur = ((await (await settingsGET(req("GET", "/api/organization/invoice-settings", "admin"))).json()) as { settings: Record<string, unknown> }).settings;
-    const { nextNumberText: _t, ...body } = cur;
+    const body = await currentSettings();
     expect((await settingsPUT(req("PUT", "/api/organization/invoice-settings", "admin", { ...body, nextNumber: 7 }))).status).toBe(200);
     expect((await create("dispatch")).invoice!.number).toBe("NB-015");
     // The other company numbers its own invoices from its own settings.
@@ -333,8 +339,7 @@ describe("editing and status", () => {
 
   it("old invoices keep the company details they were made with", async () => {
     const { invoice: before } = await create("dispatch");
-    const cur = ((await (await settingsGET(req("GET", "/api/organization/invoice-settings", "admin"))).json()) as { settings: Record<string, unknown> }).settings;
-    const { nextNumberText: _t, ...body } = cur;
+    const body = await currentSettings();
     await statusPOST(req("POST", `/api/invoices/${before!.id}/status`, "dispatch", { action: "pay" }), p(before!.id));
     expect((await settingsPUT(req("PUT", "/api/organization/invoice-settings", "admin", { ...body, address: "9 New Street", paymentInstructions: "Cheque only (demo)" }))).status).toBe(200);
     const old = (await (await oneGET(req("GET", `/api/invoices/${before!.id}`, "admin"), p(before!.id))).json()) as { invoice: Inv };

@@ -196,8 +196,8 @@ export async function renderInvoicePdf(d: InvoicePdfData, opts: { trace?: (text:
   };
   totalRow("Subtotal", formatMoney(d.subtotalCents));
   totalRow(d.taxRateMilli > 0 ? `${d.taxLabel} (${formatTaxRate(d.taxRateMilli)})` : d.taxLabel, formatMoney(d.taxCents));
-  page.drawRectangle({ x: W - M - 218, y: y + 3, width: 218, height: 24, color: C.soft });
-  y -= 5;
+  y -= 6;
+  page.drawRectangle({ x: W - M - 218, y: y - 8, width: 218, height: 25, color: C.soft });
   totalRow("Total amount due", `${formatMoney(d.totalCents)} ${d.currency}`, true);
   y -= 12;
 

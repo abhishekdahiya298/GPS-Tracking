@@ -110,6 +110,7 @@ export function AppShell({
   nav,
   user,
   orgName,
+  orgLogoUrl = null,
   organizations,
   viewingAs,
   unackAlerts,
@@ -126,6 +127,8 @@ export function AppShell({
   nav: NavSection[];
   user: ShellUser;
   orgName: string;
+  /** The company's own logo (Settings → Company), shown next to its name in the top bar; null = name only. */
+  orgLogoUrl?: string | null;
   organizations: ShellOrganization[];
   viewingAs: boolean;
   unackAlerts: number;
@@ -176,6 +179,11 @@ export function AppShell({
           </Link>
           <div className="hidden min-w-0 flex-1 items-center gap-2 truncate text-sm text-muted-foreground lg:flex">
             {mode.kind === "platform" && <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />}
+            {mode.kind === "tenant" && orgLogoUrl && (
+              // On a white chip so a dark logo stays readable in dark mode; h-8 keeps the bar's height.
+              // eslint-disable-next-line @next/next/no-img-element -- a private, signed-in file route
+              <img src={orgLogoUrl} alt="" data-company-logo className="h-8 max-w-[132px] shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-border" />
+            )}
             <span className="truncate">{orgName}</span>
           </div>
           <div className="ml-auto flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-1">

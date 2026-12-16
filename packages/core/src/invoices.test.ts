@@ -139,6 +139,12 @@ describe("invoice from a load", () => {
     expect(townOfAddress("100 Front Street West, Toronto, ON M5J 1E3, Canada")).toBe("Toronto, ON");
     expect(townOfAddress("Montréal, QC, Canada")).toBe("Montréal, QC");
     expect(townOfAddress("Somewhere")).toBe("Somewhere");
+    expect(townOfAddress("6300 Kennedy Rd, Mississauga")).toBe("Mississauga");
+    expect(townOfAddress("6300 Kennedy Rd, Mississauga, ON")).toBe("Mississauga, ON");
+    expect(townOfAddress("9000 Blvd Langelier, Montreal, QC")).toBe("Montreal, QC");
+    expect(townOfAddress("1 Main St, Dallas, TX 75201, USA")).toBe("Dallas, TX");
+    expect(townOfAddress("12 Rue A, Laval, Québec, Canada")).toBe("Laval");
+    expect(townOfAddress("Dock 4, Unit 12")).toBe("Dock 4, Unit 12");
   });
 });
 
