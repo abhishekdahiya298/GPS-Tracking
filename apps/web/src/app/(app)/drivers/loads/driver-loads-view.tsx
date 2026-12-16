@@ -400,11 +400,11 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
                                   <Users aria-hidden="true" /> <MenuText title={noDriver(l) ? "Assign driver" : "Change driver"} sub="Pick another driver or truck" />
                                 </DropdownMenuItem>
                               )}
-                              {/* When the tracker or phone missed a stop: say where the load really is. */}
+                              {/* When the tracker or phone missed a stop: say where the load really is. One line each, so the menu still fits a 768 px high screen. */}
                               {canWrite &&
                                 manualStagesFor(l.status).map((stage) => (
                                   <DropdownMenuItem key={stage} onSelect={() => void setStage(l, stage)}>
-                                    <Milestone aria-hidden="true" /> <MenuText title={`Set status: ${LOAD_MANUAL_STAGE_LABEL[stage]}`} sub="Tracking carries on from here" />
+                                    <Milestone aria-hidden="true" /> Set status: {LOAD_MANUAL_STAGE_LABEL[stage]}
                                   </DropdownMenuItem>
                                 ))}
                               <DropdownMenuItem onSelect={() => setPopup({ kind: "paperwork", load: l })}>
