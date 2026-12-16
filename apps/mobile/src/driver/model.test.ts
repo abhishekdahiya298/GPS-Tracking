@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stageChangedText, stageChoices, stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, stillSharingDelaySeconds, type DriverLoad } from "./model";
+import { canAddFuel, driverDocActions, fuelLoad, paperworkOpen, stopEnds, stageChangedText, stageChoices, stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, stillSharingDelaySeconds, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -449,5 +449,79 @@ describe("Change status (the driver sets the load's status by hand)", () => {
   it("confirms the change in plain words", () => {
     expect(stageChangedText("in_transit", "Acme Freight")).toBe("Status changed to In transit. Acme Freight can see it.");
     expect(stageChangedText("at_pickup", null)).toBe("Status changed to At pickup. Dispatch can see it.");
+  });
+});
+
+describe("fuel receipts and paperwork on the driver's load", () => {
+  const NOW = Date.parse("2026-12-16T17:00:00Z");
+  const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
+  const load = (id: string, status: string, o: Partial<DriverLoad> = {}): DriverLoad =>
+    ({ id, reference: id, status, notes: null, kind: "own", canAddFuelReceipt: true, pickup: { name: null, address: "A", lat: 43, lon: -79, appointmentAt: null }, delivery: { name: null, address: "B", lat: 44, lon: -78, appointmentAt: null }, deliveredAt: null, ...o }) as DriverLoad;
+
+  it("offers Add fuel receipt on the carrier's own load at any point, also before it starts", () => {
+    for (const status of ["invited", "tracking", "at_pickup", "in_transit", "at_delivery"]) expect(canAddFuel(load("a", status), NOW)).toBe(true);
+  });
+
+  it("keeps it for a day after delivery (the server's window), then the receipts are read only", () => {
+    expect(canAddFuel(load("a", "delivered", { deliveredAt: hoursAgo(2) }), NOW)).toBe(true);
+    expect(canAddFuel(load("a", "delivered", { deliveredAt: hoursAgo(25) }), NOW)).toBe(false);
+    expect(driverDocActions(load("a", "delivered", { deliveredAt: hoursAgo(25) }), NOW)).toEqual(["documents", "fuel_list"]);
+  });
+
+  it("never on a broker's or outside company's load, or when the server says no", () => {
+    expect(canAddFuel(load("a", "in_transit", { kind: "outside" }), NOW)).toBe(false);
+    expect(canAddFuel(load("a", "in_transit", { canAddFuelReceipt: false }), NOW)).toBe(false);
+    expect(canAddFuel(load("a", "in_transit", { canAddFuelReceipt: undefined }), NOW)).toBe(false);
+    expect(driverDocActions(load("a", "in_transit", { kind: "outside" }), NOW)).toEqual(["paperwork"]);
+  });
+
+  it("lists the document buttons of a load in order", () => {
+    expect(driverDocActions(load("a", "in_transit"), NOW)).toEqual(["paperwork", "fuel"]);
+    // A truck load whose tracker has not reported yet: no shipment paperwork yet, fuel already.
+    expect(driverDocActions(load("a", "invited"), NOW)).toEqual(["fuel"]);
+    expect(driverDocActions(load("a", "delivered", { deliveredAt: hoursAgo(1) }), NOW)).toEqual(["paperwork", "fuel"]);
+    expect(paperworkOpen(load("a", "invited"), NOW)).toBe(false);
+    expect(paperworkOpen(load("a", "delivered", { deliveredAt: hoursAgo(30) }), NOW)).toBe(false);
+  });
+
+  it("from Today a receipt goes to the load under way, else the next carrier load, else the one just delivered", () => {
+    const outside = load("B-1", "in_transit", { kind: "outside", canAddFuelReceipt: false });
+    const next = load("C-2", "invited");
+    const done = load("C-0", "delivered", { deliveredAt: hoursAgo(3) });
+    const old = load("C-9", "delivered", { deliveredAt: hoursAgo(40) });
+    expect(fuelLoad([load("C-1", "in_transit"), next, done], {}, NOW)?.id).toBe("C-1");
+    // On a broker's load now: the receipt goes to the carrier's next load.
+    expect(fuelLoad([outside, next, done], {}, NOW)?.id).toBe("C-2");
+    // Nothing open: the load delivered in the last day.
+    expect(fuelLoad([old, done], {}, NOW)?.id).toBe("C-0");
+    expect(fuelLoad([old, outside], {}, NOW)).toBeNull();
+    expect(fuelLoad(null, {}, NOW)).toBeNull();
+  });
+});
+
+describe("pickup and delivery told apart", () => {
+  const NOW = Date.parse("2026-12-10T17:00:00Z");
+  it("gives the town and the appointment in each stop's own zone, with the zone's letters", () => {
+    const ends = stopEnds(
+      {
+        pickup: { name: "Maple Leaf Foods", address: "100 Ethel Ave, Toronto, ON M6N 4Z7", lat: 43.65, lon: -79.38, appointmentAt: "2026-12-11T10:25:00Z", timeZone: "America/Toronto" },
+        delivery: { name: null, address: "1200 W Fulton St, Chicago, IL 60607, USA", lat: 41.88, lon: -87.66, appointmentAt: "2026-12-12T15:00:00Z", timeZone: "America/Chicago" }
+      },
+      NOW
+    );
+    expect(ends.pickup).toEqual({ place: "Toronto", when: "Fri, Dec 11 · 5:25 AM EST" });
+    expect(ends.delivery).toEqual({ place: "Chicago", when: "Sat, Dec 12 · 9:00 AM CST" });
+  });
+
+  it("says nothing for a stop without a time, and the open hours of a stop without an appointment", () => {
+    const ends = stopEnds(
+      {
+        pickup: { name: null, address: "Toronto, ON", lat: 43.65, lon: -79.38, appointmentAt: null },
+        delivery: { name: null, address: "Kingston, ON", lat: 44.23, lon: -76.48, appointmentAt: "2026-12-11T12:00:00Z", fcfs: true, windowEndAt: "2026-12-11T20:00:00Z", timeZone: "America/Toronto" }
+      },
+      NOW
+    );
+    expect(ends.pickup.when).toBeNull();
+    expect(ends.delivery.when).toBe("Fri, Dec 11 · open 7:00 AM – 3:00 PM EST");
   });
 });

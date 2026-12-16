@@ -1,4 +1,4 @@
-import { FCFS_TAG, fcfsWindowText, stopTime, etaStop, viewerTime, type StopPlace } from "@rio-gps/core/stop-time";
+import { FCFS_LABEL, FCFS_TAG, fcfsWindowText, stopTime, etaStop, viewerTime, type StopPlace } from "@rio-gps/core/stop-time";
 import { appointmentStatus, appointmentWords, isAppointmentLate, type AppointmentStatus } from "@rio-gps/core/appointments";
 import { deliveryPunctuality, LOAD_SIGNAL_WORDS, loadLook as coreLoadLook, loadSignalNote, loadTint, type LoadDistance, type LoadLook } from "@rio-gps/core/loads";
 import { driverLastSeen, driverStatus, sinceText } from "@rio-gps/core/driver-status";
@@ -53,7 +53,8 @@ export interface LoadSummary {
   stale: boolean;
   eta: { target: "pickup" | "delivery"; at: string; distanceM: number; lateByMinutes: number | null; late: boolean } | null;
   hasShipperLink: boolean;
-  paperwork?: { requiredDone: number; requiredCount: number; missing: number; docs: number };
+  /** `fuelCount`: the driver's fuel receipts on the load (carrier plans only; left out for brokers). */
+  paperwork?: { requiredDone: number; requiredCount: number; missing: number; docs: number; fuelCount?: number };
   /** When it was delivered (or cancelled); older servers leave it out of lists. */
   endedAt?: string | null;
   /** Delivered: on time or late against the delivery appointment (server, LATE_GRACE_MINUTES); null without one. */
@@ -254,6 +255,30 @@ export function apptWhen(prefix: string, stop: StopPlace, at: string, viewerZone
 export function stopExpects(prefix: string, stop: StopPlace & { appointmentAt?: string | null; fcfs?: boolean; windowEndAt?: string | null }, viewerZone?: string | null, now = Date.now()): string | null {
   if (stop.fcfs) return `${FCFS_TAG}${stop.appointmentAt ? `\n${fcfsWindowText(stop, stop.appointmentAt, stop.windowEndAt, { now })}` : ""}`;
   return stop.appointmentAt ? apptWhen(prefix, stop, stop.appointmentAt, viewerZone, now) : null;
+}
+
+export interface StopEnd {
+  /** The town: "Toronto". */
+  place: string;
+  /** "Fri, Dec 11 · 5:25 AM EST" in the stop's own zone, the open hours of an FCFS stop, or null with no time. */
+  when: string | null;
+}
+
+/** One stop's appointment for a card: always in the stop's zone, with the zone's letters. */
+export function stopEndWhen(stop: StopPlace & { appointmentAt?: string | null; fcfs?: boolean; windowEndAt?: string | null }, now = Date.now()): string | null {
+  if (stop.fcfs) return stop.appointmentAt ? fcfsWindowText(stop, stop.appointmentAt, stop.windowEndAt, { now }) : FCFS_LABEL;
+  return stop.appointmentAt ? stopTime(stop, stop.appointmentAt, "12h", false, now) : null;
+}
+
+/**
+ * The first pickup and the final delivery of a load, for the green "Pickup" and red "Delivery"
+ * markers on cards: the town and the appointment under it ("Fri, Dec 11 · 5:25 AM EST").
+ */
+export function stopEnds(l: Pick<LoadSummary, "pickup" | "delivery">, now = Date.now()): { pickup: StopEnd; delivery: StopEnd } {
+  return {
+    pickup: { place: stopTown(l.pickup), when: stopEndWhen(l.pickup, now) },
+    delivery: { place: stopTown(l.delivery), when: stopEndWhen(l.delivery, now) }
+  };
 }
 
 /** Who moves it: "Arjun Singh · Truck 101", "Arjun · Maple Haul", or "No driver yet". */

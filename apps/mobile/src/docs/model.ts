@@ -294,3 +294,22 @@ export function checkVehicleDocForm(f: VehicleDocForm, hasFile: boolean): string
 export function vehicleDocFields(f: VehicleDocForm): Record<string, string> {
   return { category: f.category, title: f.title.trim(), expiresOn: f.expiresOn.trim() };
 }
+
+/**
+ * The document buttons on the owner's and broker's load screen, in order: "View documents (n)",
+ * "Fuel receipts (n)" on a carrier's load (the server leaves fuel receipts out for brokers), and
+ * "Add a document" for people who can change loads. Empty until the paperwork has loaded.
+ */
+export function loadDocActions(pw: LoadPaperworkLike | null | undefined, canWrite: boolean): { key: "documents" | "fuel_list" | "add_document"; count: number | null }[] {
+  if (!pw) return [];
+  const out: { key: "documents" | "fuel_list" | "add_document"; count: number | null }[] = [{ key: "documents", count: loadFileCount(pw) }];
+  if (pw.fuelReceipts) out.push({ key: "fuel_list", count: pw.fuelReceipts.length });
+  if (canWrite) out.push({ key: "add_document", count: null });
+  return out;
+}
+
+/** Said under "Fuel receipts" on a carrier's load that has none yet; null when it has some, or for a broker. */
+export function fuelReceiptsNote(pw: LoadPaperworkLike): string | null {
+  if (!pw.fuelReceipts || pw.fuelReceipts.length > 0) return null;
+  return "None yet. The driver adds them in the RIO GPS app with Add fuel receipt. They stay out of the shipment packet.";
+}

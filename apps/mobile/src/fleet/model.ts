@@ -1,3 +1,4 @@
+import { stopTime } from "@rio-gps/core/stop-time";
 import { isFixStale, maxFixAgeFor } from "@rio-gps/core/freshness";
 import { countFleet, trackerLiveState } from "@rio-gps/core/vehicle-status";
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
@@ -280,4 +281,13 @@ export function untrackedVehicles(vehicles: readonly VehicleLite[], devices: rea
     .filter((v) => !(v.devices?.length) && !onMap.has(v.id) && v.status !== "inactive")
     .filter((v) => !q || [v.name, v.licensePlate].some((x) => x?.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/**
+ * A time on an owner's screen that is not at a stop (a vehicle's last position, an alert), in the
+ * company's time zone and always with the zone's letters, like the website: "3:40 PM EST" today,
+ * "Fri, Dec 11 · 5:25 AM EST" on another day. Never the phone's own clock without a label.
+ */
+export function companyTime(at: string | number | Date, companyZone: string, timeFormat: "12h" | "24h" = "12h", now: number | Date = Date.now()): string {
+  return stopTime({ timeZone: companyZone }, at instanceof Date ? at : new Date(at), timeFormat, true, now);
 }
