@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contextHasPermission, MODULE_PERMISSIONS, MODULES, ORG_ROLES, PERMISSIONS, roleHasPermission, type TenantContext } from "./rbac.js";
+import { contextHasPermission, moduleOf, MODULE_PERMISSIONS, MODULES, ORG_ROLES, PERMISSIONS, roleHasPermission, type TenantContext } from "./rbac.js";
 
 const ctx = (over: Partial<TenantContext>): TenantContext => ({
   userId: "u",
@@ -67,5 +67,15 @@ describe("plan modules", () => {
   it("every permission belongs to at most one module", () => {
     const all = MODULES.flatMap((m) => MODULE_PERMISSIONS[m]);
     expect(new Set(all).size).toBe(all.length);
+  });
+});
+
+describe("miles.manage", () => {
+  it("admins and fleet managers change miles; dispatchers and viewers only read them", () => {
+    expect(roleHasPermission("ORG_ADMIN", "miles.manage")).toBe(true);
+    expect(roleHasPermission("FLEET_MANAGER", "miles.manage")).toBe(true);
+    expect(roleHasPermission("DISPATCHER", "miles.manage")).toBe(false);
+    expect(roleHasPermission("VIEWER", "miles.manage")).toBe(false);
+    expect(moduleOf("miles.manage")).toBe("loads");
   });
 });

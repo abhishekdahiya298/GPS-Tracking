@@ -2,7 +2,7 @@ import "./setup-env";
 import { createHash } from "node:crypto";
 import { closeDb, getDb, schema } from "@rio-gps/db";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
@@ -10,13 +10,18 @@ import { getServerEnv } from "@/lib/env";
 import { listPlans } from "@/lib/plans";
 import { GET as reportGET } from "@/app/api/reports/driver-miles/route";
 import { GET as myMilesGET } from "@/app/api/driver-app/miles/route";
+import { GET as statementGET } from "@/app/api/drivers/[id]/miles/route";
+import { POST as changePOST } from "@/app/api/drivers/[id]/miles/changes/route";
+import { POST as closePOST } from "@/app/api/drivers/[id]/miles/periods/route";
+import { POST as reopenPOST } from "@/app/api/drivers/[id]/miles/periods/[pid]/reopen/route";
+import { DELETE as driverDELETE } from "@/app/api/drivers/[id]/route";
 
 /** Driver miles: the owner's report (Reports → Driver miles) and the driver's own miles in the app. */
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
 const meta = { ipAddress: null, userAgent: null };
 let orgA = "", orgB = "", orgFree = "";
-let cookieA = "", cookieFree = "";
+let cookieA = "", cookieFree = "", cookieFM = "", cookieDisp = "", cookieB = "";
 let driverA = "", driverB = "", driverOther = "";
 const TOKEN = "miles-test-driver-token";
 let ip = 10;
@@ -46,7 +51,13 @@ beforeAll(async () => {
   // A company whose plan has no loads.
   await db.execute(sql`update subscriptions set locked_features = array['loads'] where organization_id = ${orgFree}`);
   await createUserWithMembership({ email: "admin@miles-free.test", name: "Free", password: PASSWORD, organizationSlug: "miles-free", role: "ORG_ADMIN" });
+  await createUserWithMembership({ email: "fm@miles-a.test", name: "Mike Manager", password: PASSWORD, organizationSlug: "miles-a", role: "FLEET_MANAGER" });
+  await createUserWithMembership({ email: "disp@miles-a.test", name: "Dee Dispatch", password: PASSWORD, organizationSlug: "miles-a", role: "DISPATCHER" });
+  await createUserWithMembership({ email: "admin@miles-b.test", name: "Other Admin", password: PASSWORD, organizationSlug: "miles-b", role: "ORG_ADMIN" });
   cookieA = await signIn("viewer@miles-a.test");
+  cookieFM = await signIn("fm@miles-a.test");
+  cookieDisp = await signIn("disp@miles-a.test");
+  cookieB = await signIn("admin@miles-b.test");
   cookieFree = await signIn("admin@miles-free.test");
 
   const [a, b] = await db.insert(schema.drivers).values([
@@ -131,5 +142,112 @@ describe("GET /api/driver-app/miles", () => {
   });
   it("needs a sign-in", async () => {
     expect((await myMilesGET(get("/api/driver-app/miles", {}))).status).toBe(401);
+  });
+});
+
+const post = (path: string, body: unknown, cookie: string) => new Request(`${BASE}${path}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, cookie, "x-forwarded-for": `192.0.2.${ip++}` }, body: JSON.stringify(body) });
+const p1 = (id: string) => ({ params: Promise.resolve({ id }) }) as never;
+const loadId = async (reference: string) => (await getDb().select({ id: schema.loads.id }).from(schema.loads).where(sql`${schema.loads.reference} = ${reference}`))[0]!.id;
+type Statement = { totals: { loaded: number; empty: number; total: number; loads: number }; closedPeriod: { id: string; live: unknown } | null; miles: { legs: { kind: string; reference: string; fromLoadId?: string; meters: number; mapMeters: number; removed: boolean; locked: boolean; change: { reason: string; by: string } | null }[] }; history: { action: string; reason: string; by: string; applies: boolean }[] };
+const statement = async (r = range) => (await (await statementGET(get(`/api/drivers/${driverA}/miles?${new URLSearchParams(r)}`, { cookie: cookieA }), p1(driverA))).json()) as Statement;
+
+describe("office changes to a driver's miles", () => {
+  it("only admins and fleet managers change miles; a reason is required", async () => {
+    const dec2 = await loadId("DEC-2");
+    const body = { loadId: dec2, kind: "loaded", action: "set", value: "40", reason: "Yard move counted" };
+    expect((await changePOST(post(`/api/drivers/${driverA}/miles/changes`, body, cookieA), p1(driverA))).status).toBe(403);
+    expect((await changePOST(post(`/api/drivers/${driverA}/miles/changes`, body, cookieDisp), p1(driverA))).status).toBe(403);
+    expect((await changePOST(post(`/api/drivers/${driverA}/miles/changes`, { ...body, reason: "x" }, cookieFM), p1(driverA))).status).toBe(400);
+  });
+
+  it("changes one leg, shows the reason and who did it, and the driver sees it from the Office", async () => {
+    const dec1 = await loadId("DEC-1");
+    const dec2 = await loadId("DEC-2");
+    const res = await changePOST(post(`/api/drivers/${driverA}/miles/changes`, { loadId: dec2, kind: "empty", fromLoadId: dec1, action: "set", value: "40", reason: "Drove from the yard, not from the delivery" }, cookieFM), p1(driverA));
+    expect(res.status).toBe(201);
+    const s = await statement();
+    const leg = s.miles.legs.find((l) => l.kind === "empty" && l.reference === "DEC-2")!;
+    expect(leg.meters).toBe(64_374);
+    expect(leg.mapMeters).toBe(0);
+    expect(leg.change!.reason).toBe("Drove from the yard, not from the delivery");
+    expect(s.history[0]).toMatchObject({ action: "set", by: "Mike Manager", applies: true });
+    expect(s.totals.total).toBe(s.totals.loaded + s.totals.empty);
+    // "This month" is relative to today: pin the clock to Dec 17, 2026 (only Date; the database clock is unaffected).
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-17T12:00:00Z") });
+    const mineRes = await myMilesGET(get("/api/driver-app/miles?range=month", { authorization: `Bearer ${TOKEN}` }));
+    vi.useRealTimers();
+    const mine = (await mineRes.json()) as { miles: { legs: { reference: string; kind: string; change: { by: string; reason: string } | null }[] }; changes: number };
+    // "This month" (Dec 2026, the company's calendar) has DEC-2: the driver sees the change from the Office, with the reason.
+    const seen = mine.miles.legs.find((l) => l.kind === "empty" && l.reference === "DEC-2")!;
+    expect(seen.change).toEqual(expect.objectContaining({ by: "Office", reason: "Drove from the yard, not from the delivery" }));
+    expect(mine.changes).toBe(1);
+  });
+
+  it("the same value again is refused; remove then put back changes the load count", async () => {
+    const dec1 = await loadId("DEC-1");
+    const dec2 = await loadId("DEC-2");
+    expect((await changePOST(post(`/api/drivers/${driverA}/miles/changes`, { loadId: dec2, kind: "empty", fromLoadId: dec1, action: "set", value: "40", reason: "same again" }, cookieFM), p1(driverA))).status).toBe(400);
+    const before = (await statement()).totals.loads;
+    expect((await changePOST(post(`/api/drivers/${driverA}/miles/changes`, { loadId: dec2, kind: "loaded", action: "remove", reason: "Load was a test" }, cookieFM), p1(driverA))).status).toBe(201);
+    expect((await statement()).totals.loads).toBe(before - 1);
+    expect((await changePOST(post(`/api/drivers/${driverA}/miles/changes`, { loadId: dec2, kind: "loaded", action: "restore", reason: "It was real after all" }, cookieFM), p1(driverA))).status).toBe(201);
+    expect((await statement()).totals.loads).toBe(before);
+  });
+
+  it("another company's driver or load is a 404; a load that isn't this driver's trip is a 404", async () => {
+    const dec2 = await loadId("DEC-2");
+    const b1 = await loadId("B-1");
+    expect((await changePOST(post(`/api/drivers/${driverOther}/miles/changes`, { loadId: dec2, kind: "loaded", action: "remove", reason: "nope nope" }, cookieFM), p1(driverOther))).status).toBe(404);
+    expect((await changePOST(post(`/api/drivers/${driverA}/miles/changes`, { loadId: b1, kind: "loaded", action: "remove", reason: "nope nope" }, cookieFM), p1(driverA))).status).toBe(404);
+    expect((await statementGET(get(`/api/drivers/${driverA}/miles?${new URLSearchParams(range)}`, { cookie: cookieB }), p1(driverA))).status).toBe(404);
+  });
+
+  it("a period with a load still on the road can't be closed", async () => {
+    const res = await closePOST(post(`/api/drivers/${driverA}/miles/periods`, { from: "2026-12-01T00:00:00Z", to: "2026-12-16T00:00:00Z" }, cookieFM), p1(driverA));
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: { message: string } }).error.message).toContain("DEC-2");
+  });
+
+  it("closing freezes the legs: no changes inside, later load edits don't move what was paid, reopening is recorded", async () => {
+    const week = { from: "2026-12-01T00:00:00Z", to: "2026-12-06T00:00:00Z" };
+    const res = await closePOST(post(`/api/drivers/${driverA}/miles/periods`, { ...week, note: "Paid Dec 6" }, cookieFM), p1(driverA));
+    expect(res.status).toBe(201);
+    const { period } = (await res.json()) as { period: { id: string } };
+    // Overlapping close and a change inside are refused.
+    expect((await closePOST(post(`/api/drivers/${driverA}/miles/periods`, { from: "2026-12-03T00:00:00Z", to: "2026-12-04T00:00:00Z" }, cookieFM), p1(driverA))).status).toBe(409);
+    const dec1 = await loadId("DEC-1");
+    expect((await changePOST(post(`/api/drivers/${driverA}/miles/changes`, { loadId: dec1, kind: "loaded", action: "set", value: "10", reason: "should fail" }, cookieFM), p1(driverA))).status).toBe(409);
+    const paid = (await statement(week)).totals.total;
+    // Someone edits the load's road distance after closing: the closed statement doesn't move.
+    await getDb().update(schema.loads).set({ routeDistanceM: 300_000 }).where(sql`${schema.loads.id} = ${dec1}`);
+    const after = await statement(week);
+    expect(after.closedPeriod!.id).toBe(period.id);
+    expect(after.totals.total).toBe(paid);
+    expect(after.closedPeriod!.live).not.toBeNull();
+    // Reopen (reason required), twice is a 409, then changes work again.
+    expect((await reopenPOST(post(`/api/drivers/${driverA}/miles/periods/${period.id}/reopen`, { reason: "ok" }, cookieFM), { params: Promise.resolve({ id: driverA, pid: period.id }) } as never)).status).toBe(400);
+    expect((await reopenPOST(post(`/api/drivers/${driverA}/miles/periods/${period.id}/reopen`, { reason: "Wrong rate, redo" }, cookieFM), { params: Promise.resolve({ id: driverA, pid: period.id }) } as never)).status).toBe(200);
+    expect((await reopenPOST(post(`/api/drivers/${driverA}/miles/periods/${period.id}/reopen`, { reason: "Wrong rate, redo" }, cookieFM), { params: Promise.resolve({ id: driverA, pid: period.id }) } as never)).status).toBe(409);
+    expect((await changePOST(post(`/api/drivers/${driverA}/miles/changes`, { loadId: dec1, kind: "loaded", action: "set", value: "180", reason: "Agreed with driver" }, cookieFM), p1(driverA))).status).toBe(201);
+    // Another driver's period id is a 404.
+    expect((await reopenPOST(post(`/api/drivers/${driverB}/miles/periods/${period.id}/reopen`, { reason: "Wrong rate, redo" }, cookieFM), { params: Promise.resolve({ id: driverB, pid: period.id }) } as never)).status).toBe(404);
+  });
+
+  it("a team driver's legs are their own: changing Ann's leg leaves Bo's untouched", async () => {
+    const r = (await (await reportGET(get(q({ driverId: driverB }), { cookie: cookieA }))).json()) as { drivers: { legs: { change: unknown }[] }[] };
+    expect(r.drivers[0]!.legs.every((l) => l.change === null)).toBe(true);
+  });
+
+  it("the statement downloads as a PDF and a spreadsheet with the office notes", async () => {
+    const csv = await statementGET(get(`/api/drivers/${driverA}/miles?${new URLSearchParams({ ...range, format: "csv" })}`, { cookie: cookieA }), p1(driverA));
+    expect(csv.status).toBe(200);
+    expect(await csv.text()).toContain("Changed by office: Agreed with driver");
+    const pdf = await statementGET(get(`/api/drivers/${driverA}/miles?${new URLSearchParams({ ...range, format: "pdf" })}`, { cookie: cookieA }), p1(driverA));
+    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString()).toBe("%PDF");
+  });
+
+  it("a driver with a miles record can't be deleted (archive keeps the record)", async () => {
+    const res = await driverDELETE(new Request(`${BASE}/api/drivers/${driverA}`, { method: "DELETE", headers: { origin: BASE, cookie: cookieFM, "x-forwarded-for": `192.0.2.${ip++}` } }), p1(driverA));
+    expect(res.status).toBe(409);
   });
 });

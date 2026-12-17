@@ -127,14 +127,33 @@ export interface DriverStats {
   byCompany: { company: { id: string; name: string }; distanceKm: number; drivingMin: number; trips: number }[];
   updatedAt: string | null;
 }
-/** The driver's own load miles (servers since 2026-12-17): map distance, loaded and empty. */
+/** The driver's own load miles (servers since 2026-12-17): map distance, loaded and empty, with the office's changes. */
 export type MilesRange = "week" | "month" | "last_month";
+export interface DriverMilesLeg {
+  kind: "loaded" | "empty";
+  reference: string;
+  fromReference?: string;
+  meters: number;
+  /** The map distance (servers since the office-changes release; else equal to meters). */
+  mapMeters?: number;
+  estimated: boolean;
+  at: string;
+  removed?: boolean;
+  locked?: boolean;
+  /** The office changed or removed this trip, and why. */
+  change?: { action: "set" | "remove"; reason: string; by: string; at: string } | null;
+}
 export interface DriverMilesReply {
   range: MilesRange;
   from: string;
   to: string;
   unitSystem: "imperial" | "metric";
-  miles: { loadedM: number; emptyM: number; totalM: number; loads: number; emptyPct: number; estimated: boolean; legs: { kind: "loaded" | "empty"; reference: string; fromReference?: string; meters: number; estimated: boolean; at: string }[] };
+  miles: { loadedM: number; emptyM: number; totalM: number; loads: number; emptyPct: number; estimated: boolean; legs: DriverMilesLeg[] };
+  /** Rounded per trip, then added (what the driver adds up). */
+  totals?: { loaded: number; empty: number; total: number; loads: number };
+  /** The shown period is closed (paid). */
+  closed?: { at: string; note: string | null } | null;
+  changes?: number;
 }
 export type ProfilePatch = { name?: string; email?: string; licenseNumber?: string; licenseExpiresOn?: string };
 export type InvitePeek = { state: "ok" | "used" | "expired" | "unknown"; driverName?: string; companyName?: string };

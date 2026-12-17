@@ -33,3 +33,4 @@ export * from "./mapUsage";
 export * from "./mapSettings";
 export * from "./vehicleDocuments";
 export * from "./companyInvoices";
+export * from "./driverMiles";

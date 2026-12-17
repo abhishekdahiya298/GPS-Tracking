@@ -12,7 +12,8 @@ import { loadsApi } from "@/loads/api";
 import { type DriverItem, type LoadSummary } from "@/loads/model";
 import { CountSegmented, FilterChipRow } from "@/components/chips";
 import { lazyChip } from "@/components/chipMeaning";
-import { CarrierLoadCard, DriverCard, SearchWithWhen } from "@/loads/CarrierCards";
+import { CarrierLoadCard, SearchWithWhen } from "@/loads/CarrierCards";
+import { DRIVER_ROW_HEIGHT, DriverRow } from "@/loads/DriverRow";
 import { driverChips, filterCarrierLoads, filterDrivers, inWhen, loadChips, sortCarrierLoads, type CarrierLoadFilter, type DriverFilter, type LoadSort, type When } from "@/loads/carrierModel";
 import { SortButton } from "@/loads/SortButton";
 import { BrokerLoadCard } from "@/loads/BrokerLoadCard";
@@ -98,8 +99,6 @@ function DriverAndLoad() {
   const fmtSpeed = useCallback((k: number) => units.fmtSpeed(k), [units]);
   const openDriver = useCallback((id: string) => router.push({ pathname: "/driver-detail/[id]", params: { id } }), [router]);
   const openLoad = useCallback((id: string) => router.push({ pathname: "/load/[id]", params: { id } }), [router]);
-  const newLoad = useCallback((driver: string) => router.push({ pathname: "/load/new", params: { driver } }), [router]);
-  const openDocs = useCallback((d: DriverItem) => router.push({ pathname: "/driver-docs/[id]", params: { id: d.id, name: d.name } }), [router]);
 
   async function onPull() {
     setPulling(true);
@@ -134,9 +133,8 @@ function DriverAndLoad() {
     </ScreenHeader>
   );
 
-  const driverRow = ({ item }: { item: DriverItem }) => (
-    <DriverCard d={item} now={now} system={units.system} fmtSpeed={fmtSpeed} canWrite={can("loads.write")} onOpen={openDriver} onOpenLoad={openLoad} onNewLoad={newLoad} onDocs={openDocs} onStatus={can("loads.write") ? setStageFor : undefined} />
-  );
+  // Calm rows like Vehicles (owner, 2026-12-17); the load's details are on the Loads tab and the driver's page.
+  const driverRow = ({ item }: { item: DriverItem }) => <DriverRow d={item} now={now} fmtSpeed={fmtSpeed} onOpen={openDriver} />;
   const loadRow = ({ item }: { item: LoadSummary }) => <CarrierLoadCard load={item} now={now} system={units.system} onOpen={openLoad} onStatus={can("loads.write") ? setStageFor : undefined} />;
 
   const filtered = side === "drivers" ? driverList.length > 0 : loadsInWindow.length > 0;
@@ -169,14 +167,14 @@ function DriverAndLoad() {
               data={driverRows}
               keyExtractor={(d) => d.id}
               renderItem={driverRow}
+              getItemLayout={(_, index) => ({ length: DRIVER_ROW_HEIGHT, offset: DRIVER_ROW_HEIGHT * index + space.xs, index })}
               onEndReachedThreshold={0.5}
               onEndReached={() => {
                 if (moreDrivers && driverList.length >= pages * 100) setPages((n) => n + 1);
               }}
               initialNumToRender={8}
               windowSize={9}
-              contentContainerStyle={driverRows.length ? styles.list : styles.emptyList}
-              ItemSeparatorComponent={Gap}
+              contentContainerStyle={driverRows.length ? styles.driverList : styles.emptyList}
               ListEmptyComponent={empty}
               keyboardDismissMode="on-drag"
               refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}
@@ -288,6 +286,8 @@ const styles = themed(() => ({
   wrap: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
   list: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xl },
+  // Driver rows carry their own side margin and gap (same as Vehicles).
+  driverList: { paddingTop: space.xs, paddingBottom: space.lg },
   emptyList: { flexGrow: 1 },
   chipRow: { marginHorizontal: -space.lg },
   newBtn: { flexDirection: "row", alignItems: "center", gap: 4, height: 38, paddingHorizontal: 12, borderRadius: radius.lg, backgroundColor: colors.primary },

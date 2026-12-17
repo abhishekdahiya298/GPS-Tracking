@@ -1,4 +1,5 @@
 import { loadDistance, type LoadStatus } from "./loads.js";
+import { addDays, dateFormatter, startOfLocalDay } from "./timezones.js";
 
 /**
  * Driver miles (owner, 2026-12-17). Map distance only, never GPS:
@@ -36,6 +37,7 @@ export interface MilesLeg {
   reference: string;
   /** Empty leg only: the load it starts from. */
   fromReference?: string;
+  fromLoadId?: string;
   meters: number;
   /** True when it's straight line × ROAD_FACTOR, not a road route. */
   estimated: boolean;
@@ -84,7 +86,7 @@ export function driverMiles(loads: readonly MilesLoad[], range: { from: string; 
     const prev = ran[i - 1];
     if (prev) {
       const e = loadDistance(null, prev.delivery, l.pickup);
-      legs.push({ kind: "empty", loadId: l.id, reference: l.reference, fromReference: prev.reference, meters: e.meters, estimated: e.estimated, at: l.startAt });
+      legs.push({ kind: "empty", loadId: l.id, reference: l.reference, fromReference: prev.reference, fromLoadId: prev.id, meters: e.meters, estimated: e.estimated, at: l.startAt });
       emptyM += e.meters;
       estimated ||= e.estimated;
     }
@@ -101,4 +103,151 @@ export function driverMiles(loads: readonly MilesLoad[], range: { from: string; 
 /** Whole miles or km for a distance in metres. */
 export function milesValue(meters: number, system: "imperial" | "metric"): number {
   return Math.round(system === "imperial" ? meters / 1609.344 : meters / 1000);
+}
+
+// ---- Office changes and closed periods (owner, 2026-12-17) ----
+
+export type MileChangeAction = "set" | "remove" | "restore";
+
+/** One row of the change log. The newest row for a (loadId, kind) decides. */
+export interface MileChange {
+  id: string;
+  /** Order of changes; the highest decides. */
+  seq: number;
+  loadId: string | null;
+  loadReference: string;
+  kind: "loaded" | "empty";
+  /** Empty legs: the load the empty miles start from. */
+  fromLoadId?: string | null;
+  fromLoadReference?: string | null;
+  action: MileChangeAction;
+  /** "set" only. */
+  meters: number | null;
+  /** The map distance when the change was made. */
+  originalMeters: number;
+  reason: string;
+  by: string | null;
+  at: string;
+}
+
+export interface MilesPeriod {
+  id: string;
+  from: string;
+  to: string;
+  closedAt: string;
+  closedBy: string | null;
+  /** Set when reopened: the period no longer locks anything. */
+  reopenedAt: string | null;
+}
+
+export interface ChangedLeg extends MilesLeg {
+  /** The map distance (before any office change). */
+  mapMeters: number;
+  /** The office took this leg out of the miles. */
+  removed: boolean;
+  /** The newest change that is in force (not a restore). */
+  change: (Pick<MileChange, "action" | "reason" | "by" | "at"> & { meters: number | null }) | null;
+  /** A "set" made when the map distance was different (the load's stops changed since). */
+  mapChangedSince: boolean;
+  /** Inside a closed period: no changes until it is reopened. */
+  locked: boolean;
+}
+
+export interface ChangedMiles extends Omit<DriverMiles, "legs"> {
+  legs: ChangedLeg[];
+  /** Changes whose leg is no longer in the driver's miles (a load was cancelled, another came between). */
+  staleChanges: MileChange[];
+}
+
+const legKey = (loadId: string | null | undefined, kind: string, fromLoadId?: string | null) => `${loadId ?? "-"}|${kind}|${kind === "empty" ? fromLoadId ?? "-" : ""}`;
+
+/** True when `at` falls in a closed period that has not been reopened. */
+export function legLocked(at: string, periods: readonly MilesPeriod[]): boolean {
+  const t = Date.parse(at);
+  return periods.some((p) => !p.reopenedAt && t >= Date.parse(p.from) && t < Date.parse(p.to));
+}
+
+/**
+ * Applies the office's changes to a driver's miles: the newest change per leg wins ("set" →
+ * its miles, "remove" → nothing, "restore" → back to map distance). A removed loaded leg does not
+ * count as a load. Totals are recomputed; every leg keeps its map distance for the statement.
+ */
+export function applyMileChanges(m: DriverMiles, changes: readonly MileChange[], periods: readonly MilesPeriod[] = []): ChangedMiles {
+  const newest = new Map<string, MileChange>();
+  for (const c of [...changes].sort((a, b) => a.seq - b.seq)) newest.set(legKey(c.loadId, c.kind, c.fromLoadId), c);
+  const seen = new Set<string>();
+  let loadedM = 0;
+  let emptyM = 0;
+  let loads = 0;
+  const legs: ChangedLeg[] = m.legs.map((l) => {
+    const key = legKey(l.loadId, l.kind, l.fromLoadId);
+    seen.add(key);
+    const c = newest.get(key);
+    const live = c && c.action !== "restore" ? c : null;
+    const removed = live?.action === "remove";
+    const meters = removed ? 0 : live?.action === "set" && live.meters !== null ? Math.max(0, Math.round(live.meters)) : l.meters;
+    if (l.kind === "loaded") {
+      loadedM += meters;
+      if (!removed) loads++;
+    } else emptyM += meters;
+    return {
+      ...l,
+      mapMeters: l.meters,
+      meters,
+      removed,
+      change: live ? { action: live.action, reason: live.reason, by: live.by, at: live.at, meters: live.meters } : null,
+      mapChangedSince: live?.action === "set" && live.originalMeters !== l.meters,
+      locked: legLocked(l.at, periods)
+    };
+  });
+  const totalM = loadedM + emptyM;
+  const staleChanges = [...newest.values()].filter((c) => c.action !== "restore" && !seen.has(legKey(c.loadId, c.kind, c.fromLoadId)));
+  return { ...m, loadedM, emptyM, totalM, loads, emptyPct: totalM > 0 ? Math.round((emptyM / totalM) * 100) : 0, legs, staleChanges };
+}
+
+/** "Change", "Remove" or "Put back" is allowed only when the leg is not locked. */
+export function canChangeLeg(leg: Pick<ChangedLeg, "locked">): boolean {
+  return !leg.locked;
+}
+
+/** Whole company units a person typed (e.g. "40" mi) → metres, or null when it is not a sensible distance. */
+export function typedDistanceMeters(text: string, system: "imperial" | "metric"): number | null {
+  const v = Number(text.trim().replace(/,/g, ""));
+  if (!Number.isFinite(v) || v < 0 || v > 10_000) return null;
+  return Math.round(v * (system === "imperial" ? 1609.344 : 1000));
+}
+
+/**
+ * Totals as a statement shows them: the sum of each leg rounded to whole miles or km, so the
+ * total always equals the legs a person adds up (a pay statement must not be off by one).
+ */
+export function statementTotals(legs: readonly Pick<ChangedLeg, "kind" | "meters" | "removed">[], system: "imperial" | "metric"): { loaded: number; empty: number; total: number; loads: number } {
+  let loaded = 0;
+  let empty = 0;
+  let loads = 0;
+  for (const l of legs) {
+    const v = milesValue(l.meters, system);
+    if (l.kind === "loaded") {
+      loaded += v;
+      if (!l.removed) loads++;
+    } else empty += v;
+  }
+  return { loaded, empty, total: loaded + empty, loads };
+}
+
+/** The driver app's periods, in the company's time zone (the same days the office closes). */
+export type MilesRangeKind = "week" | "month" | "last_month";
+
+export function milesRangeInZone(kind: MilesRangeKind, now: Date, timeZone: string): { from: string; to: string } {
+  const today = dateFormatter(timeZone).dayKey(now.getTime());
+  const day = (d: string) => startOfLocalDay(d, timeZone).toISOString();
+  const firstOfMonth = `${today.slice(0, 8)}01`;
+  if (kind === "month") return { from: day(firstOfMonth), to: day(addDays(today, 1)) };
+  if (kind === "last_month") {
+    const lastPrev = addDays(firstOfMonth, -1);
+    return { from: day(`${lastPrev.slice(0, 8)}01`), to: day(firstOfMonth) };
+  }
+  // Monday to today.
+  const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+  return { from: day(addDays(today, -((weekday + 6) % 7))), to: day(addDays(today, 1)) };
 }

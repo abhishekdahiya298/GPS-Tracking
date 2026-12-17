@@ -76,6 +76,7 @@ function Screens() {
       else if (data.type === "driver_removed") router.navigate({ pathname: "/driver/removed", params: { company: String(data.company ?? "") } });
       else if ((data.type === "load" || data.type === "load_late") && data.loadId) router.navigate({ pathname: "/driver/load", params: { id: String(data.loadId) } });
       else if (data.type === "paperwork" && data.loadId) router.navigate({ pathname: "/driver/paperwork", params: { id: String(data.loadId) } });
+      else if (data.type === "miles") router.navigate("/driver/miles");
       else if (data.type === "location_request") router.navigate({ pathname: "/driver/request", params: { from: String(data.from ?? ""), message: String(data.message ?? ""), at: String(data.at ?? "") } });
       else void driver.refresh();
     } else if (signedIn) {
@@ -144,6 +145,7 @@ function Screens() {
         <Stack.Screen name="driver/deliver" options={{ ...pushed, title: "Delivery" }} />
         <Stack.Screen name="driver/profile" options={{ ...pushed, title: "Edit profile" }} />
         <Stack.Screen name="driver/reports" options={{ ...pushed, title: "My reports" }} />
+        <Stack.Screen name="driver/miles" options={{ ...pushed, title: "My miles" }} />
         <Stack.Screen name="driver/navigation" options={{ ...pushed, title: "Navigate with" }} />
         <Stack.Screen name="driver/password" options={{ presentation: "modal" }} />
         <Stack.Screen name="driver/document" options={{ ...pushed, title: "Add a document", presentation: "modal" }} />
