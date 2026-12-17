@@ -1094,7 +1094,7 @@ export function LiveMap({
               <div className="flex items-center gap-1">
                 {groups.length > 4 ? (
                   <Select aria-label="Vehicle group" value={groupId} onChange={(event) => setGroupId(event.target.value)} className="min-w-0 flex-1 text-xs">
-                    <option value="">All groups ({all.length})</option>
+                    <option value="">All groups ({all.length + untracked.length})</option>
                     {groups.map(g => <option key={g.id} value={g.id}>{g.name} ({g.vehicleIds.length})</option>)}
                   </Select>
                 ) : (
@@ -1102,7 +1102,7 @@ export function LiveMap({
                 <span className="mr-0.5 inline-flex items-center gap-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">
                   <Layers className="size-3" aria-hidden="true" /> Groups
                 </span>
-                {[{ id: "", name: "All", n: all.length }, ...groups.map((g) => ({ id: g.id, name: g.name, n: all.filter((r) => r.d.vehicle && g.vehicleIds.includes(r.d.vehicle.id)).length }))].map((g) => {
+                {[{ id: "", name: "All", n: all.length + untracked.length }, ...groups.map((g) => ({ id: g.id, name: g.name, n: all.filter((r) => r.d.vehicle && g.vehicleIds.includes(r.d.vehicle.id)).length + untracked.filter((v) => g.vehicleIds.includes(v.id)).length }))].map((g) => {
                   const on = groupId === g.id;
                   return (
                     <button
