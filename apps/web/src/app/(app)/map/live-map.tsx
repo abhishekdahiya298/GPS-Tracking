@@ -1064,7 +1064,7 @@ export function LiveMap({
             <div role="radiogroup" aria-label="Filter by status" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {(["all", ...chipStates] as Filter[]).map((f) => {
                 const on = filter === f;
-                const n = counts[f];
+                const n = f === "all" ? fleetTotal : counts[f]; // All lists every vehicle, the ones without a tracker too
                 const color = f === "all" ? PRIMARY : STATE_COLORS[f];
                 return (
                   <button
@@ -1567,7 +1567,7 @@ export function LiveMap({
               title={panelOpen ? "Hide list" : "Show list"}
               onClick={() => setPanelOpen((v) => !v)}
             >
-              {panelOpen ? <PanelLeftClose /> : <><PanelLeftOpen /> {mode === "vehicles" ? `Vehicles (${counts.all})` : "Drivers"}</>}
+              {panelOpen ? <PanelLeftClose /> : <><PanelLeftOpen /> {mode === "vehicles" ? `Vehicles (${fleetTotal})` : "Drivers"}</>}
             </Button>
             <Button size="md" variant="secondary" className="border-0 shadow-pop" onClick={() => {
               setFollow(false);
@@ -1752,7 +1752,7 @@ export function LiveMap({
           onClick={() => setSheetOpen((v) => !v)}
         >
           <ChevronUp className={cn("size-4 transition-transform", sheetOpen && "rotate-180")} aria-hidden="true" />
-          {sheetOpen ? "Hide vehicle list" : mode === "vehicles" ? `Show vehicle list (${counts.all})` : "Show drivers"}
+          {sheetOpen ? "Hide vehicle list" : mode === "vehicles" ? `Show vehicle list (${fleetTotal})` : "Show drivers"}
         </button>
         <div className={cn("min-h-0 flex-1 flex-col", sheetOpen || historyFor ? "flex" : "hidden md:flex")}>{renderPanel()}</div>
       </aside>
