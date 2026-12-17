@@ -45,9 +45,10 @@ export default function VehiclesScreen() {
   // Trucks / trailers / other assets, from each vehicle's type on the website.
   const [kind, setKind] = useState<Kind>("all");
   // Vehicles = GPS trackers (the website's rule): a driver's phone is on the Drivers list, not here.
-  const ofKind = useMemo(() => devices.filter((d) => isTracker(d) && (kind === "all" || kindOf(d.vehicle?.type) === kind)), [devices, kind]);
+  // A tracker not fitted to any vehicle is not a vehicle (the website hides it too, owner 2026-12-17).
+  const ofKind = useMemo(() => devices.filter((d) => isTracker(d) && !!d.vehicle && (kind === "all" || kindOf(d.vehicle?.type) === kind)), [devices, kind]);
   const counts = useMemo(() => countByFilter(ofKind), [ofKind]);
-  const trackers = useMemo(() => devices.filter(isTracker).length, [devices]);
+  const trackers = useMemo(() => devices.filter((d) => isTracker(d) && !!d.vehicle).length, [devices]);
   // Every vehicle of the company, to find the ones with no tracker (older plans without Vehicles: none).
   const all = usePolled(() => api.get<{ vehicles: VehicleLite[] }>("vehicles").then((r) => r.vehicles).catch(() => [] as VehicleLite[]));
   const untracked = useMemo(() => untrackedVehicles(all.data ?? [], devices, search).filter((v) => kind === "all" || kindOf(v.type) === kind), [all.data, devices, search, kind]);
