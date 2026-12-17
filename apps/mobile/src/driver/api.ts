@@ -127,6 +127,15 @@ export interface DriverStats {
   byCompany: { company: { id: string; name: string }; distanceKm: number; drivingMin: number; trips: number }[];
   updatedAt: string | null;
 }
+/** The driver's own load miles (servers since 2026-12-17): map distance, loaded and empty. */
+export type MilesRange = "week" | "month" | "last_month";
+export interface DriverMilesReply {
+  range: MilesRange;
+  from: string;
+  to: string;
+  unitSystem: "imperial" | "metric";
+  miles: { loadedM: number; emptyM: number; totalM: number; loads: number; emptyPct: number; estimated: boolean; legs: { kind: "loaded" | "empty"; reference: string; fromReference?: string; meters: number; estimated: boolean; at: string }[] };
+}
 export type ProfilePatch = { name?: string; email?: string; licenseNumber?: string; licenseExpiresOn?: string };
 export type InvitePeek = { state: "ok" | "used" | "expired" | "unknown"; driverName?: string; companyName?: string };
 
@@ -169,6 +178,8 @@ export const driver = {
   leave: (id: string) => driverApi.post<{ signedOut: boolean; movedTo: { id: string; name: string } | null }>(`driver-app/companies/${id}/leave`),
   updateProfile: (patch: ProfilePatch) => driverApi.send<DriverMe>("driver-app/me", { method: "PATCH", body: patch }).then((r) => r.data),
   stats: (range: StatsRange) => driverApi.get<DriverStats>("driver-app/stats", { range }),
+  /** Loaded and empty load miles (older servers answer 404: the card stays hidden). */
+  miles: (range: MilesRange) => driverApi.get<DriverMilesReply>("driver-app/miles", { range }),
   receiptUrl: async (loadId: string, docId: string) => {
     const path = `driver-app/loads/${encodeURIComponent(loadId)}/paperwork/receipts/${encodeURIComponent(docId)}`;
     const { ticket } = await driverApi.post<{ ticket: string }>(path);

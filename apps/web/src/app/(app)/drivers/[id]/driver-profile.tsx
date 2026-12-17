@@ -41,6 +41,7 @@ const ENDED = ["delivered", "cancelled", "declined"];
 export function DriverProfile({
   driver: d,
   record,
+  miles,
   vehicleModel,
   paperworkLabels,
   vehicles,
@@ -49,6 +50,8 @@ export function DriverProfile({
 }: {
   driver: DriverRow;
   record: DriverRecord;
+  /** Loaded and empty miles, last 30 days (map distance; null when loads are not in the plan). */
+  miles?: { loadedM: number; emptyM: number; estimated: boolean } | null;
   vehicleModel: string | null;
   paperworkLabels: Record<string, string>;
   vehicles: VehicleOption[];
@@ -295,7 +298,13 @@ export function DriverProfile({
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               <Stat icon={Package} tone="blue" value={String(in30.length)} label="Loads" sub="30 days" />
               <Stat icon={Clock} tone="green" value={withAppt.length ? `${Math.round((onTime / withAppt.length) * 100)}%` : "—"} label="On time" sub={withAppt.length ? `${onTime} of ${withAppt.length}` : "No appointments"} />
-              <Stat icon={Truck} tone="teal" value={u.fmtDist(loadedMi / 1000, 0)} label="Loaded" sub="30 days, about" />
+              {miles ? (
+                <Link href="/drivers/miles" className="text-foreground no-underline" title="Every driver's miles, any period">
+                  <Stat icon={Truck} tone="teal" value={u.fmtDist(miles.loadedM / 1000, 0)} label="Loaded" sub={`+ ${u.fmtDist(miles.emptyM / 1000, 0)} empty`} />
+                </Link>
+              ) : (
+                <Stat icon={Truck} tone="teal" value={u.fmtDist(loadedMi / 1000, 0)} label="Loaded" sub="30 days, about" />
+              )}
               <Stat icon={FileText} tone={missing.length ? "red" : "green"} value={missing.length ? `${missing.length} missing` : "All in"} label="Paperwork" sub={missing[0] ? `on ${missing[0].reference}` : "Delivered loads"} />
             </div>
           )}

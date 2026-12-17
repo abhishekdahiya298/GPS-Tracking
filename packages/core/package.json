@@ -32,6 +32,7 @@
     "./appointments": "./src/appointments.ts",
     "./driver-status": "./src/driver-status.ts",
     "./loads": "./src/loads.ts",
+    "./driver-miles": "./src/driver-miles.ts",
     "./packet": "./src/packet.ts",
     "./invoices": "./src/invoices.ts",
     "./app-version": "./src/app-version.ts",

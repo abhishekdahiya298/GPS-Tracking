@@ -547,7 +547,7 @@ function CompanyLogo({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   // eslint-disable-next-line @next/next/no-img-element -- a private, signed-in file route
-  return <img src={src} alt="" data-company-logo onError={() => setFailed(true)} className="h-8 max-w-[132px] shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-border" />;
+  return <img src={src} alt="" data-company-logo onError={() => setFailed(true)} className="h-8 w-auto max-w-[160px] shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-border" />;
 }
 
 function ViewAsBanner({ orgName, orgStatus }: { orgName: string; orgStatus: "active" | "suspended" | "archived" }) {

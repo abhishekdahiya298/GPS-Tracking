@@ -1,5 +1,14 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Driver miles, company logo check-before-save · 2026-12-17 (PR open on feat/logo-preview-and-driver-miles; web deploy, then a store build for the app parts; no migration)
+
+- **Driver miles** (spec agreed with the owner on 2026-12-17): map distance only, never GPS. Loaded = each load pickup → stops → delivery (road route when known, else straight line × 1.3, "about"); empty = one delivery → the same driver's next pickup; team drivers each get full miles; cancelled, declined and never-accepted loads count nothing (owner's assumption, confirm). Rules: `packages/core/src/driver-miles.ts`.
+  - Web: Drivers & loads → **Miles** tab (`/drivers/miles`): period picker, totals, per-driver loaded/empty with a split bar, each driver's legs, Excel (.csv) and PDF export. Driver profile: "Loaded · + N empty · 30 days" tile.
+  - API: `GET /api/reports/driver-miles?from&to&driverId&format=json|csv|pdf` (loads.read, plan: loads; PDF/CSV need csv_export). `GET /api/driver-app/miles?range=week|month|last_month` (the signed-in driver's own miles only).
+  - App: driver "My reports" shows a Load miles card; owner's driver screen shows "Miles · last 30 days". Needs the next store build (3.1.5); 3.1.4 was built before this.
+  - Not done: road distance for empty legs (they are estimates); a driver who changed trucks mid-period keeps truck-only loads of their current truck only (same rule as the profile).
+- **Company logo:** the "On white" preview let a tall picture spill out of the card (live: an 844×1200 logo). Previews now hold any shape; picking a file opens "Check your logo" (top bar light and dark, invoice) before it is saved, and empty white or see-through borders are trimmed by default (`logoContentBox`). The live company's logo needs re-uploading to get the trim.
+
 ## Website: loading bars, full driver trip history, Trip history drivers, Drivers table on small laptops · 2026-12-17 (PR open on fix/web-loading-and-lists; web deploy only, no migration)
 
 - **Loading, everywhere:** one shared busy signal (`src/lib/busy.ts`). Every table that uses `useListParams` (Drivers, Loads, Vehicles, GPS devices, Alerts, Team, console lists) now shows a sliding bar above the rows and dims them while a search, filter, sort or page change loads; the search box shows a spinner; the top-of-page bar shows for the same waits and for slow page changes. One bar component: `components/app/progress-bar.tsx`.

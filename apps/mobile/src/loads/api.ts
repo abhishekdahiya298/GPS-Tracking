@@ -179,6 +179,14 @@ export const loadsApi = {
   },
   /** The driver's newest loads (current, delivered, cancelled), for the load history on their page. Empty when the plan or role has no loads. */
   driverLoads: (driverId: string) => api.get<{ loads?: LoadSummary[] }>(`drivers/${driverId}/record`).then((r) => r.loads ?? []),
+  /** Loaded and empty miles, last 30 days (map distance; servers since 2026-12-17, older ones 404). */
+  driverMiles: (driverId: string) => {
+    const to = new Date();
+    const from = new Date(to.getTime() - 30 * 86_400_000);
+    return api
+      .get<{ drivers: { driverId: string; loadedM: number; emptyM: number; totalM: number; loads: number; emptyPct: number }[] }>("reports/driver-miles", { from: from.toISOString(), to: to.toISOString(), driverId })
+      .then((r) => r.drivers[0] ?? null);
+  },
   driverDocs: (driverId: string) => api.get<{ documents: DriverDocument[] }>(`drivers/${driverId}/documents`).then((r) => r.documents),
   /** Every active driver (up to 2,000), for pickers: the first page tells how many more to ask for at once. */
   async drivers(): Promise<DriverItem[]> {
