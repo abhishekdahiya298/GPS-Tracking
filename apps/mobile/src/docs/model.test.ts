@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fuelReceiptsNote, loadDocActions, checkVehicleDocForm, vehicleDocFields, VEHICLE_DOC_CATEGORIES, attentionPill, expiryCounts, expiryPill, loadAttentionPill, loadDocumentGroups, loadFileCount, sortByUrgency, uploadedText, vehicleDocSub, type LoadPaperworkLike, myTruckPaperwork, sortTruckPaperwork, truckPaperworkSummary, vehicleDocIcon, type TruckPaperwork } from "./model";
+import { fileMenuOptions, trashConfirm, fuelReceiptsNote, loadDocActions, checkVehicleDocForm, vehicleDocFields, VEHICLE_DOC_CATEGORIES, attentionPill, expiryCounts, expiryPill, loadAttentionPill, loadDocumentGroups, loadFileCount, sortByUrgency, uploadedText, vehicleDocSub, type LoadPaperworkLike, myTruckPaperwork, sortTruckPaperwork, truckPaperworkSummary, vehicleDocIcon, type TruckPaperwork } from "./model";
 
 const now = new Date("2026-12-10T12:00:00Z");
 
@@ -164,5 +164,23 @@ describe("document buttons on the owner's load screen", () => {
     expect(loadDocActions(base, true).map((a) => a.key)).toEqual(["documents", "add_document"]);
     expect(fuelReceiptsNote(base)).toBeNull();
     expect(loadDocActions(null, true)).toEqual([]);
+  });
+});
+
+describe("safe removal", () => {
+  it("asks in plain words; the office restores for 30 days", () => {
+    expect(trashConfirm("office", "record")).toEqual({
+      title: "Move this record to trash?",
+      message: "Your team can restore the record for 30 days from Recently deleted on the RIO GPS website. After that it's erased for good.",
+      confirm: "Move to trash"
+    });
+    expect(trashConfirm("driver", "photo").title).toBe("Move this photo to trash?");
+    expect(trashConfirm("driver", "photo").message).toContain("your company's trash");
+  });
+  it("the menu shows View file only with a file, Move to trash only when allowed", () => {
+    expect(fileMenuOptions(true, true).map((o) => o.value)).toEqual(["view", "trash"]);
+    expect(fileMenuOptions(false, true).map((o) => o.value)).toEqual(["trash"]);
+    expect(fileMenuOptions(true, false).map((o) => o.value)).toEqual(["view"]);
+    expect(fileMenuOptions(false, false)).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { assertSameOrigin } from "@/lib/csrf";
 import { authenticateDriver } from "@/lib/driver-app";
 import { paperworkDocForDriver, receiptSession, removeOwnPaperworkDoc } from "@/lib/driver-receipts";
+import { deleteReasonOf } from "@/lib/document-trash";
 import { errorResponse } from "@/lib/errors";
 import { getReadyRedisPublisher } from "@/lib/redis";
 import { NO_STORE } from "../../../../_shared";
@@ -42,13 +43,13 @@ export async function GET(request: Request, { params }: Params) {
   }
 }
 
-/** DELETE (driver app): the driver takes back a document they sent, while the load is still open. */
+/** DELETE (driver app) {reason?}: the driver takes back a document they sent, while the load is still open. It goes to the office's 30-day trash. */
 export async function DELETE(request: Request, { params }: Params) {
   try {
     assertSameOrigin(request);
     const auth = await authenticateDriver(request);
     const { id, docId } = await params;
-    await removeOwnPaperworkDoc(auth, id, docId);
+    await removeOwnPaperworkDoc(auth, id, docId, new Date(), await deleteReasonOf(request));
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
   } catch (err) {
     return errorResponse(err, { route: "driver_app.paperwork_remove" });

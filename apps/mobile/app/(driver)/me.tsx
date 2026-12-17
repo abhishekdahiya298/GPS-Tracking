@@ -131,11 +131,20 @@ export default function DriverAccount() {
                         {
                           text: "Remove",
                           style: "destructive",
+                          // Asks again before removing: a tap on the menu alone never removes a document.
                           onPress: () =>
-                            void driver
-                              .removeDocument(d.id)
-                              .then(() => setDocs((x) => (x ?? []).filter((y) => y.id !== d.id)))
-                              .catch((err: unknown) => Alert.alert("Not removed", err instanceof Error ? err.message : "Try again."))
+                            Alert.alert(`Remove ${d.title}?`, "Every company you work with stops seeing it. You can add it again any time.", [
+                              { text: "Back", style: "cancel" },
+                              {
+                                text: "Remove",
+                                style: "destructive",
+                                onPress: () =>
+                                  void driver
+                                    .removeDocument(d.id)
+                                    .then(() => setDocs((x) => (x ?? []).filter((y) => y.id !== d.id)))
+                                    .catch((err: unknown) => Alert.alert("Not removed", err instanceof Error ? err.message : "Try again."))
+                              }
+                            ])
                         }
                       ])
                 }

@@ -59,6 +59,8 @@ export const LOAD_EVENT_LABEL: Record<string, string> = {
   cancelled: "Cancelled",
   updated: "Load details edited",
   paperwork_added: "Paperwork added",
+  paperwork_removed: "Paperwork moved to trash",
+  paperwork_restored: "Paperwork restored",
   paperwork_reminder: "Driver reminded about paperwork",
   packet_sent: "Load packet emailed",
   archived: "Load archived",

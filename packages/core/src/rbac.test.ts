@@ -70,6 +70,20 @@ describe("plan modules", () => {
   });
 });
 
+describe("documents.delete", () => {
+  it("only admins and fleet managers move documents to the trash or restore them", () => {
+    expect(roleHasPermission("ORG_ADMIN", "documents.delete")).toBe(true);
+    expect(roleHasPermission("FLEET_MANAGER", "documents.delete")).toBe(true);
+    expect(roleHasPermission("DISPATCHER", "documents.delete")).toBe(false);
+    expect(roleHasPermission("VIEWER", "documents.delete")).toBe(false);
+  });
+  it("belongs to no module: carriers and brokers both keep documents", () => {
+    expect(moduleOf("documents.delete")).toBeNull();
+    expect(contextHasPermission(ctx({ role: "FLEET_MANAGER", modules: ["loads"] }), "documents.delete")).toBe(true);
+    expect(contextHasPermission(ctx({ role: "FLEET_MANAGER", modules: ["gps"] }), "documents.delete")).toBe(true);
+  });
+});
+
 describe("miles.manage", () => {
   it("admins and fleet managers change miles; dispatchers and viewers only read them", () => {
     expect(roleHasPermission("ORG_ADMIN", "miles.manage")).toBe(true);

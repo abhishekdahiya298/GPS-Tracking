@@ -36,6 +36,10 @@ export const LOAD_EVENT_TYPES = [
   "cancelled",
   "updated",
   "paperwork_added",
+  /** A file moved to the 30-day trash (by the office, or taken back by the driver who sent it). */
+  "paperwork_removed",
+  /** A file brought back from the trash. */
+  "paperwork_restored",
   "paperwork_reminder",
   "packet_sent",
   "archived",

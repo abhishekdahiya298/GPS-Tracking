@@ -57,9 +57,22 @@ export const loadDocuments = pgTable(
     /** Company documents (stop "office", e.g. a rate confirmation): add this file to the load packet. */
     includeInPacket: boolean("include_in_packet").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    deletedAt: timestamp("deleted_at", { withTimezone: true })
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /**
+     * The 30-day trash (PR safe document delete): who moved it there (a team member, or the driver
+     * who sent it) and why. The file stays in the document store until the daily purge erases it and
+     * sets purged_at; until then the office can restore it.
+     */
+    deletedByUserId: uuid("deleted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    deletedByDriverId: uuid("deleted_by_driver_id").references(() => drivers.id, { onDelete: "set null" }),
+    deleteReason: text("delete_reason"),
+    purgedAt: timestamp("purged_at", { withTimezone: true })
   },
-  (t) => [index("load_documents_load_idx").on(t.loadId, t.createdAt), index("load_documents_driver_idx").on(t.driverId).where(sql`${t.driverId} is not null`)]
+  (t) => [
+    index("load_documents_load_idx").on(t.loadId, t.createdAt),
+    index("load_documents_driver_idx").on(t.driverId).where(sql`${t.driverId} is not null`),
+    index("load_documents_trash_idx").on(t.deletedAt).where(sql`${t.deletedAt} is not null and ${t.purgedAt} is null`)
+  ]
 );
 
 /**
@@ -86,7 +99,19 @@ export const driverDocuments = pgTable(
     expiresOn: text("expires_on"),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    deletedAt: timestamp("deleted_at", { withTimezone: true })
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /**
+     * The 30-day trash (PR safe document delete): who moved it there (a team member, or the driver
+     * who sent it) and why. The file stays in the document store until the daily purge erases it and
+     * sets purged_at; until then the office can restore it.
+     */
+    deletedByUserId: uuid("deleted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    deletedByDriverId: uuid("deleted_by_driver_id").references(() => drivers.id, { onDelete: "set null" }),
+    deleteReason: text("delete_reason"),
+    purgedAt: timestamp("purged_at", { withTimezone: true })
   },
-  (t) => [index("driver_documents_driver_idx").on(t.organizationId, t.driverId)]
+  (t) => [
+    index("driver_documents_driver_idx").on(t.organizationId, t.driverId),
+    index("driver_documents_trash_idx").on(t.deletedAt).where(sql`${t.deletedAt} is not null and ${t.purgedAt} is null`)
+  ]
 );

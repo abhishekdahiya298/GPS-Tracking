@@ -1,11 +1,10 @@
 "use client";
 import { documentExpiry, documentExpiryText, type DocumentExpiryState } from "@rio-gps/core/renewals";
-import { CalendarCheck, CalendarClock, CalendarX, Download, Eye, FileText, Trash2 } from "lucide-react";
+import type { DeleteReason } from "@rio-gps/core/document-trash";
+import { CalendarCheck, CalendarClock, CalendarX, FileText } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { FileMenu, TrashDialog, type TrashTarget } from "@/components/app/document-trash";
 import { useTime } from "@/components/app/time-context";
-import { IconButton } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 
 const EXPIRY_STYLE: Record<DocumentExpiryState, { className: string; icon: typeof CalendarCheck }> = {
@@ -28,29 +27,11 @@ export function ExpiryPill({ expiresOn, className }: { expiresOn: string; classN
   );
 }
 
-/** One icon action with a tooltip; its name is read out by screen readers. */
-function Action({ label, href, download, danger, disabled, onClick, children }: { label: string; href?: string; download?: boolean; danger?: boolean; disabled?: boolean; onClick?: () => void; children: ReactNode }) {
-  return (
-    <Tooltip content={label}>
-      {href ? (
-        <IconButton asChild label={label} size="icon-sm" variant="ghost">
-          <a href={href} {...(download ? {} : { target: "_blank", rel: "noreferrer" })}>
-            {children}
-          </a>
-        </IconButton>
-      ) : (
-        <IconButton label={label} size="icon-sm" variant="ghost" className={cn(danger && "text-danger hover:bg-danger-soft")} disabled={disabled} onClick={onClick}>
-          {children}
-        </IconButton>
-      )}
-    </Tooltip>
-  );
-}
-
 /**
- * One kept document (vehicle paperwork, driver documents, company documents on a load): a file
- * icon or photo, its name, "type · details", the expiry pill, and the same three actions
- * everywhere: View, Download, Remove (asks first).
+ * One kept document (vehicle paperwork, driver documents, company documents on a load, service
+ * records): a file icon or photo, its name, "type · details", the expiry pill, and a "⋯" menu with
+ * View, Download and Move to trash. Moving asks first (preview, who, when, reason) and goes to the
+ * 30-day trash: there is no one-click delete.
  */
 export function DocumentRow({
   title,
@@ -61,8 +42,7 @@ export function DocumentRow({
   thumbnail,
   extra,
   onRemove,
-  removeDescription = "The file is deleted from RIO GPS. Download it first if you still need it.",
-  busy
+  trash
 }: {
   title: string;
   /** "Registration · PDF · 312 KB": plain words under the title. */
@@ -74,12 +54,12 @@ export function DocumentRow({
   downloadHref?: string;
   /** Image URL for photos; PDFs show a file icon. */
   thumbnail?: string | null;
-  /** Controls between the text and the actions (e.g. "In packet" switch). */
+  /** Controls between the text and the menu (e.g. "In packet" switch). */
   extra?: ReactNode;
-  /** Omit when the person can't remove files. Rejects to keep the confirmation open. */
-  onRemove?: () => Promise<unknown>;
-  removeDescription?: ReactNode;
-  busy?: boolean;
+  /** Omit when the person can't move files to the trash (documents.delete). Rejects to keep the dialog open. */
+  onRemove?: (reason: DeleteReason | null) => Promise<unknown>;
+  /** What the confirmation shows about the file. */
+  trash?: Omit<TrashTarget, "label" | "previewHref">;
 }) {
   const [confirming, setConfirming] = useState(false);
   return (
@@ -99,9 +79,15 @@ export function DocumentRow({
         </span>
       )}
       <div className="grid min-w-0 flex-1 basis-32 gap-0.5">
-        <b className="truncate text-sm font-semibold" title={title}>
-          {title}
-        </b>
+        {viewHref ? (
+          <a href={viewHref} target="_blank" rel="noreferrer" className="truncate text-sm font-semibold text-foreground no-underline hover:underline" title={`View ${title}`}>
+            {title}
+          </a>
+        ) : (
+          <b className="truncate text-sm font-semibold" title={title}>
+            {title}
+          </b>
+        )}
         {(meta || expiresOn) && (
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             {meta && <span className="min-w-0 truncate">{meta}</span>}
@@ -110,25 +96,15 @@ export function DocumentRow({
         )}
       </div>
       {extra}
-      <span className="ml-auto flex shrink-0 items-center gap-0.5">
-        {viewHref && (
-          <Action label={`View ${title}`} href={viewHref}>
-            <Eye aria-hidden="true" />
-          </Action>
-        )}
-        {downloadHref && (
-          <Action label={`Download ${title}`} href={downloadHref} download>
-            <Download aria-hidden="true" />
-          </Action>
-        )}
-        {onRemove && (
-          <Action label={`Remove ${title}`} danger disabled={busy} onClick={() => setConfirming(true)}>
-            <Trash2 aria-hidden="true" />
-          </Action>
-        )}
+      <span className="ml-auto flex shrink-0 items-center">
+        <FileMenu title={title} viewHref={viewHref} downloadHref={downloadHref} onTrash={onRemove ? () => setConfirming(true) : undefined} />
       </span>
-      {onRemove && confirming && (
-        <ConfirmDialog open title={`Remove ${title}?`} description={removeDescription} confirmLabel="Remove" destructive onOpenChange={setConfirming} onConfirm={onRemove} />
+      {onRemove && (
+        <TrashDialog
+          target={confirming ? { label: title, contentType: trash?.contentType ?? null, previewHref: thumbnail ?? null, by: trash?.by, at: trash?.at, thing: trash?.thing } : null}
+          onOpenChange={setConfirming}
+          onConfirm={onRemove}
+        />
       )}
     </li>
   );

@@ -1,9 +1,10 @@
-import { contextHasPermission } from "@rio-gps/core";
+import { contextHasPermission, PERMISSIONS } from "@rio-gps/core";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app/app-shell";
 import { buildNav } from "@/components/app/nav-config";
 import { PlatformFrame } from "@/components/app/platform-frame";
+import { PermissionsProvider } from "@/components/app/permissions-context";
 import { PlanProvider } from "@/components/app/plan/plan-ui";
 import { listMyOrganizations } from "@/lib/my-organizations";
 import { orgMapAccess } from "@/lib/org-map-settings";
@@ -62,7 +63,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       {org.ownMapIcons && <span hidden data-org-map-icons={`${org.mapPrefs.iconStyle}-${org.mapPrefs.iconColor}`} />}
       {/* Google package: the maps offer Google styles (lib/map-style.ts). */}
       {maps.google && <span hidden data-org-map-google="1" />}
-      {children}
+      <PermissionsProvider permissions={PERMISSIONS.filter((p) => contextHasPermission(ctx, p))}>{children}</PermissionsProvider>
     </AppShell>
     </PlanProvider>
   );

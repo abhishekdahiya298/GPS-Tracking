@@ -53,6 +53,7 @@
     "./dates": "./src/dates.ts",
     "./place-text": "./src/place-text.ts",
     "./sort": "./src/sort.ts",
-    "./csv": "./src/csv.ts"
+    "./csv": "./src/csv.ts",
+    "./document-trash": "./src/document-trash.ts"
   }
 }

@@ -13,6 +13,7 @@ import { logger } from "./lib/logger";
 import { startMaintenanceScheduler } from "./lib/maintenance";
 import { startReportScheduler } from "./lib/report-schedules";
 import { startPaperworkScheduler } from "./lib/paperwork";
+import { startDocumentPurgeScheduler } from "./lib/document-trash";
 import { startTrackerWatch } from "./lib/tracker-watch";
 
 export function startNode() {
@@ -28,6 +29,7 @@ export function startNode() {
       startHologramSyncScheduler();
       startUsageScheduler();
       startPaperworkScheduler();
+      startDocumentPurgeScheduler();
       startPlacesScheduler();
       startMapUsageScheduler();
       startTruckRouteScheduler();

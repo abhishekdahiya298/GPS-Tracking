@@ -2,7 +2,10 @@
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { packetDocuments, PACKET_PART_META, type PacketPart } from "@rio-gps/core/packet";
-import { Bell, Camera, Check, Download, Eye, FileText, Mail, Send, Trash2, TriangleAlert, Upload } from "lucide-react";
+import { Bell, Camera, Check, Download, Eye, FileText, Mail, Send, TriangleAlert, Upload } from "lucide-react";
+import type { DeleteReason } from "@rio-gps/core/document-trash";
+import { FileMenu, RecentlyDeleted, TrashDialog, undoToast, useTrash } from "@/components/app/document-trash";
+import { useCan } from "@/components/app/permissions-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RelativeTime } from "@/components/app/local-time";
 import { useTime } from "@/components/app/time-context";
@@ -27,7 +30,8 @@ export function PaperworkPanel({
   canWrite,
   reference,
   compact = false,
-  dialog = false
+  dialog = false,
+  onTimelineChange
 }: {
   loadId: string;
   canWrite: boolean;
@@ -36,6 +40,8 @@ export function PaperworkPanel({
   compact?: boolean;
   /** Inside the Paperwork dialog: two columns, pickup and delivery side by side, smaller tiles, so the whole dialog and "Send now" fit 1366×768 without scrolling (U-1). */
   dialog?: boolean;
+  /** A file went to the trash or came back: the load page reloads its timeline. */
+  onTimelineChange?: () => void;
 }) {
   const [pw, setPw] = useState<LoadPaperworkDto | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,16 +85,22 @@ export function PaperworkPanel({
       setBusy(null);
     }
   }
-  async function remove(d: LoadDocumentDto) {
-    setBusy(`rm:${d.id}`);
-    try {
-      setPw(await api<LoadPaperworkDto>(`/api/loads/${loadId}/documents/${d.id}`, { method: "DELETE" }));
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(null);
-    }
+  // Moving to the trash (documents.delete: admins and fleet managers) asks first; Undo restores.
+  const canDelete = useCan("documents.delete") && canWrite;
+  const trash = useTrash(canDelete ? `/api/loads/${loadId}/documents/trash` : null);
+  const [trashing, setTrashing] = useState<{ doc: LoadDocumentDto; label: string } | null>(null);
+  const restore = useCallback(async (id: string) => {
+    setPw(await api<LoadPaperworkDto>(`/api/loads/${loadId}/documents/${id}/restore`, { method: "POST" }));
+    trash.reload();
+    onTimelineChange?.();
+  }, [loadId, trash, onTimelineChange]);
+  async function moveToTrash(d: LoadDocumentDto, label: string, reason: DeleteReason | null) {
+    setPw(await api<LoadPaperworkDto>(`/api/loads/${loadId}/documents/${d.id}`, { method: "DELETE", json: reason ? { reason } : {} }));
+    trash.reload();
+    onTimelineChange?.();
+    undoToast(label, () => restore(d.id));
   }
+  const sentBy = (d: LoadDocumentDto) => (d.by === "driver" ? `Sent by ${d.byName ?? "the driver"}` : `Added by ${d.byName ?? "your team"}`);
   // Every file on the load that can go in a packet, with its stop, for the choice below.
   const labelOf = (d: LoadDocumentDto) => d.label ?? pw?.items.find((i) => i.key === d.itemKey)?.label ?? "Other document";
   const allDocs = pw ? [...(pw.office ?? []), ...pw.items.flatMap((i) => i.docs), ...pw.other] : [];
@@ -195,8 +207,7 @@ export function PaperworkPanel({
               {pw.fuelReceipts.map((d, i) => (
                 <div key={d.id} className="flex flex-wrap items-center gap-3 text-sm">
                   <a className="flex-1 text-primary underline" href={docUrl(d)} target="_blank" rel="noreferrer">Receipt {i + 1} · {t.dateTime(d.at)}</a>
-                  <a href={docUrl(d, true)} aria-label={`Download receipt ${i + 1}`}><Download className="size-4" /></a>
-                  {canWrite && <button type="button" aria-label={`Remove receipt ${i + 1}`} onClick={() => void remove(d)}><Trash2 className="size-4 text-danger" /></button>}
+                  <FileMenu title={`Receipt ${i + 1}`} viewHref={docUrl(d)} downloadHref={docUrl(d, true)} onTrash={canDelete ? () => setTrashing({ doc: d, label: "Fuel receipt" }) : undefined} />
                 </div>
               ))}
             </section>
@@ -231,11 +242,15 @@ export function PaperworkPanel({
                                     </span>
                                   )}
                                 </a>
-                                {canWrite && (
-                                  <button type="button" onClick={() => void remove(d)} aria-label={`Remove this ${i.label}`} className="absolute right-1 top-1 hidden size-7 cursor-pointer place-items-center rounded-md border-0 bg-background/90 text-danger shadow-card group-hover:grid">
-                                    <Trash2 className="size-3.5" aria-hidden="true" />
-                                  </button>
-                                )}
+                                <span className="absolute right-1 top-1">
+                                  <FileMenu
+                                    title={i.label}
+                                    viewHref={docUrl(d)}
+                                    downloadHref={docUrl(d, true)}
+                                    onTrash={canDelete ? () => setTrashing({ doc: d, label: i.label }) : undefined}
+                                    triggerClassName="size-7 bg-background/90 shadow-card hover:bg-background"
+                                  />
+                                </span>
                                 <span className="flex items-center gap-1 px-2 py-1 text-2xs text-success">
                                   <Check className="size-3" aria-hidden="true" />
                                   {d.method === "scan" ? "Scanned" : d.method === "camera" ? <Camera className="size-3" aria-hidden="true" /> : null} {t.time(d.at)}
@@ -263,7 +278,20 @@ export function PaperworkPanel({
               ))}
             </div>
           )}
-          {pw?.office && <CompanyDocuments loadId={loadId} docs={pw.office} canWrite={canWrite} onChange={setPw} />}
+          {pw?.office && <CompanyDocuments loadId={loadId} docs={pw.office} canWrite={canWrite} onChange={setPw} onTrashChange={trash.reload} />}
+          {canDelete && (
+            <RecentlyDeleted
+              items={trash.items}
+              previewHref={(item) => `/api/loads/${loadId}/documents/${item.id}?trash=1`}
+              onRestore={(item) => restore(item.id)}
+              note="Removed files stay here for 30 days. Restore puts them back on the load and in the packet."
+            />
+          )}
+          <TrashDialog
+            target={trashing && { label: trashing.label, contentType: trashing.doc.contentType, previewHref: docUrl(trashing.doc), by: sentBy(trashing.doc), at: trashing.doc.at }}
+            onOpenChange={(o) => !o && setTrashing(null)}
+            onConfirm={(reason) => moveToTrash(trashing!.doc, trashing!.label, reason)}
+          />
           {pw && pw.missing > 0 && (
             <p className="m-0 flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
               <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />

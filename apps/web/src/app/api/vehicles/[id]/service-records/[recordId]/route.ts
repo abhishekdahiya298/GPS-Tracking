@@ -1,6 +1,7 @@
 import { requirePermission, requireTenantContext } from "@/lib/authz";
 import { assertSameOrigin } from "@/lib/csrf";
 import { documentReadContext, issueDocumentTicket, requireTenantContextWithSession } from "@/lib/document-tickets";
+import { deleteReasonOf, wantsTrash } from "@/lib/document-trash";
 import { errorResponse } from "@/lib/errors";
 import { requireCarrierVehicle } from "@/lib/vehicle-documents";
 import { removeServiceRecord, serviceRecordFile } from "@/lib/vehicle-service";
@@ -13,8 +14,10 @@ export async function GET(request: Request, { params }: Params) {
     const { id, recordId } = await params;
     const ctx = await documentReadContext(request, "vehicle-service", id, recordId);
     requirePermission(ctx, "vehicles.read");
+    const trash = wantsTrash(request);
+    if (trash) requirePermission(ctx, "documents.delete");
     await requireCarrierVehicle(ctx.organizationId, id);
-    return await serviceRecordFile(ctx.organizationId, id, recordId, new URL(request.url).searchParams.get("download") === "1");
+    return await serviceRecordFile(ctx.organizationId, id, recordId, new URL(request.url).searchParams.get("download") === "1", trash);
   } catch (error) {
     return errorResponse(error, { route: "vehicle_service.read" });
   }
@@ -34,15 +37,15 @@ export async function POST(request: Request, { params }: Params) {
   }
 }
 
-/** The company removes any record (its own or a driver's). */
+/** DELETE {reason?}: the company moves any record (its own or a driver's) to the 30-day trash (admins and fleet managers). */
 export async function DELETE(request: Request, { params }: Params) {
   try {
     assertSameOrigin(request);
     const ctx = await requireTenantContext(request);
-    requirePermission(ctx, "vehicles.update");
+    requirePermission(ctx, "documents.delete");
     const { id, recordId } = await params;
     await requireCarrierVehicle(ctx.organizationId, id);
-    await removeServiceRecord(ctx.organizationId, id, recordId);
+    await removeServiceRecord(ctx.organizationId, id, recordId, { userId: ctx.userId }, await deleteReasonOf(request));
     return Response.json({ ok: true });
   } catch (error) {
     return errorResponse(error, { route: "vehicle_service.remove" });

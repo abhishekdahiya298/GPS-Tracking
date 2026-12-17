@@ -1,7 +1,8 @@
 /**
  * "Service & repairs" on a vehicle (N6 owner app, N7 driver app): each job with its date, shop,
- * cost and who added it, the total, the invoice or receipt to open, and a way to add one. The
- * company removes any record; a driver only their own, for a day.
+ * cost and who added it, the total, the invoice or receipt to open, and a way to add one. Admins
+ * and fleet managers (documents.delete) move any record to the 30-day trash from its "⋯" menu; a
+ * driver only their own, for a day. Always asked first.
  */
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
@@ -9,8 +10,10 @@ import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
 import { VEHICLE_RECEIPTS_TITLE } from "@rio-gps/core/vehicle-service";
 import { ApiError } from "../api";
 import { Card, SectionLabel } from "../components/kit";
+import { OptionSheet } from "../components/OptionSheet";
 import { Button } from "../components/ui";
 import { colors, radius, space, themed, type } from "../theme";
+import { fileMenuOptions, trashConfirm } from "./model";
 import { serviceApi, type ServiceSide } from "./serviceApi";
 import { costLabel, serviceSub, totalsLabel, type ServiceList, type ServiceRecord } from "./serviceModel";
 
@@ -18,6 +21,7 @@ export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, r
   const [data, setData] = useState<ServiceList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [menu, setMenu] = useState<ServiceRecord | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -42,11 +46,13 @@ export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, r
       setBusy(null);
     }
   }
+  /** Moving to the trash asks first; the office restores it for 30 days (never erased at once). */
   function remove(r: ServiceRecord) {
-    Alert.alert(`Remove "${r.title}"?`, r.hasFile ? "The record and its file are removed. This can't be undone." : "This can't be undone.", [
-      { text: "Back", style: "cancel" },
+    const ask = trashConfirm(side === "driver" ? "driver" : "office", "record");
+    Alert.alert(ask.title, ask.message, [
+      { text: "Cancel", style: "cancel" },
       {
-        text: "Remove",
+        text: ask.confirm,
         style: "destructive",
         onPress: async () => {
           setBusy(r.id);
@@ -54,7 +60,7 @@ export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, r
             await serviceApi.remove(side, vehicleId, r.id);
             await load();
           } catch (e) {
-            Alert.alert("Couldn't remove it", e instanceof ApiError ? e.message : "Try again.");
+            Alert.alert("Couldn't move it to trash", e instanceof ApiError ? e.message : "Try again.");
           } finally {
             setBusy(null);
           }
@@ -103,9 +109,8 @@ export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, r
                       <Text style={type.small}>No file</Text>
                     )}
                     {removable ? (
-                      <Pressable onPress={() => remove(r)} disabled={!!busy} style={styles.action} accessibilityRole="button" accessibilityLabel={`Remove ${r.title}`}>
-                        <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                        <Text style={[styles.actionText, { color: colors.danger }]}>Remove</Text>
+                      <Pressable onPress={() => setMenu(r)} disabled={!!busy} style={[styles.action, styles.more]} hitSlop={6} accessibilityRole="button" accessibilityLabel={`More for ${r.title}`}>
+                        <Ionicons name="ellipsis-horizontal" size={20} color={colors.mutedForeground} />
                       </Pressable>
                     ) : null}
                   </View>
@@ -117,6 +122,18 @@ export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, r
       ) : null}
       {canAdd ? <Button variant="outline" title="Add a receipt, invoice or repair" icon="add" onPress={onAdd} /> : null}
       {side === "driver" ? <Text style={type.caption}>You can remove a record you added for one day. After that it is part of your company&apos;s history.</Text> : null}
+      <OptionSheet
+        visible={!!menu}
+        title={menu?.title ?? ""}
+        options={fileMenuOptions(!!menu?.hasFile, true)}
+        onPick={(v) => {
+          const r = menu;
+          if (!r) return;
+          // Let the sheet close before the alert opens (two modals at once fail on iOS).
+          setTimeout(() => (v === "view" ? void open(r) : remove(r)), 350);
+        }}
+        onClose={() => setMenu(null)}
+      />
     </View>
   );
 }
@@ -134,5 +151,6 @@ const styles = themed(() => ({
   noCost: { fontWeight: "500", color: colors.mutedForeground, fontSize: 13 },
   actions: { flexDirection: "row", alignItems: "center", gap: space.lg, marginTop: space.xs },
   action: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
+  more: { marginLeft: "auto", minWidth: 44, justifyContent: "center" },
   actionText: { fontSize: 14, fontWeight: "700", color: colors.primary }
 }));

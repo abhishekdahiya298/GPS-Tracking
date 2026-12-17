@@ -1,6 +1,7 @@
 import type { TenantContext } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
-import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { purgeCutoff, type DeleteReason } from "@rio-gps/core/document-trash";
 import { loadDriverPhones } from "@rio-gps/core/loads";
 import { stopDocTime } from "@rio-gps/core/stop-time";
 import { dateFormatter } from "@rio-gps/core/timezones";
@@ -9,7 +10,8 @@ import { inPacketByDefault, packetDocuments, packetShowsStop, PACKET_PART_META, 
 import { z } from "zod";
 import { carrierIds, FUEL_RECEIPT } from "./fuel-receipts";
 import { writeAudit } from "./audit";
-import { deleteDocument, getDocument, MAX_DOCUMENT_BYTES, putDocument, sniffType } from "./document-store";
+import { getDocument, MAX_DOCUMENT_BYTES, putDocument, sniffType } from "./document-store";
+import { trashRow, type TrashItemDto } from "./document-trash";
 import { notifyDriverPhone } from "./driver-loads";
 import { isEmailEnabled, loadPacketEmail, sendEmail } from "./email";
 import { getServerEnv } from "./env";
@@ -356,17 +358,83 @@ export async function addLoadDocument(input: NewDocument): Promise<LoadDocumentD
   return publicDoc((await documentsOf(input.organizationId, [input.loadId])).find((d) => d.id === row!.id)!);
 }
 
-export async function removeLoadDocument(ctx: TenantContext, loadId: string, documentId: string, meta: { ipAddress: string | null; userAgent: string | null }): Promise<void> {
-  await loadFor(ctx.organizationId, loadId);
+/** What a load document is called: its paperwork item, company document type, or fuel receipt. */
+function loadDocLabel(doc: { stop: string; itemKey: string }, items: PaperworkItem[]): string {
+  if (doc.stop === "fuel") return "Fuel receipt";
+  if (doc.stop === OFFICE_STOP) return OFFICE_LABEL[doc.itemKey] ?? "Company document";
+  return items.find((i) => i.key === doc.itemKey)?.label ?? "Other document";
+}
+
+/**
+ * Moves a load document to the 30-day trash (documents.delete). The file is kept so the office can
+ * restore it; the daily purge erases it after 30 days. Shipment paperwork gets a timeline line.
+ */
+export async function removeLoadDocument(ctx: TenantContext, loadId: string, documentId: string, meta: { ipAddress: string | null; userAgent: string | null }, reason: DeleteReason | null = null, now = new Date()): Promise<void> {
+  const load = await loadFor(ctx.organizationId, loadId);
+  if (!z.string().uuid().safeParse(documentId).success) throw new NotFoundError("Document not found");
   const carrier = (await carrierIds([ctx.organizationId])).has(ctx.organizationId);
+  const d = schema.loadDocuments;
   const [row] = await getDb()
-    .update(schema.loadDocuments)
-    .set({ deletedAt: new Date() })
-    .where(and(eq(schema.loadDocuments.id, documentId), eq(schema.loadDocuments.loadId, loadId), eq(schema.loadDocuments.organizationId, ctx.organizationId), carrier ? undefined : ne(schema.loadDocuments.stop, "fuel"), isNull(schema.loadDocuments.deletedAt)))
-    .returning({ key: schema.loadDocuments.fileKey });
+    .update(d)
+    .set({ deletedAt: now, deletedByUserId: ctx.userId, deletedByDriverId: null, deleteReason: reason })
+    .where(and(eq(d.id, documentId), eq(d.loadId, loadId), eq(d.organizationId, ctx.organizationId), carrier ? undefined : ne(d.stop, "fuel"), isNull(d.deletedAt)))
+    .returning({ stop: d.stop, itemKey: d.itemKey });
   if (!row) throw new NotFoundError("Document not found");
-  await deleteDocument(row.key).catch(() => undefined);
-  await writeAudit({ action: "paperwork.document_removed", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: loadId, metadata: { documentId }, ...meta });
+  const label = loadDocLabel(row, itemsForLoad((await getPaperworkSettings(ctx.organizationId)).items, load.paperwork));
+  if (!NOT_SHIPMENT.includes(row.stop)) {
+    await getDb().insert(schema.loadEvents).values({ organizationId: ctx.organizationId, loadId, type: "paperwork_removed", actorUserId: ctx.userId, at: now, detail: { item: row.itemKey, label, by: "team", documentId, ...(reason ? { reason } : {}) } });
+  }
+  await writeAudit({ action: "paperwork.document_removed", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: loadId, metadata: { documentId, item: row.itemKey, reason, trash: true }, ...meta });
+}
+
+/** Load documents in the trash (deleted in the last 30 days, file still kept), newest first. */
+export async function loadTrash(ctx: TenantContext, loadId: string, now = new Date()): Promise<TrashItemDto[]> {
+  const load = await loadFor(ctx.organizationId, loadId);
+  const carrier = (await carrierIds([ctx.organizationId])).has(ctx.organizationId);
+  const items = itemsForLoad((await getPaperworkSettings(ctx.organizationId)).items, load.paperwork);
+  const d = schema.loadDocuments;
+  const rows = await getDb()
+    .select({ doc: d, userName: schema.users.name, driverName: schema.drivers.name })
+    .from(d)
+    .leftJoin(schema.users, eq(schema.users.id, d.deletedByUserId))
+    .leftJoin(schema.drivers, eq(schema.drivers.id, d.deletedByDriverId))
+    .where(and(eq(d.organizationId, ctx.organizationId), eq(d.loadId, loadId), gt(d.deletedAt, purgeCutoff(now)), isNull(d.purgedAt), carrier ? undefined : ne(d.stop, "fuel")))
+    .orderBy(desc(d.deletedAt))
+    .limit(100);
+  return rows.map(({ doc, userName, driverName }) =>
+    trashRow({ id: doc.id, label: loadDocLabel(doc, items), contentType: doc.contentType, fileName: doc.fileName, deletedAt: doc.deletedAt, by: userName ?? driverName ?? null, reason: doc.deleteReason }, now)
+  );
+}
+
+/** Brings a load document back from the trash (documents.delete). Gone for good after 30 days. */
+export async function restoreLoadDocument(ctx: TenantContext, loadId: string, documentId: string, meta: { ipAddress: string | null; userAgent: string | null }, now = new Date()): Promise<void> {
+  const load = await loadFor(ctx.organizationId, loadId);
+  if (!z.string().uuid().safeParse(documentId).success) throw new NotFoundError("Document not found");
+  const carrier = (await carrierIds([ctx.organizationId])).has(ctx.organizationId);
+  const d = schema.loadDocuments;
+  const [row] = await getDb()
+    .update(d)
+    .set({ deletedAt: null, deletedByUserId: null, deletedByDriverId: null, deleteReason: null })
+    .where(and(eq(d.id, documentId), eq(d.loadId, loadId), eq(d.organizationId, ctx.organizationId), carrier ? undefined : ne(d.stop, "fuel"), gt(d.deletedAt, purgeCutoff(now)), isNull(d.purgedAt)))
+    .returning({ stop: d.stop, itemKey: d.itemKey });
+  if (!row) throw new NotFoundError("This file is no longer in the trash");
+  if (!NOT_SHIPMENT.includes(row.stop)) {
+    const label = loadDocLabel(row, itemsForLoad((await getPaperworkSettings(ctx.organizationId)).items, load.paperwork));
+    await getDb().insert(schema.loadEvents).values({ organizationId: ctx.organizationId, loadId, type: "paperwork_restored", actorUserId: ctx.userId, at: now, detail: { item: row.itemKey, label, by: "team", documentId } });
+  }
+  await writeAudit({ action: "paperwork.document_restored", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: loadId, metadata: { documentId, item: row.itemKey }, ...meta });
+}
+
+/** A file in the trash, for the Recently deleted preview (documents.delete). */
+export async function trashedDocumentFile(organizationId: string, loadId: string, documentId: string, now = new Date()): Promise<{ data: Buffer; contentType: string; fileName: string }> {
+  if (!z.string().uuid().safeParse(documentId).success) throw new NotFoundError("Document not found");
+  const d = schema.loadDocuments;
+  const [row] = await getDb()
+    .select()
+    .from(d)
+    .where(and(eq(d.id, documentId), eq(d.loadId, loadId), eq(d.organizationId, organizationId), gt(d.deletedAt, purgeCutoff(now)), isNull(d.purgedAt)));
+  if (!row || (row.stop === "fuel" && !(await carrierIds([organizationId])).has(organizationId))) throw new NotFoundError("Document not found");
+  return { data: await getDocument(row.fileKey), contentType: row.contentType, fileName: row.fileName ?? "document" };
 }
 
 /** Company documents: put this file in the load packet, or keep it out. */

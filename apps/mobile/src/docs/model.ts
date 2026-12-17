@@ -2,6 +2,7 @@
  * Documents in the owner app (O4B driver documents, M9B vehicle documents, F4 load documents).
  * Pure: words, pills and grouping only. The screens and the API calls live next to this file.
  */
+import { TRASH_DAYS, trashTitle, type TrashThing } from "@rio-gps/core/document-trash";
 import { expiryLabel } from "../driver/model";
 import type { Tone } from "../loads/model";
 
@@ -312,4 +313,29 @@ export function loadDocActions(pw: LoadPaperworkLike | null | undefined, canWrit
 export function fuelReceiptsNote(pw: LoadPaperworkLike): string | null {
   if (!pw.fuelReceipts || pw.fuelReceipts.length > 0) return null;
   return "None yet. The driver adds them in the RIO GPS app with Add fuel receipt. They stay out of the shipment packet.";
+}
+
+/**
+ * Safe removal (all apps): a file goes to the company's 30-day trash, never erased at once. The
+ * confirmation shown before "Move to trash", in the same words as the website.
+ * `who`: "office" (owner app; restore from Recently deleted on the website) or "driver".
+ */
+export function trashConfirm(who: "office" | "driver", thing: TrashThing): { title: string; message: string; confirm: string } {
+  const it = thing === "record" ? "the record" : "it";
+  return {
+    title: trashTitle(thing),
+    message:
+      who === "driver"
+        ? `It goes to your company's trash, and they can restore ${it} for ${TRASH_DAYS} days. You can send a new one.`
+        : `Your team can restore ${it} for ${TRASH_DAYS} days from Recently deleted on the RIO GPS website. After that it's erased for good.`,
+    confirm: "Move to trash"
+  };
+}
+
+/** The "⋯" menu on a kept file or record: View file when there is one, Move to trash when allowed. */
+export function fileMenuOptions(hasFile: boolean, canTrash: boolean): { value: "view" | "trash"; label: string; icon: "document-text-outline" | "trash-outline"; danger?: boolean }[] {
+  return [
+    ...(hasFile ? [{ value: "view" as const, label: "View file", icon: "document-text-outline" as const }] : []),
+    ...(canTrash ? [{ value: "trash" as const, label: "Move to trash", icon: "trash-outline" as const, danger: true }] : [])
+  ];
 }
