@@ -31,6 +31,8 @@ export const PERMISSIONS = [
   "maintenance.write",
   "loads.read",
   "loads.write",
+  /** Change or remove a driver's miles and close miles periods (admins and fleet managers). */
+  "miles.manage",
   "invoices.read",
   "invoices.write",
   "users.read",
@@ -69,6 +71,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<OrgRole, ReadonlySet<Permission>>
     "reports.manage",
     "maintenance.write",
     "loads.write",
+    "miles.manage",
     "invoices.write",
     "users.read"
   ]),
@@ -108,7 +111,7 @@ export const MODULE_PERMISSIONS: Readonly<Record<Module, readonly Permission[]>>
     "maintenance.read",
     "maintenance.write"
   ],
-  loads: ["loads.read", "loads.write"]
+  loads: ["loads.read", "loads.write", "miles.manage"]
 };
 
 const PERMISSION_MODULE = new Map<Permission, Module>(MODULES.flatMap((m) => MODULE_PERMISSIONS[m].map((p) => [p, m] as const)));

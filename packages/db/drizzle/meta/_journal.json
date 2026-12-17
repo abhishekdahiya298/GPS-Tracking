@@ -428,6 +428,13 @@
       "when": 1797418274167,
       "tag": "0060_company_invoices_and_logo",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797510272469,
+      "tag": "0061_driver_mile_changes",
+      "breakpoints": true
     }
   ]
 }

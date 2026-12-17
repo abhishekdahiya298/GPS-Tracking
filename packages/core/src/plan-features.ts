@@ -116,7 +116,7 @@ export const FEATURE_PERMISSIONS: Readonly<Partial<Record<Feature, readonly Perm
   gps_trackers: ["devices.read", "devices.assign", "devices.unassign", "devices.manage"],
   vehicles: ["vehicles.create", "vehicles.update", "vehicles.delete"],
   maintenance: ["maintenance.read", "maintenance.write"],
-  loads: ["loads.read", "loads.write"],
+  loads: ["loads.read", "loads.write", "miles.manage"],
   invoicing: ["invoices.read", "invoices.write"],
   alerts: ["alerts.read", "alerts.write"],
   zones: ["geofences.read", "geofences.write"],

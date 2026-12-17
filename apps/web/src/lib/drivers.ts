@@ -7,7 +7,7 @@ import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { writeAudit } from "./audit";
 import { appState, type DriverAppState } from "./driver-app";
-import { NotFoundError } from "./errors";
+import { ConflictError, NotFoundError } from "./errors";
 import { getPlatformSettings } from "./platform-settings";
 import { likePattern, PAGE_SIZES } from "./fleet-list";
 import { summarizeLoads, type LoadSummaryDto } from "./loads";
@@ -513,6 +513,11 @@ export async function updateDriver(ctx: TenantContext, id: string, patch: Partia
 }
 
 export async function deleteDriver(ctx: TenantContext, id: string, meta: Meta) {
+  // Their miles record (office changes, closed periods) is a pay record: keep it, archive instead.
+  const [kept] = await getDb().execute<{ n: number }>(sql`
+    select (select count(*) from driver_mile_adjustments where organization_id = ${ctx.organizationId} and driver_id = ${id})
+         + (select count(*) from driver_mile_periods where organization_id = ${ctx.organizationId} and driver_id = ${id}) as n`);
+  if (Number(kept?.n ?? 0) > 0) throw new ConflictError("This driver has a miles record (changes or closed periods). Archive the driver instead, so the record is kept.");
   await releaseDriverFromCompany(ctx.organizationId, id);
   const [d] = await getDb()
     .delete(schema.drivers)

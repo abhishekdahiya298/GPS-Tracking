@@ -1,7 +1,7 @@
-import { driverMiles, milesValue, sortNatural, type DriverMiles, type LoadStatus, type MilesLoad } from "@rio-gps/core";
+import { applyMileChanges, driverMiles, milesValue, sortNatural, type ChangedMiles, type LoadStatus, type MileChange, type MilesLoad, type MilesPeriod } from "@rio-gps/core";
 import { csvFile, csvTime } from "@rio-gps/core/csv";
 import { getDb, schema } from "@rio-gps/db";
-import { eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
 /**
@@ -22,11 +22,15 @@ export const DriverMilesQuery = z.object({
   format: z.enum(["json", "csv"]).default("json")
 });
 
-export interface DriverMilesRow extends DriverMiles {
+export interface DriverMilesRow extends ChangedMiles {
   driverId: string;
   name: string;
   status: "active" | "inactive";
   vehicleName: string | null;
+  /** Legs the office changed or removed (in force now). */
+  changed: number;
+  /** Some legs are in a closed period. */
+  closed: boolean;
 }
 
 export interface DriverMilesReport {
@@ -81,11 +85,14 @@ export async function driverMilesReport(organizationId: string, range: { from: s
     routeDistanceM: l.route_distance_m === null ? null : Number(l.route_distance_m),
     startAt: new Date(l.start_at).toISOString()
   });
+  const ids = drivers.map((d) => d.id);
+  const [changes, periods] = await Promise.all([mileChangesOf(organizationId, ids), milePeriodsOf(organizationId, ids)]);
   const rows: DriverMilesRow[] = drivers.map((d) => {
     const mine = loads.filter(
       (l) => (d.phone && (l.driver_phone === d.phone || l.co_driver_phone === d.phone)) || (d.vehicle_id && l.tracking_mode === "vehicle" && l.vehicle_id === d.vehicle_id && !l.driver_phone)
     );
-    return { driverId: d.id, name: d.name, status: d.status, vehicleName: d.vehicle_name, ...driverMiles(mine.map(toMiles), range) };
+    const m = applyMileChanges(driverMiles(mine.map(toMiles), range), changes.get(d.id) ?? [], (periods.get(d.id) ?? []).map((p) => p.period));
+    return { driverId: d.id, name: d.name, status: d.status, vehicleName: d.vehicle_name, ...m, changed: m.legs.filter((l) => l.change).length, closed: m.legs.some((l) => l.locked) };
   });
   // Drivers with miles first (most first), then the rest A–Z; archived drivers only when they have miles.
   const shown = rows.filter((r) => r.status === "active" || r.loads > 0);
@@ -101,6 +108,55 @@ export async function driverMilesReport(organizationId: string, range: { from: s
     drivers: all,
     totals: { ...t, totalM, emptyPct: totalM > 0 ? Math.round((t.emptyM / totalM) * 100) : 0 }
   };
+}
+
+/** The office's changes per driver, oldest first (the newest per leg decides). Names as recorded. */
+export async function mileChangesOf(organizationId: string, driverIds: string[]): Promise<Map<string, MileChange[]>> {
+  const out = new Map<string, MileChange[]>();
+  if (!driverIds.length) return out;
+  const t = schema.driverMileAdjustments;
+  const rows = await getDb()
+    .select()
+    .from(t)
+    .where(and(eq(t.organizationId, organizationId), inArray(t.driverId, driverIds)))
+    .orderBy(asc(t.seq));
+  for (const r of rows) {
+    const c: MileChange = {
+      id: r.id,
+      seq: Number(r.seq),
+      loadId: r.loadId,
+      loadReference: r.loadReference,
+      kind: r.kind as MileChange["kind"],
+      fromLoadId: r.fromLoadId,
+      fromLoadReference: r.fromLoadReference,
+      action: r.action as MileChange["action"],
+      meters: r.meters,
+      originalMeters: r.originalMeters,
+      reason: r.reason,
+      by: r.createdByName,
+      at: r.createdAt.toISOString()
+    };
+    out.set(r.driverId, [...(out.get(r.driverId) ?? []), c]);
+  }
+  return out;
+}
+
+export interface MilePeriodRow {
+  period: MilesPeriod;
+  row: typeof schema.driverMilePeriods.$inferSelect;
+}
+
+/** Closed periods per driver (reopened ones too, for the history), oldest first. */
+export async function milePeriodsOf(organizationId: string, driverIds: string[]): Promise<Map<string, MilePeriodRow[]>> {
+  const out = new Map<string, MilePeriodRow[]>();
+  if (!driverIds.length) return out;
+  const t = schema.driverMilePeriods;
+  const rows = await getDb().select().from(t).where(and(eq(t.organizationId, organizationId), inArray(t.driverId, driverIds))).orderBy(asc(t.fromAt));
+  for (const r of rows) {
+    const period: MilesPeriod = { id: r.id, from: r.fromAt.toISOString(), to: r.toAt.toISOString(), closedAt: r.closedAt.toISOString(), closedBy: r.closedByName, reopenedAt: r.reopenedAt?.toISOString() ?? null };
+    out.set(r.driverId, [...(out.get(r.driverId) ?? []), { period, row: r }]);
+  }
+  return out;
 }
 
 /** Spreadsheet: one row per driver, then one row per leg (opens in Excel). */
