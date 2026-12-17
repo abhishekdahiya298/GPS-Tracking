@@ -247,7 +247,9 @@ describe("load paperwork", () => {
   it("a removed file disappears; reminders go out for missing required paperwork", async () => {
     const pw = (await (await pwGET(req("GET", "", "dispatch"), p(loadId))).json()) as { items: { key: string; docs: { id: string }[] }[] };
     const doc = pw.items.find((i) => i.key === "pickup_bol")!.docs[0]!;
-    expect((await docDELETE(req("DELETE", "", "dispatch"), { params: Promise.resolve({ id: loadId, docId: doc.id }) })).status).toBe(200);
+    // Only admins and fleet managers move files to the trash (documents.delete).
+    expect((await docDELETE(req("DELETE", "", "dispatch"), { params: Promise.resolve({ id: loadId, docId: doc.id }) })).status).toBe(403);
+    expect((await docDELETE(req("DELETE", "", "admin"), { params: Promise.resolve({ id: loadId, docId: doc.id }) })).status).toBe(200);
     await getDb().insert(schema.loadEvents).values({ organizationId: (await getDb().select().from(schema.loads).where(eq(schema.loads.id, loadId)))[0]!.organizationId, loadId, type: "arrived_pickup", at: new Date(Date.now() - 20 * 60_000) });
     expect(await runPaperworkReminders()).toBe(1);
     // Not again within the hour.
@@ -425,7 +427,8 @@ it("company documents (rate confirmation) are for the team only and join the pac
   const bol = (await (await docPOST(upload(`/api/loads/${id}/documents`, h, { itemKey: "pickup_bol" }, PNG), p(id))).json()) as { items: { key: string; docs: { id: string }[] }[] };
   const bolId = bol.items.find((i) => i.key === "pickup_bol")!.docs[0]!.id;
   expect((await docPATCH(req("PATCH", "", "dispatch", { includeInPacket: true }), { params: Promise.resolve({ id, docId: bolId }) })).status).toBe(404);
-  expect((await docDELETE(req("DELETE", "", "dispatch"), at)).status).toBe(200);
+  expect((await docDELETE(req("DELETE", "", "dispatch"), at)).status).toBe(403);
+  expect((await docDELETE(req("DELETE", "", "admin"), at)).status).toBe(200);
 });
 
 it("sends one part of the packet: pickup only, delivery only, or chosen files", async () => {

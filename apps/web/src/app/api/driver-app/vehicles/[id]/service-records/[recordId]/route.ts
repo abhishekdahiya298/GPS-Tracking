@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { assertSameOrigin } from "@/lib/csrf";
 import { authenticateDriver } from "@/lib/driver-app";
 import { receiptSession } from "@/lib/driver-receipts";
+import { deleteReasonOf } from "@/lib/document-trash";
 import { errorResponse } from "@/lib/errors";
 import { getReadyRedisPublisher } from "@/lib/redis";
 import { driverDocumentVehicle } from "@/lib/vehicle-documents";
@@ -45,7 +46,7 @@ export async function DELETE(request: Request, { params }: Params) {
     const auth = await authenticateDriver(request);
     const { id, recordId } = await params;
     const vehicle = await driverDocumentVehicle(auth, id);
-    await removeServiceRecord(vehicle.organizationId, id, recordId, auth.driverId);
+    await removeServiceRecord(vehicle.organizationId, id, recordId, { driverId: auth.driverId }, await deleteReasonOf(request));
     return Response.json({ ok: true });
   } catch (error) {
     return errorResponse(error, { route: "driver_vehicle_service.remove" });

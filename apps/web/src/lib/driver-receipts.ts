@@ -1,6 +1,8 @@
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
+import type { DeleteReason } from "@rio-gps/core/document-trash";
+import { writeAudit } from "./audit";
 import { driverLoads, type DriverAuth } from "./driver-app";
 import { NotFoundError, ValidationError } from "./errors";
 import { FUEL_RECEIPT } from "./fuel-receipts";
@@ -52,16 +54,21 @@ export async function paperworkDocForDriver(auth: DriverAuth, id: string, docId:
 /**
  * The driver takes back a document they sent (a wrong or blurry photo), while the load is still
  * open. After delivery the paperwork is the company's record: the company removes it if needed.
+ * It goes to the same 30-day trash as the office's removals, so the office can restore it.
  */
-export async function removeOwnPaperworkDoc(auth: DriverAuth, id: string, docId: string, now = new Date()): Promise<void> {
+export async function removeOwnPaperworkDoc(auth: DriverAuth, id: string, docId: string, now = new Date(), reason: DeleteReason | null = null): Promise<void> {
   const file = await paperworkDocForDriver(auth, id, docId);
   if (file.driverId !== auth.driverId) throw new ValidationError("Only the driver who sent this can remove it. Ask your dispatcher.");
   if (file.load.status === "delivered") throw new ValidationError("This load is delivered. Ask your dispatcher to remove or replace the document.");
   const d = schema.loadDocuments;
-  await getDb().update(d).set({ deletedAt: now }).where(and(eq(d.id, file.id), isNull(d.deletedAt)));
-  await getDb().insert(schema.loadEvents).values({ organizationId: file.load.from.id, loadId: id, type: "updated", detail: { fields: ["paperwork"], removedByDriver: true, documentId: docId } });
-  const { deleteDocument } = await import("./document-store");
-  await deleteDocument(file.fileKey).catch(() => undefined);
+  const [row] = await getDb()
+    .update(d)
+    .set({ deletedAt: now, deletedByDriverId: auth.driverId, deletedByUserId: null, deleteReason: reason })
+    .where(and(eq(d.id, file.id), isNull(d.deletedAt)))
+    .returning({ itemKey: d.itemKey });
+  if (!row) throw new NotFoundError("Document unavailable");
+  await getDb().insert(schema.loadEvents).values({ organizationId: file.load.from.id, loadId: id, type: "paperwork_removed", at: now, detail: { item: row.itemKey, by: "driver", removedByDriver: true, documentId: docId, ...(reason ? { reason } : {}) } });
+  await writeAudit({ action: "paperwork.document_removed_by_driver", actorUserId: null, organizationId: file.load.from.id, targetType: "load", targetId: id, metadata: { documentId: docId, driverId: auth.driverId, reason, trash: true } });
 }
 
 /** What drivers sent for a load (shipment documents only), per paperwork item, for the driver app's "View" and "Remove". */

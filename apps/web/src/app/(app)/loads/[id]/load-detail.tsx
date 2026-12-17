@@ -312,7 +312,7 @@ export function LoadDetail({ initial, canWrite, truckRouting = false, ownDrivers
       </div>
 
       <section id="paperwork" aria-label="Paperwork" className="mb-4 scroll-mt-4">
-        <PaperworkPanel loadId={load.id} reference={load.reference} canWrite={canWrite} />
+        <PaperworkPanel loadId={load.id} reference={load.reference} canWrite={canWrite} onTimelineChange={() => void refresh()} />
       </section>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] 2xl:grid-cols-[minmax(0,1fr)_440px]">

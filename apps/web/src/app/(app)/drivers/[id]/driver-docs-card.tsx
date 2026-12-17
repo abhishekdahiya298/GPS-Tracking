@@ -5,6 +5,8 @@ import { FileText, Plus, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import * as D from "@radix-ui/react-dialog";
 import { DocumentList, DocumentRow, Optional } from "@/components/app/document-row";
+import { RecentlyDeleted, undoToast, useTrash } from "@/components/app/document-trash";
+import { useCan } from "@/components/app/permissions-context";
 import { DOCUMENT_ACCEPT, FileDrop, fileSize } from "@/components/app/file-drop";
 import { useTime } from "@/components/app/time-context";
 import { Button } from "@/components/ui/button";
@@ -32,6 +34,14 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
   }, [driverId]);
   useEffect(load, [load]);
   const base = `/api/drivers/${driverId}/documents`;
+  // Removing goes to the 30-day trash (admins and fleet managers); Undo and Recently deleted restore.
+  const canDelete = useCan("documents.delete");
+  const trash = useTrash(canDelete ? `${base}/trash` : null);
+  const restore = async (id: string) => {
+    await api(`${base}/${id}/restore`, { method: "POST" });
+    load();
+    trash.reload();
+  };
 
   const Shell = plain ? "div" : Card;
   return (
@@ -88,18 +98,15 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
                 thumbnail={img ? `${base}/${doc.id}` : null}
                 viewHref={`${base}/${doc.id}`}
                 downloadHref={`${base}/${doc.id}?download=1`}
+                trash={{ contentType: doc.contentType, by: doc.addedByDriver ? "Added by the driver" : "Added by your company", at: doc.createdAt, thing: img ? "photo" : "document" }}
                 onRemove={
                   // The driver's own documents (added in the app) are theirs to change.
-                  canWrite && !doc.shared
-                    ? async () => {
-                        try {
-                          await api(`${base}/${doc.id}`, { method: "DELETE" });
-                        } catch (err) {
-                          toast.error(errorMessage(err));
-                          throw err;
-                        }
-                        toast.success("Document removed");
+                  canDelete && !doc.shared
+                    ? async (reason) => {
+                        await api(`${base}/${doc.id}`, { method: "DELETE", json: reason ? { reason } : {} });
                         load();
+                        trash.reload();
+                        undoToast(doc.title, () => restore(doc.id));
                       }
                     : undefined
                 }
@@ -107,6 +114,11 @@ export function DriverDocsCard({ driverId, driverName, canWrite, plain = false }
             );
           })}
         </DocumentList>
+      )}
+      {canDelete && trash.items.length > 0 && (
+        <div className="px-5 pb-4">
+          <RecentlyDeleted items={trash.items} previewHref={(item) => `${base}/${item.id}?trash=1`} onRestore={(item) => restore(item.id)} />
+        </div>
       )}
       {adding && (
         <AddDocDialog

@@ -33,6 +33,11 @@ export const PERMISSIONS = [
   "loads.write",
   /** Change or remove a driver's miles and close miles periods (admins and fleet managers). */
   "miles.manage",
+  /**
+   * Move a load, driver or vehicle document to the 30-day trash and restore it (admins and fleet
+   * managers). Adding files stays with loads.write / vehicles.update.
+   */
+  "documents.delete",
   "invoices.read",
   "invoices.write",
   "users.read",
@@ -72,6 +77,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<OrgRole, ReadonlySet<Permission>>
     "maintenance.write",
     "loads.write",
     "miles.manage",
+    "documents.delete",
     "invoices.write",
     "users.read"
   ]),

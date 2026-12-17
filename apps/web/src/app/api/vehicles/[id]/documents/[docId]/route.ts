@@ -1,4 +1,6 @@
 import { assertSameOrigin } from "@/lib/csrf";
+import { deleteReasonOf, wantsTrash } from "@/lib/document-trash";
+import { requestMeta } from "@/lib/request-meta";
 import { errorResponse } from "@/lib/errors";
 import { requirePermission, requireTenantContext } from "@/lib/authz";
 import { documentReadContext, issueDocumentTicket, requireTenantContextWithSession } from "@/lib/document-tickets";
@@ -12,8 +14,10 @@ export async function GET(request: Request, { params }: Params) {
     const { id, docId } = await params;
     const ctx = await documentReadContext(request, "vehicle-doc", id, docId);
     requirePermission(ctx, "vehicles.read");
+    const trash = wantsTrash(request);
+    if (trash) requirePermission(ctx, "documents.delete");
     await requireCarrierVehicle(ctx.organizationId, id);
-    const file = await findVehicleDocument(ctx.organizationId, id, docId);
+    const file = await findVehicleDocument(ctx.organizationId, id, docId, trash);
     return await vehicleDocumentResponse(file, new URL(request.url).searchParams.get("download") === "1");
   } catch (error) {
     return errorResponse(error, { route: "vehicle_documents.read" });
@@ -35,14 +39,15 @@ export async function POST(request: Request, { params }: Params) {
   }
 }
 
+/** DELETE {reason?}: move the document to the 30-day trash (admins and fleet managers). */
 export async function DELETE(request: Request, { params }: Params) {
   try {
     assertSameOrigin(request);
     const ctx = await requireTenantContext(request);
-    requirePermission(ctx, "vehicles.update");
+    requirePermission(ctx, "documents.delete");
     const { id, docId } = await params;
     await requireCarrierVehicle(ctx.organizationId, id);
-    await removeVehicleDocument(ctx.organizationId, id, docId);
+    await removeVehicleDocument(ctx, id, docId, requestMeta(request), await deleteReasonOf(request));
     return Response.json({ ok: true });
   } catch (error) {
     return errorResponse(error, { route: "vehicle_documents.remove" });

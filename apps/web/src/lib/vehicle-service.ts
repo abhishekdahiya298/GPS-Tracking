@@ -1,10 +1,13 @@
 import { latinDigits } from "@rio-gps/core/digits";
 import { driverCanDeleteServiceRecord, parseServiceCost, SERVICE_KINDS, serviceTotals } from "@rio-gps/core/vehicle-service";
 import { getDb, schema } from "@rio-gps/db";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { purgeCutoff, type DeleteReason } from "@rio-gps/core/document-trash";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { dateOnly } from "./date-input";
 import { deleteDocument, DOCUMENT_TYPES, getDocument, putDocument, sniffType } from "./document-store";
+import { writeAudit } from "./audit";
+import { trashRow, type TrashItemDto } from "./document-trash";
 import { NotFoundError, ValidationError } from "./errors";
 
 /**
@@ -121,26 +124,56 @@ export async function addServiceRecord(organizationId: string, vehicleId: string
   }
 }
 
-async function findRecord(organizationId: string, vehicleId: string, recordId: string) {
+async function findRecord(organizationId: string, vehicleId: string, recordId: string, trash = false, now = new Date()) {
   if (!uuid.safeParse(recordId).success) throw new NotFoundError("Record unavailable");
   const [rec] = await getDb()
     .select()
     .from(r)
-    .where(and(eq(r.organizationId, organizationId), eq(r.vehicleId, vehicleId), eq(r.id, recordId), isNull(r.deletedAt)));
+    .where(and(eq(r.organizationId, organizationId), eq(r.vehicleId, vehicleId), eq(r.id, recordId), trash ? and(gt(r.deletedAt, purgeCutoff(now)), isNull(r.purgedAt)) : isNull(r.deletedAt)));
   if (!rec) throw new NotFoundError("Record unavailable");
   return rec;
 }
 
-/** Removes a record and its file. With `driverId`, only that driver's own record within a day (core rule). */
-export async function removeServiceRecord(organizationId: string, vehicleId: string, recordId: string, driverId?: string, now = new Date()): Promise<void> {
+/**
+ * Moves a record (and its invoice or receipt) to the 30-day trash; the file is kept until the purge.
+ * With `by.driverId`, only that driver's own record within a day (core rule).
+ */
+export async function removeServiceRecord(organizationId: string, vehicleId: string, recordId: string, by: { userId: string } | { driverId: string }, reason: DeleteReason | null = null, now = new Date()): Promise<void> {
   const rec = await findRecord(organizationId, vehicleId, recordId);
+  const driverId = "driverId" in by ? by.driverId : null;
   if (driverId && !driverCanDeleteServiceRecord(rec, driverId, now)) throw new ValidationError("You can remove a record you added for one day. After that, ask your company to remove it.");
-  await getDb().update(r).set({ deletedAt: now, fileKey: null }).where(eq(r.id, rec.id));
-  if (rec.fileKey) await deleteDocument(rec.fileKey).catch(() => undefined);
+  await getDb()
+    .update(r)
+    .set({ deletedAt: now, deletedByUserId: "userId" in by ? by.userId : null, deletedByDriverId: driverId, deleteReason: reason })
+    .where(and(eq(r.id, rec.id), isNull(r.deletedAt)));
+  await writeAudit({ action: driverId ? "vehicle.service_record_removed_by_driver" : "vehicle.service_record_removed", actorUserId: "userId" in by ? by.userId : null, organizationId, targetType: "vehicle", targetId: vehicleId, metadata: { recordId, reason, trash: true, ...(driverId ? { driverId } : {}) } });
 }
 
-export async function serviceRecordFile(organizationId: string, vehicleId: string, recordId: string, download = false): Promise<Response> {
-  const rec = await findRecord(organizationId, vehicleId, recordId);
+export async function serviceRecordTrash(organizationId: string, vehicleId: string, now = new Date()): Promise<TrashItemDto[]> {
+  const rows = await getDb()
+    .select({ rec: r, userName: schema.users.name, driverName: schema.drivers.name })
+    .from(r)
+    .leftJoin(schema.users, eq(schema.users.id, r.deletedByUserId))
+    .leftJoin(schema.drivers, eq(schema.drivers.id, r.deletedByDriverId))
+    .where(and(eq(r.organizationId, organizationId), eq(r.vehicleId, vehicleId), gt(r.deletedAt, purgeCutoff(now)), isNull(r.purgedAt)))
+    .orderBy(desc(r.deletedAt))
+    .limit(100);
+  return rows.map(({ rec, userName, driverName }) => trashRow({ id: rec.id, label: rec.title, contentType: rec.fileKey ? rec.contentType : null, fileName: rec.fileName, deletedAt: rec.deletedAt, by: userName ?? driverName ?? null, reason: rec.deleteReason }, now));
+}
+
+export async function restoreServiceRecord(organizationId: string, vehicleId: string, recordId: string, userId: string, meta: { ipAddress: string | null; userAgent: string | null }, now = new Date()): Promise<void> {
+  if (!uuid.safeParse(recordId).success) throw new NotFoundError("Record unavailable");
+  const [row] = await getDb()
+    .update(r)
+    .set({ deletedAt: null, deletedByUserId: null, deletedByDriverId: null, deleteReason: null })
+    .where(and(eq(r.organizationId, organizationId), eq(r.vehicleId, vehicleId), eq(r.id, recordId), gt(r.deletedAt, purgeCutoff(now)), isNull(r.purgedAt)))
+    .returning({ id: r.id });
+  if (!row) throw new NotFoundError("This record is no longer in the trash");
+  await writeAudit({ action: "vehicle.service_record_restored", actorUserId: userId, organizationId, targetType: "vehicle", targetId: vehicleId, metadata: { recordId }, ...meta });
+}
+
+export async function serviceRecordFile(organizationId: string, vehicleId: string, recordId: string, download = false, trash = false): Promise<Response> {
+  const rec = await findRecord(organizationId, vehicleId, recordId, trash);
   if (!rec.fileKey || !rec.contentType) throw new NotFoundError("Record unavailable");
   const suffix = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[rec.contentType] ?? "bin";
   return new Response(new Uint8Array(await getDocument(rec.fileKey)), {

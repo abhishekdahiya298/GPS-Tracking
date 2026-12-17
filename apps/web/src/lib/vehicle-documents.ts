@@ -1,8 +1,12 @@
 import { getDb, schema } from "@rio-gps/db";
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import type { TenantContext } from "@rio-gps/core";
+import { purgeCutoff, type DeleteReason } from "@rio-gps/core/document-trash";
+import { and, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { sharingTargets, type DriverAuth } from "./driver-app";
 import { deleteDocument, DOCUMENT_TYPES, getDocument, putDocument, sniffType } from "./document-store";
+import { writeAudit } from "./audit";
+import { trashRow, type TrashItemDto } from "./document-trash";
 import { NotFoundError, ValidationError } from "./errors";
 import { isCarrierPlan } from "./fuel-receipts";
 import { dateOnly } from "./date-input";
@@ -60,7 +64,7 @@ export async function driverDocumentVehicle(auth: DriverAuth, vehicleId: string)
 
 export function listVehicleDocuments(organizationId: string, vehicleId: string) {
   return getDb().select(fields).from(documents)
-    .where(and(eq(documents.organizationId, organizationId), eq(documents.vehicleId, vehicleId)))
+    .where(and(eq(documents.organizationId, organizationId), eq(documents.vehicleId, vehicleId), isNull(documents.deletedAt)))
     .orderBy(desc(documents.createdAt), desc(documents.id));
 }
 
@@ -84,18 +88,42 @@ function documentScope(organizationId: string, vehicleId: string, docId: string)
   return and(eq(documents.organizationId, organizationId), eq(documents.vehicleId, vehicleId), eq(documents.id, docId));
 }
 
-export async function findVehicleDocument(organizationId: string, vehicleId: string, docId: string) {
+/** A live document; with `trash`, one in the trash instead (Recently deleted preview, documents.delete). */
+export async function findVehicleDocument(organizationId: string, vehicleId: string, docId: string, trash = false, now = new Date()) {
   const [file] = await getDb().select({ contentType: documents.contentType, fileKey: documents.fileKey }).from(documents)
-    .where(documentScope(organizationId, vehicleId, docId));
+    .where(and(documentScope(organizationId, vehicleId, docId), trash ? and(gt(documents.deletedAt, purgeCutoff(now)), isNull(documents.purgedAt)) : isNull(documents.deletedAt)));
   if (!file) throw new NotFoundError("Document unavailable");
   return file;
 }
 
-export async function removeVehicleDocument(organizationId: string, vehicleId: string, docId: string) {
-  const [file] = await getDb().delete(documents).where(documentScope(organizationId, vehicleId, docId))
-    .returning({ fileKey: documents.fileKey });
+/** Moves a vehicle document to the 30-day trash (documents.delete). The file is kept until the purge. */
+export async function removeVehicleDocument(ctx: TenantContext, vehicleId: string, docId: string, meta: { ipAddress: string | null; userAgent: string | null }, reason: DeleteReason | null = null, now = new Date()) {
+  const [file] = await getDb().update(documents)
+    .set({ deletedAt: now, deletedByUserId: ctx.userId, deleteReason: reason })
+    .where(and(documentScope(ctx.organizationId, vehicleId, docId), isNull(documents.deletedAt)))
+    .returning({ category: documents.category });
   if (!file) throw new NotFoundError("Document unavailable");
-  await deleteDocument(file.fileKey).catch(() => undefined);
+  await writeAudit({ action: "vehicle.document_removed", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "vehicle", targetId: vehicleId, metadata: { documentId: docId, category: file.category, reason, trash: true }, ...meta });
+}
+
+export async function vehicleDocumentTrash(organizationId: string, vehicleId: string, now = new Date()): Promise<TrashItemDto[]> {
+  const rows = await getDb()
+    .select({ doc: documents, userName: schema.users.name })
+    .from(documents)
+    .leftJoin(schema.users, eq(schema.users.id, documents.deletedByUserId))
+    .where(and(eq(documents.organizationId, organizationId), eq(documents.vehicleId, vehicleId), gt(documents.deletedAt, purgeCutoff(now)), isNull(documents.purgedAt)))
+    .orderBy(desc(documents.deletedAt))
+    .limit(100);
+  return rows.map(({ doc, userName }) => trashRow({ id: doc.id, label: doc.title, contentType: doc.contentType, fileName: null, deletedAt: doc.deletedAt, by: userName, reason: doc.deleteReason }, now));
+}
+
+export async function restoreVehicleDocument(ctx: TenantContext, vehicleId: string, docId: string, meta: { ipAddress: string | null; userAgent: string | null }, now = new Date()) {
+  const [file] = await getDb().update(documents)
+    .set({ deletedAt: null, deletedByUserId: null, deleteReason: null })
+    .where(and(documentScope(ctx.organizationId, vehicleId, docId), gt(documents.deletedAt, purgeCutoff(now)), isNull(documents.purgedAt)))
+    .returning({ category: documents.category });
+  if (!file) throw new NotFoundError("This file is no longer in the trash");
+  await writeAudit({ action: "vehicle.document_restored", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "vehicle", targetId: vehicleId, metadata: { documentId: docId, category: file.category }, ...meta });
 }
 
 export async function vehicleDocumentResponse(file: Awaited<ReturnType<typeof findVehicleDocument>>, download = false) {

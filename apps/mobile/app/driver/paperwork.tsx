@@ -10,6 +10,7 @@ import { ApiError } from "@/api";
 import { FadeInUp, PopIn, PressableScale } from "@/components/motion";
 import { driver, type LoadPaperwork, type PaperworkLine } from "@/driver/api";
 import { camera, dismissFailed, failedUploads, files, flushPaperwork, pendingCount, photos, scan, sendPaperwork, type Captured, type FailedUpload } from "@/driver/capture";
+import { trashConfirm } from "@/docs/model";
 import { failReason } from "@/driver/model";
 import { driverStyles as ds } from "@/driver/parts";
 import { colors, radius, space, themed } from "@/theme";
@@ -53,9 +54,13 @@ export default function PaperworkScreen() {
       setOpening(null);
     }
   }
-  /** Takes back a document the driver sent (a wrong or blurry photo); the server refuses after delivery. */
+  /**
+   * Takes back a document the driver sent (a wrong or blurry photo); the server refuses after
+   * delivery. It goes to the company's 30-day trash, so the office can still restore it.
+   */
   function removeSent(label: string, docId: string) {
-    Alert.alert(`Remove this ${label.toLowerCase()}?`, "Your company no longer sees it. You can send a new one.", [
+    const ask = trashConfirm("driver", "photo");
+    Alert.alert(`Remove this ${label.toLowerCase()}?`, ask.message, [
       { text: "Back", style: "cancel" },
       {
         text: "Remove",

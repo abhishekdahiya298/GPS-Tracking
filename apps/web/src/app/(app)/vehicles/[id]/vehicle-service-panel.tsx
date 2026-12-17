@@ -3,7 +3,10 @@ import { formatServiceCost, SERVICE_KIND_WORDS, SERVICE_KINDS, type ServiceKind 
 import { Plus, Wrench } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { DateField } from "@/components/app/date-field";
+import type { DeleteReason } from "@rio-gps/core/document-trash";
 import { DocumentList, DocumentRow, Optional } from "@/components/app/document-row";
+import { RecentlyDeleted, undoToast, useTrash } from "@/components/app/document-trash";
+import { useCan } from "@/components/app/permissions-context";
 import { DOCUMENT_ACCEPT, FileDrop } from "@/components/app/file-drop";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,15 +70,19 @@ export function VehicleServicePanel({ vehicleId, canWrite }: { vehicleId: string
     }
   }
 
-  async function remove(r: ServiceRecordDto) {
-    try {
-      await api(`${url}/${r.id}`, { method: "DELETE" });
-      setList((cur) => (cur ? { ...cur, records: cur.records.filter((x) => x.id !== r.id) } : cur));
-      toast.success("Record removed");
-    } catch (e) {
-      toast.error(errorMessage(e));
-      throw e;
-    }
+  // Removing goes to the 30-day trash (admins and fleet managers), file and all; Undo and Recently deleted restore.
+  const canDelete = useCan("documents.delete");
+  const trash = useTrash(canDelete ? `${url}/trash` : null);
+  async function restore(id: string) {
+    await api(`${url}/${id}/restore`, { method: "POST" });
+    setList(await api<List>(url));
+    trash.reload();
+  }
+  async function remove(r: ServiceRecordDto, reason: DeleteReason | null) {
+    await api(`${url}/${r.id}`, { method: "DELETE", json: reason ? { reason } : {} });
+    setList(await api<List>(url));
+    trash.reload();
+    undoToast(r.title, () => restore(r.id));
   }
 
   const currencies = Object.keys(list?.totals ?? {}).sort();
@@ -100,14 +107,15 @@ export function VehicleServicePanel({ vehicleId, canWrite }: { vehicleId: string
                 expiresOn={null}
                 viewHref={r.hasFile ? `${url}/${r.id}` : undefined}
                 downloadHref={r.hasFile ? `${url}/${r.id}?download=1` : undefined}
-                onRemove={canWrite ? () => remove(r) : undefined}
-                removeDescription="The record and its file are deleted from RIO GPS. Download the file first if you still need it."
+                trash={{ contentType: r.contentType, by: r.addedBy.kind === "driver" ? `Added by ${r.addedBy.name ?? "the driver"} (driver)` : r.addedBy.name ? `Added by ${r.addedBy.name}` : null, at: r.createdAt, thing: "record" }}
+                onRemove={canDelete ? (reason) => remove(r, reason) : undefined}
               />
             ))}
           </DocumentList>
         ) : (
           <p className="m-0 rounded-lg border border-dashed border-border px-3 py-3 text-center text-sm text-muted-foreground">{list ? "No service or repairs recorded yet." : error ? "Records could not be loaded." : "Loading records…"}</p>
         )}
+        {canDelete && <RecentlyDeleted items={trash.items} previewHref={(item) => (item.contentType ? `${url}/${item.id}?trash=1` : null)} onRestore={(item) => restore(item.id)} />}
         {canWrite && !open && (
           <div>
             <Button type="button" variant="secondary" onClick={() => setOpen(true)}>

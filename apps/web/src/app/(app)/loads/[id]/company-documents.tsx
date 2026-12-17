@@ -11,6 +11,9 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toaster";
 import { api, errorMessage } from "@/lib/client/api";
 import { inPacketByDefault } from "@rio-gps/core/packet";
+import type { DeleteReason } from "@rio-gps/core/document-trash";
+import { undoToast } from "@/components/app/document-trash";
+import { useCan } from "@/components/app/permissions-context";
 import type { LoadDocumentDto, LoadPaperworkDto } from "@/lib/paperwork";
 
 /** Kept in step with OFFICE_DOCUMENT_TYPES in lib/paperwork.ts (that file is server-only). */
@@ -25,8 +28,9 @@ const TYPES = [
  * Company documents on a load (rate confirmation, invoice…): for the office only. The driver never
  * sees them. Each file has an "In packet" switch that adds it to the load packet PDF.
  */
-export function CompanyDocuments({ loadId, docs, canWrite, onChange }: { loadId: string; docs: LoadDocumentDto[]; canWrite: boolean; onChange: (pw: LoadPaperworkDto) => void }) {
+export function CompanyDocuments({ loadId, docs, canWrite, onChange, onTrashChange }: { loadId: string; docs: LoadDocumentDto[]; canWrite: boolean; onChange: (pw: LoadPaperworkDto) => void; /** The trash changed (Recently deleted reloads). */ onTrashChange?: () => void }) {
   const t = useTime();
+  const canDelete = useCan("documents.delete") && canWrite;
   const fileRef = useRef<HTMLInputElement>(null);
   const [type, setType] = useState<string>(TYPES[0].key);
   const [busy, setBusy] = useState<string | null>(null);
@@ -49,17 +53,25 @@ export function CompanyDocuments({ loadId, docs, canWrite, onChange }: { loadId:
       setBusy(null);
     }
   }
-  async function act(d: LoadDocumentDto, init: { method: "PATCH" | "DELETE"; json?: unknown }, rethrow = false) {
+  async function act(d: LoadDocumentDto, init: { method: "PATCH"; json?: unknown }) {
     setBusy(d.id);
     try {
       onChange(await api<LoadPaperworkDto>(`/api/loads/${loadId}/documents/${d.id}`, init));
-      if (init.method === "DELETE") toast.success("Document removed");
     } catch (e) {
       toast.error(errorMessage(e));
-      if (rethrow) throw e;
     } finally {
       setBusy(null);
     }
+  }
+  /** To the 30-day trash, with Undo on the toast. */
+  async function moveToTrash(d: LoadDocumentDto, reason: DeleteReason | null) {
+    const label = d.label ?? "Company document";
+    onChange(await api<LoadPaperworkDto>(`/api/loads/${loadId}/documents/${d.id}`, { method: "DELETE", json: reason ? { reason } : {} }));
+    onTrashChange?.();
+    undoToast(label, async () => {
+      onChange(await api<LoadPaperworkDto>(`/api/loads/${loadId}/documents/${d.id}/restore`, { method: "POST" }));
+      onTrashChange?.();
+    });
   }
 
   return (
@@ -80,15 +92,15 @@ export function CompanyDocuments({ loadId, docs, canWrite, onChange }: { loadId:
               meta={`${d.fileName} · ${t.dateTime(d.at)}${d.byName ? ` · ${d.byName}` : ""}`}
               viewHref={url(d)}
               downloadHref={url(d, true)}
-              busy={busy === d.id}
               extra={
                 <span className="flex items-center gap-1.5 text-xs font-medium">
                   <Switch checked={d.includeInPacket === true} disabled={!canWrite || busy === d.id} onCheckedChange={(v) => void act(d, { method: "PATCH", json: { includeInPacket: v } })} label={`Include ${d.label} in the load packet`} />
                   In packet
                 </span>
               }
-              onRemove={canWrite ? () => act(d, { method: "DELETE" }, true) : undefined}
-              removeDescription="The file is deleted from this load and from the load packet. Download it first if you still need it."
+              thumbnail={d.contentType.startsWith("image/") && d.contentType !== "image/heic" ? url(d) : null}
+              onRemove={canDelete ? (reason) => moveToTrash(d, reason) : undefined}
+              trash={{ contentType: d.contentType, by: d.byName ? `Added by ${d.byName}` : null, at: d.at }}
             />
           ))}
         </DocumentList>

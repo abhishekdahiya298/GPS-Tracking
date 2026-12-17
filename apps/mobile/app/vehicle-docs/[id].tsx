@@ -96,7 +96,7 @@ export default function VehicleDocuments() {
         )}
         {list && list.length > 0 ? <Text style={docStyles.note}>Registration, insurance and permits, added by your team here or on the website. The driver of this vehicle can open them.</Text> : null}
         {list && canAdd ? <Button variant="outline" title="Add a company document" icon="add" onPress={() => router.push({ pathname: "/vehicle-doc-new/[id]", params: { id, name: label } })} /> : null}
-        {unavailable ? null : <ServiceRecords side="owner" vehicleId={id} canAdd={can("vehicles.update")} canRemoveAny={can("vehicles.update")} refreshKey={seen} onAdd={() => router.push({ pathname: "/vehicle-service/[id]", params: { id, name: label } })} />}
+        {unavailable ? null : <ServiceRecords side="owner" vehicleId={id} canAdd={can("vehicles.update")} canRemoveAny={can("documents.delete")} refreshKey={seen} onAdd={() => router.push({ pathname: "/vehicle-service/[id]", params: { id, name: label } })} />}
       </ScrollView>
     </View>
   );

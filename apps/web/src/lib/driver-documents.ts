@@ -1,8 +1,10 @@
 import type { TenantContext } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { purgeCutoff, type DeleteReason } from "@rio-gps/core/document-trash";
 import { z } from "zod";
 import { writeAudit } from "./audit";
+import { trashRow, type TrashItemDto } from "./document-trash";
 import { deleteDocument, getDocument, MAX_DOCUMENT_BYTES, putDocument, sniffType } from "./document-store";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 
@@ -145,17 +147,59 @@ export async function driverDocumentFile(ctx: TenantContext, driverId: string, d
   return { data: await getDocument(row.fileKey), contentType: row.contentType, fileName: row.fileName ?? "document" };
 }
 
-export async function removeDriverDocument(ctx: TenantContext, driverId: string, docId: string, meta: { ipAddress: string | null; userAgent: string | null }): Promise<void> {
+/** Moves a driver document the company keeps to the 30-day trash (documents.delete). The file is kept until the purge. */
+export async function removeDriverDocument(ctx: TenantContext, driverId: string, docId: string, meta: { ipAddress: string | null; userAgent: string | null }, reason: DeleteReason | null = null, now = new Date()): Promise<void> {
   assertCarrier(ctx);
   if (!z.string().uuid().safeParse(docId).success) throw new NotFoundError("Document not found");
+  const t = schema.driverDocuments;
   const [row] = await getDb()
-    .update(schema.driverDocuments)
-    .set({ deletedAt: new Date() })
-    .where(and(eq(schema.driverDocuments.id, docId), eq(schema.driverDocuments.driverId, driverId), eq(schema.driverDocuments.organizationId, ctx.organizationId), isNull(schema.driverDocuments.deletedAt)))
-    .returning({ fileKey: schema.driverDocuments.fileKey, kind: schema.driverDocuments.kind });
+    .update(t)
+    .set({ deletedAt: now, deletedByUserId: ctx.userId, deletedByDriverId: null, deleteReason: reason })
+    .where(and(eq(t.id, docId), eq(t.driverId, driverId), eq(t.organizationId, ctx.organizationId), isNull(t.deletedAt)))
+    .returning({ kind: t.kind });
   if (!row) throw new NotFoundError("Document not found");
-  await deleteDocument(row.fileKey).catch(() => undefined);
-  await writeAudit({ action: "driver.document_removed", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "driver", targetId: driverId, metadata: { kind: row.kind }, ...meta });
+  await writeAudit({ action: "driver.document_removed", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "driver", targetId: driverId, metadata: { kind: row.kind, documentId: docId, reason, trash: true }, ...meta });
+}
+
+/** The company's documents for this driver in the trash (last 30 days), newest first. */
+export async function driverDocumentTrash(ctx: TenantContext, driverId: string, now = new Date()): Promise<TrashItemDto[]> {
+  assertCarrier(ctx);
+  await driverOf(ctx.organizationId, driverId);
+  const t = schema.driverDocuments;
+  const rows = await getDb()
+    .select({ doc: t, userName: schema.users.name })
+    .from(t)
+    .leftJoin(schema.users, eq(schema.users.id, t.deletedByUserId))
+    .where(and(eq(t.organizationId, ctx.organizationId), eq(t.driverId, driverId), gt(t.deletedAt, purgeCutoff(now)), isNull(t.purgedAt)))
+    .orderBy(desc(t.deletedAt))
+    .limit(100);
+  return rows.map(({ doc, userName }) => trashRow({ id: doc.id, label: toDto(doc).title, contentType: doc.contentType, fileName: doc.fileName, deletedAt: doc.deletedAt, by: userName, reason: doc.deleteReason }, now));
+}
+
+export async function restoreDriverDocument(ctx: TenantContext, driverId: string, docId: string, meta: { ipAddress: string | null; userAgent: string | null }, now = new Date()): Promise<void> {
+  assertCarrier(ctx);
+  if (!z.string().uuid().safeParse(docId).success) throw new NotFoundError("Document not found");
+  const t = schema.driverDocuments;
+  const [row] = await getDb()
+    .update(t)
+    .set({ deletedAt: null, deletedByUserId: null, deletedByDriverId: null, deleteReason: null })
+    .where(and(eq(t.id, docId), eq(t.driverId, driverId), eq(t.organizationId, ctx.organizationId), gt(t.deletedAt, purgeCutoff(now)), isNull(t.purgedAt)))
+    .returning({ kind: t.kind });
+  if (!row) throw new NotFoundError("This file is no longer in the trash");
+  await writeAudit({ action: "driver.document_restored", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "driver", targetId: driverId, metadata: { kind: row.kind, documentId: docId }, ...meta });
+}
+
+/** A company-kept driver document in the trash, for the Recently deleted preview. */
+export async function trashedDriverDocumentFile(ctx: TenantContext, driverId: string, docId: string, now = new Date()): Promise<{ data: Buffer; contentType: string; fileName: string }> {
+  assertCarrier(ctx);
+  if (!z.string().uuid().safeParse(docId).success) throw new NotFoundError("Document not found");
+  const t = schema.driverDocuments;
+  const [row] = await getDb()
+    .select()
+    .from(t)
+    .where(and(eq(t.id, docId), eq(t.driverId, driverId), eq(t.organizationId, ctx.organizationId), gt(t.deletedAt, purgeCutoff(now)), isNull(t.purgedAt)));
+  if (!row) throw new NotFoundError("Document not found");
+  return { data: await getDocument(row.fileKey), contentType: row.contentType, fileName: row.fileName ?? "document" };
 }
 
 // ---------- the driver's own documents (driver app, U4/U5) ----------
@@ -282,18 +326,21 @@ export async function replaceOwnDocument(auth: DriverAuthLike, docId: string, in
   return toDto(row, d.shared);
 }
 
-/** The driver removes a document they added; ones the company added stay. */
-export async function removeOwnDocument(auth: DriverAuthLike, docId: string): Promise<void> {
+/**
+ * The driver removes a document they added; ones the company added stay. Like every removal it is
+ * a soft delete: the file is kept 30 days, then the daily purge erases it.
+ */
+export async function removeOwnDocument(auth: DriverAuthLike, docId: string, now = new Date()): Promise<void> {
   const d = await visibleDoc(auth, docId).catch(() => null);
   if (!d || !d.mine) throw new NotFoundError("You can remove only documents you added. Ask your company to remove this one.");
+  const t = schema.driverDocuments;
   const [row] = await getDb()
-    .update(schema.driverDocuments)
-    .set({ deletedAt: new Date() })
-    .where(and(eq(schema.driverDocuments.id, d.row.id), isNull(schema.driverDocuments.userId), isNull(schema.driverDocuments.deletedAt)))
-    .returning({ fileKey: schema.driverDocuments.fileKey, kind: schema.driverDocuments.kind });
+    .update(t)
+    .set({ deletedAt: now, deletedByDriverId: auth.driverId, deletedByUserId: null })
+    .where(and(eq(t.id, d.row.id), isNull(t.userId), isNull(t.deletedAt)))
+    .returning({ kind: t.kind });
   if (!row) throw new NotFoundError("Document not found");
-  await deleteDocument(row.fileKey).catch(() => undefined);
-  await writeAudit({ action: "driver.document_removed_by_driver", actorUserId: null, organizationId: auth.organizationId, targetType: "driver", targetId: auth.driverId, metadata: { kind: row.kind }, ipAddress: null, userAgent: null });
+  await writeAudit({ action: "driver.document_removed_by_driver", actorUserId: null, organizationId: auth.organizationId, targetType: "driver", targetId: auth.driverId, metadata: { kind: row.kind, documentId: docId, trash: true }, ipAddress: null, userAgent: null });
 }
 
 /** Files of documents the driver added on these rows (account deletion removes them). */

@@ -14,8 +14,16 @@ export const vehicleDocuments = pgTable("vehicle_documents", {
   contentType: text("content_type").notNull(),
   fileKey: text("file_key").notNull(),
   expiresOn: date("expires_on"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
-}, t => [index("vehicle_documents_org_vehicle_idx").on(t.organizationId, t.vehicleId)]);
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** The 30-day trash: see load_documents. Before 0062 a removed vehicle document was deleted outright. */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  deletedByUserId: uuid("deleted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  deleteReason: text("delete_reason"),
+  purgedAt: timestamp("purged_at", { withTimezone: true })
+}, t => [
+  index("vehicle_documents_org_vehicle_idx").on(t.organizationId, t.vehicleId),
+  index("vehicle_documents_trash_idx").on(t.deletedAt).where(sql`${t.deletedAt} is not null and ${t.purgedAt} is null`)
+]);
 
 /**
  * Service and repair history for a vehicle with what it cost and the invoice or receipt: added by
@@ -47,10 +55,16 @@ export const vehicleServiceRecords = pgTable(
     driverId: uuid("driver_id").references(() => drivers.id, { onDelete: "set null" }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    deletedAt: timestamp("deleted_at", { withTimezone: true })
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** The 30-day trash: see load_documents. The invoice or receipt is kept until the purge. */
+    deletedByUserId: uuid("deleted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    deletedByDriverId: uuid("deleted_by_driver_id").references(() => drivers.id, { onDelete: "set null" }),
+    deleteReason: text("delete_reason"),
+    purgedAt: timestamp("purged_at", { withTimezone: true })
   },
   (t) => [
     index("vehicle_service_records_vehicle_idx").on(t.organizationId, t.vehicleId, t.servicedOn),
-    index("vehicle_service_records_driver_idx").on(t.driverId).where(sql`${t.driverId} is not null`)
+    index("vehicle_service_records_driver_idx").on(t.driverId).where(sql`${t.driverId} is not null`),
+    index("vehicle_service_records_trash_idx").on(t.deletedAt).where(sql`${t.deletedAt} is not null and ${t.purgedAt} is null`)
   ]
 );
