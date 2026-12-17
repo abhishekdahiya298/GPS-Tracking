@@ -266,20 +266,27 @@ export interface VehicleLite {
   licensePlate: string | null;
   type: string;
   status?: string;
-  devices?: { id: string }[];
+  /** Assigned devices; `kind` "phone" (newer servers) is a driver's phone, not a tracker. */
+  devices?: { id: string; kind?: string }[];
 }
 
+/** A vehicle in the "No tracker" list; `onPhone` when a driver's phone follows it instead. */
+export type UntrackedVehicle = VehicleLite & { onPhone: boolean };
+
 /**
- * The company's vehicles that have no tracker on them and no driver's phone standing in: they
- * are not on the map, but they are still the company's vehicles (documents, service records,
- * loads), so the Vehicles list shows them under "No tracker". A to Z; search by name or plate.
+ * The company's vehicles with no tracker on them: not on the map, but still the company's vehicles
+ * (documents, service records, loads), so the Vehicles list shows them under "No tracker" and
+ * counts them. One that a driver's phone follows is listed too, marked `onPhone` (owner
+ * 2026-12-17: the count must match the website's "All vehicles"). A to Z; search by name or plate.
  */
-export function untrackedVehicles(vehicles: readonly VehicleLite[], devices: readonly FleetDevice[], search = ""): VehicleLite[] {
-  const onMap = new Set(devices.map((d) => d.vehicle?.id).filter((id): id is string => !!id));
+export function untrackedVehicles(vehicles: readonly VehicleLite[], devices: readonly FleetDevice[], search = ""): UntrackedVehicle[] {
+  const trackerOn = new Set(devices.filter(isTracker).map((d) => d.vehicle?.id).filter((id): id is string => !!id));
+  const phoneOn = new Set(devices.filter((d) => !isTracker(d)).map((d) => d.vehicle?.id).filter((id): id is string => !!id));
   const q = search.trim().toLowerCase();
   return vehicles
-    .filter((v) => !(v.devices?.length) && !onMap.has(v.id) && v.status !== "inactive")
+    .filter((v) => !v.devices?.some((d) => d.kind !== "phone") && !trackerOn.has(v.id) && v.status !== "inactive")
     .filter((v) => !q || [v.name, v.licensePlate].some((x) => x?.toLowerCase().includes(q)))
+    .map((v) => ({ ...v, onPhone: phoneOn.has(v.id) || !!v.devices?.some((d) => d.kind === "phone") }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 

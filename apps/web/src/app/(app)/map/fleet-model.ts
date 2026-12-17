@@ -395,6 +395,8 @@ export interface UntrackedVehicle {
   name: string;
   licensePlate: string | null;
   type: string;
+  /** No tracker, but a driver's phone follows it (it shows on the Drivers tab). */
+  onPhone: boolean;
 }
 
 /**
@@ -402,10 +404,10 @@ export interface UntrackedVehicle {
  * A vehicle whose tracker already reports live is never listed here, even if the page's vehicle
  * list is a moment older than the live data.
  */
-export function untrackedVehicles(vehicles: readonly (UntrackedVehicle & { status: string; trackers: number })[], liveVehicleIds: ReadonlySet<string>): UntrackedVehicle[] {
+export function untrackedVehicles(vehicles: readonly (Omit<UntrackedVehicle, "onPhone"> & { status: string; trackers: number; onPhone?: boolean })[], liveVehicleIds: ReadonlySet<string>): UntrackedVehicle[] {
   return vehicles
     .filter((v) => v.status === "active" && v.trackers === 0 && !liveVehicleIds.has(v.id))
-    .map(({ id, name, licensePlate, type }) => ({ id, name, licensePlate, type }))
+    .map(({ id, name, licensePlate, type, onPhone }) => ({ id, name, licensePlate, type, onPhone: Boolean(onPhone) }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 
@@ -419,11 +421,15 @@ export function shownUntracked(list: readonly UntrackedVehicle[], o: { filter: s
   return list.filter((v) => (!o.group || o.group.has(v.id)) && (!q || v.name.toLowerCase().includes(q) || (v.licensePlate ?? "").toLowerCase().includes(q)));
 }
 
-/** "12 vehicles · 3 without a tracker"; null when every vehicle has one (the chips already say it all). */
-export function fleetCountLine(tracked: number, untracked: number): string | null {
+/**
+ * "43 vehicles · 31 without a tracker (9 on a driver's phone)"; null when every vehicle has a tracker
+ * (the chips already say it all). The total matches the Vehicles page's "All vehicles".
+ */
+export function fleetCountLine(tracked: number, untracked: number, onPhone = 0): string | null {
   if (untracked <= 0) return null;
   const total = tracked + untracked;
-  return `${total} vehicle${total === 1 ? "" : "s"} · ${untracked} without a tracker`;
+  const phone = onPhone > 0 ? ` (${onPhone} on a driver's phone)` : "";
+  return `${total} vehicle${total === 1 ? "" : "s"} · ${untracked} without a tracker${phone}`;
 }
 
 /**

@@ -164,7 +164,7 @@ function NoTrackerGroup({ vehicles, offer, supportEmail, onAdd }: { vehicles: Un
                   <PlateTag plate={v.licensePlate} className="bg-background/70" />
                   <span className="ml-auto shrink-0 pl-1 text-2xs text-muted-foreground">{VEHICLE_TYPE_LABEL[asVehicleType(v.type)]}</span>
                 </span>
-                <span className="text-2xs leading-[15px] text-muted-foreground">Not on the map yet. Add a RIO GPS tracker to see it live.</span>
+                <span className="text-2xs leading-[15px] text-muted-foreground">{v.onPhone ? "Followed by the driver's phone (Drivers tab). Add a RIO GPS tracker to see it here." : "Not on the map yet. Add a RIO GPS tracker to see it live."}</span>
                 {offer === "assign" && (
                   <span>
                     <Button size="sm" variant="secondary" className="h-7 px-2 text-xs" onClick={() => onAdd(v)}>
@@ -748,7 +748,7 @@ export function LiveMap({
   const untracked = useMemo(() => untrackedVehicles(fleetVehicles, new Set(all.flatMap((r) => (r.d.vehicle ? [r.d.vehicle.id] : [])))), [fleetVehicles, all]);
   const noTracker = useMemo(() => shownUntracked(untracked, { filter, search, group: groupSet }), [untracked, filter, search, groupSet]);
   const untrackedInScope = useMemo(() => (groupSet ? untracked.filter((v) => groupSet.has(v.id)) : untracked), [untracked, groupSet]);
-  const countLine = fleetCountLine(counts.all, untrackedInScope.length);
+  const countLine = fleetCountLine(counts.all, untrackedInScope.length, untrackedInScope.filter((v) => v.onPhone).length);
   const [trackerFor, setTrackerFor] = useState<UntrackedVehicle | null>(null);
   const fleetTotal = counts.all + untrackedInScope.length;
   // Power cut gets its own chip only when a truck has it, so the usual five still fit.
@@ -1064,7 +1064,7 @@ export function LiveMap({
             <div role="radiogroup" aria-label="Filter by status" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {(["all", ...chipStates] as Filter[]).map((f) => {
                 const on = filter === f;
-                const n = counts[f];
+                const n = f === "all" ? fleetTotal : counts[f]; // All lists every vehicle, the ones without a tracker too
                 const color = f === "all" ? PRIMARY : STATE_COLORS[f];
                 return (
                   <button
@@ -1094,7 +1094,7 @@ export function LiveMap({
               <div className="flex items-center gap-1">
                 {groups.length > 4 ? (
                   <Select aria-label="Vehicle group" value={groupId} onChange={(event) => setGroupId(event.target.value)} className="min-w-0 flex-1 text-xs">
-                    <option value="">All groups ({all.length})</option>
+                    <option value="">All groups ({all.length + untracked.length})</option>
                     {groups.map(g => <option key={g.id} value={g.id}>{g.name} ({g.vehicleIds.length})</option>)}
                   </Select>
                 ) : (
@@ -1102,7 +1102,7 @@ export function LiveMap({
                 <span className="mr-0.5 inline-flex items-center gap-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">
                   <Layers className="size-3" aria-hidden="true" /> Groups
                 </span>
-                {[{ id: "", name: "All", n: all.length }, ...groups.map((g) => ({ id: g.id, name: g.name, n: all.filter((r) => r.d.vehicle && g.vehicleIds.includes(r.d.vehicle.id)).length }))].map((g) => {
+                {[{ id: "", name: "All", n: all.length + untracked.length }, ...groups.map((g) => ({ id: g.id, name: g.name, n: all.filter((r) => r.d.vehicle && g.vehicleIds.includes(r.d.vehicle.id)).length + untracked.filter((v) => g.vehicleIds.includes(v.id)).length }))].map((g) => {
                   const on = groupId === g.id;
                   return (
                     <button
@@ -1567,7 +1567,7 @@ export function LiveMap({
               title={panelOpen ? "Hide list" : "Show list"}
               onClick={() => setPanelOpen((v) => !v)}
             >
-              {panelOpen ? <PanelLeftClose /> : <><PanelLeftOpen /> {mode === "vehicles" ? `Vehicles (${counts.all})` : "Drivers"}</>}
+              {panelOpen ? <PanelLeftClose /> : <><PanelLeftOpen /> {mode === "vehicles" ? `Vehicles (${fleetTotal})` : "Drivers"}</>}
             </Button>
             <Button size="md" variant="secondary" className="border-0 shadow-pop" onClick={() => {
               setFollow(false);
@@ -1752,7 +1752,7 @@ export function LiveMap({
           onClick={() => setSheetOpen((v) => !v)}
         >
           <ChevronUp className={cn("size-4 transition-transform", sheetOpen && "rotate-180")} aria-hidden="true" />
-          {sheetOpen ? "Hide vehicle list" : mode === "vehicles" ? `Show vehicle list (${counts.all})` : "Show drivers"}
+          {sheetOpen ? "Hide vehicle list" : mode === "vehicles" ? `Show vehicle list (${fleetTotal})` : "Show drivers"}
         </button>
         <div className={cn("min-h-0 flex-1 flex-col", sheetOpen || historyFor ? "flex" : "hidden md:flex")}>{renderPanel()}</div>
       </aside>

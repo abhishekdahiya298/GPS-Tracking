@@ -241,7 +241,13 @@ describe("vehicles with no tracker", () => {
     expect(untrackedVehicles(fleet, new Set(["a"])).map((x) => x.name)).toEqual(["Trailer 7", "Truck 2"]);
   });
   it("carries only what the row shows", () => {
-    expect(untrackedVehicles(fleet, new Set())[1]).toEqual({ id: "b", name: "Truck 2", licensePlate: "ABC 123", type: "truck" });
+    expect(untrackedVehicles(fleet, new Set())[1]).toEqual({ id: "b", name: "Truck 2", licensePlate: "ABC 123", type: "truck", onPhone: false });
+  });
+  it("lists a vehicle a driver's phone follows (no tracker) and counts it, so the total matches the Vehicles page", () => {
+    const withPhone = [...fleet, v("f", "Truck 4", { onPhone: true })];
+    const list = untrackedVehicles(withPhone, new Set());
+    expect(list.find((x) => x.id === "f")).toMatchObject({ onPhone: true });
+    expect(fleetCountLine(12, 31, 9)).toBe("43 vehicles · 31 without a tracker (9 on a driver's phone)");
   });
   it("shows them only under All: they are not Moving, Stopped or any other status", () => {
     const list = untrackedVehicles(fleet, new Set());

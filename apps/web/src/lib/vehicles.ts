@@ -85,7 +85,8 @@ export interface VehicleDto extends VehicleDetails {
   licensePlate: string | null;
   type: string;
   status: string;
-  devices: { id: string; model: string | null; name: string | null; assignedAt: string }[];
+  /** Assigned devices; `kind` "phone" is a driver's phone following the vehicle, not a tracker. */
+  devices: { id: string; model: string | null; name: string | null; assignedAt: string; kind: string }[];
 }
 
 export async function listVehicles(organizationId: string): Promise<VehicleDto[]> {
@@ -101,6 +102,7 @@ export async function listVehicles(organizationId: string): Promise<VehicleDto[]
       deviceId: schema.gpsDevices.id,
       model: schema.gpsDevices.model,
       name: schema.gpsDevices.name,
+      kind: schema.gpsDevices.kind,
       assignedAt: schema.deviceAssignments.assignedAt
     })
     .from(schema.deviceAssignments)
@@ -118,7 +120,7 @@ export async function listVehicles(organizationId: string): Promise<VehicleDto[]
     ...vehicleDetails(v),
     devices: assigned
       .filter((a) => a.vehicleId === v.id)
-      .map((a) => ({ id: a.deviceId, model: a.model, name: a.name, assignedAt: a.assignedAt.toISOString() }))
+      .map((a) => ({ id: a.deviceId, model: a.model, name: a.name, assignedAt: a.assignedAt.toISOString(), kind: a.kind }))
   }));
 }
 

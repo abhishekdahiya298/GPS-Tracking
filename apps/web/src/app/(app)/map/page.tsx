@@ -39,8 +39,9 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   ]);
   const drivers = driverMap ? Object.fromEntries([...driverMap].map(([v, d]) => [v, { name: d.name, phone: d.phone }])) : {};
   const vehicleInfo = Object.fromEntries(vehicles.map((v) => [v.id, { vin: v.vin, modelYear: v.modelYear, make: v.make, model: v.model, sortOrder: v.sortOrder, plateRegion: v.plateRegion }]));
-  // Every active vehicle is in the list: the ones with no tracker go under "No tracker yet".
-  const fleetVehicles = vehicles.map((v) => ({ id: v.id, name: v.name, licensePlate: v.licensePlate, type: v.type, status: v.status, trackers: v.devices.length }));
+  // Every active vehicle is in the list: the ones with no tracker go under "No tracker yet", including
+  // the ones a driver's phone follows (the phone is a device, but not a tracker; owner 2026-12-17).
+  const fleetVehicles = vehicles.map((v) => ({ id: v.id, name: v.name, licensePlate: v.licensePlate, type: v.type, status: v.status, trackers: v.devices.filter((d) => d.kind !== "phone").length, onPhone: v.devices.some((d) => d.kind === "phone") }));
   // Only people who can manage vehicles are offered a way to add a tracker; a plan without trackers
   // (the lock removes devices.assign) points to the plans page instead, for those who can open it.
   const offer = trackerOffer({
