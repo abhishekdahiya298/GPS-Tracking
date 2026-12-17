@@ -87,7 +87,7 @@ function InvoicePreview({ src, name }: { src: string | null; name: string }) {
       ) : (
         <span className="text-sm">No logo yet</span>
       )}
-      <span className="shrink-0 text-right text-[11px] font-bold uppercase tracking-widest text-slate-400">Invoice</span>
+      <span className="shrink-0 text-right text-2xs font-bold uppercase tracking-widest text-slate-400">Invoice</span>
     </div>
   );
 }

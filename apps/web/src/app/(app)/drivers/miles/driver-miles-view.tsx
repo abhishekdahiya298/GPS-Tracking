@@ -149,15 +149,15 @@ export function DriverMilesView({ initial, initialDays }: { initial: DriverMiles
           <EmptyState icon={Route} title="No drivers yet" description="Add drivers and give them loads; their miles show here." />
         ) : (
           <div className={cn("overflow-x-auto transition-opacity", busy && "opacity-50")}>
-            <table className="w-full min-w-[720px] border-collapse text-sm">
+            <table className="w-full border-collapse text-sm">
               <thead className="bg-primary-soft/70">
                 <tr className="text-left text-xs font-semibold uppercase tracking-wide text-primary">
                   <th className="h-10 pl-4">Driver</th>
                   <th className="h-10 px-3 text-right">Loads</th>
-                  <th className="h-10 px-3 text-right">Loaded {unit}</th>
-                  <th className="h-10 px-3 text-right">Empty {unit}</th>
+                  <th className="hidden h-10 px-3 text-right sm:table-cell">Loaded {unit}</th>
+                  <th className="hidden h-10 px-3 text-right sm:table-cell">Empty {unit}</th>
                   <th className="h-10 px-3 text-right">Total {unit}</th>
-                  <th className="h-10 w-[200px] px-3 pr-4">Loaded · empty</th>
+                  <th className="hidden h-10 w-[200px] px-3 pr-4 md:table-cell">Loaded · empty</th>
                 </tr>
               </thead>
               <tbody>
@@ -178,10 +178,10 @@ export function DriverMilesView({ initial, initialDays }: { initial: DriverMiles
                         </span>
                       </td>
                       <td className="px-3 text-right tabular-nums">{d.loads}</td>
-                      <td className="px-3 text-right tabular-nums">{n(d.loadedM)}</td>
-                      <td className="px-3 text-right tabular-nums">{n(d.emptyM)}</td>
+                      <td className="hidden px-3 text-right tabular-nums sm:table-cell">{n(d.loadedM)}</td>
+                      <td className="hidden px-3 text-right tabular-nums sm:table-cell">{n(d.emptyM)}</td>
                       <td className="px-3 text-right font-semibold tabular-nums">{n(d.totalM)}</td>
-                      <td className="px-3 pr-4">
+                      <td className="hidden px-3 pr-4 md:table-cell">
                         <SplitBar row={d} />
                       </td>
                     </tr>
