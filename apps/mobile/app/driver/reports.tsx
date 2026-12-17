@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
@@ -142,12 +143,18 @@ const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString([],
 
 /** Load miles: loaded on loads, empty from one delivery to the next pickup (map distance, not GPS). */
 function LoadMilesCard({ reply, miles }: { reply: DriverMilesReply; miles: boolean }) {
+  const router = useRouter();
   const m = reply.miles;
   const v = (meters: number) => (miles ? `${Math.round(meters / 1609.344).toLocaleString()} mi` : `${Math.round(meters / 1000).toLocaleString()} km`);
   const loadedPct = m.totalM > 0 ? 100 - m.emptyPct : 0;
   return (
-    <View style={styles.card} accessibilityLabel={`Load miles: ${v(m.loadedM)} loaded, ${v(m.emptyM)} empty`}>
-      <Text style={styles.cardTitle}>Load miles · {reply.range === "month" ? "this month" : "this week"}</Text>
+    <Pressable onPress={() => router.push("/driver/miles")} style={styles.card} accessibilityRole="button" accessibilityLabel={`Load miles: ${v(m.loadedM)} loaded, ${v(m.emptyM)} empty. Open every trip`}>
+      <View style={styles.cardHead}>
+        <Text style={[styles.cardTitle, styles.flexOne]}>Load miles · {reply.range === "month" ? "this month" : "this week"}</Text>
+        <Text style={styles.open}>Every trip</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+      </View>
+      {reply.changes ? <Text style={[styles.sub, { color: colors.warning }]}>The office changed {reply.changes} trip{reply.changes === 1 ? "" : "s"}. Tap to see why.</Text> : null}
       <View style={styles.milesRow}>
         <View style={styles.milesCell}>
           <Text style={[styles.milesValue, { color: colors.success }]}>{v(m.loadedM)}</Text>
@@ -169,7 +176,7 @@ function LoadMilesCard({ reply, miles }: { reply: DriverMilesReply; miles: boole
         </View>
       ) : null}
       <Text style={styles.sub}>{m.totalM > 0 ? `${m.emptyPct}% empty. Empty miles run from one delivery to your next pickup.` : "No loads in this period yet."}</Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -209,6 +216,9 @@ const styles = themed(() => ({
   rowValue: { fontSize: 14, fontWeight: "700", color: colors.foreground },
   rowSub: { fontSize: 12, color: colors.mutedForeground, minWidth: 64, textAlign: "right" },
   milesRow: { flexDirection: "row", gap: space.sm },
+  cardHead: { flexDirection: "row", alignItems: "center", gap: 4 },
+  flexOne: { flex: 1 },
+  open: { fontSize: 13, fontWeight: "700", color: colors.primary },
   milesCell: { flex: 1, gap: 2 },
   milesValue: { fontSize: 20, fontWeight: "800", color: colors.foreground },
   milesLabel: { fontSize: 12, color: colors.mutedForeground },

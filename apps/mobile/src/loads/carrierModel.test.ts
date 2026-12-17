@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverLoadHistory, carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine, loadTag } from "./carrierModel";
+import { driverLoadHistory, carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine, loadTag, driverWorkLine } from "./carrierModel";
 import type { DriverItem, LoadSummary } from "./model";
 
 const NOW = Date.parse("2026-12-10T17:00:00Z"); // Thu Dec 10, 12:00 PM in Toronto
@@ -285,5 +285,13 @@ describe("driver page: load history", () => {
     expect(driverLoadHistory(rows, null).map((l) => l.id)).toEqual(["now", "b", "a"]);
     expect(driverLoadHistory(rows, null, 1)).toHaveLength(1);
     expect(driverLoadHistory(undefined, "now")).toEqual([]);
+  });
+});
+
+describe("driverWorkLine (Drivers list, 2026-12-17)", () => {
+  it("one short line: on a load, a request waiting, an invite waiting, or free", () => {
+    expect(driverWorkLine(driver({ load: load({ status: "in_transit" }) }), NOW)).toEqual({ text: expect.stringMatching(/^On L-2062 · .+ → .+/), tone: "brand" });
+    expect(driverWorkLine(driver({ link: { state: "pending", at: iso(2 * 3_600_000) } }), NOW).text).toMatch(/^Invite sent/);
+    expect(driverWorkLine(driver(), NOW)).toEqual({ text: "Free for a load", tone: "quiet" });
   });
 });

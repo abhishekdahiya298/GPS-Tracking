@@ -9,7 +9,7 @@ import { LOAD_SORTS, LOAD_SORT_WORDS, loadInWindow, loadWindow, sortLoads, type 
 import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { etaStop, stopTime } from "@rio-gps/core/stop-time";
 import { loadMeaning, type ChipTone, type Meaning } from "../components/chipMeaning";
-import { agoText, deliveredAt, deliveredVerdict, driverState, isEnded, licenceDays, missedText, type DriverItem, type LoadSummary } from "./model";
+import { agoText, deliveredAt, deliveredVerdict, driverState, isEnded, licenceDays, missedText, stopTown, type DriverItem, type LoadSummary } from "./model";
 import { durationText } from "../trips/model";
 
 /* ---------- Drivers (F3) ---------- */
@@ -331,4 +331,17 @@ export function changeDriverPlan(l: Pick<LoadSummary, "status" | "trackingMode" 
 /** The driver page's load history: every load of the driver except the one shown above as their load now, newest first. */
 export function driverLoadHistory<T extends { id: string; createdAt: string }>(loads: readonly T[] | null | undefined, currentId: string | null | undefined, limit = 20): T[] {
   return [...(loads ?? [])].filter((l) => l.id !== currentId).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, limit);
+}
+
+/**
+ * The work line on a driver's row in the Drivers list (owner, 2026-12-17: the list looked cluttered
+ * with whole load cards; loads live on the Loads tab). One short line: what the driver is on now.
+ */
+export function driverWorkLine(d: Pick<DriverItem, "load" | "request" | "link">, now = Date.now()): { text: string; tone: "brand" | "quiet" | "warn" } {
+  const load = currentLoad(d);
+  if (load) return { text: `On ${load.reference} · ${stopTown(load.pickup)} → ${stopTown(load.delivery)}`, tone: "brand" };
+  const req = pendingRequest(d);
+  if (req) return { text: `Request sent · ${req.reference}${req.sentAt ? ` · ${agoText(req.sentAt, now)}` : ""}`, tone: "warn" };
+  if (d.link.state === "pending") return { text: d.link.at ? `Invite sent ${agoText(d.link.at, now)}` : "Invite sent", tone: "warn" };
+  return { text: "Free for a load", tone: "quiet" };
 }
