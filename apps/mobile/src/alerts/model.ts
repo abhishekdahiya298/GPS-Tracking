@@ -34,7 +34,8 @@ export type AlertIcon =
   | "location-outline"
   | "pause-circle-outline"
   | "flag-outline"
-  | "checkmark-done-outline";
+  | "checkmark-done-outline"
+  | "battery-dead-outline";
 
 const META: Record<string, { label: string; verb: string; color: string; soft: string; icon: AlertIcon }> = {
   speeding: { label: "Speeding", verb: "is speeding", color: "#9c1818", soft: "#f4bcbc", icon: "speedometer-outline" },
@@ -48,7 +49,10 @@ const META: Record<string, { label: string; verb: string; color: string; soft: s
   load_no_signal: { label: "Load: no location", verb: "has no recent location", color: "#8f3d06", soft: "#fbcd9b", icon: "location-outline" },
   load_paused: { label: "Load: driver paused", verb: "driver paused sharing", color: "#8f3d06", soft: "#fbcd9b", icon: "pause-circle-outline" },
   load_arrived: { label: "Load arrived", verb: "arrived", color: "#0369a1", soft: "#d6eaf7", icon: "flag-outline" },
-  load_delivered: { label: "Load delivered", verb: "was delivered", color: "#0f5c2c", soft: "#e9f7ee", icon: "checkmark-done-outline" }
+  load_delivered: { label: "Load delivered", verb: "was delivered", color: "#0f5c2c", soft: "#e9f7ee", icon: "checkmark-done-outline" },
+  driver_location_off: { label: "Driver: location off", verb: "turned location off while driving", color: "#9c1818", soft: "#f4bcbc", icon: "location-outline" },
+  driver_no_signal: { label: "Driver: no signal", verb: "stopped sharing while driving", color: "#8f3d06", soft: "#fbcd9b", icon: "cloud-offline-outline" },
+  driver_low_battery: { label: "Driver: battery low", verb: "has a low phone battery while driving", color: "#8f3d06", soft: "#fbcd9b", icon: "battery-dead-outline" }
 };
 
 export function alertMeta(type: string) {
@@ -63,7 +67,8 @@ const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ?
 export function alertTitle(e: AlertEvent): string {
   // A load alert is about the load ("Load DEMO-102 is running late"), not a vehicle.
   const load = text(e.details?.reference);
-  const who = load ? `Load ${load}` : (e.vehicleName ?? (e.type.startsWith("load_") ? "A load" : "A vehicle"));
+  const driver = e.type.startsWith("driver_") ? text(e.details?.driverName) : null;
+  const who = load ? `Load ${load}` : (driver ?? e.vehicleName ?? (e.type.startsWith("load_") ? "A load" : e.type.startsWith("driver_") ? "A driver" : "A vehicle"));
   const zone = text(e.details?.geofence);
   if (e.type === "geofence_enter") return `${who} entered ${zone ?? "a zone"}`;
   if (e.type === "geofence_exit") return `${who} left ${zone ?? "a zone"}`;
@@ -128,7 +133,10 @@ const SEVERITY: Record<string, AlertSeverity> = {
   load_late: "high",
   device_offline: "medium",
   load_no_signal: "medium",
-  load_paused: "medium"
+  load_paused: "medium",
+  driver_location_off: "high",
+  driver_no_signal: "medium",
+  driver_low_battery: "medium"
 };
 export function alertSeverity(type: string): AlertSeverity {
   return SEVERITY[type] ?? "info";

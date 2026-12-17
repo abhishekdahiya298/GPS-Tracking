@@ -9,8 +9,11 @@ export type AlertType = (typeof ALERT_TYPES)[number];
 /** Alerts raised by loads (not configured as rules). */
 export const LOAD_ALERT_TYPES = ["load_late", "load_no_signal", "load_paused", "load_arrived", "load_delivered", "load_location_off", "load_low_battery"] as const;
 export type LoadAlertType = (typeof LOAD_ALERT_TYPES)[number];
+/** Alerts about a driver's phone when no load covers it (see driver-phone-alerts.ts). */
+export const DRIVER_ALERT_TYPES = ["driver_location_off", "driver_no_signal", "driver_low_battery"] as const;
+export type DriverAlertType = (typeof DRIVER_ALERT_TYPES)[number];
 /** Every type an alert event can have. */
-export type AlertEventType = AlertType | LoadAlertType;
+export type AlertEventType = AlertType | LoadAlertType | DriverAlertType;
 
 /** Speeding re-arms only after dropping this far below the limit (5 mph). */
 export const SPEED_HYSTERESIS_KPH = 8;

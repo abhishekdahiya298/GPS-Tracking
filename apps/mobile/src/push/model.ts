@@ -9,6 +9,8 @@ export interface PushPrefs {
   zones: boolean;
   offline: boolean;
   loads: boolean;
+  /** Driver phones: location off, no signal, battery low while driving. */
+  drivers: boolean;
   /** Quiet hours: no notifications between these two times of day (the alerts still appear in the app). */
   quiet: boolean;
   /** Minutes after midnight, phone's local time. The quiet time may run past midnight (22:00 to 06:00). */
@@ -16,7 +18,7 @@ export interface PushPrefs {
   quietEnd: number;
 }
 
-export const DEFAULT_PREFS: PushPrefs = { enabled: false, speeding: true, zones: true, offline: true, loads: true, quiet: false, quietStart: 22 * 60, quietEnd: 6 * 60 };
+export const DEFAULT_PREFS: PushPrefs = { enabled: false, speeding: true, zones: true, offline: true, loads: true, drivers: true, quiet: false, quietStart: 22 * 60, quietEnd: 6 * 60 };
 
 const DAY = 24 * 60;
 /** Keeps a time of day inside 0..1439, wrapping around midnight. */
@@ -37,11 +39,12 @@ export function isQuiet(now: number, start: number, end: number): boolean {
   return start < end ? now >= start && now < end : now >= start || now < end;
 }
 
-export const PUSH_KINDS: Array<{ key: "speeding" | "zones" | "offline" | "loads"; label: string; note: string }> = [
+export const PUSH_KINDS: Array<{ key: "speeding" | "zones" | "offline" | "loads" | "drivers"; label: string; note: string }> = [
   { key: "speeding", label: "Speeding", note: "A vehicle goes over a speed limit rule" },
   { key: "zones", label: "Zones", note: "A vehicle enters or leaves a zone" },
   { key: "offline", label: "Tracker offline", note: "A tracker stops reporting" },
-  { key: "loads", label: "Loads", note: "Late, no location, arrived, delivered" }
+  { key: "loads", label: "Loads", note: "Late, no location, arrived, delivered" },
+  { key: "drivers", label: "Driver phones", note: "Location off, no signal or low battery while driving" }
 ];
 
 /** Reads saved choices; anything missing or damaged falls back to the defaults. */
@@ -49,10 +52,10 @@ export function parsePrefs(raw: string | null | undefined): PushPrefs {
   if (!raw) return DEFAULT_PREFS;
   try {
     const v = JSON.parse(raw) as Record<string, unknown>;
-    type Flag = "enabled" | "speeding" | "zones" | "offline" | "loads" | "quiet";
+    type Flag = "enabled" | "speeding" | "zones" | "offline" | "loads" | "drivers" | "quiet";
     const flag = (key: Flag) => (typeof v[key] === "boolean" ? (v[key] as boolean) : DEFAULT_PREFS[key]);
     const time = (key: "quietStart" | "quietEnd") => (typeof v[key] === "number" && Number.isFinite(v[key]) ? wrapMinutes(v[key] as number) : DEFAULT_PREFS[key]);
-    return { enabled: flag("enabled"), speeding: flag("speeding"), zones: flag("zones"), offline: flag("offline"), loads: flag("loads"), quiet: flag("quiet"), quietStart: time("quietStart"), quietEnd: time("quietEnd") };
+    return { enabled: flag("enabled"), speeding: flag("speeding"), zones: flag("zones"), offline: flag("offline"), loads: flag("loads"), drivers: flag("drivers"), quiet: flag("quiet"), quietStart: time("quietStart"), quietEnd: time("quietEnd") };
   } catch {
     return DEFAULT_PREFS;
   }
@@ -70,6 +73,7 @@ export function registrationBody(token: string, platform: "ios" | "android", pre
     offline: prefs.offline,
     maintenance: false,
     loads: prefs.loads,
+    drivers: prefs.drivers,
     quietStart: quiet ? prefs.quietStart : null,
     quietEnd: quiet ? prefs.quietEnd : null,
     timeZone: quiet ? timeZone : null

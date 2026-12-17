@@ -154,7 +154,7 @@ export function RulesPanel({
   );
 
   const list = compact ? (
-    <Card className="overflow-hidden xl:sticky xl:top-4">
+    <Card className="overflow-hidden">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <h2 className="m-0 flex items-center gap-2 text-base font-semibold text-navy dark:text-foreground">
           <span className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary">

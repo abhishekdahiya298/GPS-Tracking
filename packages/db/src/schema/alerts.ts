@@ -33,7 +33,11 @@ export const alertTypeEnum = pgEnum("alert_type", [
   "load_arrived",
   "load_delivered",
   "load_location_off",
-  "load_low_battery"
+  "load_low_battery",
+  // A working driver's phone when no load covers it (no rule; settings in driver_alert_settings).
+  "driver_location_off",
+  "driver_no_signal",
+  "driver_low_battery"
 ]);
 
 /** Zones. Circle: center + radius. Polygon: ring of [lon, lat] (open ring, 3–200 points). */

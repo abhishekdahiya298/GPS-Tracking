@@ -266,7 +266,10 @@ const ALERT_LABEL: Record<string, string> = {
   load_arrived: "arrived",
   load_delivered: "was delivered",
   load_location_off: "driver turned location off",
-  load_low_battery: "driver's phone battery is low"
+  load_low_battery: "driver's phone battery is low",
+  driver_location_off: "turned location off while driving",
+  driver_no_signal: "stopped sharing while driving",
+  driver_low_battery: "has a low phone battery while driving"
 };
 
 export function alertEmail(

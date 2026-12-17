@@ -573,10 +573,10 @@ function DriverCard({ r, info, selected, canLoads, onPick, onLoad, onLoadChanged
           <Package aria-hidden="true" /> Assign load
         </Button>
       ) : null}
-      {k === "location_off" && (
+      {(k === "location_off" || k === "no_signal") && (
         <span className="flex flex-wrap items-center gap-1.5">
-          <MapPinOff className="size-3.5 text-danger" aria-hidden="true" />
-          <span className="text-2xs text-danger">Ask the driver to turn location on</span>
+          <MapPinOff className={cn("size-3.5", k === "location_off" ? "text-danger" : "text-muted-foreground")} aria-hidden="true" />
+          <span className={cn("text-2xs", k === "location_off" ? "text-danger" : "text-muted-foreground")}>{k === "location_off" ? "Ask the driver to turn location on" : "Phone stopped sharing. Ask the driver to open RIO GPS"}</span>
           {d.app.canNotify && !canAskAgainAt(d.app.locationAskedAt) && (
             <Button
               size="sm"
@@ -698,7 +698,7 @@ function DriverDock({ inList, r, info, position, canLoads, onPrev, onNext, onClo
           ) : (
             <p className="m-0 text-sm text-muted-foreground">No position yet.</p>
           )}
-          {k === "location_off" && d.app.canNotify && !canAskAgainAt(d.app.locationAskedAt) && (
+          {(k === "location_off" || k === "no_signal") && d.app.canNotify && !canAskAgainAt(d.app.locationAskedAt) && (
             <Button onClick={onAsk}>
               <Send aria-hidden="true" /> Ask to turn location on
             </Button>

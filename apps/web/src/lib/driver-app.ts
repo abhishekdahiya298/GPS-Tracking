@@ -25,6 +25,7 @@ import { laterPhoneLoads } from "./phone-load-turns";
 import { assertDriverAccountInput, checkDriverPassword, driverHasPassword, findDriverAccount, setDriverPassword } from "./driver-password";
 import { recordAppLoadPositions } from "./load-public";
 import { raiseLoadAlerts, updateTruckLoadsFromDriverPhone } from "./load-tracking";
+import { driverHealthAlerts } from "./driver-phone-alerts";
 import { chooseSessionRow, pickAssignedVehicle, sessionHomeRow, type SessionCandidate } from "./driver-vehicle-model";
 
 /**
@@ -458,6 +459,18 @@ export async function recordDriverReport(auth: DriverAuth, report: DriverReport,
   // Loads sent to this phone (own company or accepted from a broker) follow the same points.
   const [d] = await db.select({ phone: schema.drivers.phone, name: schema.drivers.name }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
   if (d?.phone) await phoneHealthLoadAlerts(d.phone, d.name, prevStatus ?? null, report, now);
+  // A working driver with no load on this phone: the companies hear about it too (core driver-phone-alerts).
+  await driverHealthAlerts(
+    targets,
+    prevStatus ?? null,
+    {
+      permission: report.permission ?? prevStatus?.permission ?? null,
+      locationEnabled: report.locationEnabled ?? prevStatus?.locationEnabled ?? null,
+      batteryPct: report.battery ? report.battery.pct : (prevStatus?.batteryPct ?? null),
+      charging: report.battery ? (report.battery.charging ?? null) : (prevStatus?.charging ?? null)
+    },
+    now
+  ).catch((err) => logger.error("driver_app.driver_alerts_failed", {}, err));
   if (d?.phone && points.length) {
     const positions = points.map((p) => ({ latitude: p.latitude, longitude: p.longitude, accuracyM: p.accuracyM ?? null, speedKph: p.speedKph ?? null, headingDeg: p.headingDeg ?? null, recordedAt: p.recordedAt.toISOString() }));
     for (const loadId of await feedingLoadIds(d.phone)) {

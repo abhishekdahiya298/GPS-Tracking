@@ -3,7 +3,7 @@ import { DEFAULT_PREFS, clockText, isQuiet, parsePrefs, registrationBody, routeF
 
 describe("push choices", () => {
   it("starts switched off with every kind chosen", () => {
-    expect(DEFAULT_PREFS).toEqual({ enabled: false, speeding: true, zones: true, offline: true, loads: true, quiet: false, quietStart: 1320, quietEnd: 360 });
+    expect(DEFAULT_PREFS).toEqual({ enabled: false, speeding: true, zones: true, offline: true, loads: true, drivers: true, quiet: false, quietStart: 1320, quietEnd: 360 });
   });
   it("reads saved choices and survives damaged or partial data", () => {
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
@@ -13,7 +13,7 @@ describe("push choices", () => {
   });
   it("builds what the server expects", () => {
     expect(registrationBody("ExponentPushToken[x]", "ios", { ...DEFAULT_PREFS, enabled: true, loads: false })).toEqual({
-      token: "ExponentPushToken[x]", platform: "ios", speeding: true, zones: true, offline: true, maintenance: false, loads: false, quietStart: null, quietEnd: null, timeZone: null
+      token: "ExponentPushToken[x]", platform: "ios", speeding: true, zones: true, offline: true, maintenance: false, loads: false, drivers: true, quietStart: null, quietEnd: null, timeZone: null
     });
   });
   it("sends quiet hours only when they are on, differ, and the time zone is known", () => {

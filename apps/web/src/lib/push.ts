@@ -13,7 +13,7 @@ import { inQuietHours, isTimeZone } from "./push-quiet";
  *
  * Messages carry the vehicle name, what happened and the rule name: never a position.
  */
-export const PUSH_KINDS = ["speeding", "zones", "offline", "maintenance", "loads"] as const;
+export const PUSH_KINDS = ["speeding", "zones", "offline", "maintenance", "loads", "drivers"] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
 
 const Token = z
@@ -30,6 +30,8 @@ export const PushDeviceInputSchema = z.object({
   maintenance: z.boolean().default(false),
   /** Load alerts (late, no signal, driver paused, arrivals). Older app versions don't send it. */
   loads: z.boolean().default(true),
+  /** Driver phone alerts (location off, no signal, battery low while driving). Older app versions don't send it. */
+  drivers: z.boolean().default(true),
   /** Quiet hours, minutes after midnight in `timeZone`. Older app versions send none of the three. */
   quietStart: z.number().int().min(0).max(1439).nullish(),
   quietEnd: z.number().int().min(0).max(1439).nullish(),
@@ -45,6 +47,7 @@ export interface PushDeviceDto {
   offline: boolean;
   maintenance: boolean;
   loads: boolean;
+  drivers: boolean;
   quietStart: number | null;
   quietEnd: number | null;
   timeZone: string | null;
@@ -55,7 +58,7 @@ export interface PushDeviceDto {
 export async function registerPushDevice(ctx: TenantContext, input: z.infer<typeof PushDeviceInputSchema>): Promise<PushDeviceDto> {
   // Quiet hours need all three values; with any missing, none are kept.
   const quiet = input.quietStart != null && input.quietEnd != null && input.timeZone ? { quietStart: input.quietStart, quietEnd: input.quietEnd, timeZone: input.timeZone } : { quietStart: null, quietEnd: null, timeZone: null };
-  const values = { organizationId: ctx.organizationId, userId: ctx.userId, platform: input.platform, speeding: input.speeding, zones: input.zones, offline: input.offline, maintenance: input.maintenance, loads: input.loads, ...quiet, lastSeenAt: new Date() };
+  const values = { organizationId: ctx.organizationId, userId: ctx.userId, platform: input.platform, speeding: input.speeding, zones: input.zones, offline: input.offline, maintenance: input.maintenance, loads: input.loads, drivers: input.drivers, ...quiet, lastSeenAt: new Date() };
   const [row] = await getDb()
     .insert(schema.pushDevices)
     .values({ token: input.token, ...values })
@@ -83,7 +86,7 @@ export async function removePushDevice(ctx: TenantContext, token: string): Promi
 }
 
 function toDto(r: typeof schema.pushDevices.$inferSelect): PushDeviceDto {
-  return { id: r.id, platform: r.platform, speeding: r.speeding, zones: r.zones, offline: r.offline, maintenance: r.maintenance, loads: r.loads, quietStart: r.quietStart, quietEnd: r.quietEnd, timeZone: r.timeZone, lastSeenAt: r.lastSeenAt.toISOString() };
+  return { id: r.id, platform: r.platform, speeding: r.speeding, zones: r.zones, offline: r.offline, maintenance: r.maintenance, loads: r.loads, drivers: r.drivers, quietStart: r.quietStart, quietEnd: r.quietEnd, timeZone: r.timeZone, lastSeenAt: r.lastSeenAt.toISOString() };
 }
 
 // ---------- sending ----------
@@ -150,6 +153,7 @@ export function pushKindForAlert(type: string): PushKind | null {
   if (type === "geofence_enter" || type === "geofence_exit") return "zones";
   if (type === "device_offline") return "offline";
   if (type.startsWith("load_")) return "loads";
+  if (type.startsWith("driver_")) return "drivers";
   return null;
 }
 
@@ -166,7 +170,7 @@ export async function pushAlerts(organizationId: string, alerts: { id: number; t
     const db = getDb();
     const d = schema.pushDevices;
     const devices = await db
-      .select({ id: d.id, token: d.token, speeding: d.speeding, zones: d.zones, offline: d.offline, maintenance: d.maintenance, loads: d.loads, quietStart: d.quietStart, quietEnd: d.quietEnd, timeZone: d.timeZone })
+      .select({ id: d.id, token: d.token, speeding: d.speeding, zones: d.zones, offline: d.offline, maintenance: d.maintenance, loads: d.loads, drivers: d.drivers, quietStart: d.quietStart, quietEnd: d.quietEnd, timeZone: d.timeZone })
       .from(d)
       .innerJoin(schema.memberships, and(eq(schema.memberships.userId, d.userId), eq(schema.memberships.organizationId, d.organizationId)))
       .where(eq(d.organizationId, organizationId));

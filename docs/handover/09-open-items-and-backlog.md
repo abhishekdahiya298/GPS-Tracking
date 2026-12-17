@@ -1,5 +1,14 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Driver phone alerts: location off, no signal, battery low while driving · 2026-12-17 (PR open on feat/driver-phone-alerts; **migration 0063**; web deploy, then store build 3.1.5 for the app parts)
+
+- Owner's request: when a driver's phone stops helping, the fleet owner hears about it (web + owner app), it is configurable, and the driver is asked to turn location on. A stopped driver is left alone; the truck tracker comes first.
+- Rule (pure, `packages/core/src/driver-phone-alerts.ts`): alert only when the driver was moving (≥ 5 km/h) in the 15 min before the problem, the truck's tracker is not live, and no load follows the phone (loads keep their own load_* alerts). Battery uses the company's mark.
+- New alert types `driver_location_off`, `driver_no_signal`, `driver_low_battery` (migration). Location off / battery: raised on the driver-app report (edge-triggered). No signal: checked every minute with the alert scheduler (`runDriverNoSignalCheck`), once per silence (`driver_app_status.no_signal_checked_at`).
+- Settings: Alerts page → "Driver phones" card (`/api/alert-rules/driver-phones`, alerts.read / alerts.write): each alert on/off, No signal minutes (15–240, default 30), battery % (5–50, default 20), remind the driver once (default on), email (default off). Table `driver_alert_settings`.
+- Owner app: new push switch "Driver phones" (`push_devices.drivers`, default on); alert titles name the driver. Ask to turn on location now also shows for No signal (web live map driver card, app driver page).
+- Driver: one automatic push ("Turn your location back on" / "RIO GPS stopped sharing"), which opens the existing location request screen. The driver app already shows a red card for location off and "While using".
+- Production finding (read-only, 2026-12-17): web showed 1 No signal (location set to "While using", app closed) and 1 Location off. The owner saw many No signal in the app's map Drivers mode; the code there uses the same tracker-first rule, so this needs a screenshot from the owner to pin down. Open.
 ## Safe document delete: 30-day trash, Undo, Recently deleted · 2026-12-17 (PR open on feat/safe-document-delete; **migration 0062**; web deploy, then a store build for the app parts)
 
 - Owner's report: a load photo was lost with one click. The Paperwork tiles showed a trash icon on hover that deleted at once with no question, and the server erased the file from storage, so nothing could be restored. Driver, vehicle and service-record removals erased files the same way (vehicle documents were even deleted as rows).

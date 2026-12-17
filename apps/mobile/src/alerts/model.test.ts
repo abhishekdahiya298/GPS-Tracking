@@ -66,3 +66,11 @@ describe("alertSeverity", () => {
     expect(alertSeverity("something_new")).toBe("info");
   });
 });
+
+describe("driver phone alerts", () => {
+  it("are about the driver, by name", () => {
+    const e = { id: 1, type: "driver_location_off", vehicleName: "TRUCK-06", details: { driverName: "DONTE" } } as unknown as Parameters<typeof alertTitle>[0];
+    expect(alertTitle(e)).toBe("DONTE turned location off while driving");
+    expect(alertSeverity("driver_location_off")).toBe("high");
+  });
+});

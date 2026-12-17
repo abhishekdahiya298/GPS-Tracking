@@ -1,6 +1,6 @@
 "use client";
 import { ink } from "@/lib/ink";
-import { BellOff, BellRing, CheckCheck, Check, Gauge, Hexagon, Layers, LogIn, LogOut, MapPinned, Package, Plus, Power, RefreshCw, ShieldAlert, WifiOff } from "lucide-react";
+import { BellOff, BellRing, CheckCheck, Check, Gauge, Hexagon, Layers, LogIn, LogOut, MapPinned, Package, Smartphone, Plus, Power, RefreshCw, ShieldAlert, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { FilterTiles, type TileOption } from "@/components/app/list-kit";
@@ -26,8 +26,9 @@ import { cn } from "@/lib/cn";
 import { placeText, useAddressState } from "@/lib/use-address";
 import { alertMapHref, describeAlert, SEEN_COPY, SEVERITY, SEVERITY_COLOR, TYPE_LABEL } from "./alert-meta";
 import { RulesPanel } from "./rules-panel";
+import { DriverPhonesCard } from "./driver-phones-card";
 
-const TYPE_ICON: Record<string, typeof Gauge> = { speeding: Gauge, device_offline: WifiOff, geofence_enter: LogIn, geofence_exit: LogOut, ignition_on: Power, ignition_off: Power };
+const TYPE_ICON: Record<string, typeof Gauge> = { speeding: Gauge, device_offline: WifiOff, geofence_enter: LogIn, geofence_exit: LogOut, ignition_on: Power, ignition_off: Power, driver_location_off: Smartphone, driver_no_signal: Smartphone, driver_low_battery: Smartphone };
 const tint = (c: string, pct = 18) => `color-mix(in srgb, ${c} ${pct}%, var(--color-background))`;
 const sevOf = (type: string) => SEVERITY[type] ?? SEVERITY.ignition_on!;
 
@@ -37,7 +38,8 @@ const KIND_TILE: Record<AlertKind, { label: string; icon: typeof Gauge; color: s
   zone: { label: "Zones", icon: Hexagon, color: "#7c3aed" },
   offline: { label: "Offline", icon: WifiOff, color: "#64748b" },
   ignition: { label: "Ignition", icon: Power, color: "#0f766e" },
-  load: { label: "Loads", icon: Package, color: "#c2410c" }
+  load: { label: "Loads", icon: Package, color: "#c2410c" },
+  driver: { label: "Driver phones", icon: Smartphone, color: "#7c3aed" }
 };
 
 /** The alert's icon in a tile of its severity colour, like the phone app. */
@@ -204,7 +206,12 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
           {data.total > 0 && <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPageChange={(p) => set({ page: p })} onPageSizeChange={(n) => set({ pageSize: n, page: null })} />}
         </Card>
 
-        {showRules && <RulesPanel compact rules={rules} geofences={geofences} vehicles={vehicles} canWrite={canWrite} onChanged={refresh} creating={creating} onCreatingChange={setCreating} />}
+        {showRules && (
+          <div className="grid content-start gap-4">
+            <RulesPanel compact rules={rules} geofences={geofences} vehicles={vehicles} canWrite={canWrite} onChanged={refresh} creating={creating} onCreatingChange={setCreating} />
+            <DriverPhonesCard canWrite={canWrite} />
+          </div>
+        )}
       </div>
 
       <Sheet open={detail !== null} onOpenChange={(o) => !o && setDetail(null)}>
@@ -235,7 +242,7 @@ export function AlertsView({ data, query, rules, geofences, vehicles, canWrite, 
               {canMap && alertMapHref(detail) && (
                 <Button asChild variant="secondary">
                   <Link href={alertMapHref(detail)!}>
-                    <MapPinned /> {typeof detail.details?.loadId === "string" ? "Open load" : "Show track on map"}
+                    <MapPinned /> {typeof detail.details?.loadId === "string" ? "Open load" : typeof detail.details?.driverId === "string" ? "Open driver" : "Show track on map"}
                   </Link>
                 </Button>
               )}
@@ -286,7 +293,7 @@ function AlertRow({ e, title, timeLabel, canMap, canWrite, busy, onOpen, onAck }
       <div className="flex shrink-0 items-center gap-1">
         {href && (
           <Button asChild variant="secondary" size="icon-sm" className="border-0 bg-primary-soft text-primary hover:bg-primary-soft/70">
-            <Link href={href} aria-label={typeof e.details?.loadId === "string" ? "Open load" : "Show on map"} title={typeof e.details?.loadId === "string" ? "Open load" : "Show on map"}>
+            <Link href={href} aria-label={typeof e.details?.loadId === "string" ? "Open load" : typeof e.details?.driverId === "string" ? "Open driver" : "Show on map"} title={typeof e.details?.loadId === "string" ? "Open load" : typeof e.details?.driverId === "string" ? "Open driver" : "Show on map"}>
               <MapPinned />
             </Link>
           </Button>
