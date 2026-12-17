@@ -197,7 +197,8 @@ const TAB_GROUPS: Record<"fleet" | "drivers" | "alerts" | "reports", { title: st
     icon: "users",
     tabs: [
       { href: "/drivers", label: "Drivers", permission: "vehicles.read" },
-      { href: "/drivers/loads", label: "Loads", permission: "loads.read", feature: "loads" }
+      { href: "/drivers/loads", label: "Loads", permission: "loads.read", feature: "loads" },
+      { href: "/drivers/miles", label: "Miles", permission: "loads.read", feature: "loads" }
     ]
   },
   alerts: {

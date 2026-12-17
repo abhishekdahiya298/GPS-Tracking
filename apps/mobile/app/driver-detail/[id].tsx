@@ -32,6 +32,7 @@ export default function DriverDetail() {
   const one = usePolled(() => loadsApi.driver(id), [id]);
   const docs = usePolled(() => loadsApi.driverDocs(id), [id]);
   const history = usePolled(() => (can("loads.read") ? loadsApi.driverLoads(id) : Promise.resolve([])), [id]);
+  const miles = usePolled(() => (can("loads.read") ? loadsApi.driverMiles(id).catch(() => null) : Promise.resolve(null)), [id]);
   const [pulling, setPulling] = useState(false);
   const [asking, setAsking] = useState(false);
   /** The load whose status pill was tapped (its stage sheet is open). */
@@ -122,6 +123,29 @@ export default function DriverDetail() {
           </Card>
         )}
 
+        {miles.data && miles.data.totalM > 0 ? (
+          <>
+            <SectionLabel text="Miles · last 30 days" />
+            <Card style={styles.card}>
+              <View style={styles.milesRow} accessibilityLabel={`${units.fmtDist(miles.data.loadedM / 1000, 0)} loaded, ${units.fmtDist(miles.data.emptyM / 1000, 0)} empty`}>
+                <View style={styles.milesCell}>
+                  <Text style={[styles.milesValue, { color: colors.success }]}>{units.fmtDist(miles.data.loadedM / 1000, 0)}</Text>
+                  <Text style={type.small}>Loaded</Text>
+                </View>
+                <View style={styles.milesCell}>
+                  <Text style={[styles.milesValue, { color: colors.warning }]}>{units.fmtDist(miles.data.emptyM / 1000, 0)}</Text>
+                  <Text style={type.small}>Empty · {miles.data.emptyPct}%</Text>
+                </View>
+                <View style={styles.milesCell}>
+                  <Text style={styles.milesValue}>{miles.data.loads}</Text>
+                  <Text style={type.small}>{miles.data.loads === 1 ? "Load" : "Loads"}</Text>
+                </View>
+              </View>
+              <Text style={type.small}>Map distance. Empty miles run from one delivery to the next pickup.</Text>
+            </Card>
+          </>
+        ) : null}
+
         {/* Every other load this driver had: delivered, cancelled, the next one. Tap one for its stops, timeline and paperwork. */}
         {past.length > 0 ? (
           <>
@@ -165,6 +189,9 @@ const styles = themed(() => ({
   wrap: { flex: 1, backgroundColor: colors.canvas },
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
   card: { gap: space.sm + 2 },
+  milesRow: { flexDirection: "row", gap: space.sm },
+  milesCell: { flex: 1, gap: 2 },
+  milesValue: { fontSize: 20, fontWeight: "800", color: colors.foreground },
   history: { gap: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
   pair: { flexDirection: "row", gap: space.sm, flexWrap: "wrap" },

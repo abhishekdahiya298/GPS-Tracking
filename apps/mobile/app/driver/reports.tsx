@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { driver, type DriverStats, type StatsRange } from "@/driver/api";
+import { driver, type DriverMilesReply, type DriverStats, type StatsRange } from "@/driver/api";
 import { ago, hoursMinutes } from "@/driver/model";
 import { driverStyles as ds } from "@/driver/parts";
 import { colors, space, themed } from "@/theme";
@@ -27,14 +27,22 @@ export default function DriverReports() {
   const miles = choice ?? (stats?.units ? stats.units === "imperial" : true);
   const setMiles = (f: (m: boolean) => boolean) => setChoice(f(miles));
 
+  // Load miles (map distance): this week for Today / 7 days, this month for 30 days.
+  const [loadMiles, setLoadMiles] = useState<DriverMilesReply | null>(null);
+  const milesRange = range === "month" ? "month" : "week";
+
   const load = useCallback(async () => {
+    driver
+      .miles(milesRange)
+      .then(setLoadMiles)
+      .catch(() => setLoadMiles(null));
     try {
       setStats(await driver.stats(range));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load your reports.");
     }
-  }, [range]);
+  }, [range, milesRange]);
   useEffect(() => {
     setStats(null);
     void load();
@@ -104,6 +112,8 @@ export default function DriverReports() {
             </View>
           ) : null}
 
+          {loadMiles ? <LoadMilesCard reply={loadMiles} miles={miles} /> : null}
+
           {stats.byCompany.length > 1 ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>By company</Text>
@@ -129,6 +139,39 @@ export default function DriverReports() {
 }
 
 const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString([], { month: "short", day: "numeric" });
+
+/** Load miles: loaded on loads, empty from one delivery to the next pickup (map distance, not GPS). */
+function LoadMilesCard({ reply, miles }: { reply: DriverMilesReply; miles: boolean }) {
+  const m = reply.miles;
+  const v = (meters: number) => (miles ? `${Math.round(meters / 1609.344).toLocaleString()} mi` : `${Math.round(meters / 1000).toLocaleString()} km`);
+  const loadedPct = m.totalM > 0 ? 100 - m.emptyPct : 0;
+  return (
+    <View style={styles.card} accessibilityLabel={`Load miles: ${v(m.loadedM)} loaded, ${v(m.emptyM)} empty`}>
+      <Text style={styles.cardTitle}>Load miles · {reply.range === "month" ? "this month" : "this week"}</Text>
+      <View style={styles.milesRow}>
+        <View style={styles.milesCell}>
+          <Text style={[styles.milesValue, { color: colors.success }]}>{v(m.loadedM)}</Text>
+          <Text style={styles.milesLabel}>Loaded</Text>
+        </View>
+        <View style={styles.milesCell}>
+          <Text style={[styles.milesValue, { color: colors.warning }]}>{v(m.emptyM)}</Text>
+          <Text style={styles.milesLabel}>Empty</Text>
+        </View>
+        <View style={styles.milesCell}>
+          <Text style={styles.milesValue}>{m.loads}</Text>
+          <Text style={styles.milesLabel}>{m.loads === 1 ? "Load" : "Loads"}</Text>
+        </View>
+      </View>
+      {m.totalM > 0 ? (
+        <View style={styles.split}>
+          <View style={{ flex: loadedPct, backgroundColor: colors.success }} />
+          <View style={{ flex: m.emptyPct, backgroundColor: colors.warning }} />
+        </View>
+      ) : null}
+      <Text style={styles.sub}>{m.totalM > 0 ? `${m.emptyPct}% empty. Empty miles run from one delivery to your next pickup.` : "No loads in this period yet."}</Text>
+    </View>
+  );
+}
 
 function Fact({ value, label }: { value: string; label: string }) {
   return (
@@ -165,6 +208,11 @@ const styles = themed(() => ({
   rowName: { flex: 1, fontSize: 14, fontWeight: "600", color: colors.foreground },
   rowValue: { fontSize: 14, fontWeight: "700", color: colors.foreground },
   rowSub: { fontSize: 12, color: colors.mutedForeground, minWidth: 64, textAlign: "right" },
+  milesRow: { flexDirection: "row", gap: space.sm },
+  milesCell: { flex: 1, gap: 2 },
+  milesValue: { fontSize: 20, fontWeight: "800", color: colors.foreground },
+  milesLabel: { fontSize: 12, color: colors.mutedForeground },
+  split: { flexDirection: "row", height: 8, borderRadius: 4, overflow: "hidden", backgroundColor: colors.border },
   sub: { fontSize: 13, lineHeight: 18, color: colors.mutedForeground },
   error: { fontSize: 14, color: colors.danger },
   fine: { fontSize: 12.5, lineHeight: 17, color: colors.mutedForeground, textAlign: "center" }

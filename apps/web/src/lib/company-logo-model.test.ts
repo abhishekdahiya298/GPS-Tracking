@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { logoImageSize } from "./company-logo-model";
+import { logoContentBox, logoImageSize } from "./company-logo-model";
 
 const png = (w: number, h: number) => {
   const b = Buffer.alloc(33);
@@ -26,5 +26,27 @@ describe("logo picture size", () => {
     expect(logoImageSize(png(0, 10))).toBeNull();
     expect(logoImageSize(Buffer.from([0xff, 0xd8, 0xff, 0xd9]))).toBeNull();
     expect(logoImageSize(new Uint8Array())).toBeNull();
+  });
+});
+
+describe("logoContentBox", () => {
+  // A 10×20 white picture with a red 6×4 mark near the top.
+  const pic = (bg: [number, number, number, number]) => {
+    const w = 10, h = 20;
+    const d = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) d.set(bg, i * 4);
+    for (let y = 2; y < 6; y++) for (let x = 2; x < 8; x++) d.set([200, 20, 20, 255], (y * w + x) * 4);
+    return { d, w, h };
+  };
+  it("finds the mark on a white page", () => {
+    const { d, w, h } = pic([255, 255, 255, 255]);
+    expect(logoContentBox(d, w, h, { marginPct: 0 })).toEqual({ x: 2, y: 2, width: 6, height: 4 });
+  });
+  it("finds the mark on a see-through page and keeps a margin inside the picture", () => {
+    const { d, w, h } = pic([0, 0, 0, 0]);
+    expect(logoContentBox(d, w, h, { marginPct: 0.2 })).toEqual({ x: 1, y: 1, width: 8, height: 6 });
+  });
+  it("is null for an empty picture", () => {
+    expect(logoContentBox(new Uint8ClampedArray(4 * 4 * 4), 4, 4)).toBeNull();
   });
 });

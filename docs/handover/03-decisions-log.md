@@ -144,3 +144,6 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 - **2026-12-16 · The driver may set the load status by hand too.** Any of Heading to pickup / At pickup / In transit / At delivery, forward or back, once they accepted the load and until it ends. Marked "set by driver" on the timeline and in the audit log. The automatic rules stay as they are.
 - **2026-12-16 · Loads lists open on All time**, and a new rate confirmation goes into the carrier packet by default.
 - **2026-12-16 · No branded animation between pages** (web and app): speed over decoration.
+
+## 2026-12-17 · Driver miles come from map distance, not GPS
+Owner: some trucks have no tracker and drivers switch location off, and a driver may drive extra; miles are for pay and planning, so they use the load's map distance. Loaded = pickup → stops → delivery; empty = previous delivery → next pickup for the same driver; team drivers both get full miles; loads that never ran count nothing. Rules in `packages/core/src/driver-miles.ts`.
