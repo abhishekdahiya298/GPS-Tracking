@@ -14,7 +14,10 @@ export const ALERT_META: Record<string, { label: string; short: string; tone: St
   load_arrived: { label: "Load arrived", short: "arrived", tone: "info", severity: "info" },
   load_delivered: { label: "Load delivered", short: "was delivered", tone: "info", severity: "info" },
   load_location_off: { label: "Load: location off", short: "driver turned location off", tone: "danger", severity: "high" },
-  load_low_battery: { label: "Load: phone battery low", short: "driver's phone battery is low", tone: "warning", severity: "medium" }
+  load_low_battery: { label: "Load: phone battery low", short: "driver's phone battery is low", tone: "warning", severity: "medium" },
+  driver_location_off: { label: "Driver: location off", short: "turned location off while driving", tone: "danger", severity: "high" },
+  driver_no_signal: { label: "Driver: no signal", short: "stopped sharing while driving", tone: "warning", severity: "medium" },
+  driver_low_battery: { label: "Driver: phone battery low", short: "has a low phone battery while driving", tone: "warning", severity: "medium" }
 };
 
 export function alertMeta(type: string) {

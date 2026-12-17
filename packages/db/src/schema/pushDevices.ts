@@ -27,6 +27,8 @@ export const pushDevices = pgTable(
     maintenance: boolean("maintenance").notNull().default(false),
     /** Load problems (late, no signal, driver paused) and arrivals. */
     loads: boolean("loads").notNull().default(true),
+    /** Driver phone alerts (location off, no signal, battery low). Older app versions don't send it. */
+    drivers: boolean("drivers").notNull().default(true),
     /**
      * Quiet hours: no notifications between these two times of day (minutes after midnight in
      * `timeZone`; may run past midnight). All three null = no quiet hours.

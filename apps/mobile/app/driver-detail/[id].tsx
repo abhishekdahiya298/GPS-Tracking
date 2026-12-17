@@ -104,7 +104,7 @@ export default function DriverDetail() {
           <View style={styles.pair}>
             {d.phone ? <ActionButton action="call" grow={false} label={`Call ${d.name}`} onPress={() => void Linking.openURL(`tel:${d.phone}`)} /> : null}
             {d.where ? <ActionButton action="map" grow={false} label={`Show ${d.name} on the map`} onPress={() => locate(router, d)} /> : null}
-            {d.app.state === "location_off" && d.app.canNotify && can("vehicles.update") ? <Button title="Ask to turn on" icon="location-outline" loading={asking} onPress={() => void ask()} compact /> : null}
+            {(d.app.state === "location_off" || (d.app.state === "stale" && !d.vehicle?.live)) && d.app.canNotify && can("vehicles.update") ? <Button title="Ask to turn on" icon="location-outline" loading={asking} onPress={() => void ask()} compact /> : null}
           </View>
         </Card>
 

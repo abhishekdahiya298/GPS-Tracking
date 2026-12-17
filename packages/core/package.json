@@ -33,6 +33,7 @@
     "./driver-status": "./src/driver-status.ts",
     "./loads": "./src/loads.ts",
     "./driver-miles": "./src/driver-miles.ts",
+    "./driver-phone-alerts": "./src/driver-phone-alerts.ts",
     "./packet": "./src/packet.ts",
     "./invoices": "./src/invoices.ts",
     "./app-version": "./src/app-version.ts",

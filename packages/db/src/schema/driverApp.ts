@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { drivers } from "./drivers";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -53,6 +53,8 @@ export const driverAppStatus = pgTable("driver_app_status", {
   /** The company last asked the driver to turn location on (push), and who asked. Limits repeats. */
   locationAskedAt: timestamp("location_asked_at", { withTimezone: true }),
   locationAskedBy: uuid("location_asked_by").references(() => users.id, { onDelete: "set null" }),
+  /** The No signal alert for the current silence was raised (or skipped) at this time; a new report clears the silence. */
+  noSignalCheckedAt: timestamp("no_signal_checked_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
 });
 
@@ -104,3 +106,16 @@ export const driverAccounts = pgTable(
   },
   (t) => [uniqueIndex("driver_accounts_email_uq").on(sql`lower(${t.email})`).where(sql`${t.email} is not null`), index("driver_accounts_reset_idx").on(t.resetTokenHash)]
 );
+
+/**
+ * A company's choices for driver phone alerts (Settings → Alerts → Driver phones). `settings`
+ * follows DriverAlertSettings in packages/core/src/driver-phone-alerts.ts; no row = the defaults.
+ */
+export const driverAlertSettings = pgTable("driver_alert_settings", {
+  organizationId: uuid("organization_id")
+    .primaryKey()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  settings: jsonb("settings").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+});

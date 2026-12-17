@@ -9,3 +9,18 @@ describe("Mark all as seen copy (bug 17)", () => {
     expect(Object.values(SEEN_COPY).join(" ")).not.toContain("you last looked");
   });
 });
+
+import { alertMapHref, describeAlert } from "./alert-meta";
+
+describe("driver phone alerts", () => {
+  const base = { id: 1, type: "driver_location_off", ruleName: "Location off while driving", vehicleName: "TRUCK-06", deviceId: null, vehicleId: null, occurredAt: "2026-12-17T16:00:00Z", latitude: null, longitude: null, acknowledgedAt: null, details: { driverId: "d1", driverName: "DONTE" } };
+  const u = { fmtSpeed: (k: number) => `${k} km/h` } as unknown as Parameters<typeof describeAlert>[1];
+  it("names the driver and opens the driver's page", () => {
+    expect(describeAlert(base as unknown as Parameters<typeof describeAlert>[0], u)).toBe("DONTE turned location off while driving (TRUCK-06)");
+    expect(alertMapHref(base as unknown as Parameters<typeof alertMapHref>[0])).toBe("/drivers/d1");
+  });
+  it("says how long a phone has been quiet", () => {
+    const e = { ...base, type: "driver_no_signal", details: { ...base.details, silentMinutes: 45 } };
+    expect(describeAlert(e as unknown as Parameters<typeof describeAlert>[0], u)).toContain("no signal for 45 min");
+  });
+});

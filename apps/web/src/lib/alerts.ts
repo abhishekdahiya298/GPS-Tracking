@@ -456,7 +456,8 @@ export async function deliver(organizationId: string, fired: FiredEvent[]) {
 
   // Phones that registered for this kind of alert (no-op when none are registered).
   // Load alerts are named after the load ("Load L-123 is running late").
-  const loadRef = (f: FiredEvent) => (typeof f.row.details?.reference === "string" ? `Load ${f.row.details.reference}` : null);
+  const loadRef = (f: FiredEvent) =>
+    typeof f.row.details?.reference === "string" ? `Load ${f.row.details.reference}` : typeof f.row.details?.driverName === "string" ? f.row.details.driverName : null;
   await pushAlerts(
     organizationId,
     fired.map((f) => ({ id: Number(f.row.id), type: f.row.type, vehicleName: loadRef(f) ?? (f.row.vehicleId ? (names.get(f.row.vehicleId) ?? null) : null), ruleName: f.rule.name }))
@@ -492,7 +493,7 @@ export async function deliver(organizationId: string, fired: FiredEvent[]) {
       const dto = toEventDto(f.row, f.row.vehicleId ? (names.get(f.row.vehicleId) ?? null) : null);
       for (const r of recipients) {
         const time = effectiveTimePrefs({ timeZone: org?.timeZone ?? "UTC", timeFormat: org?.timeFormat ?? "12h" }, r);
-        const link = typeof f.row.details?.loadId === "string" ? `${appUrl}/loads/${f.row.details.loadId}` : `${appUrl}/alerts`;
+        const link = typeof f.row.details?.loadId === "string" ? `${appUrl}/loads/${f.row.details.loadId}` : typeof f.row.details?.driverId === "string" ? `${appUrl}/drivers/${f.row.details.driverId}` : `${appUrl}/alerts`;
         await sendEmail(alertEmail(r.email, r.name, dto, link, org?.unitSystem ?? "imperial", time)).catch(() => undefined);
       }
     }
@@ -507,11 +508,19 @@ const g = globalThis as unknown as { __rioAlertScheduler?: NodeJS.Timeout };
 
 export function startAlertScheduler(intervalMs = 60_000) {
   if (g.__rioAlertScheduler) return;
-  const tick = () =>
-    runOfflineCheck().then(
+  const tick = () => {
+    void runOfflineCheck().then(
       (n) => n > 0 && logger.info("alerts.offline_check", { fired: n }),
       (err) => logger.error("alerts.offline_check_failed", {}, err)
     );
+    // Driver phones that went quiet while driving (lib/driver-phone-alerts.ts).
+    void import("./driver-phone-alerts")
+      .then((m) => m.runDriverNoSignalCheck())
+      .then(
+        (n) => n > 0 && logger.info("driver_alerts.no_signal_check", { fired: n }),
+        (err) => logger.error("driver_alerts.no_signal_check_failed", {}, err)
+      );
+  };
   g.__rioAlertScheduler = setInterval(tick, intervalMs);
   g.__rioAlertScheduler.unref?.();
   logger.info("alerts.scheduler_started", { intervalSeconds: intervalMs / 1000 });

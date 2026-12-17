@@ -71,6 +71,12 @@ export function describeAlert(e: AlertEventDto, u: Units): string {
       return `${who}: ignition on`;
     case "ignition_off":
       return `${who}: ignition off`;
+    case "driver_location_off":
+      return `${String(d.driverName ?? "A driver")} turned location off while driving${e.vehicleName ? ` (${e.vehicleName})` : ""}`;
+    case "driver_no_signal":
+      return `${String(d.driverName ?? "A driver")}'s phone stopped sharing while driving: no signal for ${String(d.silentMinutes ?? 30)} min`;
+    case "driver_low_battery":
+      return `${String(d.driverName ?? "A driver")}'s phone battery is at ${String(d.batteryPct ?? "")} % while driving`;
     case "device_offline":
       return `${who} offline (no data for ${String(d.offlineMinutes)} min)`;
     default:
@@ -81,6 +87,7 @@ export function describeAlert(e: AlertEventDto, u: Units): string {
 /** Map deep link: the vehicle's track from 15 min before to 15 min after the alert. */
 export function alertMapHref(e: AlertEventDto): string | null {
   if (typeof e.details?.loadId === "string") return `/loads/${e.details.loadId}`;
+  if (typeof e.details?.driverId === "string") return `/drivers/${e.details.driverId}`;
   if (!e.deviceId) return null;
   const t = Date.parse(e.occurredAt);
   return `/map?${new URLSearchParams({ device: e.deviceId, from: new Date(t - 15 * 60_000).toISOString(), to: new Date(t + 15 * 60_000).toISOString() })}`;
