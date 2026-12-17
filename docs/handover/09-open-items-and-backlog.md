@@ -1,6 +1,6 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
-## Driver phone alerts: location off, no signal, battery low while driving · 2026-12-17 (PR open on feat/driver-phone-alerts; **migration 0062 or next free number**; web deploy, then store build 3.1.5 for the app parts)
+## Driver phone alerts: location off, no signal, battery low while driving · 2026-12-17 (PR open on feat/driver-phone-alerts; **migration 0063**; web deploy, then store build 3.1.5 for the app parts)
 
 - Owner's request: when a driver's phone stops helping, the fleet owner hears about it (web + owner app), it is configurable, and the driver is asked to turn location on. A stopped driver is left alone; the truck tracker comes first.
 - Rule (pure, `packages/core/src/driver-phone-alerts.ts`): alert only when the driver was moving (≥ 5 km/h) in the 15 min before the problem, the truck's tracker is not live, and no load follows the phone (loads keep their own load_* alerts). Battery uses the company's mark.

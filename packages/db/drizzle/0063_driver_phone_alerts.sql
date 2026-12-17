@@ -1,6 +1,6 @@
-ALTER TYPE "public"."alert_type" ADD VALUE 'driver_location_off';--> statement-breakpoint
-ALTER TYPE "public"."alert_type" ADD VALUE 'driver_no_signal';--> statement-breakpoint
-ALTER TYPE "public"."alert_type" ADD VALUE 'driver_low_battery';--> statement-breakpoint
+ALTER TYPE "public"."alert_type" ADD VALUE IF NOT EXISTS 'driver_location_off';--> statement-breakpoint
+ALTER TYPE "public"."alert_type" ADD VALUE IF NOT EXISTS 'driver_no_signal';--> statement-breakpoint
+ALTER TYPE "public"."alert_type" ADD VALUE IF NOT EXISTS 'driver_low_battery';--> statement-breakpoint
 CREATE TABLE "driver_alert_settings" (
 	"organization_id" uuid PRIMARY KEY NOT NULL,
 	"settings" jsonb NOT NULL,
