@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { lockedPageFor } from "@/lib/plan-gate";
 import { requireTenantPage } from "@/lib/request-context";
 import { TripsView } from "./trips-view";
+import { driverPickerLabel } from "./trips-model";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Trip history · RIO GPS" };
@@ -40,11 +41,15 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
   }
   const deviceId = vehicles.find((v) => v.deviceId === wanted)?.deviceId ?? vehicles[0]?.deviceId ?? null;
   // Drivers (A12C): their day across every truck they drove, and their phone in between.
-  const driverRows = await getDb().execute<{ id: string; name: string; vehicle: string | null }>(sql`
-    select d.id, d.name, v.name as vehicle from drivers d left join vehicles v on v.id = d.vehicle_id
-    where d.organization_id = ${rc.ctx.organizationId} and d.status = 'active' and (d.vehicle_id is not null or d.phone_device_id is not null)
-    order by lower(d.name)`);
-  const drivers = driverRows.map((d) => ({ id: d.id, label: d.vehicle ? `${d.name} · ${d.vehicle} now` : d.name }));
+  // Every driver with something to show: a truck or phone now, or trucks driven before. Archived
+  // drivers come last (owner, 2026-12-17: the driver list here was not complete).
+  const driverRows = await getDb().execute<{ id: string; name: string; vehicle: string | null; status: string }>(sql`
+    select d.id, d.name, v.name as vehicle, d.status from drivers d left join vehicles v on v.id = d.vehicle_id
+    where d.organization_id = ${rc.ctx.organizationId}
+      and (d.vehicle_id is not null or d.phone_device_id is not null
+        or exists (select 1 from driver_assignments h where h.driver_id = d.id and h.organization_id = d.organization_id))
+    order by (d.status <> 'active'), lower(d.name)`);
+  const drivers = driverRows.map((d) => ({ id: d.id, label: driverPickerLabel(d) }));
   const wantedDriver = one("driver");
   const driverId = drivers.find((d) => d.id === wantedDriver)?.id ?? null;
   const from = one("from");

@@ -1,6 +1,7 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useTransition } from "react";
+import { useBusySignal } from "@/lib/busy";
 
 /**
  * Table state lives in the URL (?page=&search=&sort=&direction=&state=): the
@@ -12,6 +13,8 @@ export function useListParams() {
   const pathname = usePathname();
   const params = useSearchParams();
   const [pending, startTransition] = useTransition();
+  // Every table shows the same loading bar while a search, filter or page change loads.
+  useBusySignal(pending);
   const set = useCallback(
     (patch: Record<string, string | number | null>) => {
       const next = new URLSearchParams(params?.toString() ?? "");

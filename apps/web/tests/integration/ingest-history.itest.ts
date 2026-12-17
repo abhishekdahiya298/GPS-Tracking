@@ -271,6 +271,20 @@ describe("GET /api/locations/history", () => {
     expect(short.overview).toBeUndefined();
   });
 
+  it("a driver's day sends every point, not just the first 5,000", async () => {
+    const db = getDb();
+    const [d] = await db.insert(schema.drivers).values({ organizationId: orgA, name: "Long Day", vehicleId: vehicleA }).returning();
+    await db.insert(schema.driverAssignments).values({ organizationId: orgA, driverId: d!.id, vehicleId: vehicleA, assignedAt: new Date("2026-09-01T00:00:00Z") });
+    await db.execute(sql`update device_assignments set assigned_at = '2026-09-01T00:00:00Z' where device_id = ${devA} and unassigned_at is null`);
+    const res = await historyGET(get(q({ driverId: d!.id, from: "2026-09-10T00:00:00Z", to: "2026-09-11T00:00:00Z" }), cookieA));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    // 8,640 points every 10 s on Sep 10 (inserted by the overview test above).
+    expect(body.count).toBe(8640);
+    const times: string[] = body.points.map((p: { recordedAt: string }) => p.recordedAt);
+    expect(times.at(-1)).toBe("2026-09-10T23:59:50.000Z");
+  });
+
   it("another org's device is indistinguishable from a missing one (404)", async () => {
     const foreign = await historyGET(get(q({ deviceId: devB, ...window }), cookieA));
     const missing = await historyGET(get(q({ deviceId: "00000000-0000-4000-8000-000000000000", ...window }), cookieA));

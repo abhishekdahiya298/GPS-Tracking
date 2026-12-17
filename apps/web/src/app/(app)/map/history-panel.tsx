@@ -22,6 +22,8 @@ import { Alert } from "@/components/ui/alert";
 import { Button, IconButton } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ProgressBar } from "@/components/app/progress-bar";
+import { busyStart } from "@/lib/busy";
 import type { LocationPoint } from "@/lib/locations";
 import { placeText, useAddressState } from "@/lib/use-address";
 import { cn } from "@/lib/cn";
@@ -220,6 +222,8 @@ export function HistoryPanel({
 
   const load = useCallback(async () => {
     setBusy(true);
+    // The page's top bar shows too, so a long day reads as loading, not stuck.
+    const doneBusy = busyStart();
     setError(null);
     setPlaying(false);
     setOverview(null);
@@ -253,6 +257,7 @@ export function HistoryPanel({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load history");
     } finally {
+      doneBusy();
       setBusy(false);
     }
   }, [deviceId, driverId, from, to, tz, draw, drawCursor]);
@@ -753,6 +758,8 @@ function TripHistoryPage(P: PageProps) {
         {/* Map card with legend and the player */}
         <div className="relative h-[460px] min-w-0 lg:h-full overflow-hidden rounded-2xl border border-border bg-[#eef2f7] shadow-card dark:bg-muted">
           <div className="absolute inset-0">{P.mapSlot}</div>
+          {/* Every load (first one or a new date range) shows the sliding bar on the map. */}
+          {P.busy && <ProgressBar label="Loading trips" className="absolute inset-x-0 top-0 z-[3] h-[3px]" />}
           <div className="pointer-events-none absolute left-3 top-3 z-[1] flex flex-wrap gap-1.5">
             {[
               ["Driven", "#16a34a", "line"],
@@ -862,7 +869,11 @@ function TripHistoryPage(P: PageProps) {
               </div>
             </div>
           )}
-          {P.busy && !track.length && <div className="absolute inset-0 z-[1] grid place-items-center bg-background/40 text-sm font-semibold text-muted-foreground">Loading trips…</div>}
+          {P.busy && (
+            <div className={cn("pointer-events-none absolute inset-0 z-[1] grid place-items-center", !track.length && "bg-background/40")}>
+              <span className="rounded-full bg-background/90 px-3 py-1.5 text-sm font-semibold text-muted-foreground shadow-card">{track.length ? "Updating trips…" : "Loading trips…"}</span>
+            </div>
+          )}
         </div>
 
         {/* Right column: trips and stops, or days for long windows. */}
@@ -875,7 +886,7 @@ function TripHistoryPage(P: PageProps) {
               {multiDay ? "By day" : "Trips and stops"}
             </h2>
             <span className="ml-auto text-xs text-muted-foreground">
-              {P.totals.trips} trip{P.totals.trips === 1 ? "" : "s"} · {events.length - P.totals.trips} stop{events.length - P.totals.trips === 1 ? "" : "s"}
+              {P.busy ? "Loading…" : `${P.totals.trips} trip${P.totals.trips === 1 ? "" : "s"} · ${events.length - P.totals.trips} stop${events.length - P.totals.trips === 1 ? "" : "s"}`}
             </span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
