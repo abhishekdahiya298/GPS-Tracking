@@ -5,7 +5,7 @@ import { Banner, Chip, EmptyState, ListSkeleton, ScreenHeader, SearchBox, Segmen
 import { FadeInUp, LoadingBar } from "@/components/motion";
 import { Button } from "@/components/ui";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
-import { FILTERS, STATE_META, countByFilter, isTracker, selectDevices, untrackedVehicles, type FleetDevice, type FleetFilter, type VehicleLite } from "@/fleet/model";
+import { FILTERS, STATE_META, countByFilter, isTracker, selectDevices, untrackedVehicles, type FleetDevice, type FleetFilter, type UntrackedVehicle, type VehicleLite } from "@/fleet/model";
 import { api } from "@/api";
 import { usePolled } from "@/loads/useLoads";
 import { VehiclePicture } from "@/components/kit";
@@ -179,14 +179,14 @@ export default function VehiclesScreen() {
   );
 }
 
-type Row = FleetDevice | VehicleLite;
+type Row = FleetDevice | UntrackedVehicle;
 const keyOf = (d: Row) => ("deviceId" in d ? d.deviceId : `v-${d.id}`);
 
 /**
  * A vehicle with no tracker (N5): the same card size as a tracked one, in grey, saying so plainly.
  * It is not on the map; tapping opens its documents and service records.
  */
-function NoTrackerRow({ vehicle, onPress }: { vehicle: VehicleLite; onPress: (v: VehicleLite) => void }) {
+function NoTrackerRow({ vehicle, onPress }: { vehicle: UntrackedVehicle; onPress: (v: VehicleLite) => void }) {
   return (
     <PressableScale onPress={() => onPress(vehicle)} style={nt.card} scaleTo={0.985} accessibilityRole="button" accessibilityLabel={`${vehicle.name}, no tracker. Open documents and service records`}>
       <View style={nt.edge} />
@@ -195,9 +195,9 @@ function NoTrackerRow({ vehicle, onPress }: { vehicle: VehicleLite; onPress: (v:
         <Text style={nt.name} numberOfLines={1}>{vehicle.name}</Text>
         <View style={nt.pill}>
           <Ionicons name="location-outline" size={13} color={colors.mutedForeground} />
-          <Text style={nt.pillText}>No tracker</Text>
+          <Text style={nt.pillText}>{vehicle.onPhone ? "Driver's phone" : "No tracker"}</Text>
         </View>
-        <Text style={type.small} numberOfLines={1}>{vehicle.licensePlate ? `Plate ${vehicle.licensePlate} · not on the map` : "Not on the map"}</Text>
+        <Text style={type.small} numberOfLines={1}>{[vehicle.licensePlate ? `Plate ${vehicle.licensePlate}` : null, vehicle.onPhone ? "followed by the driver's phone" : "not on the map"].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase())}</Text>
         <Text style={nt.link} numberOfLines={1}>Documents and service records</Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.borderStrong} />

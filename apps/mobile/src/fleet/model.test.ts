@@ -217,8 +217,14 @@ describe("vehicles with no tracker", () => {
   it("lists the vehicles with no tracker and nothing on the map, A to Z", () => {
     expect(untrackedVehicles(list, []).map((v) => v.name)).toEqual(["Trailer 2", "Truck 9", "Truck 11"]);
   });
-  it("leaves out a vehicle followed by its driver's phone", () => {
+  it("leaves out a vehicle whose tracker reports, keeps one followed by its driver's phone (marked)", () => {
     expect(untrackedVehicles(list, [dev("4")]).map((v) => v.id)).toEqual(["3", "2"]);
+    const phone = { ...dev("4"), kind: "phone" as const };
+    const out = untrackedVehicles(list, [phone]);
+    expect(out.map((v) => v.id)).toEqual(["3", "2", "4"]);
+    expect(out.find((v) => v.id === "4")?.onPhone).toBe(true);
+    // Newer servers say the vehicle's device is a phone.
+    expect(untrackedVehicles([{ id: "9", name: "Truck 1", licensePlate: null, type: "truck", devices: [{ id: "p", kind: "phone" }] }], [])[0]?.onPhone).toBe(true);
   });
   it("searches by name or plate", () => {
     expect(untrackedVehicles(list, [], "trl").map((v) => v.id)).toEqual(["3"]);

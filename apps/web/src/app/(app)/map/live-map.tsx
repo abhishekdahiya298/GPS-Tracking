@@ -164,7 +164,7 @@ function NoTrackerGroup({ vehicles, offer, supportEmail, onAdd }: { vehicles: Un
                   <PlateTag plate={v.licensePlate} className="bg-background/70" />
                   <span className="ml-auto shrink-0 pl-1 text-2xs text-muted-foreground">{VEHICLE_TYPE_LABEL[asVehicleType(v.type)]}</span>
                 </span>
-                <span className="text-2xs leading-[15px] text-muted-foreground">Not on the map yet. Add a RIO GPS tracker to see it live.</span>
+                <span className="text-2xs leading-[15px] text-muted-foreground">{v.onPhone ? "Followed by the driver's phone (Drivers tab). Add a RIO GPS tracker to see it here." : "Not on the map yet. Add a RIO GPS tracker to see it live."}</span>
                 {offer === "assign" && (
                   <span>
                     <Button size="sm" variant="secondary" className="h-7 px-2 text-xs" onClick={() => onAdd(v)}>
@@ -748,7 +748,7 @@ export function LiveMap({
   const untracked = useMemo(() => untrackedVehicles(fleetVehicles, new Set(all.flatMap((r) => (r.d.vehicle ? [r.d.vehicle.id] : [])))), [fleetVehicles, all]);
   const noTracker = useMemo(() => shownUntracked(untracked, { filter, search, group: groupSet }), [untracked, filter, search, groupSet]);
   const untrackedInScope = useMemo(() => (groupSet ? untracked.filter((v) => groupSet.has(v.id)) : untracked), [untracked, groupSet]);
-  const countLine = fleetCountLine(counts.all, untrackedInScope.length);
+  const countLine = fleetCountLine(counts.all, untrackedInScope.length, untrackedInScope.filter((v) => v.onPhone).length);
   const [trackerFor, setTrackerFor] = useState<UntrackedVehicle | null>(null);
   const fleetTotal = counts.all + untrackedInScope.length;
   // Power cut gets its own chip only when a truck has it, so the usual five still fit.
