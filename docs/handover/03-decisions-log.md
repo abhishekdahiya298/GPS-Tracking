@@ -147,3 +147,7 @@ Newest first inside each area. "Owner" = decided by the business owner. "Tech" =
 
 ## 2026-12-17 · Driver miles come from map distance, not GPS
 Owner: some trucks have no tracker and drivers switch location off, and a driver may drive extra; miles are for pay and planning, so they use the load's map distance. Loaded = pickup → stops → delivery; empty = previous delivery → next pickup for the same driver; team drivers both get full miles; loads that never ran count nothing. Rules in `packages/core/src/driver-miles.ts`.
+
+## 2026-12-17 · Office changes to driver miles are an append-only log; paid periods are frozen
+Owner chose: change one trip's miles and remove a trip (reason required, the driver sees it), admins and fleet managers only, periods can be closed after pay and reopening is recorded. Changes are never edited or deleted (newest per trip wins); a closed period keeps a frozen copy of its trips so later load edits never change what was paid. The driver sees "Office", not a staff name.
+

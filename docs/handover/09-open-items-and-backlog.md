@@ -1,5 +1,14 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Driver miles: per-driver statement, office changes, closed periods, driver transparency; app Drivers list · 2026-12-17 (PR open on feat/driver-miles-edits; **migration 0061**; web deploy, then store build 3.1.4)
+
+- Owner's choices: change one trip's miles, remove a trip (reason required, put back possible); admins and fleet managers only (`miles.manage`); the driver sees the new miles and the reason in the app; a paid period can be closed, reopening is recorded. Plan reviewed (Fable 5.2) before building: frozen copy at closing, history kept, per-driver lock, company-calendar periods, totals = sum of rounded legs, the driver sees "Office" not a staff name.
+- Data: `driver_mile_adjustments` (append-only; newest by `seq` per leg; empty legs keyed by their from-load, so a change never moves to another trip; load_id goes null on delete, the reference stays), `driver_mile_periods` (legs frozen in jsonb, totals, reopen who/when/why). A driver with a miles record can't be deleted (archive). Rules: `packages/core/src/driver-miles.ts` (`applyMileChanges`, `legLocked`, `statementTotals`, `milesRangeInZone`).
+- Web: Drivers & loads → Miles → a driver opens `/drivers/miles/[driverId]`: trips, change/remove/put back dialogs, History, Close period / Reopen, PDF statement and Excel. A closed period is shown as paid even if loads change later (a note says when today's map distance differs).
+- API: `GET /api/drivers/{id}/miles` (json/csv/pdf), `POST …/miles/changes`, `POST …/miles/periods`, `POST …/miles/periods/{pid}/reopen`; driver app `GET /api/driver-app/miles` adds every trip with the Office's reason (additive). Push "Miles changed" to the driver opens My miles.
+- App: driver **My miles** screen (from My reports → Load miles). Owner **Drivers** list rows redesigned like Vehicles (fixed height, status edge, truck, one work line, where, call); load progress and status are on the Loads tab and the driver's page.
+- Not done: editing miles in the owner app (web only), adding extra miles (owner did not choose it), road distance for empty legs (estimates).
+
 ## Driver miles, company logo check-before-save · 2026-12-17 (PR open on feat/logo-preview-and-driver-miles; web deploy, then a store build for the app parts; no migration)
 
 - **Driver miles** (spec agreed with the owner on 2026-12-17): map distance only, never GPS. Loaded = each load pickup → stops → delivery (road route when known, else straight line × 1.3, "about"); empty = one delivery → the same driver's next pickup; team drivers each get full miles; cancelled, declined and never-accepted loads count nothing (owner's assumption, confirm). Rules: `packages/core/src/driver-miles.ts`.

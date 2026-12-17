@@ -330,7 +330,7 @@ function ChangeDialog({ driverId, driverName, unit, kind, leg, n, onClose, onDon
           }}
         >
           {kind === "set" && (
-            <Field id="miles-value" label={`Miles that count (${unit})`} required>
+            <Field id="miles-value" label={`${unit === "km" ? "Km" : "Miles"} that count (${unit})`} required>
               <Input id="miles-value" inputMode="decimal" autoFocus value={value} onChange={(e) => setValue(e.target.value)} className="max-w-[160px]" />
             </Field>
           )}
