@@ -4,6 +4,7 @@ import { circleRing } from "@rio-gps/core/geo";
 import maplibregl, { type GeoJSONSource, type Map as MlMap, type Marker } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
+import { createMap } from "@/lib/map-create";
 
 /** A stop or saved place on the small pin map. */
 export interface PinStop {
@@ -25,7 +26,8 @@ export function StopPinMap({ stop, color, onMove, className = "h-48" }: { stop: 
 
   useEffect(() => {
     if (!div.current || map.current) return;
-    const m = new maplibregl.Map({ container: div.current, style: preferredStyleUrl(), center: [stop.longitude ?? -79.38, stop.latitude ?? 43.65], zoom: stop.latitude !== null ? 13 : 3, attributionControl: { compact: true } });
+    const m = createMap(maplibregl.Map, { container: div.current, style: preferredStyleUrl(), center: [stop.longitude ?? -79.38, stop.latitude ?? 43.65], zoom: stop.latitude !== null ? 13 : 3, attributionControl: { compact: true } });
+    if (!m) return;
     attachGoogleAttribution(m);
     m.getCanvas().setAttribute("aria-label", "Stop location. Search for the address above; click the map to adjust.");
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: false, showCompass: false }), "top-right");

@@ -39,6 +39,7 @@ import { toast } from "@/components/ui/toaster";
 import type { GeofenceDto } from "@/lib/alerts";
 import { api, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
+import { createMap } from "@/lib/map-create";
 
 const FALLBACK = { center: [-98.6, 39.8] as [number, number], zoom: 3.2 };
 const COLORS = [
@@ -197,13 +198,14 @@ export function GeofenceEditor({
 
   useEffect(() => {
     if (!mapDiv.current || map.current) return;
-    const m = new maplibregl.Map({
+    const m = createMap(maplibregl.Map, {
       container: mapDiv.current,
       style: preferredStyleUrl(),
       center: FALLBACK.center,
       zoom: FALLBACK.zoom,
       attributionControl: { compact: true },
     });
+    if (!m) return;
     attachGoogleAttribution(m);
     m.getCanvas().setAttribute(
       "aria-label",

@@ -23,6 +23,7 @@ import { deviceLabel, FALLBACK_VIEW, hasStaleFix, mapState, type MapState } from
 import { useFleetStream } from "../map/use-fleet-stream";
 import { countFleet } from "@rio-gps/core/vehicle-status";
 import { naturalCompare } from "@rio-gps/core/sort";
+import { createMap } from "@/lib/map-create";
 
 const LEGEND: [MapState, string][] = [
   ["moving", "Moving"],
@@ -233,7 +234,7 @@ function GlanceMap({ offlineSeconds, filter, onDevices }: { offlineSeconds: numb
     import("maplibre-gl")
       .then(({ default: maplibregl }) => {
         if (cancelled || !div.current) return;
-        const m = new maplibregl.Map({
+        const m = createMap(maplibregl.Map, {
           container: div.current,
           style: preferredStyleUrl(),
           center: FALLBACK_VIEW.center,
@@ -241,6 +242,7 @@ function GlanceMap({ offlineSeconds, filter, onDevices }: { offlineSeconds: numb
           attributionControl: { compact: true },
           cooperativeGestures: true
         });
+        if (!m) return;
         attachGoogleAttribution(m);
         mapRef.current = m;
         m.getCanvas().setAttribute("aria-label", "Small map of the fleet. Open the live map for the full vehicle list.");

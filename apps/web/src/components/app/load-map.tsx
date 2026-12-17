@@ -9,6 +9,7 @@ import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useUnits } from "@/components/app/units-context";
 import { cn } from "@/lib/cn";
+import { createMap } from "@/lib/map-create";
 
 type Stop = { latitude: number; longitude: number; radiusM: number };
 type Feature = GeoJSON.Feature;
@@ -64,7 +65,8 @@ export function LoadMap({ pickup, delivery, middle = NO_STOPS, trail = [], posit
   useEffect(() => {
     if (!div.current || map.current) return;
     // One world only: a far-away point never shows the continents twice.
-    const m = new maplibregl.Map({ container: div.current, style: preferredStyleUrl(), center: [pickup.longitude, pickup.latitude], zoom: 6, attributionControl: { compact: true }, renderWorldCopies: false });
+    const m = createMap(maplibregl.Map, { container: div.current, style: preferredStyleUrl(), center: [pickup.longitude, pickup.latitude], zoom: 6, attributionControl: { compact: true }, renderWorldCopies: false });
+    if (!m) return;
     attachGoogleAttribution(m);
     m.getCanvas().setAttribute("aria-label", label);
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "top-right");

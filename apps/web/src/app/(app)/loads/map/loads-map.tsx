@@ -32,6 +32,7 @@ import type { LoadDetailDto, LoadSummaryDto } from "@/lib/loads";
 import { progress, ProgressLine, ShareLinkDialog, StopsTimeline } from "../load-popups";
 import { NewLoadDialog } from "../new-load-dialog";
 import { keepSelection, loadCardText, loadRouteDrawing, matchesFilter, routeFitPadding, type LoadsMapFilter } from "./loads-map-model";
+import { createMap } from "@/lib/map-create";
 
 const REFRESH_MS = 20_000;
 const CLUSTER_MAX_ZOOM = 7;
@@ -198,7 +199,8 @@ export function LoadsMap({ initial, canWrite, orgName = "" }: { initial: LoadSum
   // ---- map ----
   useEffect(() => {
     if (!mapDiv.current || map.current) return;
-    const m = new maplibregl.Map({ container: mapDiv.current, style: preferredStyleUrl(), center: FALLBACK.center, zoom: FALLBACK.zoom, attributionControl: { compact: true }, renderWorldCopies: false });
+    const m = createMap(maplibregl.Map, { container: mapDiv.current, style: preferredStyleUrl(), center: FALLBACK.center, zoom: FALLBACK.zoom, attributionControl: { compact: true }, renderWorldCopies: false });
+    if (!m) return;
     attachGoogleAttribution(m);
     m.getCanvas().setAttribute("aria-label", "Map of active loads. Use the load list for keyboard access.");
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "top-right");

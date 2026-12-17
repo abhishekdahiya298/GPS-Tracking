@@ -1,5 +1,12 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Maps on computers with graphics turned off · 2026-12-17 (PR open on fix/map-no-webgl; web deploy only, no migration)
+
+- Owner's report: on some laptops (a Windows Dell in Chrome) a load page showed "This page hit a problem". The browser had WebGL off ("Could not create a WebGL context … GL_VENDOR = Disabled"), so `new maplibregl.Map()` threw inside an effect and the error boundary took the whole page.
+- Fix: `apps/web/src/lib/map-create.ts` `createMap()` is used by every web map (live map, dashboard, loads map, load page, stop and stops-preview maps, trips, zones, vehicle point map, share link). On a no-WebGL error it puts a plain note in the map box ("The map can't open on this computer" + how to turn on graphics acceleration) and the rest of the page keeps working. Other errors still throw.
+- Checked: unit test `map-create.test.ts`; production build in Chrome with `--disable-3d-apis` on load, live map, dashboard, loads map, trips, zones: no crash, note shown; same pages with WebGL on: maps as before.
+- For the affected laptop: Chrome → Settings → System → "Use graphics acceleration when available" on, restart Chrome (or update the graphics driver).
+
 ## Driver miles: per-driver statement, office changes, closed periods, driver transparency; app Drivers list · 2026-12-17 (PR open on feat/driver-miles-edits; **migration 0061**; web deploy, then store build 3.1.4)
 
 - Owner's choices: change one trip's miles, remove a trip (reason required, put back possible); admins and fleet managers only (`miles.manage`); the driver sees the new miles and the reason in the app; a paid period can be closed, reopening is recorded. Plan reviewed (Fable 5.2) before building: frozen copy at closing, history kept, per-driver lock, company-calendar periods, totals = sum of rounded legs, the driver sees "Office" not a staff name.
