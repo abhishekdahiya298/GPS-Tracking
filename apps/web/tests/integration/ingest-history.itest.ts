@@ -285,6 +285,15 @@ describe("GET /api/locations/history", () => {
     expect(times.at(-1)).toBe("2026-09-10T23:59:50.000Z");
   });
 
+  it("a driver's range too big to send whole comes back as an overview that still reaches the last point", async () => {
+    const [d] = await getDb().select().from(schema.drivers).where(eq(schema.drivers.name, "Long Day"));
+    const res = await historyGET(get(q({ driverId: d!.id, from: "2026-09-10T00:00:00Z", to: "2026-09-14T00:00:00Z", detail: "auto" }), cookieA));
+    const body = await res.json();
+    expect(body.overview.totalPoints).toBe(30000);
+    expect(body.points.length).toBeLessThan(20000);
+    expect(body.points.at(-1).recordedAt).toBe(new Date(Date.parse("2026-09-10T00:00:00Z") + 29999 * 10_000).toISOString());
+  });
+
   it("another org's device is indistinguishable from a missing one (404)", async () => {
     const foreign = await historyGET(get(q({ deviceId: devB, ...window }), cookieA));
     const missing = await historyGET(get(q({ deviceId: "00000000-0000-4000-8000-000000000000", ...window }), cookieA));

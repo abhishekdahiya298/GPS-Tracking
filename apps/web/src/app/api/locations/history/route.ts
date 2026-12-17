@@ -6,11 +6,12 @@ import { getServerEnv } from "@/lib/env";
 import { historyStartLimit } from "@/lib/entitlements";
 import { errorResponse, NotFoundError, ValidationError } from "@/lib/errors";
 import { decodeCursor, deviceBelongsToOrg, driverSegments, historyOverview, queryHistory } from "@/lib/locations";
+import { trackStats } from "@/app/(app)/map/fleet-model";
 
 export const dynamic = "force-dynamic";
 
 const DAY_MS = 86_400_000;
-/** The most points one driver's track sends back (the page's MAX_HISTORY_POINTS). */
+/** The most points one segment of a driver's track sends in full (bigger ones come back as an overview). */
 const DRIVER_TRACK_MAX = 20_000;
 const QuerySchema = z.object({
   deviceId: z.string().uuid().optional(),
@@ -60,16 +61,34 @@ export async function GET(request: Request) {
     if (q.driverId) {
       const segments = await driverSegments(ctx.organizationId, q.driverId, from, to);
       const points: Awaited<ReturnType<typeof queryHistory>>["points"] = [];
-      // Every point of every segment (pages of 5,000), up to DRIVER_TRACK_MAX: one page per
-      // segment cut a busy day short (owner, 2026-12-17: a driver's day stopped at 5,000 points).
-      outer: for (const seg of segments) {
+      // Every point of every segment (pages of 5,000). A segment too big to send whole (a phone
+      // that reports every few seconds) comes back as an overview track, like one vehicle's long
+      // range, so the day is never cut short (owner, 2026-12-17: a driver's day stopped early).
+      let overview = null as { totalPoints: number; distanceKm: number; maxSpeedKph: number } | null;
+      const fullParts: (typeof points)[] = [];
+      for (const seg of segments) {
+        const ov = q.detail === "auto" ? await historyOverview({ organizationId: ctx.organizationId, deviceId: seg.deviceId, from: seg.from, to: seg.to }) : null;
+        if (ov) {
+          points.push(...ov.points);
+          overview = { totalPoints: (overview?.totalPoints ?? 0) + ov.totalPoints, distanceKm: (overview?.distanceKm ?? 0) + ov.distanceKm, maxSpeedKph: Math.max(overview?.maxSpeedKph ?? 0, ov.maxSpeedKph) };
+          continue;
+        }
+        const part: typeof points = [];
         let cursor: ReturnType<typeof decodeCursor> = null;
         do {
-          const part = await queryHistory({ organizationId: ctx.organizationId, deviceId: seg.deviceId, from: seg.from, to: seg.to, limit: 5000, cursor });
-          points.push(...part.points);
-          if (points.length >= DRIVER_TRACK_MAX) break outer;
-          cursor = part.nextCursor ? decodeCursor(part.nextCursor) : null;
-        } while (cursor);
+          const page = await queryHistory({ organizationId: ctx.organizationId, deviceId: seg.deviceId, from: seg.from, to: seg.to, limit: 5000, cursor });
+          part.push(...page.points);
+          cursor = page.nextCursor ? decodeCursor(page.nextCursor) : null;
+        } while (cursor && part.length < DRIVER_TRACK_MAX);
+        points.push(...part);
+        fullParts.push(part);
+      }
+      // Some segments simplified: totals still count every point of the full ones too.
+      if (overview) {
+        for (const part of fullParts) {
+          const st = trackStats(part);
+          overview = { totalPoints: overview.totalPoints + part.length, distanceKm: overview.distanceKm + st.km, maxSpeedKph: Math.max(overview.maxSpeedKph, st.maxKph) };
+        }
       }
       // Truck periods and phone gaps can touch or overlap: one time-ordered track, no repeats.
       points.sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
@@ -82,6 +101,7 @@ export async function GET(request: Request) {
           count: points.length,
           points,
           nextCursor: null,
+          ...(overview ? { overview } : {}),
           segments: segments.map((x) => ({ deviceId: x.deviceId, vehicleName: x.vehicleName, from: x.from.toISOString(), to: x.to.toISOString() })),
           limitedFrom: limitedFrom?.toISOString() ?? null
         },
