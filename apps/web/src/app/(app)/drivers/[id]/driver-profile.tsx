@@ -300,7 +300,7 @@ export function DriverProfile({
               <Stat icon={Clock} tone="green" value={withAppt.length ? `${Math.round((onTime / withAppt.length) * 100)}%` : "—"} label="On time" sub={withAppt.length ? `${onTime} of ${withAppt.length}` : "No appointments"} />
               {miles ? (
                 <Link href="/drivers/miles" className="text-foreground no-underline" title="Every driver's miles, any period">
-                  <Stat icon={Truck} tone="teal" value={u.fmtDist(miles.loadedM / 1000, 0)} label="Loaded" sub={`+ ${u.fmtDist(miles.emptyM / 1000, 0)} empty · 30 days`} />
+                  <Stat icon={Truck} tone="teal" value={u.fmtDist(miles.loadedM / 1000, 0)} label="Loaded" sub={`+ ${u.fmtDist(miles.emptyM / 1000, 0)} empty`} />
                 </Link>
               ) : (
                 <Stat icon={Truck} tone="teal" value={u.fmtDist(loadedMi / 1000, 0)} label="Loaded" sub="30 days, about" />

@@ -44,7 +44,7 @@ const ITEMS: Record<Exclude<MenuItemKey, "settings">, Rule> = {
   /** Broker plans: loads are the main list. */
   loads: { href: "/loads", label: "Loads", icon: "package", permission: "loads.read", not: ["/loads/map"] },
   /** Invoices the company sends its customers (carriers and brokers alike). */
-  invoices: { href: "/invoices", label: "Invoices", icon: "receipt", permission: "invoices.read", isNew: true },
+  invoices: { href: "/invoices", label: "Invoices", icon: "receipt", permission: "invoices.read" },
   vehicles: { href: "/vehicles", label: "Vehicles", icon: "truck", permission: "vehicles.read", match: ["/devices", "/maintenance"] },
   trip_history: { href: "/trips", label: "Trip history", icon: "history", permission: "history.read" },
   alerts: { href: "/alerts", label: "Alerts & zones", icon: "bell", permission: "alerts.read", match: ["/geofences", "/zones"] },

@@ -65,9 +65,9 @@ async function prepareLogo(file: File, trim: boolean): Promise<Blob> {
 }
 
 /** The logo as the top bar shows it: a white chip next to the company name (light or dark bar). */
-function TopBarPreview({ src, name, dark }: { src: string | null; name: string; dark?: boolean }) {
+function TopBarPreview({ src, name, dark, className }: { src: string | null; name: string; dark?: boolean; className?: string }) {
   return (
-    <div className={cn("flex h-14 items-center gap-2.5 rounded-xl border px-4", dark ? "border-white/10 bg-[#0f1b33] text-white/80" : "border-border bg-background text-muted-foreground")}>
+    <div className={cn(className ?? "h-14", "flex items-center gap-2.5 rounded-xl border px-4", dark ? "border-white/10 bg-[#0f1b33] text-white/80" : "border-border bg-background text-muted-foreground")}>
       {src && (
         // eslint-disable-next-line @next/next/no-img-element -- a local preview or a private, signed-in file route
         <img src={src} alt="" className="h-8 w-auto max-w-[160px] shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-border" />
@@ -155,7 +155,7 @@ export function LogoCard({ name, logoUrl }: { name: string; logoUrl: string | nu
       <CardContent className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <figure className="m-0 grid min-w-0 gap-1.5">
-            <TopBarPreview src={url} name={name} />
+            <TopBarPreview src={url} name={name} className="h-24" />
             <figcaption className="text-xs text-muted-foreground">In the top bar</figcaption>
           </figure>
           <figure className="m-0 grid min-w-0 gap-1.5">
@@ -202,11 +202,16 @@ export function LogoCard({ name, logoUrl }: { name: string; logoUrl: string | nu
                 <span className="text-xs font-semibold text-muted-foreground">Invoice</span>
                 <InvoicePreview src={picked.preview} name={name} />
               </div>
-              <Switch
-                checked={picked.trim}
-                onCheckedChange={(trim) => setPicked((p) => (p ? { ...p, trim, preview: null } : p))}
-                label="Trim empty space around the logo (recommended)"
-              />
+              <div className="flex items-center gap-2.5">
+                <Switch
+                  checked={picked.trim}
+                  onCheckedChange={(trim) => setPicked((p) => (p ? { ...p, trim, preview: null } : p))}
+                  label="Trim empty space around the logo"
+                />
+                <span className="text-sm">
+                  Trim empty space around the logo <span className="text-muted-foreground">(recommended)</span>
+                </span>
+              </div>
             </div>
             <DialogFooter>
               <Button variant="secondary" disabled={busy} onClick={() => fileRef.current?.click()}>
