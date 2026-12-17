@@ -2,13 +2,15 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useAnyBusy } from "@/lib/busy";
 import { isInAppNavigation } from "@/lib/nav-progress";
+import { ProgressBar } from "./progress-bar";
 
 /** Only slow page changes show the bar; fast ones swap straight to the new page (owner, 2026-12-16: speed). */
 const SHOW_AFTER_MS = 150;
 
 /**
- * A thin, still bar at the top of the page while a slow page change is under way. Replaces the
+ * A thin sliding bar at the top of the page while a slow page change is under way. Replaces the
  * route-level loading placeholders: React holds a shown placeholder on screen for at least 300 ms,
  * which made every menu click slower than the page itself.
  */
@@ -16,6 +18,14 @@ export function NavProgress() {
   const pathname = usePathname();
   const search = useSearchParams()?.toString() ?? "";
   const [visible, setVisible] = useState(false);
+  // A search, filter or page change in any table (or another loading list) shows the same bar.
+  const listBusy = useAnyBusy();
+  const [listVisible, setListVisible] = useState(false);
+  useEffect(() => {
+    if (!listBusy) return setListVisible(false);
+    const t = setTimeout(() => setListVisible(true), SHOW_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [listBusy]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -36,10 +46,6 @@ export function NavProgress() {
     setVisible(false);
   }, [pathname, search]);
 
-  if (!visible) return null;
-  return (
-    <div role="status" aria-label="Loading page" className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-0.5 bg-primary/30">
-      <div className="h-full w-2/3 bg-primary" />
-    </div>
-  );
+  if (!visible && !listVisible) return null;
+  return <ProgressBar label="Loading page" className="fixed inset-x-0 top-0 z-[100] h-[3px]" />;
 }

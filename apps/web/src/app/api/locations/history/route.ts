@@ -10,6 +10,8 @@ import { decodeCursor, deviceBelongsToOrg, driverSegments, historyOverview, quer
 export const dynamic = "force-dynamic";
 
 const DAY_MS = 86_400_000;
+/** The most points one driver's track sends back (the page's MAX_HISTORY_POINTS). */
+const DRIVER_TRACK_MAX = 20_000;
 const QuerySchema = z.object({
   deviceId: z.string().uuid().optional(),
   /** A12C: one driver's day across the trucks they drove (and their phone in between). */
@@ -58,10 +60,16 @@ export async function GET(request: Request) {
     if (q.driverId) {
       const segments = await driverSegments(ctx.organizationId, q.driverId, from, to);
       const points: Awaited<ReturnType<typeof queryHistory>>["points"] = [];
-      for (const seg of segments) {
-        const part = await queryHistory({ organizationId: ctx.organizationId, deviceId: seg.deviceId, from: seg.from, to: seg.to, limit: 5000, cursor: null });
-        points.push(...part.points);
-        if (points.length >= 20_000) break;
+      // Every point of every segment (pages of 5,000), up to DRIVER_TRACK_MAX: one page per
+      // segment cut a busy day short (owner, 2026-12-17: a driver's day stopped at 5,000 points).
+      outer: for (const seg of segments) {
+        let cursor: ReturnType<typeof decodeCursor> = null;
+        do {
+          const part = await queryHistory({ organizationId: ctx.organizationId, deviceId: seg.deviceId, from: seg.from, to: seg.to, limit: 5000, cursor });
+          points.push(...part.points);
+          if (points.length >= DRIVER_TRACK_MAX) break outer;
+          cursor = part.nextCursor ? decodeCursor(part.nextCursor) : null;
+        } while (cursor);
       }
       // Truck periods and phone gaps can touch or overlap: one time-ordered track, no repeats.
       points.sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));

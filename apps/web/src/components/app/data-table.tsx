@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Pagination } from "./pagination";
+import { ProgressBar } from "./progress-bar";
 
 /**
  * Server-driven table (TanStack Table in manual mode): the server does search,
@@ -159,7 +160,7 @@ export function DataTable<T>({
   const hideable = table.getAllLeafColumns().filter((c) => (c.columnDef.meta as ColumnMeta | undefined)?.hideable);
 
   return (
-    <div aria-busy={loading || undefined} className={cn("transition-opacity", loading && "opacity-60")}>
+    <div aria-busy={loading || undefined}>
       {(toolbar || hideable.length > 0 || selection) && (
         <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center">
           {toolbar}
@@ -205,6 +206,9 @@ export function DataTable<T>({
         </div>
       )}
 
+      {/* Loading (a search, filter, sort or page change): a sliding bar above the rows, rows dimmed. */}
+      <div className="relative h-0">{loading && <ProgressBar label="Loading rows" className="absolute inset-x-0 top-0 z-[2] h-[3px]" />}</div>
+      <div className={cn("transition-opacity", loading && "pointer-events-none opacity-50")}>
       {data.length === 0 ? (
         empty
       ) : (
@@ -306,6 +310,7 @@ export function DataTable<T>({
           )}
         </>
       )}
+      </div>
       {footer && data.length > 0 && <p className="m-0 border-t border-border px-4 py-2 text-xs text-muted-foreground">{footer}</p>}
       {total > 0 && <Pagination page={page} pageSize={pageSize} total={total} onPageChange={onPage} onPageSizeChange={onPageSize} />}
     </div>

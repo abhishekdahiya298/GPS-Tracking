@@ -255,13 +255,15 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "vehicle",
         header: "Vehicle now",
-        meta: { sortKey: "vehicle", width: "14%", hideBelow: 520 } satisfies ColumnMeta,
+        meta: { sortKey: "vehicle", width: "15%", hideBelow: 520 } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) =>
           d.vehicle ? (
             <Link href={`/vehicles/${d.vehicle.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-2.5 text-foreground no-underline hover:underline" title={VEHICLE_TYPE_LABEL[asVehicleType(d.vehicle.type)]}>
-              <VehiclePicture type={d.vehicle.type} state={d.vehicle.moving ? "moving" : d.vehicle.deviceId ? "stopped" : undefined} className="h-8 w-11" />
+              {/* On small laptops the picture gives its room to the name (owner, 2026-12-17: names were cut). */}
+              <VehiclePicture type={d.vehicle.type} state={d.vehicle.moving ? "moving" : d.vehicle.deviceId ? "stopped" : undefined} className="h-8 w-11 shrink-0 max-xl:hidden" />
               <span className="grid min-w-0">
-                <span className="truncate font-semibold" title={d.vehicle.name}>
+                {/* Long names wrap to two lines instead of "TRUCK-2…" (same rule as driver names). */}
+                <span className="line-clamp-2 break-words font-semibold leading-snug" title={d.vehicle.name}>
                   {d.vehicle.name}
                 </span>
                 <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
@@ -287,7 +289,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "now",
         header: "Now · where",
-        meta: { width: "23%" } satisfies ColumnMeta,
+        meta: { width: "22%" } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => {
           if (d.status === "inactive") return <span className="text-xs text-muted-foreground">Off</span>;
           if (d.link.state !== "active") return <span className="text-xs text-muted-foreground">{d.link.state === "pending" ? "Not sharing until they accept" : "Not sharing with you"}</span>;

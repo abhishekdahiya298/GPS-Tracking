@@ -1,5 +1,14 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Website: loading bars, full driver trip history, Trip history drivers, Drivers table on small laptops · 2026-12-17 (PR open on fix/web-loading-and-lists; web deploy only, no migration)
+
+- **Loading, everywhere:** one shared busy signal (`src/lib/busy.ts`). Every table that uses `useListParams` (Drivers, Loads, Vehicles, GPS devices, Alerts, Team, console lists) now shows a sliding bar above the rows and dims them while a search, filter, sort or page change loads; the search box shows a spinner; the top-of-page bar shows for the same waits and for slow page changes. One bar component: `components/app/progress-bar.tsx`.
+- **Trip history:** a bar on the map on every load (before, changing the date range showed nothing), "Updating trips…" over an existing track, and "Loading…" instead of "0 trips · 0 stops".
+- **Bug: a driver's trip history stopped at 5,000 points** (a busy phone day was cut short; live showed exactly "5,000 GPS points"). `/api/locations/history?driverId=` now pages each truck/phone period up to 20,000 points. Integration test added.
+- **Trip history driver list:** now also lists drivers without a truck today and archived drivers ("· archived", at the end) when they have trips to show.
+- **Drivers table, small laptops:** the vehicle name wraps to two lines instead of being cut, and the truck picture hides below 1280 px wide.
+- Not changed: driver load counts. On live the driver profile counts matched the Loads list for the driver checked (ANTHONY: 2 loads). Waiting for the owner to name a driver whose count looks wrong.
+
 ## Driver Today redesign and fuel receipts on broker loads · 2026-12-17 (PR #222; app only, new TestFlight build)
 
 - Driver Today after the owner's "Stop timeline" reference: skyline header, load card with pickup → delivery timeline, Navigate, three tiles (Add BOL / POD, Add fuel receipt, Call dispatch), warm Assigned vehicle card with rows.
