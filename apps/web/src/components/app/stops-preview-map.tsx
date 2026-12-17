@@ -4,6 +4,7 @@ import maplibregl, { type GeoJSONSource, type Map as MlMap, type Marker } from "
 import { useEffect, useRef, useState } from "react";
 import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
 import { pin } from "./load-map";
+import { createMap } from "@/lib/map-create";
 
 type Pt = { latitude: number; longitude: number };
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features });
@@ -19,7 +20,8 @@ export function StopsPreviewMap({ pickup, delivery, driver, middle = [] }: { mid
 
   useEffect(() => {
     if (!div.current || map.current) return;
-    const m = new maplibregl.Map({ container: div.current, style: preferredStyleUrl(), center: [-88, 42], zoom: 3.4, attributionControl: { compact: true } });
+    const m = createMap(maplibregl.Map, { container: div.current, style: preferredStyleUrl(), center: [-88, 42], zoom: 3.4, attributionControl: { compact: true } });
+    if (!m) return;
     attachGoogleAttribution(m);
     m.getCanvas().setAttribute("aria-label", "Map of the load's pickup and delivery");
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: false, showCompass: false }), "top-right");

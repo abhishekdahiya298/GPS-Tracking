@@ -36,6 +36,7 @@ import type { CurrentDeviceLocation } from "@/lib/locations";
 import { FleetLayer, STATE_COLORS, type FleetPoint } from "./fleet-layer";
 import { compass, csvSafe, deviceLabel, FALLBACK_VIEW, fleetCountLine, hasStaleFix, iconName, mapState, MAP_STATES, noTruckPower, shownUntracked, STATE_ORDER, stateBucket, stateWords, untrackedVehicles, type MapState, type TrackerOffer, type UntrackedVehicle } from "./fleet-model";
 import { useFleetStream } from "./use-fleet-stream";
+import { createMap } from "@/lib/map-create";
 
 // Loaded on first use: most sessions never open history.
 const HistoryPanel = dynamic(() => import("./history-panel").then((m) => m.HistoryPanel), { ssr: false });
@@ -485,7 +486,8 @@ export function LiveMap({
     if (!mapDiv.current) return;
     const initialStyle = savedStyle();
     setMapStyle(initialStyle);
-    const m = new maplibregl.Map({ container: mapDiv.current, style: styleUrl(initialStyle), center: FALLBACK_VIEW.center, zoom: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? FALLBACK_VIEW.zoom : 0.6, attributionControl: { compact: true } });
+    const m = createMap(maplibregl.Map, { container: mapDiv.current, style: styleUrl(initialStyle), center: FALLBACK_VIEW.center, zoom: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? FALLBACK_VIEW.zoom : 0.6, attributionControl: { compact: true } });
+    if (!m) return;
     attachGoogleAttribution(m);
     mapRef.current = m;
     m.getCanvas().setAttribute("aria-label", "Fleet map. Use the vehicle list for keyboard access.");

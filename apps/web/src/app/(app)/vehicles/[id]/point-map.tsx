@@ -3,6 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import maplibregl from "maplibre-gl";
 import { useEffect, useRef } from "react";
 import { preferredStyleUrl, attachGoogleAttribution } from "@/lib/map-style";
+import { createMap } from "@/lib/map-create";
 
 /** A05 "Live position": a small map with the vehicle and its label. */
 export function PointMap({ lat, lon, label, sub, color }: { lat: number; lon: number; label: string; sub: string; color: string }) {
@@ -11,7 +12,8 @@ export function PointMap({ lat, lon, label, sub, color }: { lat: number; lon: nu
   const marker = useRef<maplibregl.Marker | null>(null);
   useEffect(() => {
     if (!div.current) return;
-    const m = new maplibregl.Map({ container: div.current, style: preferredStyleUrl(), center: [lon, lat], zoom: 11, attributionControl: { compact: true }, cooperativeGestures: true });
+    const m = createMap(maplibregl.Map, { container: div.current, style: preferredStyleUrl(), center: [lon, lat], zoom: 11, attributionControl: { compact: true }, cooperativeGestures: true });
+    if (!m) return;
     attachGoogleAttribution(m);
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     m.getCanvas().setAttribute("aria-label", `Map: ${label}`);
