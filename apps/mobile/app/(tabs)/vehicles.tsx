@@ -51,6 +51,10 @@ export default function VehiclesScreen() {
   // Every vehicle of the company, to find the ones with no tracker (older plans without Vehicles: none).
   const all = usePolled(() => api.get<{ vehicles: VehicleLite[] }>("vehicles").then((r) => r.vehicles).catch(() => [] as VehicleLite[]));
   const untracked = useMemo(() => untrackedVehicles(all.data ?? [], devices, search).filter((v) => kind === "all" || kindOf(v.type) === kind), [all.data, devices, search, kind]);
+  // Every vehicle of the company, with or without a tracker: the header and "All" count them all
+  // (owner 2026-12-17: "Vehicles 12" hid the 22 without a tracker that the list does show).
+  const everyUntracked = useMemo(() => untrackedVehicles(all.data ?? [], devices, "").length, [all.data, devices]);
+  const untrackedOfKind = useMemo(() => untrackedVehicles(all.data ?? [], devices, "").filter((v) => kind === "all" || kindOf(v.type) === kind).length, [all.data, devices, kind]);
   const rows = useMemo<Row[]>(
     () => (filter === "untracked" ? untracked : filter === "all" ? [...selectDevices(ofKind, "all", search), ...untracked] : selectDevices(ofKind, filter, search)),
     [ofKind, filter, search, untracked]
@@ -70,7 +74,7 @@ export default function VehiclesScreen() {
   );
 
   const header = (
-    <ScreenHeader org={orgName} title="Vehicles" badge={loading ? undefined : String(trackers)}>
+    <ScreenHeader org={orgName} title="Vehicles" badge={loading ? undefined : String(trackers + everyUntracked)}>
       <ViewTiles view={view} onChange={setView} camerasLocked={camerasLocked} live={trackers} />
       {view === "cameras" ? null : (
         <>
@@ -88,7 +92,7 @@ export default function VehiclesScreen() {
           />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
             {FILTERS.map((f) => (
-              <Chip key={f.key} label={f.label} count={loading ? undefined : counts[f.key]} selected={f.key === filter} dot={f.key === "all" ? undefined : STATE_META[f.key].color} glyph={f.key} onPress={() => setFilter(f.key)} />
+              <Chip key={f.key} label={f.label} count={loading ? undefined : f.key === "all" ? counts.all + untrackedOfKind : counts[f.key]} selected={f.key === filter} dot={f.key === "all" ? undefined : STATE_META[f.key].color} glyph={f.key} onPress={() => setFilter(f.key)} />
             ))}
             {untracked.length > 0 || filter === "untracked" ? <Chip label="No tracker" count={untracked.length} selected={filter === "untracked"} onPress={() => setFilter("untracked")} /> : null}
           </ScrollView>
