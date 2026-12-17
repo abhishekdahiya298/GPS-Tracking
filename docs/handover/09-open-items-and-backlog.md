@@ -1,5 +1,10 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## App 3.1.5 · 2026-12-17 (TestFlight first; production after the owner checks)
+
+- Carries the app parts of PR #232 (Driver phones push switch, driver alert titles, Ask to turn on location for No signal) and PR #233 (document trash: confirm, ⋯ menus, driver take-back into trash).
+- Owner's order: website + TestFlight together, owner checks both, then store production. 3.1.4 (iOS build 46, Android versionCode 13) is in store review; if it is still in review when 3.1.5 goes to production, ask the owner before removing it from review.
+
 ## Driver phone alerts: location off, no signal, battery low while driving · 2026-12-17 (PR open on feat/driver-phone-alerts; **migration 0063**; web deploy, then store build 3.1.5 for the app parts)
 
 - Owner's request: when a driver's phone stops helping, the fleet owner hears about it (web + owner app), it is configurable, and the driver is asked to turn location on. A stopped driver is left alone; the truck tracker comes first.
