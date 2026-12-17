@@ -169,8 +169,10 @@ export function driverMilesCsv(r: DriverMilesReport, timeZone: string): string {
   ];
   const legs: (string | number)[][] = [
     [],
-    ["Driver", "Date", "Kind", "Load", "From load", u, "Estimate"],
-    ...r.drivers.flatMap((d) => d.legs.map((l) => [d.name, csvTime(l.at, timeZone), l.kind === "loaded" ? "Loaded" : "Empty", l.reference, l.fromReference ?? "", v(l.meters), l.estimated ? "about" : ""]))
+    ["Driver", "Date", "Kind", "Load", "From load", u, "Estimate", `Map ${u}`, "Office note"],
+    ...r.drivers.flatMap((d) =>
+      d.legs.map((l) => [d.name, csvTime(l.at, timeZone), l.kind === "loaded" ? "Loaded" : "Empty", l.reference, l.fromReference ?? "", v(l.meters), l.estimated ? "about" : "", v(l.mapMeters), l.change ? `${l.change.action === "remove" ? "Removed" : "Changed"}: ${l.change.reason}` : ""])
+    )
   ];
   return csvFile(["Driver", "Truck now", "Loads", `Loaded ${u}`, `Empty ${u}`, `Total ${u}`, "Empty %"], [...summary, ...legs]);
 }

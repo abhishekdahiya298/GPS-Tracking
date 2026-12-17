@@ -6,8 +6,9 @@
  */
 import { milesValue } from "@rio-gps/core";
 import { addDays, dateFormatter, startOfLocalDay } from "@rio-gps/core/timezones";
-import { ChevronDown, ChevronRight, FileDown, FileSpreadsheet, Route } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight, FileDown, FileSpreadsheet, Lock, Pencil, Route } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DateRangeButton } from "@/components/app/date-range-calendar";
 import { SegmentedFilter } from "@/components/app/filter-bar";
 import { PageHeader } from "@/components/app/page-header";
@@ -38,12 +39,12 @@ export function DriverMilesView({ initial, initialDays }: { initial: DriverMiles
   const today = dateFormatter(tz).dayKey(Date.now());
   const { plan, requestUpgrade } = usePlan();
   const exportLocked = !!plan?.lockedFeatures.includes("csv_export");
-  const [preset, setPreset] = useState<Preset>("month");
+  const [preset, setPreset] = useState<Preset>(() => (["month", "last_month", "30d"] as const).find((p) => presetDays(p, today).join() === initialDays.join()) ?? "custom");
   const [[fromDay, toDay], setDays] = useState<[string, string]>(initialDays);
   const [report, setReport] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const router = useRouter();
   const first = useRef(true);
 
   const qs = useMemo(
@@ -157,42 +158,48 @@ export function DriverMilesView({ initial, initialDays }: { initial: DriverMiles
                   <th className="hidden h-10 px-3 text-right sm:table-cell">Loaded {unit}</th>
                   <th className="hidden h-10 px-3 text-right sm:table-cell">Empty {unit}</th>
                   <th className="h-10 px-3 text-right">Total {unit}</th>
-                  <th className="hidden h-10 w-[200px] px-3 pr-4 md:table-cell">Loaded · empty</th>
+                  <th className="hidden h-10 w-[200px] px-3 md:table-cell">Loaded · empty</th>
+                  <th className="h-10 w-8" aria-label="Open" />
                 </tr>
               </thead>
               <tbody>
                 {report.drivers.map((d) => (
-                  <Fragment key={d.driverId}>
-                    <tr
-                      className="cursor-pointer border-t border-border hover:bg-muted/50"
-                      onClick={() => setOpen(open === d.driverId ? null : d.driverId)}
-                      aria-expanded={open === d.driverId}
-                    >
-                      <td className="py-2.5 pl-4">
-                        <span className="flex min-w-0 items-center gap-2">
-                          {open === d.driverId ? <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-                          <span className="grid min-w-0">
-                            <span className="line-clamp-2 break-words font-semibold">{d.name}</span>
-                            <span className="text-xs text-muted-foreground">{d.status === "inactive" ? "Archived" : d.vehicleName ?? "No truck now"}</span>
+                  <tr
+                    key={d.driverId}
+                    className="cursor-pointer border-t border-border hover:bg-muted/50"
+                    onClick={() => router.push(`/drivers/miles/${d.driverId}?from=${fromDay}&to=${toDay}`)}
+                  >
+                    <td className="py-2.5 pl-4">
+                      <a href={`/drivers/miles/${d.driverId}?from=${fromDay}&to=${toDay}`} onClick={(e) => e.preventDefault()} className="flex min-w-0 items-center gap-2 text-foreground no-underline">
+                        <span className="grid min-w-0">
+                          <span className="line-clamp-2 break-words font-semibold">{d.name}</span>
+                          <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                            {d.status === "inactive" ? "Archived" : d.vehicleName ?? "No truck now"}
+                            {d.changed > 0 && (
+                              <span className="inline-flex items-center gap-0.5 text-warning" title="Trips the office changed">
+                                <Pencil className="size-3" aria-hidden="true" /> {d.changed} changed
+                              </span>
+                            )}
+                            {d.closed && (
+                              <span className="inline-flex items-center gap-0.5 text-success" title="Some miles are in a closed period">
+                                <Lock className="size-3" aria-hidden="true" /> Closed
+                              </span>
+                            )}
                           </span>
                         </span>
-                      </td>
-                      <td className="px-3 text-right tabular-nums">{d.loads}</td>
-                      <td className="hidden px-3 text-right tabular-nums sm:table-cell">{n(d.loadedM)}</td>
-                      <td className="hidden px-3 text-right tabular-nums sm:table-cell">{n(d.emptyM)}</td>
-                      <td className="px-3 text-right font-semibold tabular-nums">{n(d.totalM)}</td>
-                      <td className="hidden px-3 pr-4 md:table-cell">
-                        <SplitBar row={d} />
-                      </td>
-                    </tr>
-                    {open === d.driverId && (
-                      <tr className="bg-muted/30">
-                        <td colSpan={6} className="px-4 py-3">
-                          <Legs row={d} unit={unit} n={n} date={(iso) => time.date(iso)} />
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
+                      </a>
+                    </td>
+                    <td className="px-3 text-right tabular-nums">{d.loads}</td>
+                    <td className="hidden px-3 text-right tabular-nums sm:table-cell">{n(d.loadedM)}</td>
+                    <td className="hidden px-3 text-right tabular-nums sm:table-cell">{n(d.emptyM)}</td>
+                    <td className="px-3 text-right font-semibold tabular-nums">{n(d.totalM)}</td>
+                    <td className="hidden px-3 md:table-cell">
+                      <SplitBar row={d} />
+                    </td>
+                    <td className="w-8 pr-3 text-muted-foreground">
+                      <ChevronRight className="size-4" aria-hidden="true" />
+                    </td>
+                  </tr>
                 ))}
               </tbody>
             </table>
@@ -237,25 +244,5 @@ function SplitBar({ row }: { row: DriverMilesRow }) {
       </span>
       <span className="text-2xs text-muted-foreground">{row.emptyPct}% empty</span>
     </span>
-  );
-}
-
-/** One driver's legs in order: empty from the last delivery, then the load itself. */
-function Legs({ row, unit, n, date }: { row: DriverMilesRow; unit: string; n: (m: number) => string; date: (iso: string) => string }) {
-  if (row.legs.length === 0) return <p className="m-0 text-sm text-muted-foreground">No loads in this period.</p>;
-  return (
-    <ol className="m-0 grid list-none gap-1.5 p-0">
-      {row.legs.map((l, i) => (
-        <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
-          <span className={cn("inline-flex h-5 w-16 shrink-0 items-center justify-center rounded-full text-2xs font-bold", l.kind === "loaded" ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>{l.kind === "loaded" ? "Loaded" : "Empty"}</span>
-          <span className="w-24 shrink-0 text-muted-foreground tabular-nums">{date(l.at)}</span>
-          <span className="min-w-0 flex-1">{l.kind === "loaded" ? `Load ${l.reference}` : `${l.fromReference} delivery → ${l.reference} pickup`}</span>
-          <span className="shrink-0 font-semibold tabular-nums">
-            {l.estimated ? "about " : ""}
-            {n(l.meters)} {unit}
-          </span>
-        </li>
-      ))}
-    </ol>
   );
 }
