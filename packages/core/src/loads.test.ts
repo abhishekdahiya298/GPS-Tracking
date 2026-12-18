@@ -169,9 +169,11 @@ it("keeps repeat deliveries separate and estimates every leg", () => {
   expect(advanceRoute("at_delivery", 1, north(delivery, 0), route)).toEqual({
     index: 2, status: "at_delivery", events: ["departed_delivery", "arrived_delivery"]
   });
-  expect(loadDistance(123, pickup, delivery, [extra])).toEqual({
+  expect(loadDistance(null, pickup, delivery, [extra])).toEqual({
     estimated: true, meters: loadDistance(null, pickup, extra).meters + loadDistance(null, extra, delivery).meters
   });
+  // The road route through all stops wins (owner 2026-12-18: a 3-stop load showed straight line × 1.3).
+  expect(loadDistance(4_410_000, pickup, delivery, [extra])).toEqual({ estimated: false, meters: 4_410_000 });
 });
 
 describe("reachedExtraStops", () => {

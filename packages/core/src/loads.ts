@@ -395,11 +395,12 @@ export interface LoadDistance {
 
 /** The load's length: the road route when a routing service gave one, else straight line × ROAD_FACTOR. */
 export function loadDistance(routeDistanceM: number | null | undefined, pickup: { latitude: number; longitude: number }, delivery: { latitude: number; longitude: number }, middle: readonly { latitude: number; longitude: number }[] = []): LoadDistance {
+  // The road route (lib/road-distance.ts) runs through every stop in order, so it wins for multi-stop loads too.
+  if (routeDistanceM && routeDistanceM > 0) return { meters: routeDistanceM, estimated: false };
   if (middle.length) {
     const route = [pickup, ...middle, delivery];
     return { meters: route.slice(1).reduce((sum, stop, i) => sum + loadDistance(null, route[i]!, stop).meters, 0), estimated: true };
   }
-  if (routeDistanceM && routeDistanceM > 0) return { meters: routeDistanceM, estimated: false };
   return { meters: Math.round(haversineMeters(ll(pickup), ll(delivery)) * ROAD_FACTOR), estimated: true };
 }
 

@@ -147,8 +147,8 @@ export async function planTruckRoute(ctx: TenantContext, loadId: string, opts: {
     .values({ loadId: l.id, ...values })
     .onConflictDoUpdate({ target: schema.loadTruckRoutes.loadId, set: values })
     .returning();
-  // The truck route's distance is the load's road distance.
-  await db.update(schema.loads).set({ routeDistanceM: route.distanceM }).where(eq(schema.loads.id, l.id));
+  // The load's miles stay on the driving route through every stop (lib/road-distance.ts, owner
+  // 2026-12-18: miles as Google Maps). The truck-safe route shows its own distance in its panel.
   await writeAudit({ action: "load.truck_route_planned", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "load", targetId: l.id, metadata: { distanceM: route.distanceM, warnings: route.warnings.length }, ...meta });
   return toDto(row!, from);
 }

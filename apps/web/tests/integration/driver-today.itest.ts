@@ -93,8 +93,7 @@ describe("driver app loads for Today and Loads", () => {
     // The truck it's on, so Today can prefer the load on the driver's own truck.
     expect(l.vehicleId).toBe(vehicleId);
     expect(l.stopIndex).toBe(1);
-    // Multi-stop: the legs are the total, so no single road distance is sent.
-    expect(l.routeDistanceM).toBeNull();
+    expect(l.routeDistanceM).toBe(541000); // The road route runs through every stop (2026-12-18), so multi-stop loads keep it too.
     expect(l.lastPosition).toMatchObject({ latitude: 44, longitude: -77.6, speedKph: 74, at: at.toISOString() });
     expect(l.eta).toMatchObject({ target: "delivery", late: false });
     expect(l.eta!.distanceM).toBeGreaterThan(0);

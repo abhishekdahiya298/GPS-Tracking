@@ -28,7 +28,7 @@ export interface LoadProgressInput {
   stopIndex?: number | null;
   routeDistanceM?: number | null;
   /** Pickup → delivery as the server worked it out (multi-stop: the legs added up). */
-  distance?: { meters: number } | null;
+  distance?: { meters: number; estimated?: boolean } | null;
   eta?: { target: "pickup" | "delivery"; distanceM: number } | null;
   lastPosition?: Point | null;
 }
@@ -91,7 +91,7 @@ export function loadProgress(load: LoadProgressInput): LoadProgress {
     leftM = delivered ? 0 : Math.min(totalM, rest + (load.eta?.distanceM ?? 0));
     const doneM = totalM - leftM;
     pct = totalM ? (100 * doneM) / totalM : 0;
-    road = false;
+    road = !!load.distance && load.distance.meters > 0 && !load.distance.estimated;
   } else {
     const straight = haversineMeters([load.pickup.longitude, load.pickup.latitude], [load.delivery.longitude, load.delivery.latitude]);
     totalM = load.routeDistanceM && load.routeDistanceM > 0 ? load.routeDistanceM : straight * ROAD_FACTOR;

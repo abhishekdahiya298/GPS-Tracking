@@ -986,7 +986,7 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
     deliveryNumber: r.delivery_number ?? null,
     distance: loadDistance(r.route_distance_m === null ? null : Number(r.route_distance_m), { latitude: Number(r.pickup_lat), longitude: Number(r.pickup_lon) }, { latitude: Number(r.delivery_lat), longitude: Number(r.delivery_lon) }, r.intermediate_stops),
     units: r.unit_system === "metric" ? "metric" : "imperial",
-    routeDistanceM: r.intermediate_stops.length || r.route_distance_m === null ? null : Number(r.route_distance_m),
+    routeDistanceM: r.route_distance_m === null ? null : Number(r.route_distance_m),
     lastPosition: r.sharing_stopped_at || waits ? null : last,
     eta,
     appointment,

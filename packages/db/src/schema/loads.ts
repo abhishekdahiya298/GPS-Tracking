@@ -40,8 +40,10 @@ export const loads = pgTable(
     deliveryNumber: text("delivery_number"),
     /** Why it was cancelled (asked in the Cancel load popup). */
     cancelReason: text("cancel_reason"),
-    /** Road distance pickup -> delivery for a truck, when a routing service is set up. */
+    /** Road distance through every stop in order (lib/road-distance.ts), when a routing service is set up. */
     routeDistanceM: integer("route_distance_m"),
+    /** How route_distance_m was found (lib/road-distance.ts ROUTE_SOURCE), so older routes can be redone once. Null = before 2026-12-18. */
+    routeDistanceSource: text("route_distance_source"),
     driverName: text("driver_name"),
     /** E.164, e.g. +14165550123. Required for phone tracking, optional for a vehicle. */
     driverPhone: text("driver_phone"),

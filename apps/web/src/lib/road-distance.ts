@@ -1,20 +1,33 @@
+import { orderedStops } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gte, isNull, ne, or } from "drizzle-orm";
 import { logger } from "./logger";
 import { meter, type UsageOwner } from "./map-usage";
 
+type Point = { latitude: number; longitude: number };
+
 /**
- * Road distance for a load, pickup to delivery, as a truck drives it. Uses the Geoapify
- * routing service when RIO_GEOAPIFY_KEY is set; without it, screens fall back to the
- * straight-line estimate ("about"). Called once when a load is made or its stops change.
+ * Which route the miles follow. Owner 2026-12-18: miles must match Google / Apple Maps, so the
+ * normal driving route ("drive"), through every stop. Geoapify's "truck" mode ran 0–6 % longer
+ * than Google on our loads (audit of 32 loads, docs/handover/09). A new value here makes the
+ * startup backfill redo older loads once.
  */
-export async function truckRoadMeters(from: { latitude: number; longitude: number }, to: { latitude: number; longitude: number }, owner: UsageOwner | null = null): Promise<number | null> {
+export const ROUTE_MODE = "drive";
+export const ROUTE_SOURCE = "geoapify-drive-v1";
+
+/**
+ * Road distance for a load, by the driving route, through every stop in order (pickup, extra
+ * stops, delivery). Uses the Geoapify routing service when RIO_GEOAPIFY_KEY is set; without it,
+ * screens fall back to the straight-line estimate ("about"). Called once when a load is made or
+ * its stops change.
+ */
+export async function truckRouteMeters(points: readonly Point[], owner: UsageOwner | null = null): Promise<number | null> {
   const key = process.env.RIO_GEOAPIFY_KEY;
-  if (!key) return null;
+  if (!key || points.length < 2) return null;
   meter(owner, "geoapify", "road_distance");
   const url = `https://api.geoapify.com/v1/routing?${new URLSearchParams({
-    waypoints: `${from.latitude},${from.longitude}|${to.latitude},${to.longitude}`,
-    mode: "truck",
+    waypoints: points.map((p) => `${p.latitude},${p.longitude}`).join("|"),
+    mode: ROUTE_MODE,
     format: "json",
     apiKey: key
   })}`;
@@ -30,11 +43,55 @@ export async function truckRoadMeters(from: { latitude: number; longitude: numbe
   }
 }
 
-/** Saves the load's road distance (best effort; the load works without it). */
+/** Pickup to delivery only (kept for callers with two points). */
+export function truckRoadMeters(from: Point, to: Point, owner: UsageOwner | null = null): Promise<number | null> {
+  return truckRouteMeters([from, to], owner);
+}
+
+/** Saves the load's road distance through all its stops (best effort; the load works without it). */
 export async function updateLoadRoadDistance(organizationId: string, loadId: string): Promise<void> {
   const db = getDb();
   const [l] = await db.select().from(schema.loads).where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
-  if (!l || l.intermediateStops.length) return;
-  const m = await truckRoadMeters({ latitude: l.pickupLat, longitude: l.pickupLon }, { latitude: l.deliveryLat, longitude: l.deliveryLon }, { organizationId, userId: l.createdBy });
-  await db.update(schema.loads).set({ routeDistanceM: m }).where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
+  if (!l) return;
+  const points = orderedStops({ latitude: l.pickupLat, longitude: l.pickupLon }, l.intermediateStops, { latitude: l.deliveryLat, longitude: l.deliveryLon }).map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
+  const m = await truckRouteMeters(points, { organizationId, userId: l.createdBy });
+  await db
+    .update(schema.loads)
+    .set({ routeDistanceM: m, routeDistanceSource: m ? ROUTE_SOURCE : null })
+    .where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
+}
+
+/**
+ * One-time redo (owner 2026-12-18): loads whose miles came from an older way (straight line × 1.3
+ * for multi-stop loads, or the truck route) get the current route once. Loads from the last 180
+ * days, a few at a time, at startup. A load whose route can't be found keeps its old miles and is
+ * tried again at the next start.
+ */
+export async function backfillRoadDistance(limit = 500): Promise<number> {
+  if (!process.env.RIO_GEOAPIFY_KEY) return 0;
+  const db = getDb();
+  const rows = await db
+    .select({ id: schema.loads.id, organizationId: schema.loads.organizationId })
+    .from(schema.loads)
+    .where(and(or(isNull(schema.loads.routeDistanceSource), ne(schema.loads.routeDistanceSource, ROUTE_SOURCE)), gte(schema.loads.createdAt, new Date(Date.now() - 180 * 86_400_000))))
+    .limit(limit);
+  let done = 0;
+  for (const r of rows) {
+    await redoRoad(r.organizationId, r.id).catch(() => undefined);
+    done++;
+    await new Promise((res) => setTimeout(res, 250));
+  }
+  if (done) logger.info("road_distance.backfill", { loads: done });
+  return done;
+}
+
+/** Like updateLoadRoadDistance, but a failed lookup keeps the miles the load already had. */
+async function redoRoad(organizationId: string, loadId: string): Promise<void> {
+  const db = getDb();
+  const [l] = await db.select().from(schema.loads).where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
+  if (!l) return;
+  const points = orderedStops({ latitude: l.pickupLat, longitude: l.pickupLon }, l.intermediateStops, { latitude: l.deliveryLat, longitude: l.deliveryLon }).map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
+  const m = await truckRouteMeters(points, { organizationId, userId: l.createdBy });
+  if (!m) return;
+  await db.update(schema.loads).set({ routeDistanceM: m, routeDistanceSource: ROUTE_SOURCE }).where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
 }

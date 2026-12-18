@@ -1,7 +1,7 @@
 import "./setup-env";
 import { closeDb, getDb, schema } from "@rio-gps/db";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
 import { GET as listGET, POST as createPOST } from "@/app/api/loads/route";
@@ -12,6 +12,7 @@ import { DELETE as shipperDELETE, POST as shipperPOST } from "@/app/api/loads/[i
 import { driverPhone } from "./driver-app-client";
 import { POST as trackPOST } from "@/app/api/track/view/route";
 import { GET as placesGET } from "@/app/api/loads/places/route";
+import { backfillRoadDistance } from "@/lib/road-distance";
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
@@ -481,4 +482,46 @@ describe("loads: no appointment (FCFS), team drivers, Today / This week", () => 
     expect(await refs("week")).not.toContain(far.json.id);
     expect(await refs("any")).toContain(far.json.id);
   });
+});
+
+it("multi-stop loads get the road route through every stop, not straight line × 1.3 (owner 2026-12-18)", async () => {
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  process.env.RIO_GEOAPIFY_KEY = "test-key";
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (!url.startsWith("https://api.geoapify.com/v1/routing")) return realFetch(input, init);
+    asked.push(new URL(url).searchParams.get("waypoints") ?? "");
+    return new Response(JSON.stringify({ results: [{ distance: 4_410_000 }] }), { status: 200 });
+  });
+  try {
+    const stop = { ...PICKUP, ...north(PICKUP, 20000), kind: "delivery", address: "First receiver" };
+    const { json, res } = await create("dispatch", newLoad({ reference: "ROAD-MS", intermediateStops: [stop] }));
+    expect(res.status).toBe(201);
+    const get = async () => (await (await loadGET(req("GET", "/api/loads/" + json.id, "dispatch"), p(json.id))).json()) as { distance: { meters: number; estimated: boolean } };
+    for (let i = 0; i < 40 && (await get()).distance.estimated; i++) await new Promise((r) => setTimeout(r, 100));
+    expect((await get()).distance).toEqual({ meters: 4_410_000, estimated: false });
+    expect(asked.at(-1)!.split("|")).toHaveLength(3);
+    const [saved] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, json.id));
+    expect(saved!.routeDistanceSource).toBe("geoapify-drive-v1");
+
+    // A load whose miles came from the old truck route is redone once with the driving route.
+    await getDb().update(schema.loads).set({ routeDistanceM: 4_600_000, routeDistanceSource: null }).where(eq(schema.loads.id, json.id));
+    expect(await backfillRoadDistance()).toBeGreaterThanOrEqual(1);
+    expect((await get()).distance).toEqual({ meters: 4_410_000, estimated: false });
+    // Done once: this load is not asked again.
+    const before = asked.length;
+    await getDb().update(schema.loads).set({ routeDistanceSource: "geoapify-drive-v1" }).where(sql`route_distance_source is null`);
+    await backfillRoadDistance();
+    expect(asked.length).toBe(before);
+
+    // An older multi-stop load without a route is filled once by the backfill.
+    await getDb().update(schema.loads).set({ routeDistanceM: null, routeDistanceSource: null }).where(eq(schema.loads.id, json.id));
+    expect((await get()).distance.estimated).toBe(true);
+    expect(await backfillRoadDistance()).toBeGreaterThanOrEqual(1);
+    expect((await get()).distance).toEqual({ meters: 4_410_000, estimated: false });
+  } finally {
+    vi.unstubAllGlobals();
+    delete process.env.RIO_GEOAPIFY_KEY;
+  }
 });
