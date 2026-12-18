@@ -25,10 +25,10 @@ function legNote(l: DriverStatement["miles"]["legs"][number]): string {
 export function driverStatementCsv(s: DriverStatement, tz: string): string {
   const u = s.unitSystem === "imperial" ? "mi" : "km";
   const v = (m: number) => milesValue(m, s.unitSystem);
-  const rows: (string | number)[][] = s.miles.legs.map((l) => [csvTime(l.at, tz), l.kind === "loaded" ? "Loaded" : "Empty", legWhat(l), (l.estimated ? "about " : "") + v(l.mapMeters), l.removed ? 0 : v(l.meters), legNote(l)]);
+  const rows: (string | number)[][] = s.miles.legs.map((l) => [csvTime(l.at, tz), l.kind === "loaded" ? "Loaded" : "Empty", legWhat(l), l.fromAddress ?? l.from ?? "", l.toAddress ?? l.to ?? "", l.kind === "loaded" ? (l.stops ?? 0) : "", (l.estimated ? "about " : "") + v(l.mapMeters), l.removed ? 0 : v(l.meters), legNote(l)]);
   rows.push([], ["Totals", "", `${s.totals.loads} loads`, "", s.totals.total, `Loaded ${s.totals.loaded} ${u} · Empty ${s.totals.empty} ${u}`]);
   if (s.closedPeriod) rows.push(["Closed", csvTime(s.closedPeriod.closedAt, tz), s.closedPeriod.closedBy ?? "", "", "", s.closedPeriod.note ?? ""]);
-  return csvFile(["Date", "Kind", "Trip", `Map ${u}`, `Counted ${u}`, "Office note"], rows);
+  return csvFile(["Date", "Kind", "Trip", "From", "To", "Stops between", `Map ${u}`, `Counted ${u}`, "Office note"], rows);
 }
 
 export async function driverStatementPdf(s: DriverStatement, organizationId: string, tz: string): Promise<Uint8Array> {
@@ -99,7 +99,9 @@ export async function driverStatementPdf(s: DriverStatement, organizationId: str
   for (const l of s.miles.legs) {
     const note = legNote(l);
     const lines = note ? wrapText(note, font, 8.5, cols.map - cols.what - 20, 4) : [];
-    if (y - 14 - lines.length * 11 < 60) {
+    const where = l.from || l.to ? `${l.from ?? "-"} to ${l.to ?? "-"}${l.kind === "loaded" && (l.stops ?? 0) > 0 ? ` (${l.stops} ${l.stops === 1 ? "stop" : "stops"} between)` : ""}` : null;
+    const placeLines = where ? wrapText(where, font, 8.5, cols.map - cols.what - 20, 2) : [];
+    if (y - 14 - (lines.length + placeLines.length) * 11 < 60) {
       newPage();
       head();
     }
@@ -108,6 +110,10 @@ export async function driverStatementPdf(s: DriverStatement, organizationId: str
     put(`${l.estimated ? "about " : ""}${v(l.mapMeters)}`, cols.map, 9.5, font, soft, true);
     put(l.removed ? "0" : v(l.meters), cols.counted, 9.5, bold, l.change ? amber : ink, true);
     y -= 12;
+    for (const ln of placeLines) {
+      put(ln, cols.what, 8.5, font, soft);
+      y -= 11;
+    }
     for (const ln of lines) {
       put(ln, cols.what, 8.5, font, amber);
       y -= 11;

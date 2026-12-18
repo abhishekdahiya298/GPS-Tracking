@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyMileChanges, driverMiles, legLocked, milesRangeInZone, milesValue, statementTotals, typedDistanceMeters, type MileChange, type MilesLoad } from "./driver-miles";
+import { applyMileChanges, driverMiles, roadPairKey, legLocked, milesRangeInZone, milesValue, statementTotals, typedDistanceMeters, type MileChange, type MilesLoad } from "./driver-miles";
 
 // Points on one meridian: 1° of latitude ≈ 111.2 km straight, × 1.3 on the road estimate.
 const at = (lat: number) => ({ latitude: lat, longitude: -90 });
@@ -135,5 +135,45 @@ describe("milesRangeInZone", () => {
     expect(milesRangeInZone("week", now, "America/Los_Angeles")).toEqual({ from: "2026-12-14T08:00:00.000Z", to: "2026-12-17T08:00:00.000Z" });
     expect(milesRangeInZone("month", now, "America/Toronto")).toEqual({ from: "2026-12-01T05:00:00.000Z", to: "2026-12-17T05:00:00.000Z" });
     expect(milesRangeInZone("last_month", now, "America/Toronto")).toEqual({ from: "2026-11-01T04:00:00.000Z", to: "2026-12-01T05:00:00.000Z" });
+  });
+});
+
+describe("road miles and places (owner 2026-12-18)", () => {
+  const range = { from: "2026-12-01T00:00:00Z", to: "2026-12-31T00:00:00Z" };
+  const pt = (lat: number, place: string) => ({ latitude: lat, longitude: -79, place, address: `1 Main St, ${place} X1X 1X1, Canada` });
+  const L = (id: string, at: string, a: ReturnType<typeof pt>, b: ReturnType<typeof pt>, middle: ReturnType<typeof pt>[] = []): MilesLoad => ({ id, reference: id.toUpperCase(), status: "delivered", pickup: a, delivery: b, middle, startAt: at, routeDistanceM: 300_000 });
+
+  it("empty miles use the road route when one is cached; else the estimate", () => {
+    const a = L("a", "2026-12-02T00:00:00Z", pt(43, "Toronto, ON"), pt(44, "Barrie, ON"));
+    const b = L("b", "2026-12-03T00:00:00Z", pt(45, "Huntsville, ON"), pt(46, "North Bay, ON"));
+    const est = driverMiles([a, b], range).legs.find((l) => l.kind === "empty")!;
+    expect(est.estimated).toBe(true);
+    const road = new Map([[roadPairKey(a.delivery, b.pickup), 151_234]]);
+    const got = driverMiles([a, b], range, (x, y) => road.get(roadPairKey(x, y))).legs.find((l) => l.kind === "empty")!;
+    expect(got).toMatchObject({ meters: 151_234, estimated: false, from: "Barrie, ON", to: "Huntsville, ON" });
+  });
+
+  it("each leg says where it starts and ends; loaded legs count their stops", () => {
+    const a = L("a", "2026-12-02T00:00:00Z", pt(43, "Industry, CA"), pt(40, "Florence, NJ"), [pt(39.7, "Swedesboro, NJ")]);
+    const leg = driverMiles([a], range).legs[0]!;
+    expect(leg).toMatchObject({ kind: "loaded", from: "Industry, CA", to: "Florence, NJ", stops: 1, meters: 300_000, estimated: false });
+    expect(leg.fromAddress).toContain("Industry, CA");
+  });
+
+  it("the pair key is stable to about 11 m", () => {
+    expect(roadPairKey({ latitude: 43.123456, longitude: -79.987654 }, { latitude: 44, longitude: -80 })).toBe("43.1235,-79.9877>44.0000,-80.0000");
+  });
+});
+
+describe("cityOf", () => {
+  it("reads City, ST from US and Canadian addresses", async () => {
+    const { cityOf } = await import("./driver-miles");
+    expect(cityOf("18175 Rowland Street, Industry, CA 91748, United States of America")).toBe("Industry, CA");
+    expect(cityOf("2651 Oldmans Creek Rd, Swedesboro, NJ 08085, United States")).toBe("Swedesboro, NJ");
+    expect(cityOf("75 Pinebush Rd, Cambridge, ON N1R 8J8")).toBe("Cambridge, ON");
+    expect(cityOf("100 Front Street West, Toronto, ON M5J 1E3, Canada")).toBe("Toronto, ON");
+    expect(cityOf("Cedar Lane, Florence Township, NJ 08518, United States")).toBe("Florence Township, NJ");
+    expect(cityOf("309 CEDAR LANE FLORENCE NJ 08518")).toBe("309 CEDAR LANE FLORENCE NJ 08518");
+    expect(cityOf(null)).toBeNull();
   });
 });

@@ -133,6 +133,11 @@ export interface DriverMilesLeg {
   kind: "loaded" | "empty";
   reference: string;
   fromReference?: string;
+  /** Where the trip starts and ends, "City, ST" (servers since 2026-12-18). */
+  from?: string | null;
+  to?: string | null;
+  /** Loaded trip: stops between pickup and delivery. */
+  stops?: number;
   meters: number;
   /** The map distance (servers since the office-changes release; else equal to meters). */
   mapMeters?: number;

@@ -1,6 +1,6 @@
 import { orderedStops } from "@rio-gps/core";
 import { getDb, schema } from "@rio-gps/db";
-import { and, eq, gte, isNull, ne, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { logger } from "./logger";
 import { meter, type UsageOwner } from "./map-usage";
 
@@ -21,7 +21,7 @@ export const ROUTE_SOURCE = "geoapify-drive-v1";
  * screens fall back to the straight-line estimate ("about"). Called once when a load is made or
  * its stops change.
  */
-export async function truckRouteMeters(points: readonly Point[], owner: UsageOwner | null = null): Promise<number | null> {
+export async function truckRouteMeters(points: readonly Point[], owner: UsageOwner | null = null, timeoutMs = 8_000): Promise<number | null> {
   const key = process.env.RIO_GEOAPIFY_KEY;
   if (!key || points.length < 2) return null;
   meter(owner, "geoapify", "road_distance");
@@ -32,7 +32,7 @@ export async function truckRouteMeters(points: readonly Point[], owner: UsageOwn
     apiKey: key
   })}`;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) throw new Error(`geoapify routing ${res.status}`);
     const body = (await res.json()) as { results?: { distance?: number }[] };
     const m = body.results?.[0]?.distance;
@@ -64,8 +64,8 @@ export async function updateLoadRoadDistance(organizationId: string, loadId: str
 /**
  * One-time redo (owner 2026-12-18): loads whose miles came from an older way (straight line × 1.3
  * for multi-stop loads, or the truck route) get the current route once. Loads from the last 180
- * days, a few at a time, at startup. A load whose route can't be found keeps its old miles and is
- * tried again at the next start.
+ * days, a few at a time, at startup and then every hour (only loads not done yet are asked). A
+ * load whose route can't be found keeps its old miles and is tried again an hour later.
  */
 export async function backfillRoadDistance(limit = 500): Promise<number> {
   if (!process.env.RIO_GEOAPIFY_KEY) return 0;
@@ -91,7 +91,60 @@ async function redoRoad(organizationId: string, loadId: string): Promise<void> {
   const [l] = await db.select().from(schema.loads).where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
   if (!l) return;
   const points = orderedStops({ latitude: l.pickupLat, longitude: l.pickupLon }, l.intermediateStops, { latitude: l.deliveryLat, longitude: l.deliveryLon }).map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
-  const m = await truckRouteMeters(points, { organizationId, userId: l.createdBy });
+  // Cross-country routes with extra stops can take longer than a screen's request; the redo can wait.
+  const m = await truckRouteMeters(points, { organizationId, userId: l.createdBy }, 25_000);
   if (!m) return;
   await db.update(schema.loads).set({ routeDistanceM: m, routeDistanceSource: ROUTE_SOURCE }).where(and(eq(schema.loads.id, loadId), eq(schema.loads.organizationId, organizationId)));
+}
+
+let backfillTimer: NodeJS.Timeout | null = null;
+/** Runs the redo a minute after start, then hourly (nothing to do once every load is current). */
+export function startRoadDistanceBackfill(firstMs = 60_000, everyMs = 3600_000): void {
+  if (backfillTimer) return;
+  const run = () => void backfillRoadDistance().catch((err) => logger.error("road_distance.backfill_failed", {}, err));
+  setTimeout(run, firstMs).unref();
+  backfillTimer = setInterval(run, everyMs);
+  backfillTimer.unref();
+}
+
+// ---------- empty miles: road routes between two points ----------
+
+const pending = new Set<string>();
+let filling = false;
+
+/**
+ * Cached road metres for each pair (key → metres). Pairs not cached yet are routed in the
+ * background (a few at a time, once each) so the next view shows road miles; until then the
+ * caller shows the estimate. Coordinates only: the cache holds no company data.
+ */
+export async function cachedRoadMeters(pairs: readonly { key: string; from: Point; to: Point }[], owner: UsageOwner | null = null): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const keys = [...new Set(pairs.map((p) => p.key))];
+  if (!keys.length) return out;
+  const rows = await getDb().select({ key: schema.roadDistances.pairKey, meters: schema.roadDistances.meters }).from(schema.roadDistances).where(inArray(schema.roadDistances.pairKey, keys));
+  for (const r of rows) out.set(r.key, r.meters);
+  const missing = pairs.filter((p) => !out.has(p.key) && !pending.has(p.key));
+  if (missing.length && process.env.RIO_GEOAPIFY_KEY) {
+    for (const p of missing) pending.add(p.key);
+    void fillPairs(missing, owner);
+  }
+  return out;
+}
+
+async function fillPairs(pairs: readonly { key: string; from: Point; to: Point }[], owner: UsageOwner | null): Promise<void> {
+  while (filling) await new Promise((r) => setTimeout(r, 500));
+  filling = true;
+  try {
+    for (const p of pairs) {
+      const m = await truckRouteMeters([p.from, p.to], owner, 25_000);
+      if (m) await getDb().insert(schema.roadDistances).values({ pairKey: p.key, meters: m, source: ROUTE_SOURCE }).onConflictDoNothing();
+      else pending.delete(p.key); // try again on a later view
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  } catch (err) {
+    logger.warn("road_distance.pairs_failed", { error: err });
+    for (const p of pairs) pending.delete(p.key);
+  } finally {
+    filling = false;
+  }
 }

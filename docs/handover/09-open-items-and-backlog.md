@@ -1,5 +1,13 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Driver miles: empty miles by road, places on every trip; redo retries hourly · 2026-12-18 (PR fix/road-miles-retry; migration 0065)
+
+- Owner: "also fix in miles; add the address of each location; proper design."
+- Empty miles (one delivery → the driver's next pickup) now use the same driving route as loads, cached in `road_distances` (coordinates → metres; no company data; key `roadPairKey`, about 11 m). The first view routes missing pairs in the background (`cachedRoadMeters`); until then the trip shows "about".
+- Each trip on the statement shows "City, ST → City, ST" (`cityOf` in core), stops between for loaded trips; full addresses on hover and in the Excel (From/To/Stops between) and PDF. Driver app "My miles" shows the same line (next store build).
+- The load-miles redo now runs at start and then hourly, with 25 s for long routes (ALPHAM10252 stayed on the estimate after the first redo).
+- Production check after the 2026-12-18 deploy: 31 of 32 loads within 0.9 % of Google Maps on average.
+
 ## Load miles now match Google Maps (all loads) · 2026-12-18 (PR #235 fix/multi-stop-road-miles; web deploy; migration 0064)
 
 - Owner's report: load 4903116-1 (Industry, CA → Swedesboro, NJ → Florence, NJ) showed "about 3,121 mi"; Google Maps says 2,756 mi. "Our business loses on miles; make every load match Google / Apple Maps."

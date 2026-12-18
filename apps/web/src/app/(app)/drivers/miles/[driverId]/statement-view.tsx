@@ -6,7 +6,7 @@
  */
 import { milesValue } from "@rio-gps/core";
 import { addDays, dateFormatter } from "@rio-gps/core/timezones";
-import { ArrowLeft, FileDown, FileSpreadsheet, History, Lock, LockOpen, MoreHorizontal, Pencil, RotateCcw, Route, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, FileDown, FileSpreadsheet, History, Lock, LockOpen, MapPin, MoreHorizontal, Pencil, RotateCcw, Route, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -165,6 +165,19 @@ export function StatementView({ initial: s, days, canManage }: { initial: Driver
                   <span className={cn("text-sm", l.kind === "loaded" && "font-semibold", l.removed && "text-muted-foreground line-through")}>
                     {l.kind === "loaded" ? `Load ${l.reference}` : `${l.fromReference} delivery → ${l.reference} pickup`}
                   </span>
+                  {(l.from || l.to) && (
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-foreground/80" title={[l.fromAddress, l.toAddress].filter(Boolean).join("  →  ")}>
+                      <MapPin className={cn("size-3.5 shrink-0", l.kind === "loaded" ? "text-success" : "text-warning")} aria-hidden="true" />
+                      <span className="truncate">{l.from ?? "—"}</span>
+                      <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-label="to" />
+                      <span className="truncate">{l.to ?? "—"}</span>
+                      {l.kind === "loaded" && (l.stops ?? 0) > 0 && (
+                        <span className="rounded-full bg-muted px-1.5 text-2xs text-muted-foreground">
+                          {l.stops} {l.stops === 1 ? "stop" : "stops"} between
+                        </span>
+                      )}
+                    </span>
+                  )}
                   <span className="text-xs text-muted-foreground">
                     {dayText(l.at)}
                     {l.locked && (

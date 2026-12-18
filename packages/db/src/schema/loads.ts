@@ -203,3 +203,15 @@ export const loadPings = pgTable(
   },
   (t) => [uniqueIndex("load_pings_load_recorded_unique").on(t.loadId, t.recordedAt)]
 );
+
+/**
+ * Road routes between two points, kept for empty miles (one load's delivery to the driver's next
+ * pickup). Key from roadPairKey in packages/core/src/driver-miles.ts. Filled in the background
+ * by lib/road-distance.ts; until then the statement shows the estimate ("about").
+ */
+export const roadDistances = pgTable("road_distances", {
+  pairKey: text("pair_key").primaryKey(),
+  meters: integer("meters").notNull(),
+  source: text("source").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+});
