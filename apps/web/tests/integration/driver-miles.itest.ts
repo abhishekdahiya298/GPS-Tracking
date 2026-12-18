@@ -39,7 +39,7 @@ const q = (extra: Record<string, string> = {}) => `/api/reports/driver-miles?${n
 
 beforeAll(async () => {
   const db = getDb();
-  await db.execute(sql`truncate audit_logs, rate_limits, sessions, accounts, memberships, users, organizations restart identity cascade`);
+  await db.execute(sql`truncate road_distances, audit_logs, rate_limits, sessions, accounts, memberships, users, organizations restart identity cascade`);
   const plans = await listPlans();
   const plan = (n: string) => plans.find((p) => p.name === n)!.id;
   const [root] = await db.insert(schema.users).values({ email: "root@miles.test", name: "Root", isSuperAdmin: true, emailVerified: true }).returning();
@@ -249,5 +249,40 @@ describe("office changes to a driver's miles", () => {
   it("a driver with a miles record can't be deleted (archive keeps the record)", async () => {
     const res = await driverDELETE(new Request(`${BASE}/api/drivers/${driverA}`, { method: "DELETE", headers: { origin: BASE, cookie: cookieFM, "x-forwarded-for": `192.0.2.${ip++}` } }), p1(driverA));
     expect(res.status).toBe(409);
+  });
+});
+
+describe("road miles and places on the statement (owner 2026-12-18)", () => {
+  it("each trip shows where it starts and ends; empty miles get the road route in the background", async () => {
+    const realFetch = globalThis.fetch;
+    let asked = 0;
+    process.env.RIO_GEOAPIFY_KEY = "test-key";
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (!url.startsWith("https://api.geoapify.com/v1/routing")) return realFetch(input, init);
+      asked++;
+      return new Response(JSON.stringify({ results: [{ distance: 123_456 }] }), { status: 200 });
+    });
+    try {
+      type Leg = { kind: string; estimated: boolean; from: string | null; to: string | null; stops?: number; mapMeters: number };
+      const legs = async () => (await statement()).miles.legs as unknown as Leg[];
+      const first = await legs();
+      expect(first.every((l) => typeof l.from === "string" && typeof l.to === "string")).toBe(true);
+      expect(first.find((l) => l.kind === "loaded")!.stops).toBeTypeOf("number");
+      // The first view starts the empty-miles routes; the next view shows them.
+      for (let i = 0; i < 50 && (await getDb().select().from(schema.roadDistances)).length === 0; i++) await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 1500));
+      const empty = (await legs()).filter((l) => l.kind === "empty" && l.mapMeters > 0);
+      expect(empty.length).toBeGreaterThan(0);
+      expect(empty.every((l) => !l.estimated && l.mapMeters === 123_456)).toBe(true);
+      const before = asked;
+      await legs();
+      expect(asked).toBe(before); // cached: no new routing calls
+      const csv = await (await statementGET(get(`/api/drivers/${driverA}/miles?${new URLSearchParams({ ...range, format: "csv" })}`, { cookie: cookieA }), p1(driverA))).text();
+      expect(csv.split("\n")[0]).toContain("From");
+    } finally {
+      vi.unstubAllGlobals();
+      delete process.env.RIO_GEOAPIFY_KEY;
+    }
   });
 });

@@ -15,6 +15,10 @@ import { addDays, dateFormatter, startOfLocalDay } from "./timezones.js";
 export interface MilesPoint {
   latitude: number;
   longitude: number;
+  /** "City, ST" for the statement (owner 2026-12-18: show where each leg starts and ends). */
+  place?: string | null;
+  /** The full address, for a tooltip and the export. */
+  address?: string | null;
 }
 
 export interface MilesLoad {
@@ -42,6 +46,13 @@ export interface MilesLeg {
   /** True when it's straight line × ROAD_FACTOR, not a road route. */
   estimated: boolean;
   at: string;
+  /** Where the leg starts and ends ("City, ST"; full address beside it). Absent in periods closed before 2026-12-18. */
+  from?: string | null;
+  to?: string | null;
+  fromAddress?: string | null;
+  toAddress?: string | null;
+  /** Loaded leg: stops between pickup and delivery. */
+  stops?: number;
 }
 
 export interface DriverMiles {
@@ -67,7 +78,10 @@ export function countsMiles(status: LoadStatus): boolean {
  * One driver's miles for loads starting in [from, to). Pass the driver's loads from before `from`
  * too: the first empty leg in the range starts at the delivery of the last load before it.
  */
-export function driverMiles(loads: readonly MilesLoad[], range: { from: string; to: string }): DriverMiles {
+/** Road metres between two points (a cached road route), or null to use the estimate. */
+export type RoadBetween = (from: MilesPoint, to: MilesPoint) => number | null | undefined;
+
+export function driverMiles(loads: readonly MilesLoad[], range: { from: string; to: string }, roadBetween?: RoadBetween): DriverMiles {
   const from = Date.parse(range.from);
   const to = Date.parse(range.to);
   const ran = loads
@@ -85,19 +99,40 @@ export function driverMiles(loads: readonly MilesLoad[], range: { from: string; 
     if (!(at >= from && at < to)) continue;
     const prev = ran[i - 1];
     if (prev) {
-      const e = loadDistance(null, prev.delivery, l.pickup);
-      legs.push({ kind: "empty", loadId: l.id, reference: l.reference, fromReference: prev.reference, fromLoadId: prev.id, meters: e.meters, estimated: e.estimated, at: l.startAt });
+      const road = roadBetween?.(prev.delivery, l.pickup);
+      const e = road && road > 0 ? { meters: road, estimated: false } : loadDistance(null, prev.delivery, l.pickup);
+      legs.push({
+        kind: "empty",
+        loadId: l.id,
+        reference: l.reference,
+        fromReference: prev.reference,
+        fromLoadId: prev.id,
+        meters: e.meters,
+        estimated: e.estimated,
+        at: l.startAt,
+        ...places(prev.delivery, l.pickup)
+      });
       emptyM += e.meters;
       estimated ||= e.estimated;
     }
     const d = loadDistance(l.routeDistanceM, l.pickup, l.delivery, l.middle ?? []);
-    legs.push({ kind: "loaded", loadId: l.id, reference: l.reference, meters: d.meters, estimated: d.estimated, at: l.startAt });
+    legs.push({ kind: "loaded", loadId: l.id, reference: l.reference, meters: d.meters, estimated: d.estimated, at: l.startAt, ...places(l.pickup, l.delivery), stops: l.middle?.length ?? 0 });
     loadedM += d.meters;
     estimated ||= d.estimated;
     count++;
   }
   const totalM = loadedM + emptyM;
   return { loadedM, emptyM, totalM, loads: count, emptyPct: totalM > 0 ? Math.round((emptyM / totalM) * 100) : 0, estimated, legs };
+}
+
+function places(a: MilesPoint, b: MilesPoint) {
+  return a.place !== undefined || b.place !== undefined ? { from: a.place ?? null, to: b.place ?? null, fromAddress: a.address ?? null, toAddress: b.address ?? null } : {};
+}
+
+/** Key for a cached road route between two points (about 11 m precision). */
+export function roadPairKey(a: MilesPoint, b: MilesPoint): string {
+  const r = (n: number) => n.toFixed(4);
+  return `${r(a.latitude)},${r(a.longitude)}>${r(b.latitude)},${r(b.longitude)}`;
 }
 
 /** Whole miles or km for a distance in metres. */
@@ -250,4 +285,22 @@ export function milesRangeInZone(kind: MilesRangeKind, now: Date, timeZone: stri
   // Monday to today.
   const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
   return { from: day(addDays(today, -((weekday + 6) % 7))), to: day(addDays(today, 1)) };
+}
+
+const COUNTRY = /^(united states( of america)?|usa|us|canada|ca|mexico|méxico)$/i;
+/**
+ * "City, ST" from an address, for the miles statement: "18175 Rowland Street, Industry, CA 91748,
+ * United States of America" → "Industry, CA"; "75 Pinebush Rd, Cambridge, ON N1R 8J8" →
+ * "Cambridge, ON". Falls back to the address as given.
+ */
+export function cityOf(address: string | null | undefined): string | null {
+  if (!address) return null;
+  const parts = address.split(",").map((p) => p.trim()).filter(Boolean);
+  if (parts.length && COUNTRY.test(parts[parts.length - 1]!)) parts.pop();
+  if (parts.length < 2) return parts[0] ?? null;
+  const last = parts[parts.length - 1]!;
+  const region = last.match(/^([A-Za-z]{2})\b/);
+  if (region && /^[A-Za-z]{2}(\s|$)/.test(last)) return `${parts[parts.length - 2]}, ${region[1]!.toUpperCase()}`;
+  // No state code: the last part is the city ("…, Toronto").
+  return /\d/.test(last) && parts.length >= 2 ? parts[parts.length - 2]! : last;
 }

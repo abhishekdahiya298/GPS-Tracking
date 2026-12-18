@@ -15,6 +15,7 @@ import { startReportScheduler } from "./lib/report-schedules";
 import { startPaperworkScheduler } from "./lib/paperwork";
 import { startDocumentPurgeScheduler } from "./lib/document-trash";
 import { startTrackerWatch } from "./lib/tracker-watch";
+import { startRoadDistanceBackfill } from "./lib/road-distance";
 
 export function startNode() {
   try {
@@ -35,10 +36,8 @@ export function startNode() {
       startTruckRouteScheduler();
       startGoogleRefsScheduler();
       startTrackerWatch();
-      // Road miles like Google Maps, through every stop, for loads made before 2026-12-18 (once).
-      setTimeout(() => {
-        void import("./lib/road-distance").then((m) => m.backfillRoadDistance()).catch((err) => logger.error("road_distance.backfill_failed", {}, err));
-      }, 60_000).unref();
+      // Road miles like Google Maps, through every stop: redo older loads once; retry failed lookups hourly.
+      startRoadDistanceBackfill();
     }
   } catch (err) {
     logger.error("startup.config_invalid", {}, err);

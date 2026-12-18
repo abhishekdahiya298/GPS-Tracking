@@ -131,6 +131,12 @@ function Leg({ l, unit, v }: { l: DriverMilesLeg; unit: string; v: (m: number) =
           <Text style={[styles.legTitle, l.removed && styles.struck]} numberOfLines={2}>
             {loaded ? `Load ${l.reference}` : `${l.fromReference ?? "Last load"} → ${l.reference}`}
           </Text>
+          {l.from || l.to ? (
+            <Text style={styles.legPlace} numberOfLines={2}>
+              {l.from ?? "—"} → {l.to ?? "—"}
+              {loaded && (l.stops ?? 0) > 0 ? ` · ${l.stops} ${l.stops === 1 ? "stop" : "stops"} between` : ""}
+            </Text>
+          ) : null}
           <Text style={styles.legSub}>
             {new Date(l.at).toLocaleDateString([], { month: "short", day: "numeric" })}
             {l.locked ? " · Closed" : ""}
@@ -198,6 +204,7 @@ const styles = themed(() => ({
   flex: { flex: 1, minWidth: 0 },
   legTitle: { fontSize: 14, fontWeight: "600", color: colors.foreground },
   legSub: { fontSize: 12, color: colors.mutedForeground },
+  legPlace: { fontSize: 12.5, color: colors.foreground, opacity: 0.85 },
   right: { alignItems: "flex-end" },
   legValue: { fontSize: 15, fontWeight: "800", color: colors.foreground, fontVariant: ["tabular-nums"] },
   legMap: { fontSize: 11.5, color: colors.mutedForeground, fontVariant: ["tabular-nums"] },

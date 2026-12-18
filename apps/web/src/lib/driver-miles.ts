@@ -1,8 +1,9 @@
-import { applyMileChanges, driverMiles, milesValue, sortNatural, type ChangedMiles, type LoadStatus, type MileChange, type MilesLoad, type MilesPeriod } from "@rio-gps/core";
+import { applyMileChanges, cityOf, driverMiles, milesValue, roadPairKey, sortNatural, type ChangedMiles, type LoadStatus, type MileChange, type MilesLoad, type MilesPeriod, type MilesPoint } from "@rio-gps/core";
 import { csvFile, csvTime } from "@rio-gps/core/csv";
 import { getDb, schema } from "@rio-gps/db";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import { cachedRoadMeters } from "./road-distance";
 
 /**
  * Driver miles for a company (Reports → Driver miles, the driver's profile, and the phone app).
@@ -54,6 +55,10 @@ type LoadRow = {
   delivery_lat: number;
   delivery_lon: number;
   intermediate_stops: { latitude: number; longitude: number }[] | null;
+  pickup_name: string | null;
+  pickup_address: string;
+  delivery_name: string | null;
+  delivery_address: string;
   route_distance_m: number | null;
   start_at: Date | string;
 };
@@ -69,6 +74,7 @@ export async function driverMilesReport(organizationId: string, range: { from: s
   const loads = await db.execute<LoadRow>(sql`
     select l.id, l.reference, l.status, l.driver_phone, l.co_driver_phone, l.tracking_mode, l.vehicle_id,
            l.pickup_lat, l.pickup_lon, l.delivery_lat, l.delivery_lon, l.intermediate_stops, l.route_distance_m,
+           l.pickup_name, l.pickup_address, l.delivery_name, l.delivery_address,
            coalesce(l.pickup_appointment_at, l.accepted_at, l.created_at) as start_at
     from loads l
     where l.organization_id = ${organizationId}
@@ -79,19 +85,33 @@ export async function driverMilesReport(organizationId: string, range: { from: s
     id: l.id,
     reference: l.reference,
     status: l.status,
-    pickup: { latitude: Number(l.pickup_lat), longitude: Number(l.pickup_lon) },
-    delivery: { latitude: Number(l.delivery_lat), longitude: Number(l.delivery_lon) },
+    pickup: { latitude: Number(l.pickup_lat), longitude: Number(l.pickup_lon), place: cityOf(l.pickup_address), address: l.pickup_address },
+    delivery: { latitude: Number(l.delivery_lat), longitude: Number(l.delivery_lon), place: cityOf(l.delivery_address), address: l.delivery_address },
     middle: (l.intermediate_stops ?? []).map((s) => ({ latitude: Number(s.latitude), longitude: Number(s.longitude) })),
     routeDistanceM: l.route_distance_m === null ? null : Number(l.route_distance_m),
     startAt: new Date(l.start_at).toISOString()
   });
   const ids = drivers.map((d) => d.id);
   const [changes, periods] = await Promise.all([mileChangesOf(organizationId, ids), milePeriodsOf(organizationId, ids)]);
+  const mineOf = (d: (typeof drivers)[number]) =>
+    loads
+      .filter((l) => (d.phone && (l.driver_phone === d.phone || l.co_driver_phone === d.phone)) || (d.vehicle_id && l.tracking_mode === "vehicle" && l.vehicle_id === d.vehicle_id && !l.driver_phone))
+      .map(toMiles);
+  // Empty miles by road (owner 2026-12-18: like Google Maps): cached routes, delivery → next pickup.
+  const byId = new Map(loads.map((l) => [l.id, toMiles(l)]));
+  const pairs = drivers.flatMap((d) =>
+    driverMiles(mineOf(d), range)
+      .legs.filter((g) => g.kind === "empty" && g.fromLoadId)
+      .map((g) => {
+        const from = byId.get(g.fromLoadId!)!.delivery;
+        const to = byId.get(g.loadId)!.pickup;
+        return { key: roadPairKey(from, to), from, to };
+      })
+  );
+  const road = await cachedRoadMeters(pairs, { organizationId, userId: null });
+  const roadBetween = (a: MilesPoint, b: MilesPoint) => road.get(roadPairKey(a, b));
   const rows: DriverMilesRow[] = drivers.map((d) => {
-    const mine = loads.filter(
-      (l) => (d.phone && (l.driver_phone === d.phone || l.co_driver_phone === d.phone)) || (d.vehicle_id && l.tracking_mode === "vehicle" && l.vehicle_id === d.vehicle_id && !l.driver_phone)
-    );
-    const m = applyMileChanges(driverMiles(mine.map(toMiles), range), changes.get(d.id) ?? [], (periods.get(d.id) ?? []).map((p) => p.period));
+    const m = applyMileChanges(driverMiles(mineOf(d), range, roadBetween), changes.get(d.id) ?? [], (periods.get(d.id) ?? []).map((p) => p.period));
     return { driverId: d.id, name: d.name, status: d.status, vehicleName: d.vehicle_name, ...m, changed: m.legs.filter((l) => l.change).length, closed: m.legs.some((l) => l.locked) };
   });
   // Drivers with miles first (most first), then the rest A–Z; archived drivers only when they have miles.
