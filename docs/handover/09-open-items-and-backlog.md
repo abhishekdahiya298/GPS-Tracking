@@ -1,5 +1,11 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Multi-stop loads showed straight line × 1.3 instead of road miles · 2026-12-18 (PR fix/multi-stop-road-miles; web deploy only, no migration)
+
+- Owner's report: load 4903116-1 (Industry, CA → Swedesboro, NJ → Florence, NJ) showed "about 3,121 mi". That is the straight line (2,403 mi) × 1.3. The road route is about 2,750 mi.
+- Cause: `updateLoadRoadDistance` skipped loads with extra stops and `loadDistance` ignored the road route when there were extra stops.
+- Fix: Geoapify truck route through every stop in order (`truckRouteMeters`), used for all loads; `loadDistance` prefers it. One-time startup backfill (`backfillMultiStopRoadDistance`, last 180 days, up to 300 loads) for older multi-stop loads. Driver miles use the same distance, so open periods now show road miles for multi-stop loads; closed periods stay frozen.
+
 ## App 3.1.5 · 2026-12-17 (TestFlight first; production after the owner checks)
 
 - Carries the app parts of PR #232 (Driver phones push switch, driver alert titles, Ask to turn on location for No signal) and PR #233 (document trash: confirm, ⋯ menus, driver take-back into trash).

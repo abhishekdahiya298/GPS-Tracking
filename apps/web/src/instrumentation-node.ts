@@ -35,6 +35,10 @@ export function startNode() {
       startTruckRouteScheduler();
       startGoogleRefsScheduler();
       startTrackerWatch();
+      // Road miles for multi-stop loads made before the route went through every stop (2026-12-18).
+      setTimeout(() => {
+        void import("./lib/road-distance").then((m) => m.backfillMultiStopRoadDistance()).catch((err) => logger.error("road_distance.backfill_failed", {}, err));
+      }, 60_000).unref();
     }
   } catch (err) {
     logger.error("startup.config_invalid", {}, err);

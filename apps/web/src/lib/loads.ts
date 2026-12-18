@@ -348,7 +348,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     deliveryNumber: r.deliveryNumber ?? null,
     distance: loadDistance(r.routeDistanceM, pickup, delivery, r.intermediateStops),
     cancelReason: r.cancelReason,
-    routeDistanceM: r.intermediateStops.length ? null : r.routeDistanceM ?? null,
+    routeDistanceM: r.routeDistanceM ?? null,
     driverName: r.driverName,
     driverPhone: r.driverPhone,
     coDriverName: r.coDriverName ?? null,
