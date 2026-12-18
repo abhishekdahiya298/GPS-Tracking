@@ -1,10 +1,19 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
-## Multi-stop loads showed straight line × 1.3 instead of road miles · 2026-12-18 (PR fix/multi-stop-road-miles; web deploy only, no migration)
+## Load miles now match Google Maps (all loads) · 2026-12-18 (PR #235 fix/multi-stop-road-miles; web deploy; migration 0064)
 
-- Owner's report: load 4903116-1 (Industry, CA → Swedesboro, NJ → Florence, NJ) showed "about 3,121 mi". That is the straight line (2,403 mi) × 1.3. The road route is about 2,750 mi.
-- Cause: `updateLoadRoadDistance` skipped loads with extra stops and `loadDistance` ignored the road route when there were extra stops.
-- Fix: Geoapify truck route through every stop in order (`truckRouteMeters`), used for all loads; `loadDistance` prefers it. One-time startup backfill (`backfillMultiStopRoadDistance`, last 180 days, up to 300 loads) for older multi-stop loads. Driver miles use the same distance, so open periods now show road miles for multi-stop loads; closed periods stay frozen.
+- Owner's report: load 4903116-1 (Industry, CA → Swedesboro, NJ → Florence, NJ) showed "about 3,121 mi"; Google Maps says 2,756 mi. "Our business loses on miles; make every load match Google / Apple Maps."
+- **Audit of all 32 production loads vs Google Maps (read-only, 2026-12-18):**
+  - 7 loads used the estimate (straight line × 1.3): the 6 multi-stop loads (+8 % to +15 %, e.g. +341, +354, +371, +400, +365, +233 mi) and one load whose route lookup had failed (YYY, +21 %).
+  - 25 loads used Geoapify's **truck** route: on average 2.2 % longer than Google (0.1 % to 5.7 %; e.g. 24947593 +158 mi, 10044761 +107 mi, 24896052 +104 mi).
+- Causes: (1) multi-stop loads never asked for a road route; `loadDistance` ignored it with extra stops; (2) the truck routing mode differs from the normal driving route Google/Apple show; (3) planning a HERE truck-safe route overwrote the load's miles with a pickup→delivery-only distance.
+- Fix:
+  - `lib/road-distance.ts`: one route through every stop in order, Geoapify `mode=drive` (the normal driving route, like Google Maps). `ROUTE_SOURCE = "geoapify-drive-v1"` saved in `loads.route_distance_source` (migration 0064).
+  - `loadDistance` (core) uses the road route for multi-stop loads too.
+  - Truck-safe route planning no longer changes the load's miles.
+  - Startup backfill `backfillRoadDistance`: every load from the last 180 days whose source isn't the current one is redone once (500 per start, one routing call each; a failed lookup keeps the old miles and retries next start).
+- Effect: load page, packet, driver app and Driver miles show road miles like Google. Closed Driver miles periods stay frozen. Invoices don't use miles.
+- After deploy: re-check a few loads against Google Maps (expect within ~1 %).
 
 ## App 3.1.5 · 2026-12-17 (TestFlight first; production after the owner checks)
 

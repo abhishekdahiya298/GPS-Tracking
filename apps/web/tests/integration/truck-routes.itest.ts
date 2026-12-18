@@ -84,8 +84,9 @@ describe("truck routes", () => {
     expect(hereCalls).toBe(1);
     await planTruckRoute(ctxA as never, loadId, { fresh: true }, undefined, fakeHere);
     expect(hereCalls).toBe(2);
+    // The load's own miles are not replaced by the truck route (they follow the driving route through every stop).
     const [l] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, loadId));
-    expect(l!.routeDistanceM).toBe(541_000);
+    expect(l!.routeDistanceM).not.toBe(541_000);
     const got = (await (await routeGET(req("GET", `/api/loads/${loadId}/truck-route`, "viewer"), p(loadId))).json()) as { route: { distanceM: number } };
     expect(got.route.distanceM).toBe(541_000);
   });

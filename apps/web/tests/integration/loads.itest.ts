@@ -12,7 +12,7 @@ import { DELETE as shipperDELETE, POST as shipperPOST } from "@/app/api/loads/[i
 import { driverPhone } from "./driver-app-client";
 import { POST as trackPOST } from "@/app/api/track/view/route";
 import { GET as placesGET } from "@/app/api/loads/places/route";
-import { backfillMultiStopRoadDistance } from "@/lib/road-distance";
+import { backfillRoadDistance } from "@/lib/road-distance";
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct-horse-battery-staple";
@@ -502,11 +502,23 @@ it("multi-stop loads get the road route through every stop, not straight line ×
     for (let i = 0; i < 40 && (await get()).distance.estimated; i++) await new Promise((r) => setTimeout(r, 100));
     expect((await get()).distance).toEqual({ meters: 4_410_000, estimated: false });
     expect(asked.at(-1)!.split("|")).toHaveLength(3);
+    const [saved] = await getDb().select().from(schema.loads).where(eq(schema.loads.id, json.id));
+    expect(saved!.routeDistanceSource).toBe("geoapify-drive-v1");
+
+    // A load whose miles came from the old truck route is redone once with the driving route.
+    await getDb().update(schema.loads).set({ routeDistanceM: 4_600_000, routeDistanceSource: null }).where(eq(schema.loads.id, json.id));
+    expect(await backfillRoadDistance()).toBeGreaterThanOrEqual(1);
+    expect((await get()).distance).toEqual({ meters: 4_410_000, estimated: false });
+    // Done once: this load is not asked again.
+    const before = asked.length;
+    await getDb().update(schema.loads).set({ routeDistanceSource: "geoapify-drive-v1" }).where(sql`route_distance_source is null`);
+    await backfillRoadDistance();
+    expect(asked.length).toBe(before);
 
     // An older multi-stop load without a route is filled once by the backfill.
-    await getDb().update(schema.loads).set({ routeDistanceM: null }).where(eq(schema.loads.id, json.id));
+    await getDb().update(schema.loads).set({ routeDistanceM: null, routeDistanceSource: null }).where(eq(schema.loads.id, json.id));
     expect((await get()).distance.estimated).toBe(true);
-    expect(await backfillMultiStopRoadDistance()).toBeGreaterThanOrEqual(1);
+    expect(await backfillRoadDistance()).toBeGreaterThanOrEqual(1);
     expect((await get()).distance).toEqual({ meters: 4_410_000, estimated: false });
   } finally {
     vi.unstubAllGlobals();

@@ -807,7 +807,7 @@ export async function updateLoad(ctx: TenantContext, id: string, patch: z.infer<
     // 409: the edit conflicts with where the load is now (an old screen, another API client).
     if (patch.intermediateStops.length < reached || row.intermediateStops.slice(0, reached).some((s, i) => reachedStopChange(s, patch.intermediateStops![i]!) !== null))
       throw new ConflictError("Stops the load already reached can't change (name, address, time, number or radius). Add, remove or reorder only the stops still ahead.");
-    Object.assign(set, { intermediateStops: storedStops(patch.intermediateStops), routeDistanceM: null });
+    Object.assign(set, { intermediateStops: storedStops(patch.intermediateStops), routeDistanceM: null, routeDistanceSource: null });
   }
   if (patch.pickup) Object.assign(set, stopColumns("pickup", patch.pickup));
   if (patch.delivery) Object.assign(set, stopColumns("delivery", patch.delivery));

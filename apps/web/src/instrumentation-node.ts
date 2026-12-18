@@ -35,9 +35,9 @@ export function startNode() {
       startTruckRouteScheduler();
       startGoogleRefsScheduler();
       startTrackerWatch();
-      // Road miles for multi-stop loads made before the route went through every stop (2026-12-18).
+      // Road miles like Google Maps, through every stop, for loads made before 2026-12-18 (once).
       setTimeout(() => {
-        void import("./lib/road-distance").then((m) => m.backfillMultiStopRoadDistance()).catch((err) => logger.error("road_distance.backfill_failed", {}, err));
+        void import("./lib/road-distance").then((m) => m.backfillRoadDistance()).catch((err) => logger.error("road_distance.backfill_failed", {}, err));
       }, 60_000).unref();
     }
   } catch (err) {

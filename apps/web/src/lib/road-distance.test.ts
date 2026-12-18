@@ -15,12 +15,12 @@ describe("truckRoadMeters", () => {
     expect(await truckRoadMeters(A, B)).toBeNull();
     expect(f).not.toHaveBeenCalled();
   });
-  it("asks for a truck route and returns metres", async () => {
+  it("asks for the driving route (as Google Maps) and returns metres", async () => {
     process.env.RIO_GEOAPIFY_KEY = "k";
     const f = vi.fn(async () => new Response(JSON.stringify({ results: [{ distance: 161234.6 }] }), { status: 200 }));
     vi.stubGlobal("fetch", f);
     expect(await truckRoadMeters(A, B)).toBe(161235);
-    expect(String((f.mock.calls[0] as unknown[])[0])).toContain("mode=truck");
+    expect(String((f.mock.calls[0] as unknown[])[0])).toContain("mode=drive");
   });
   it("a failure is not an error for the load", async () => {
     process.env.RIO_GEOAPIFY_KEY = "k";
