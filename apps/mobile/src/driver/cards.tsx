@@ -15,7 +15,7 @@ import { ChipGlyph, InfoChip, StatusEdge, StatusPill, toneColors } from "@/compo
 import { MEANINGS } from "@/components/chipMeaning";
 import { ActionButton } from "@/components/ActionButton";
 import { LoadProgress } from "@/loads/LoadProgress";
-import { StopsPair } from "@/loads/parts";
+import { StopsPair, toneWash } from "@/loads/parts";
 import { PressableScale } from "@/components/motion";
 import { ACTIONS, type ActionKey } from "@/components/actions";
 import { colors, elevation, ink, isDark, radius, space, themed } from "@/theme";
@@ -221,7 +221,7 @@ export const OpenLoadCard = memo(function OpenLoadCard({ load: l, current, myVeh
           { text: "Stop sharing", style: "destructive", onPress: () => void onShare(l, "stop").catch((e: Error) => Alert.alert("Couldn't stop", e.message)) }
         ]);
   return (
-    <View style={styles.listCard}>
+    <View style={[styles.listCard, washOf(tone)]}>
       <StatusEdge tone={tone} />
       <Pressable onPress={() => openLoad(l)} style={({ pressed }) => [styles.gap4, pressed && styles.pressed]} accessibilityRole="button" accessibilityHint="Opens the load">
         <View style={styles.titleRow}>
@@ -276,8 +276,11 @@ function ArrivalText({ l, stop }: { l: DriverLoad; stop: ReturnType<typeof drive
 /** D9 Done: one delivered load. */
 export const DoneLoadRow = memo(function DoneLoadRow({ load: l }: { load: DriverLoad }) {
   const d = deliveredWords(l);
+  // Delivered: a soft green card, red when it was late (owner, 2026-12-20: colour like the office cards).
+  const tone = d.late ? "bad" : "good";
   return (
-    <Pressable onPress={() => openLoad(l)} style={({ pressed }) => [styles.compact, pressed && styles.pressed]} accessibilityRole="button" accessibilityHint="Opens the load">
+    <Pressable onPress={() => openLoad(l)} style={({ pressed }) => [styles.compact, washOf(tone), pressed && styles.pressed]} accessibilityRole="button" accessibilityHint="Opens the load">
+      <StatusEdge tone={tone} />
       <View style={[styles.flex, styles.gap4]}>
         <View style={styles.titleRow}>
           <Text style={styles.refSmall}>{l.reference}</Text>
@@ -304,6 +307,12 @@ export const DoneLoadRow = memo(function DoneLoadRow({ load: l }: { load: Driver
   );
 });
 
+/** The soft status wash behind a load card (same colours as the office's load cards). */
+function washOf(tone: string) {
+  const w = toneWash(tone === "good" || tone === "brand" || tone === "warn" || tone === "bad" ? tone : "neutral");
+  return { backgroundColor: w.bg, borderColor: w.border };
+}
+
 const styles = themed(() => ({
   flex: { flex: 1, minWidth: 0 },
   center: { textAlign: "center" },
@@ -311,7 +320,7 @@ const styles = themed(() => ({
   pressed: { opacity: 0.8 },
   card: { position: "relative", gap: space.md, padding: space.lg, paddingLeft: space.lg + 4, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, overflow: "hidden", ...elevation.sm },
   listCard: { position: "relative", gap: space.sm, paddingVertical: space.sm + 2, paddingHorizontal: space.md, paddingLeft: space.md + 4, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden", ...elevation.sm },
-  compact: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 60, paddingVertical: space.sm + 2, paddingHorizontal: space.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  compact: { position: "relative", flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 60, paddingVertical: space.sm + 2, paddingHorizontal: space.md, paddingLeft: space.md + 4, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden" },
   titleRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.sm },
   ref: { fontSize: 17, lineHeight: 22, fontWeight: "700", color: colors.foreground },
   refSmall: { fontSize: 15, lineHeight: 20, fontWeight: "700", color: colors.foreground },

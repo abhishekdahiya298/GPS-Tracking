@@ -915,7 +915,7 @@ export interface DriverLoadDto {
  * loads plus those delivered in the last 24 hours, soonest pickup first. Requests waiting for an
  * answer are listed by driverLoadRequests.
  */
-export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } = {}): Promise<DriverLoadDto[]> {
+export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number; /** Only delivered loads, any time, newest first, a page at a time (the app's Done tab, 2026-12-20). */ donePage?: { limit: number; offset: number } } = {}): Promise<DriverLoadDto[]> {
   const doneDays = Math.min(31, Math.max(1, Math.trunc(opts.doneDays ?? 1)));
   const db = getDb();
   const [d] = await db.select({ id: schema.drivers.id, phone: schema.drivers.phone }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
@@ -941,9 +941,10 @@ export async function driverLoads(auth: DriverAuth, opts: { doneDays?: number } 
         or (${phone ? sql`(l.driver_phone = ${phone} or l.co_driver_phone = ${phone})` : sql`false`} and (${ownIn} or (l.tracking_mode = 'phone' and l.accepted_at is not null)))
       )
       and l.status not in ('cancelled', 'declined')
-      and (l.status <> 'delivered' or l.ended_at > now() - make_interval(days => ${doneDays}))
-    order by (l.status = 'delivered'), coalesce(l.pickup_appointment_at, l.created_at)
-    limit 50`);
+      and ${opts.donePage ? sql`l.status = 'delivered'` : sql`(l.status <> 'delivered' or l.ended_at > now() - make_interval(days => ${doneDays}))`}
+    order by ${opts.donePage ? sql`coalesce(l.ended_at, l.updated_at) desc, l.id desc` : sql`(l.status = 'delivered'), coalesce(l.pickup_appointment_at, l.created_at)`}
+    limit ${opts.donePage ? Math.min(100, Math.max(1, Math.trunc(opts.donePage.limit))) : 50}
+    offset ${opts.donePage ? Math.max(0, Math.trunc(opts.donePage.offset)) : 0}`);
   const iso = (v: Date | string | null) => (v ? new Date(v).toISOString() : null);
   const now = new Date();
   const [brokers, later] = await Promise.all([brokerIds(rows.map((r) => r.org_id)), phone ? laterPhoneLoads(rows.map((r) => ({ trackingMode: r.tracking_mode, status: r.status, driverPhone: phone }))) : Promise.resolve(new Set<string>())]);

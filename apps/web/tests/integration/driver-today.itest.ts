@@ -123,6 +123,25 @@ describe("driver app loads for Today and Loads", () => {
     expect(loads[1]).toMatchObject({ status: "delivered", routeDistanceM: 451000, eta: null, stale: false });
   });
 
+  it("Done: every delivered load, newest first, a page at a time (2026-12-20)", async () => {
+    // Older delivered loads beyond the 7 days: L-2001 (10 days) and two more, plus one of another company's truck.
+    await getDb().execute(sql`insert into loads (organization_id, reference, status, tracking_mode, vehicle_id, pickup_address, pickup_lat, pickup_lon, delivery_address, delivery_lat, delivery_lon, driver_token_hash, ended_at, stop_index)
+      values (${orgId}, 'L-1990', 'delivered', 'vehicle', ${vehicleId}, 'Toronto', 43.65, -79.38, 'Ottawa', 45.42, -75.69, 't5', now() - interval '40 days', 1),
+             (${orgId}, 'L-1980', 'delivered', 'vehicle', ${vehicleId}, 'Toronto', 43.65, -79.38, 'Ottawa', 45.42, -75.69, 't6', now() - interval '90 days', 1),
+             (${otherOrgId}, 'X-DONE-9', 'delivered', 'vehicle', ${otherVehicleId}, 'Toronto', 43.65, -79.38, 'Ottawa', 45.42, -75.69, 't7', now() - interval '5 days', 1)`);
+    const page = async (offset: number) => (await (await loadsGET(app("GET", `/api/driver-app/loads?done=1&limit=2&offset=${offset}`))).json()) as { loads: Load[]; more: boolean };
+    const p1 = await page(0);
+    expect(p1.loads.map((l) => l.reference)).toEqual(["L-2058", "L-2001"]);
+    expect(p1.more).toBe(true);
+    const p2 = await page(2);
+    expect(p2.loads.map((l) => l.reference)).toEqual(["L-1990", "L-1980"]);
+    expect(p2.more).toBe(false);
+    expect([...p1.loads, ...p2.loads].every((l) => l.status === "delivered")).toBe(true);
+    // The normal list still keeps only the last 7 days.
+    expect((await myLoads()).map((l) => l.reference)).toEqual(["L-2062", "L-2058"]);
+    expect((await loadsGET(app("GET", "/api/driver-app/loads?done=1", undefined, ""))).status).toBe(401);
+  });
+
   it("needs the driver's sign-in", async () => {
     expect((await loadsGET(app("GET", "/api/driver-app/loads", undefined, ""))).status).toBe(401);
   });

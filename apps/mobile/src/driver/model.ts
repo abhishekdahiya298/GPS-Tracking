@@ -823,3 +823,24 @@ export function stopEnds(l: Pick<DriverLoad, "pickup" | "delivery">, now = Date.
     delivery: { place: cityOf(l.delivery.address), when: stopEndWhen(l.delivery, now) }
   };
 }
+
+/** The Done tab's filters (owner, 2026-12-20): every delivered load, by when and a search. */
+export type DoneWhen = "week" | "month" | "all";
+export const DONE_WHEN: { value: DoneWhen; label: string }[] = [
+  { value: "week", label: "7 days" },
+  { value: "month", label: "30 days" },
+  { value: "all", label: "All" }
+];
+export function filterDone(loads: readonly DriverLoad[], when: DoneWhen, q = "", now = Date.now()): DriverLoad[] {
+  const since = when === "week" ? now - 7 * 86_400_000 : when === "month" ? now - 30 * 86_400_000 : -Infinity;
+  const s = q.trim().toLowerCase();
+  const seen = new Set<string>();
+  return loads.filter((l) => {
+    if (l.status !== "delivered" || seen.has(l.id)) return false;
+    seen.add(l.id);
+    const at = l.deliveredAt ? Date.parse(l.deliveredAt) : NaN;
+    if (Number.isFinite(at) && at < since) return false;
+    if (!s) return true;
+    return [l.reference, l.from?.name, l.pickup?.name, l.pickup?.address, l.delivery?.name, l.delivery?.address].some((v) => typeof v === "string" && v.toLowerCase().includes(s));
+  });
+}

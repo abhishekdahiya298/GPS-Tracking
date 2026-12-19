@@ -1,36 +1,26 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { Stack, useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { CountSegmented } from "@/components/chips";
 import { Card } from "@/components/kit";
-import { Button } from "@/components/ui";
 import { API_BASE_URL } from "@/config";
 import { attentionPill, expiryPill, sortByUrgency, sortTruckPaperwork, VEHICLE_DOC_LABEL, vehicleDocIcon, type TruckPaperwork } from "@/docs/model";
-import { ServiceRecords } from "@/docs/ServiceRecords";
 import { driverApi } from "@/driver/api";
 import { driverStyles as ds } from "@/driver/parts";
 import { ToneChip } from "@/loads/parts";
 import { colors, space, themed, type } from "@/theme";
 
 /**
- * Driver app: the paperwork of the truck the driver drives, in two tabs so the two kinds never mix
- * (owner, 2026-12-19):
- * - Documents: registration, insurance, permits… added by the company. The driver only views them.
- * - Invoices & receipts: what the driver (or the company) added for the truck. One Add button.
+ * Driver app: the company's documents for the truck the driver drives (registration, insurance,
+ * permits…). View only. The driver's own receipts and invoices have their own screen,
+ * truck-invoices (owner, 2026-12-20: separate, never mixed).
  */
-type Tab = "docs" | "invoices";
 export default function TruckDocumentsScreen() {
   const [assignments, setAssignments] = useState<TruckPaperwork[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const router = useRouter();
-  // Read the service records again each time the screen comes back (after adding one).
-  const [seen, setSeen] = useState(0);
-  const [tab, setTab] = useState<Tab>("docs");
-  const [records, setRecords] = useState<number | undefined>(undefined);
 
   const refresh = useCallback(async (isCurrent: () => boolean = () => true) => {
     setLoading(true);
@@ -50,7 +40,6 @@ export default function TruckDocumentsScreen() {
 
   useFocusEffect(useCallback(() => {
     let current = true;
-    setSeen((n) => n + 1);
     void refresh(() => current);
     return () => { current = false; };
   }, [refresh]));
@@ -68,11 +57,10 @@ export default function TruckDocumentsScreen() {
       setOpening(null);
     }
   }
-  const add = (vehicle: TruckPaperwork) => router.push({ pathname: "/driver/truck-service", params: { id: vehicle.id, name: vehicle.name } });
 
   return (
     <ScrollView style={ds.screen} contentContainerStyle={[ds.body, styles.body]}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => (setSeen((n) => n + 1), void refresh())} tintColor={colors.primary} colors={[colors.primary]} />}>
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void refresh()} tintColor={colors.primary} colors={[colors.primary]} />}>
       <Stack.Screen options={{ title: "Truck documents" }} />
       {error ? <Text accessibilityRole="alert" style={ds.sub}>{error}</Text> : null}
       {!loading && assignments?.length === 0 ? <Text style={ds.sub}>You don’t have a truck assignment with vehicle paperwork yet.</Text> : null}
@@ -85,16 +73,7 @@ export default function TruckDocumentsScreen() {
               <Text style={styles.name} accessibilityRole="header">{vehicle.name}</Text>
               <Text style={ds.sub}>{vehicle.company}</Text>
             </View>
-            <CountSegmented
-              label="Truck paperwork"
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: "docs", label: "Documents", count: docs.length, tone: "brand" },
-                { value: "invoices", label: "Invoices & receipts", count: assignments.length === 1 ? records : undefined, tone: "brand" }
-              ]}
-            />
-            {tab === "docs" ? (
+            {(
               <>
                 <View style={styles.heading}>
                   <View style={styles.viewOnly}>
@@ -136,12 +115,6 @@ export default function TruckDocumentsScreen() {
                   </Card>
                 )}
                 <Text style={type.caption}>To change one of these, ask your company. They update registration, insurance and permits.</Text>
-              </>
-            ) : (
-              <>
-                <Button title="Add receipt or invoice" icon="add" onPress={() => add(vehicle)} />
-                <Text style={type.caption}>Fuel, repairs, tolls… Your company sees everything you add here.</Text>
-                <ServiceRecords side="driver" vehicleId={vehicle.id} canAdd={false} canRemoveAny={false} refreshKey={seen} onAdd={() => add(vehicle)} bare onCount={setRecords} />
               </>
             )}
           </View>

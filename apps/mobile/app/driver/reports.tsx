@@ -92,6 +92,10 @@ export default function DriverReports() {
             </View>
           </View>
 
+          {/* Load-first (owner, 2026-12-20): miles on loads, then the loads themselves. */}
+          {loadMiles ? <LoadMilesCard reply={loadMiles} miles={miles} /> : null}
+          {loadMiles ? <LoadsCard reply={loadMiles} miles={miles} /> : null}
+
           {range !== "today" ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Each day</Text>
@@ -112,8 +116,6 @@ export default function DriverReports() {
               </Text>
             </View>
           ) : null}
-
-          {loadMiles ? <LoadMilesCard reply={loadMiles} miles={miles} /> : null}
 
           {stats.byCompany.length > 1 ? (
             <View style={styles.card}>
@@ -180,6 +182,38 @@ function LoadMilesCard({ reply, miles }: { reply: DriverMilesReply; miles: boole
   );
 }
 
+/** The loads of the period, newest first: number, route, miles and day. "See all my loads" opens Done. */
+function LoadsCard({ reply, miles }: { reply: DriverMilesReply; miles: boolean }) {
+  const router = useRouter();
+  const legs = reply.miles.legs.filter((l) => l.kind === "loaded" && !l.removed).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const v = (meters: number) => (miles ? `${Math.round(meters / 1609.344).toLocaleString()} mi` : `${Math.round(meters / 1000).toLocaleString()} km`);
+  const day = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHead}>
+        <Text style={[styles.cardTitle, styles.flexOne]}>{`Your loads · ${reply.range === "month" ? "this month" : "this week"}`}</Text>
+        <Text style={styles.count}>{legs.length}</Text>
+      </View>
+      {legs.length === 0 ? <Text style={styles.sub}>No loads in this period yet.</Text> : null}
+      {legs.slice(0, 6).map((l, i) => (
+        <View key={`${l.reference}-${l.at}`} style={[styles.loadRow, i > 0 && styles.loadLine]}>
+          <View style={styles.loadDot} />
+          <View style={styles.flexOne}>
+            <Text style={styles.loadRef} numberOfLines={1}>{l.reference}</Text>
+            <Text style={styles.sub} numberOfLines={1}>{[l.from && l.to ? `${l.from} → ${l.to}` : null, day(l.at)].filter(Boolean).join(" · ")}</Text>
+          </View>
+          <Text style={styles.rowValue}>{v(l.meters)}</Text>
+        </View>
+      ))}
+      <Pressable onPress={() => router.push({ pathname: "/loads", params: { tab: "done" } })} style={({ pressed }) => [styles.allBtn, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="See all my loads">
+        <Ionicons name="list-outline" size={18} color={colors.primary} />
+        <Text style={styles.open}>See all my loads</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+      </Pressable>
+    </View>
+  );
+}
+
 function Fact({ value, label }: { value: string; label: string }) {
   return (
     <View style={styles.fact}>
@@ -217,7 +251,13 @@ const styles = themed(() => ({
   rowSub: { fontSize: 12, color: colors.mutedForeground, minWidth: 64, textAlign: "right" },
   milesRow: { flexDirection: "row", gap: space.sm },
   cardHead: { flexDirection: "row", alignItems: "center", gap: 4 },
-  flexOne: { flex: 1 },
+  flexOne: { flex: 1, minWidth: 0 },
+  count: { fontSize: 13, fontWeight: "700", color: colors.mutedForeground, fontVariant: ["tabular-nums"] },
+  loadRow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: 8 },
+  loadLine: { borderTopWidth: 1, borderTopColor: colors.border },
+  loadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
+  loadRef: { fontSize: 14.5, fontWeight: "700", color: colors.foreground },
+  allBtn: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginTop: 4 },
   open: { fontSize: 13, fontWeight: "700", color: colors.primary },
   milesCell: { flex: 1, gap: 2 },
   milesValue: { fontSize: 20, fontWeight: "800", color: colors.foreground },
