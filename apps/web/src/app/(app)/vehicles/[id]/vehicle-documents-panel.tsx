@@ -1,5 +1,5 @@
 "use client";
-import { FileText, Upload } from "lucide-react";
+import { FileText, Upload, Wrench } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { DateField } from "@/components/app/date-field";
 import type { DeleteReason } from "@rio-gps/core/document-trash";
@@ -8,6 +8,8 @@ import { RecentlyDeleted, undoToast, useTrash } from "@/components/app/document-
 import { useCan } from "@/components/app/permissions-context";
 import { DOCUMENT_ACCEPT, FileDrop } from "@/components/app/file-drop";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { VehicleServicePanel } from "./vehicle-service-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
@@ -117,7 +119,7 @@ export function VehicleDocumentsPanel({ vehicleId, canWrite, inDialog = false }:
               <Input id={`vd-${vehicleId}-title`} required maxLength={100} value={title} onChange={e => setTitle(e.target.value)} placeholder="2026 registration" />
             </Field>
             <Field id={`vd-${vehicleId}-exp`} label={<>Expiry date<Optional /></>}>
-              <DateField id={`vd-${vehicleId}-exp`} title="Expiry date" value={expiresOn} onChange={e => setExpiresOn(e.target.value)} />
+              <DateField id={`vd-${vehicleId}-exp`} title="Expiry date" value={expiresOn} yearFirst onChange={e => setExpiresOn(e.target.value)} />
             </Field>
             <Field id={`vd-${vehicleId}-file`} label="File" required>
               <FileDrop id={`vd-${vehicleId}-file`} value={file} onChange={setFile} accept={ACCEPT} disabled={busy} />
@@ -135,15 +137,36 @@ export function VehicleDocumentsPanel({ vehicleId, canWrite, inDialog = false }:
   );
 }
 
-export function VehicleDocumentsDialog({ vehicle, canWrite, onClose }: {
+export type PaperworkTab = "documents" | "invoices";
+
+/**
+ * The vehicle table's paperwork button: two tabs, like a load keeps fuel receipts apart from its
+ * shipment paperwork. Documents = registration, insurance, permits (the driver can open them);
+ * Invoices = repair and service invoices and receipts with their cost (vehicle_service_records).
+ */
+export function VehicleDocumentsDialog({ vehicle, canWrite, onClose, initialTab = "documents" }: {
   vehicle: { id: string; name: string };
   canWrite: boolean;
   onClose: () => void;
+  initialTab?: PaperworkTab;
 }) {
+  const [tab, setTab] = useState<PaperworkTab>(initialTab);
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent size="lg" title={`Company documents · ${vehicle.name}`} description="The assigned driver can open these files in Truck documents." className="max-h-[85vh] overflow-auto sm:">
-        <VehicleDocumentsPanel vehicleId={vehicle.id} canWrite={canWrite} inDialog />
+      <DialogContent size="lg" title={`Paperwork · ${vehicle.name}`} description="Documents and invoices are kept apart." className="max-h-[85vh] overflow-auto sm:">
+        <Tabs value={tab} onValueChange={v => setTab(v as PaperworkTab)}>
+          <TabsList aria-label="Paperwork" className="w-full sm:w-auto">
+            <TabsTrigger value="documents" className="flex-1 sm:flex-none"><FileText className="size-4" aria-hidden="true" /> Documents</TabsTrigger>
+            <TabsTrigger value="invoices" className="flex-1 sm:flex-none"><Wrench className="size-4" aria-hidden="true" /> Invoices</TabsTrigger>
+          </TabsList>
+          <TabsContent value="documents" className="mt-2">
+            <p className="m-0 px-1 pt-1 text-sm text-muted-foreground">Registration, insurance, permits. The assigned driver can open these in Truck documents.</p>
+            <VehicleDocumentsPanel vehicleId={vehicle.id} canWrite={canWrite} inDialog />
+          </TabsContent>
+          <TabsContent value="invoices" className="mt-2">
+            <VehicleServicePanel vehicleId={vehicle.id} canWrite={canWrite} inDialog />
+          </TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );

@@ -1,5 +1,12 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Vehicles page: Documents / Invoices tabs, year-first expiry calendar, tidier table for small laptops · 2026-12-19 (PR open on feat/vehicle-docs-invoices; web only, no migration)
+
+- **Paperwork button in the vehicle table** opens one dialog with two tabs, like a load keeps fuel receipts apart: **Documents** (registration, insurance, permits; the driver sees them) and **Invoices** (repair and service invoices and receipts with cost, the existing `vehicle_service_records`). The vehicle page's paperwork tab is unchanged.
+- **Expiry and due dates pick the year first** (`DateField yearFirst`): year grid → month grid → day, so a 2027 expiry isn't saved as 2026. Used for vehicle and driver document expiry, licence expiry and renewal due dates. Other date fields keep the plain calendar.
+- **Vehicle table** (owner, local review): Status · speed is a narrow stacked cell (status chip, speed with a gauge icon under it, "—" when not live); "Last seen · tracker" became **Last seen** (time + "GPS tracker · …1015", full name and IMEI on hover; "Driver's phone" or "No device" otherwise) and hides below 760 px; Driver · location takes the free width so addresses fit. On laptops under 1536 px the VIN tag hides (still on hover and in search), the filter tiles and toolbar get smaller so they stay on one row at 1280 px. Status filter tiles shrink below xl on every list page (shared `FilterTiles`).
+- Owner wants the same small-laptop treatment on the other pages next.
+
 ## Driver miles: empty miles by road, places on every trip; redo retries hourly · 2026-12-18 (PR fix/road-miles-retry; migration 0065)
 
 - Owner: "also fix in miles; add the address of each location; proper design."

@@ -25,7 +25,7 @@ const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateStrin
  * invoice or receipt. Drivers add records from the driver app ("added by … (driver)"); the team
  * adds and removes any of them here.
  */
-export function VehicleServicePanel({ vehicleId, canWrite }: { vehicleId: string; canWrite: boolean }) {
+export function VehicleServicePanel({ vehicleId, canWrite, inDialog = false }: { vehicleId: string; canWrite: boolean; inDialog?: boolean }) {
   const url = `/api/vehicles/${vehicleId}/service-records`;
   const [list, setList] = useState<List | null>(null);
   const [error, setError] = useState("");
@@ -88,14 +88,19 @@ export function VehicleServicePanel({ vehicleId, canWrite }: { vehicleId: string
   const currencies = Object.keys(list?.totals ?? {}).sort();
   const total = currencies.map((c) => `${formatServiceCost(list!.totals[c]!)}${currencies.length > 1 ? ` ${c}` : ""}`).join(" · ");
   return (
-    <Card id="vehicle-service" className="my-4">
-      <CardHeader>
+    <Card id="vehicle-service" className={inDialog ? "border-0 shadow-none" : "my-4"}>
+      {inDialog ? (
+        <p className="m-0 flex flex-wrap items-center gap-2 px-1 pt-1 text-sm text-muted-foreground">
+          Repairs, services and receipts with what they cost. Drivers can add them from the driver app.
+          {total && <span className="ml-auto font-semibold tabular-nums text-foreground">Total {total}</span>}
+        </p>
+      ) : <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Wrench className="size-5 text-primary" /> Receipts, invoices &amp; repairs
           {total && <span className="ml-auto text-sm font-semibold tabular-nums">Total {total}</span>}
         </CardTitle>
         <p className="m-0 text-sm text-muted-foreground">Repairs, services and receipts with what they cost. Drivers can add them from the driver app.</p>
-      </CardHeader>
+      </CardHeader>}
       <CardContent className="grid gap-4">
         {list?.records.length ? (
           <DocumentList>

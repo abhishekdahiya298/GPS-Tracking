@@ -199,7 +199,7 @@ function AddDocDialog({ driverId, driverName, onClose, onAdded }: { driverId: st
                   <Input id="dd-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder={DRIVER_DOC_LABEL[kind]} />
                 </Field>
                 <Field id="dd-exp" label={<>Expiry date<Optional /></>}>
-                  <DateField id="dd-exp" title="Expiry date" value={expires} onChange={(e) => setExpires(e.target.value)} />
+                  <DateField id="dd-exp" title="Expiry date" value={expires} yearFirst onChange={(e) => setExpires(e.target.value)} />
                 </Field>
               </div>
               <Field id="dd-file" label="File" required>

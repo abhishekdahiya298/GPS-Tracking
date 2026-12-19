@@ -14,6 +14,8 @@ import { useTime } from "./time-context";
  * every browser):
  * - DateField: one day ("YYYY-MM-DD"), picked on a calendar. Works like <input type="date">:
  *   `name` for plain forms, `value`/`onChange` (event-shaped) or `defaultValue`, `min`, `max`, `required`.
+ *   `yearFirst` (expiry and due dates): the calendar opens on the year, then the month, then the
+ *   day, so a 2027 expiry isn't saved as 2026 by mistake.
  * - DateTimeField: a day and time ("YYYY-MM-DDTHH:mm"), same panel as the load dialogs.
  */
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -49,7 +51,8 @@ export function DateField({
   title = "Pick a date",
   className,
   "aria-invalid": invalid,
-  "aria-describedby": describedBy
+  "aria-describedby": describedBy,
+  yearFirst = false
 }: {
   id?: string;
   name?: string;
@@ -65,12 +68,15 @@ export function DateField({
   className?: string;
   "aria-invalid"?: boolean | "true" | "false";
   "aria-describedby"?: string;
+  /** Open on a year picker, then months, then days (for expiry and due dates). */
+  yearFirst?: boolean;
 }) {
   const t = useTime();
   const today = toWallTime(Date.now(), t.timeZone).slice(0, 10);
   const [inner, setInner] = useState(defaultValue ?? "");
   const day = value !== undefined ? value : inner;
   const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState<"year" | "month" | "day">("day");
   const start = day || (min && min > today ? min : max && max < today ? max : today);
   const [view, setView] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 });
   const set = (v: string) => {
@@ -83,6 +89,15 @@ export function DateField({
   const thisYear = Number(today.slice(0, 4));
   const yearFrom = Math.min(min ? Number(min.slice(0, 4)) : thisYear - 15, view.y);
   const yearTo = Math.max(max ? Number(max.slice(0, 4)) : thisYear + 15, view.y);
+  // Year-first grid: last year to ten years ahead (inside min/max), plus the picked year.
+  const gridFrom = Math.min(Math.max(min ? Number(min.slice(0, 4)) : thisYear - 1, thisYear - 1), view.y);
+  const gridTo = Math.max(Math.min(max ? Number(max.slice(0, 4)) : thisYear + 10, thisYear + 10), view.y, gridFrom);
+  const monthBlocked = (y: number, m: number) => {
+    const first = `${y}-${String(m + 1).padStart(2, "0")}-01`;
+    const last = `${y}-${String(m + 1).padStart(2, "0")}-${String(new Date(Date.UTC(y, m + 1, 0)).getUTCDate()).padStart(2, "0")}`;
+    return (!!min && last < min) || (!!max && first > max);
+  };
+  const tile = "grid h-11 cursor-pointer place-items-center rounded-lg border border-border bg-background text-sm font-semibold tabular-nums transition-colors hover:border-primary hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-30";
   return (
     <div className={cn("relative", className)}>
       <button
@@ -94,6 +109,7 @@ export function DateField({
         onClick={() => {
           const s = day || start;
           setView({ y: Number(s.slice(0, 4)), m: Number(s.slice(5, 7)) - 1 });
+          setPick(yearFirst ? "year" : "day");
           setOpen(true);
         }}
         className={cn(
@@ -114,7 +130,69 @@ export function DateField({
       <Dialog open={open} onOpenChange={setOpen}>
         {open && (
           <DialogContent title={title} className="max-w-[340px]">
+            {pick === "year" && (
+              <div className="p-4">
+                <p className="m-0 mb-2 text-sm font-semibold">
+                  <span className="text-primary">1.</span> Pick the year
+                </p>
+                <div className="grid grid-cols-3 gap-2" role="group" aria-label="Year">
+                  {Array.from({ length: gridTo - gridFrom + 1 }, (_, i) => gridFrom + i).map((y) => (
+                    <button
+                      key={y}
+                      type="button"
+                      aria-pressed={!!day && Number(day.slice(0, 4)) === y}
+                      onClick={() => {
+                        setView((v) => ({ ...v, y }));
+                        setPick("month");
+                      }}
+                      className={cn(tile, y === thisYear && "text-primary", !!day && Number(day.slice(0, 4)) === y && "border-primary bg-primary text-primary-foreground hover:bg-primary")}
+                    >
+                      {y}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {pick === "month" && (
+              <div className="p-4">
+                <div className="mb-2 flex items-center gap-2">
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setPick("year")} aria-label={`Change year (${view.y})`}>
+                    <ChevronLeft aria-hidden="true" /> {view.y}
+                  </Button>
+                  <p className="m-0 text-sm font-semibold">
+                    <span className="text-primary">2.</span> Pick the month
+                  </p>
+                </div>
+                <div className="grid grid-cols-3 gap-2" role="group" aria-label={`Month in ${view.y}`}>
+                  {SHORT.map((mn, i) => {
+                    const picked = !!day && day.slice(0, 7) === `${view.y}-${String(i + 1).padStart(2, "0")}`;
+                    return (
+                      <button
+                        key={mn}
+                        type="button"
+                        aria-label={`${MONTHS[i]} ${view.y}`}
+                        aria-pressed={picked}
+                        disabled={monthBlocked(view.y, i)}
+                        onClick={() => {
+                          setView((v) => ({ ...v, m: i }));
+                          setPick("day");
+                        }}
+                        className={cn(tile, picked && "border-primary bg-primary text-primary-foreground hover:bg-primary")}
+                      >
+                        {mn}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {pick === "day" && (
             <div className="p-4">
+              {yearFirst && (
+                <p className="m-0 mb-2 text-sm font-semibold">
+                  <span className="text-primary">3.</span> Pick the day
+                </p>
+              )}
               <div className="mb-2 flex items-center gap-1.5">
                 <Button type="button" variant="secondary" size="icon-sm" aria-label="Previous month" onClick={() => step(-1)}>
                   <ChevronLeft aria-hidden="true" />
@@ -176,6 +254,7 @@ export function DateField({
                 )}
               </div>
             </div>
+            )}
           </DialogContent>
         )}
       </Dialog>

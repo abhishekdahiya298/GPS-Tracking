@@ -101,7 +101,7 @@ export function DriverFormDialog({ open, onOpenChange, driver, vehicles, onSaved
               <Input id="d-license" maxLength={60} {...field("licenseNumber")} />
             </Field>
             <Field id="d-expiry" label="Licence expires">
-              <DateField id="d-expiry" title="Licence expiry" {...field("licenseExpiresOn")} />
+              <DateField id="d-expiry" title="Licence expiry" yearFirst {...field("licenseExpiresOn")} />
             </Field>
             <Field id="d-notes" label="Notes" className="sm:col-span-2">
               <Textarea id="d-notes" rows={2} maxLength={2000} {...field("notes")} />
