@@ -1,10 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { CountSegmented } from "@/components/chips";
-import { MilesSplit } from "@/components/MilesSplit";
-import { driver, type DriverMilesReply } from "@/driver/api";
 import { DoneLoadRow, OpenLoadCard } from "@/driver/cards";
 import { useDriverData } from "@/driver/DriverData";
 import { useDriverSession } from "@/driver/DriverSession";
@@ -22,16 +19,6 @@ export default function Loads() {
   const data = useDriverData();
   const [tab, setTab] = useState<"open" | "done">("open");
   const [refreshing, setRefreshing] = useState(false);
-  // Done tab: this week's loaded and empty miles on top of the history (opens My miles).
-  const [week, setWeek] = useState<DriverMilesReply | null>(null);
-  useEffect(() => {
-    if (tab !== "done") return;
-    let live = true;
-    driver.miles("week").then((r) => live && setWeek(r)).catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [tab, refreshing]);
   if (state.status !== "signedIn") return null;
   const all = uniqueLoads(data.loads ?? []);
   const open = all.filter((l) => l.status !== "delivered");
@@ -101,7 +88,6 @@ export default function Loads() {
           </>
         ) : (
           <>
-            {week ? <WeekMiles data={week} /> : null}
             {groups.map((g) => (
               <View key={g.title} style={styles.group}>
                 <Text style={ds.h2} accessibilityRole="header">{g.title}</Text>
@@ -124,33 +110,7 @@ export default function Loads() {
   );
 }
 
-/** This week's miles: loaded vs empty, and a way into My miles (every trip, with the office's changes). */
-function WeekMiles({ data }: { data: DriverMilesReply }) {
-  const metric = data.unitSystem === "metric";
-  const unit = metric ? "km" : "mi";
-  const conv = (m: number) => Math.round(metric ? m / 1000 : m / 1609.344);
-  const loaded = data.totals?.loaded ?? conv(data.miles.loadedM);
-  const empty = data.totals?.empty ?? conv(data.miles.emptyM);
-  return (
-    <Pressable onPress={() => router.push("/driver/miles")} style={({ pressed }) => [styles.week, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityHint="Opens My miles">
-      <View style={styles.weekHead}>
-        <Text style={styles.weekTitle}>This week · {(loaded + empty).toLocaleString()} {unit}</Text>
-        <View style={styles.weekLink}>
-          <Text style={styles.weekLinkText}>My miles</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.primary} />
-        </View>
-      </View>
-      <MilesSplit loaded={loaded} empty={empty} unit={unit} />
-    </Pressable>
-  );
-}
-
 const styles = themed(() => ({
-  week: { gap: space.sm, padding: space.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
-  weekHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  weekTitle: { flexShrink: 1, fontSize: 15, fontWeight: "700", color: colors.foreground },
-  weekLink: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44 },
-  weekLinkText: { fontSize: 14, fontWeight: "700", color: colors.primary },
   note: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.danger },
   errorBox: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   retry: { minHeight: 44, minWidth: 44, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },

@@ -1,4 +1,3 @@
-import { countryOfAreaCode } from "@rio-gps/core/phone";
 import { addDays, canonicalTimeZone, dateFormatter } from "@rio-gps/core/timezones";
 import { getDb, schema } from "@rio-gps/db";
 import { and, eq, gte, inArray, isNotNull, isNull, lte, notInArray, sql } from "drizzle-orm";
@@ -37,9 +36,6 @@ const linkedCols = {
   licenseNumber: schema.drivers.licenseNumber,
   licenseExpiresOn: schema.drivers.licenseExpiresOn
 };
-
-/** "+14165550199" → "416". */
-const phoneArea = (phone: string | null) => (phone && /^\+1\d{10}$/.test(phone) ? phone.slice(2, 5) : "");
 
 async function myPhone(auth: DriverAuth): Promise<string | null> {
   const [d] = await getDb().select({ phone: schema.drivers.phone }).from(schema.drivers).where(eq(schema.drivers.id, auth.driverId));
@@ -278,7 +274,9 @@ export async function driverStats(auth: DriverAuth, range: StatsRange, now = new
     from: first,
     to: today,
     timeZone,
-    units: rows.find((r) => r.id === auth.driverId)?.appLink === "self" ? (countryOfAreaCode(phoneArea(await myPhone(auth))) === "CA" ? "metric" : "imperial") : org?.units === "metric" ? "metric" : "imperial",
+    // The sign-in company's units, the same rule as My miles (owner 2026-12-19: one screen in km and
+    // the other in miles was confusing; it used to follow the phone's area code for own accounts).
+    units: org?.units === "metric" ? "metric" : "imperial",
     totals: {
       distanceKm: Math.round(pd.reduce((a, s) => a + Number(s.distanceM), 0) / 100) / 10,
       drivingMin: Math.round(pd.reduce((a, s) => a + Number(s.drivingS), 0) / 60),
