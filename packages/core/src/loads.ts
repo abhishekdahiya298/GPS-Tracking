@@ -256,7 +256,16 @@ export interface LoadSignalInput<P extends { at: Date }> {
    * (core phoneAppState) and newest position. Undefined/null when the driver is not one of the
    * company's drivers (then only the load's own positions count).
    */
-  phone?: { appState: "sharing" | "stale" | "location_off" | "signed_out" | "no_app"; position: P | null } | null;
+  phone?: {
+    appState: "sharing" | "stale" | "location_off" | "signed_out" | "no_app";
+    position: P | null;
+    /**
+     * Tracker first (owner 2026-12-19): the driver drives a truck with a RIO tracker. Its newest
+     * position counts for the load too, and while it reports the load is not "Location off" even
+     * if the phone is quiet; the phone is the backup.
+     */
+    truck?: { position: P | null } | null;
+  } | null;
 }
 
 export interface LoadSignal<P> {
@@ -378,6 +387,10 @@ export function loadSignal<P extends { at: Date }>(i: LoadSignalInput<P>, now: D
   const phone = i.trackingMode === "phone" ? i.phone ?? null : null;
   const p = phone?.position ?? null;
   if (p && p.at.getTime() >= i.startedAt.getTime() - PHONE_CLOCK_SLACK_MS && p.at.getTime() <= now.getTime() + PHONE_CLOCK_SLACK_MS && (!position || p.at > position.at)) position = p;
+  const tp = phone?.truck?.position ?? null;
+  const truckFresh = !!tp && tp.at.getTime() >= i.startedAt.getTime() - PHONE_CLOCK_SLACK_MS && tp.at.getTime() <= now.getTime() + PHONE_CLOCK_SLACK_MS;
+  if (tp && truckFresh && (!position || tp.at > position.at)) position = tp;
+  if (tp && truckFresh && !isLoadPositionStale(tp.at, now)) return { stale: false, position };
   // Signed in, location not refused, but nothing heard since the load started (no position for the
   // load, none from the phone since then): waiting for the first location, like the driver's own
   // app (stale only LOAD_STALE_MINUTES after the start), never "Location off" at once (2026-12-11).

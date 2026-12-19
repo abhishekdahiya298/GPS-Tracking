@@ -70,7 +70,7 @@ export const LoadCard = memo(function LoadCard({ load, broker, onPress, now, onS
       </View>
       <StopsPair pickup={ends.pickup} delivery={ends.delivery} extra={load.intermediateStops?.length} />
       <View style={styles.row}>
-        <Ionicons name={load.trackingMode === "vehicle" ? "bus-outline" : "phone-portrait-outline"} size={14} color={colors.mutedForeground} />
+        <Ionicons name={load.trackingMode === "vehicle" || load.truckTracker ? "bus-outline" : "phone-portrait-outline"} size={14} color={colors.mutedForeground} />
         <Text style={[type.small, styles.flex]} numberOfLines={1}>{whoText(load, broker)}</Text>
         {eta ? <Text style={styles.eta} numberOfLines={1}>{eta}</Text> : null}
       </View>

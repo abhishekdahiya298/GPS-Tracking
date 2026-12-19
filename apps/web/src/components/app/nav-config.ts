@@ -157,7 +157,9 @@ export function buildNav(ctx: TenantContext, rules: Readonly<Record<Feature, Fea
     // A locked item keeps its place with a lock (the menu looks the same after a trial ends).
     // Cameras follows the plan like everything else (Console → Plans): open on plans that include it.
     // No Zones tab for this company (a broker plan, or a role without zones): the item is just "Alerts".
-    const item = toItem(key === "alerts" && !hasZones ? { ...rule, label: "Alerts" } : rule, isLocked);
+    // Loads on its own item: Drivers & loads is just "Drivers" (Drivers · Miles), and /loads lights up Loads.
+    const own = key === "drivers_loads" && effective.loads !== "off" ? { ...rule, label: "Drivers", match: ["/drivers"] } : rule;
+    const item = toItem(key === "alerts" && !hasZones ? { ...own, label: "Alerts" } : own, isLocked);
     if (place === "more") (isLocked ? moreLocked : more).push(item);
     else main.push(item);
   }

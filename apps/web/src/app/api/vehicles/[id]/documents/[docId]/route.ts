@@ -4,7 +4,9 @@ import { requestMeta } from "@/lib/request-meta";
 import { errorResponse } from "@/lib/errors";
 import { requirePermission, requireTenantContext } from "@/lib/authz";
 import { documentReadContext, issueDocumentTicket, requireTenantContextWithSession } from "@/lib/document-tickets";
-import { findVehicleDocument, removeVehicleDocument, requireCarrierVehicle, vehicleDocumentResponse } from "@/lib/vehicle-documents";
+import { readOptionalUpload } from "@/lib/upload";
+import { parseOrThrow } from "@/lib/vehicles";
+import { findVehicleDocument, removeVehicleDocument, requireCarrierVehicle, updateVehicleDocument, VehicleDocumentInput, vehicleDocumentResponse, listVehicleDocuments } from "@/lib/vehicle-documents";
 
 type Params = { params: Promise<{ id: string; docId: string }> };
 
@@ -51,5 +53,21 @@ export async function DELETE(request: Request, { params }: Params) {
     return Response.json({ ok: true });
   } catch (error) {
     return errorResponse(error, { route: "vehicle_documents.remove" });
+  }
+}
+
+/** PATCH (form or JSON) {category, title, expiresOn, file?}: edit the details; a file replaces the old one. */
+export async function PATCH(request: Request, { params }: Params) {
+  try {
+    assertSameOrigin(request);
+    const ctx = await requireTenantContext(request);
+    requirePermission(ctx, "vehicles.update");
+    const { id, docId } = await params;
+    await requireCarrierVehicle(ctx.organizationId, id);
+    const { fields, data } = await readOptionalUpload(request);
+    await updateVehicleDocument(ctx, id, docId, parseOrThrow(VehicleDocumentInput, fields), data, requestMeta(request));
+    return Response.json({ documents: await listVehicleDocuments(ctx.organizationId, id) });
+  } catch (error) {
+    return errorResponse(error, { route: "vehicle_documents.update" });
   }
 }

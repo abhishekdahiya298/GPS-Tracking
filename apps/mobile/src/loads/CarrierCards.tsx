@@ -207,7 +207,7 @@ export const CarrierLoadCard = memo(function CarrierLoadCard({ load, now, system
       ? { text: `Delivered: ${load.delivery.name ? `${load.delivery.name}, ` : ""}${load.delivery.address}`, ago: null, source: "stop" as const }
       : load.status === "invited" || !pos
         ? { text: `Pickup: ${load.pickup.name ? `${load.pickup.name}, ` : ""}${load.pickup.address}`, ago: null, source: "stop" as const }
-        : { text: `${load.stale ? "Last seen: " : ""}${addr?.label ?? NO_PLACE_TEXT}`, ago: agoText(pos.at, now), source: load.trackingMode === "vehicle" ? ("tracker" as const) : ("phone" as const) };
+        : { text: `${load.stale ? "Last seen: " : ""}${addr?.label ?? NO_PLACE_TEXT}`, ago: agoText(pos.at, now), source: load.trackingMode === "vehicle" || load.truckTracker ? ("tracker" as const) : ("phone" as const) };
   const ends = stopEnds(load, now);
   const pw = load.paperwork;
   const podMissing = load.status === "delivered" && !!pw && pw.missing > 0;

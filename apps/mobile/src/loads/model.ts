@@ -43,6 +43,8 @@ export interface LoadSummary {
   coDriverName?: string | null;
   coDriverPhone?: string | null;
   trackingMode: "phone" | "vehicle";
+  /** Phone loads whose driver drives a truck with a RIO tracker: that truck (tracker first, phone as backup). */
+  truckTracker?: string;
   vehicle: { id: string; name: string } | null;
   intermediateStops?: import("@rio-gps/core/loads").IntermediateStop[];
   stopIndex?: number;

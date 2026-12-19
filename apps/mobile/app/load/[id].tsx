@@ -316,7 +316,7 @@ export default function LoadScreen() {
               </View>
             ) : null}
             {where ? (
-              <WhereNow text={`${l.stale ? "Last seen: " : ""}${where}`} ago={agoText(l.lastPosition!.at, now)} source={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
+              <WhereNow text={`${l.stale ? "Last seen: " : ""}${where}`} ago={agoText(l.lastPosition!.at, now)} source={l.trackingMode === "vehicle" || l.truckTracker ? "tracker" : "phone"} />
             ) : (
               <Text style={type.small}>{l.status === "invited" ? (l.trackingMode === "phone" ? "Waiting for the driver to accept in the RIO GPS app." : "Starts when the truck reports.") : l.stale ? "No position yet." : "Waiting for the first location."}</Text>
             )}
@@ -351,7 +351,7 @@ export default function LoadScreen() {
           <Card style={styles.card}>
             <Person icon="person" title={l.driverName ?? "No driver yet"} phone={l.driverPhone} onCall={call}>
               {l.vehicle ? <InfoChip label={l.vehicle.name} meaning="vehicle" /> : null}
-              <InfoChip label={l.trackingMode === "vehicle" ? "Truck tracker" : "Driver's phone"} meaning={l.trackingMode === "vehicle" ? "tracker" : "phone"} />
+              <InfoChip label={l.trackingMode === "vehicle" ? "Truck tracker" : l.truckTracker ? `${l.truckTracker} tracker` : "Driver's phone"} meaning={l.trackingMode === "vehicle" || l.truckTracker ? "tracker" : "phone"} />
             </Person>
             {l.coDriverPhone ? (
               <Person icon="person" title={l.coDriverName ?? "Second driver"} phone={l.coDriverPhone} onCall={call}>

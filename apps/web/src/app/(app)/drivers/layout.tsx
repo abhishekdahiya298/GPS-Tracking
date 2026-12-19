@@ -3,6 +3,8 @@ import { sql } from "drizzle-orm";
 import type { ReactNode } from "react";
 import { tabGroup } from "@/components/app/nav-config";
 import { PageTabsProvider } from "@/components/app/page-tabs";
+import { loadsOwnMenu } from "@rio-gps/core";
+import { organizationPlanAccess } from "@/lib/plans";
 import { getFeatureRulesOnce, getRequestContext } from "@/lib/request-context";
 
 /**
@@ -13,7 +15,11 @@ import { getFeatureRulesOnce, getRequestContext } from "@/lib/request-context";
 export default async function GroupLayout({ children }: { children: ReactNode }) {
   const rc = await getRequestContext();
   if (rc.status !== "ok") return <>{children}</>;
-  const group = tabGroup("drivers", rc.ctx, await getFeatureRulesOnce());
+  const [rules, plan] = await Promise.all([getFeatureRulesOnce(), organizationPlanAccess(rc.ctx.organizationId)]);
+  const own = plan ? loadsOwnMenu(plan.menuLayout) : false;
+  const g = tabGroup("drivers", rc.ctx, rules);
+  // Loads on its own menu item: this page is Drivers · Miles.
+  const group = own ? { ...g, title: "Drivers", tabs: g.tabs.filter((t) => t.href !== "/drivers/loads") } : g;
   const tabs = group.tabs.filter((t) => !("locked" in t && t.locked));
   if (tabs.length < 2) return <PageTabsProvider group={{ ...group, tabs }}>{children}</PageTabsProvider>;
   // One small query for both numbers.

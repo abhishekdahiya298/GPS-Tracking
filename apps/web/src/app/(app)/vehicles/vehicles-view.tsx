@@ -2,7 +2,7 @@
 import { vehiclesCsv } from "@/lib/vehicle-csv";
 import { VehicleDocumentsDialog } from "./[id]/vehicle-documents-panel";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleStop, Clock, Cpu, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Smartphone, Trash2, Truck, UserPlus, ZapOff } from "lucide-react";
+import { CircleStop, Gauge, Satellite, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Smartphone, Trash2, Truck, UserPlus, ZapOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -52,6 +52,45 @@ function LocationCell({ lat, lon, moving }: { lat: number; lon: number; moving: 
       <MapPin className="mt-px size-3.5 shrink-0 text-[#2563eb]" aria-hidden="true" />
       <span className="[overflow-wrap:anywhere]">{text}</span>
     </span>
+  );
+}
+
+/** Freshness of a last report: green under 15 min, amber under 2 h, grey older (or never). */
+function freshness(iso: string | null): { color: string; word: string } {
+  const age = iso ? Date.now() - new Date(iso).getTime() : Infinity;
+  if (age <= 15 * 60_000) return { color: "#15803d", word: "Reporting now" };
+  if (age <= 2 * 3_600_000) return { color: "#c2410c", word: "Reported in the last 2 hours" };
+  return { color: "#94a3b8", word: iso ? "Not reported for over 2 hours" : "Never reported" };
+}
+
+function LastSeenCell({ v }: { v: VehicleRow }) {
+  const t = useTime();
+  if (!v.device && v.state !== "phone") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Unplug className="size-3.5 shrink-0" aria-hidden="true" /> No device
+      </span>
+    );
+  }
+  const f = freshness(v.lastSeenAt);
+  const Source = v.device ? Satellite : Smartphone;
+  const source = v.device
+    ? [deviceDisplayName(v.device.name, v.device.model), v.device.imei ? `IMEI ${v.device.imei}` : null].filter(Boolean).join(" · ")
+    : "Driver's phone";
+  return (
+    <div className="grid min-w-0 gap-0.5">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-foreground" title={f.word} suppressHydrationWarning>
+        <span className="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true">
+          {f.color === "#15803d" && <span className="absolute inset-0 rounded-full opacity-40 motion-safe:animate-ping" style={{ background: f.color }} />}
+          <span className="size-2 rounded-full" style={{ background: f.color, boxShadow: `0 0 0 2px color-mix(in srgb, ${f.color} 22%, transparent)` }} suppressHydrationWarning />
+        </span>
+        <RelativeTime iso={v.lastSeenAt} />
+      </span>
+      <span className="inline-flex min-w-0 items-center gap-1 pl-4 text-2xs tabular-nums text-muted-foreground" title={source}>
+        <Source className="size-3 shrink-0" aria-hidden="true" />
+        <span className="truncate">{v.lastSeenAt ? t.dateTime(v.lastSeenAt) : "No report yet"}</span>
+      </span>
+    </div>
   );
 }
 
@@ -167,20 +206,22 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
       {
         id: "vehicle",
         header: "Vehicle",
-        meta: { sortKey: "name", width: "29%" } satisfies ColumnMeta,
+        meta: { sortKey: "name", width: "30%" } satisfies ColumnMeta,
         cell: ({ row: { original: v } }) => {
           const ymm = yearMakeModel(v);
           return (
             <div className="flex min-w-0 items-center gap-2.5">
               <VehiclePicture type={v.type} state={pictureState(v.device ? v.state : null)} className={density === "compact" ? "h-8 w-12" : "h-10 w-14"} />
               <div className="grid min-w-0 gap-0.5">
-                <p className="m-0 flex min-w-0 items-baseline gap-1.5 whitespace-nowrap" title={[v.name, ymm, ...v.groups].filter(Boolean).join(" · ")}>
+                <p className="m-0 flex min-w-0 items-baseline gap-1.5 whitespace-nowrap" title={[v.name, ymm, v.vin ? `VIN ${v.vin}` : null, ...v.groups].filter(Boolean).join(" · ")}>
                   <span className="font-semibold text-foreground">{v.name}</span>
                   {ymm && <span className="truncate text-xs text-muted-foreground">{ymm}</span>}
                 </p>
                 <p className="m-0 flex flex-wrap items-center gap-1">
                   <PlateTag plate={v.licensePlate} />
-                  <VinTag vin={v.vin} />
+                  <span className="hidden min-w-0 2xl:contents">
+                    <VinTag vin={v.vin} />
+                  </span>
                   {!v.licensePlate && !v.vin && <span className="text-xs text-muted-foreground">{VEHICLE_TYPE_LABEL[asVehicleType(v.type)]}</span>}
                 </p>
               </div>
@@ -191,14 +232,19 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
       {
         id: "status",
         header: "Status · speed",
-        meta: { sortKey: "state", width: "18%" } satisfies ColumnMeta,
-        // A silent tracker's last speed is history, not now: speed only shows while it's moving and reporting.
+        meta: { sortKey: "state", width: "132px" } satisfies ColumnMeta,
+        // Status on top, speed under it. A silent tracker's last speed is history, not now: speed
+        // only shows while it's reporting; otherwise a dash.
         cell: ({ row: { original: v } }) => {
           const live = v.location && !SILENT.has(v.state);
           return (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <StatusChip status={v.state} label={v.state === "moving" && live ? `Moving · ${u.fmtSpeed(v.location!.speedKph)}` : phoneLabel(v.state, v.phoneState)} />
-              {live && <IgnitionDot ignition={v.location!.ignition} />}
+            <div className="grid justify-items-start gap-1">
+              <StatusChip status={v.state} label={v.state === "parked" ? "Parked" : phoneLabel(v.state, v.phoneState)?.replace("Driver's phone", "Phone")} className="h-[22px] px-2" />
+              <span className="inline-flex items-center gap-1 pl-0.5 text-xs tabular-nums" title={live ? "Speed now" : "No live speed"}>
+                <Gauge className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                {live ? <b className="font-semibold text-foreground">{u.fmtSpeed(v.location!.speedKph)}</b> : <span className="text-muted-foreground">—</span>}
+                {live && <IgnitionDot ignition={v.location!.ignition} />}
+              </span>
             </div>
           );
         }
@@ -206,7 +252,7 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
       {
         id: "driver",
         header: "Driver · location",
-        meta: { hideable: true, label: "Driver and location", width: "27%" } satisfies ColumnMeta,
+        meta: { hideable: true, label: "Driver and location" } satisfies ColumnMeta,
         cell: ({ row: { original: v } }) => (
           <div className="grid min-w-0 gap-0.5">
             {v.driver ? (
@@ -236,34 +282,12 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
       },
       {
         id: "lastSeen",
-        header: "Last seen · tracker",
-        meta: { sortKey: "lastSeen", hideable: true, label: "Last seen", width: "16%", hideBelow: 820 } satisfies ColumnMeta,
-        // A04: when it last reported, which tracker is on it, and that tracker's IMEI.
-        cell: ({ row: { original: v } }) => (
-          <div className="grid min-w-0 gap-0.5">
-            <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-foreground">
-              <Clock className="size-3.5 shrink-0 text-status-offline" aria-hidden="true" />
-              {v.device ? <RelativeTime iso={v.lastSeenAt} /> : "—"}
-            </span>
-            {v.device ? (
-              <>
-                <span className="inline-flex w-fit min-w-0 max-w-full items-center gap-1 rounded-md bg-muted px-1.5 py-px text-2xs font-semibold text-foreground/80" title={deviceDisplayName(v.device.name, v.device.model)}>
-                  <Cpu className="size-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{deviceDisplayName(v.device.name, v.device.model)}</span>
-                </span>
-                {v.device.imei && (
-                  <span className="whitespace-nowrap font-mono text-2xs tracking-tight text-muted-foreground" title={`IMEI ${v.device.imei}`}>
-                    IMEI <b className="font-semibold text-foreground/80">{v.device.imei}</b>
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-2xs text-muted-foreground">
-                <Cpu className="size-3 shrink-0" aria-hidden="true" /> No device
-              </span>
-            )}
-          </div>
-        )
+        header: "Last seen",
+        meta: { sortKey: "lastSeen", hideable: true, label: "Last seen", width: "150px", hideBelow: 760 } satisfies ColumnMeta,
+        // When it last reported: a freshness dot (green under 15 min, amber under 2 h, grey older),
+        // "8 d ago", and the exact local time under it. What reports it (tracker / phone) is the
+        // small icon; the tracker's name and IMEI are in the hover text.
+        cell: ({ row: { original: v } }) => <LastSeenCell v={v} />
       },
       {
         id: "actions",
@@ -355,10 +379,10 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
           density={density}
           toolbar={
             <>
-              <SearchInput value={query.search} onChange={(search) => set({ search })} placeholder="Search name, plate, VIN, driver…" label="Search vehicles" />
+              <SearchInput value={query.search} onChange={(search) => set({ search })} placeholder="Search name, plate, driver…" label="Search vehicles" className="sm:max-w-[13rem] 2xl:max-w-none" />
               <Select
                 aria-label="Sort vehicles"
-                className="w-auto min-w-[12rem]"
+                className="w-auto min-w-[10rem] xl:min-w-[12rem]"
                 value={`${query.sort}:${query.direction}`}
                 onChange={(e) => {
                   const [sort, direction] = e.target.value.split(":");
@@ -375,7 +399,7 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
                 <option value="lastSeen:asc">Sort: Longest silent</option>
               </Select>
               {groups.length > 0 && (
-                <Select aria-label="Filter by group" className="w-auto min-w-[10rem] max-w-[14rem]" value={query.group ?? ""} onChange={(e) => set({ group: e.target.value || null })}>
+                <Select aria-label="Filter by group" className="w-auto min-w-[8rem] max-w-[14rem] xl:min-w-[10rem]" value={query.group ?? ""} onChange={(e) => set({ group: e.target.value || null })}>
                   <option value="">All groups</option>
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>

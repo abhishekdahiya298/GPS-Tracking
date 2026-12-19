@@ -2,7 +2,8 @@ import { contextHasPermission } from "@rio-gps/core";
 import { redirect } from "next/navigation";
 import { LoadAllowanceNotice } from "@/components/app/load-allowance-notice";
 import { listLoadsPage, parseLoadListQuery } from "@/lib/load-list";
-import { loadAllowanceNotice } from "@/lib/plans";
+import { loadsOwnMenu } from "@rio-gps/core";
+import { loadAllowanceNotice, organizationPlanAccess } from "@/lib/plans";
 import { requireTenantPage } from "@/lib/request-context";
 import { DriverLoadsView } from "./driver-loads-view";
 import { featureGate } from "@/lib/entitlements";
@@ -17,6 +18,12 @@ export default async function DriversLoadsPage({ searchParams }: { searchParams:
   if (!contextHasPermission(ctx, "vehicles.read")) redirect("/dashboard");
   if (!contextHasPermission(ctx, "loads.read") || (await featureGate(ctx, "loads")) !== "open") redirect("/drivers");
   const sp = await searchParams;
+  // Loads has its own menu item: this tab moved to /loads (keep the filter, period, sort and search).
+  const plan = await organizationPlanAccess(ctx.organizationId);
+  if (plan && loadsOwnMenu(plan.menuLayout)) {
+    const keep = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" && v ? [[k, v]] : [])));
+    redirect(keep.size ? `/loads?${keep}` : "/loads");
+  }
   const query = parseLoadListQuery(sp);
   const canWrite = contextHasPermission(ctx, "loads.write");
   // One page of loads; filters, counts, sort and paging are done on the server.

@@ -37,6 +37,7 @@ import { useListParams } from "@/components/app/use-list-params";
 import { DriverAvatar } from "../drivers-view";
 import { CancelLoadDialog, ChangeDriverDialog, LoadQuickView, NowLine, PaperworkDialog, PickDriverDialog, progress, ShareLinkDialog, type NewLoadDriverPick } from "../../loads/load-popups";
 import { NewLoadDialog } from "../../loads/new-load-dialog";
+import { byTracker, lastSeenBy } from "@/lib/load-detail-model";
 
 type Chip = LoadChip;
 type When = LoadWindow;
@@ -65,7 +66,7 @@ const CHIPS: { k: Chip; label: string; icon: LucideIcon; color: string }[] = [
 const STATUS_PILL: Record<string, string> = LOAD_STATUS_PILL;
 
 
-export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice, broker }: { data: LoadListPage; query: LoadListQuery; canWrite: boolean; canManageEmails?: boolean; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string } }) {
+export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice, broker, ownPage = false }: { data: LoadListPage; query: LoadListQuery; canWrite: boolean; canManageEmails?: boolean; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string }; /** On the Loads menu item (/loads), not a tab of Drivers. */ ownPage?: boolean }) {
   const router = useRouter();
   const t = useTime();
   const u = useUnits();
@@ -142,7 +143,8 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
           <Link href={`/loads/${l.id}`} onClick={(e) => e.stopPropagation()} className="text-sm font-bold text-primary no-underline [overflow-wrap:anywhere] hover:underline">
             {l.reference}
           </Link>
-          <span className="text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{l.customerName ?? l.carrierName ?? l.delivery.name ?? shortPlace(null, l.delivery.address)}</span>
+          <span className="text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{/* Who the load is for (the carrier is in the next column for brokers, and is the company itself for fleets). */}
+            {l.customerName ?? l.delivery.name ?? shortPlace(null, l.delivery.address)}</span>
           {(l.pickupNumber || l.deliveryNumber) && (
             <span className="mt-0.5 grid gap-0.5 text-2xs leading-tight text-muted-foreground">
               {l.pickupNumber && (
@@ -201,8 +203,8 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
               {l.driverPhone && l.driverPhone !== name && <span className="text-2xs tabular-nums text-muted-foreground">{l.driverPhone}</span>}
               {l.coDriverPhone && <span className="text-2xs text-muted-foreground [overflow-wrap:anywhere]">+ {l.coDriverName ?? l.coDriverPhone} (team)</span>}
               <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                {l.trackingMode === "vehicle" ? <Cpu className="size-3 shrink-0" aria-hidden="true" /> : <Smartphone className="size-3 shrink-0" aria-hidden="true" />}
-                <span className="[overflow-wrap:anywhere]">{l.trackingMode === "vehicle" ? `${l.vehicle?.name ?? "Truck"} tracker` : "Driver's phone"}</span>
+                {byTracker(l) ? <Cpu className="size-3 shrink-0" aria-hidden="true" /> : <Smartphone className="size-3 shrink-0" aria-hidden="true" />}
+                <span className="[overflow-wrap:anywhere]">{lastSeenBy(l)}</span>
               </span>
             </span>
           </span>
@@ -248,7 +250,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
     {
       id: "where",
       header: "Where it is",
-      meta: { width: "19%", hideBelow: 620, className: "align-top" },
+      meta: { width: "18%", hideBelow: 620, className: "align-top" },
       cell: ({ row: { original: l } }) => {
         const p = progress(l);
         const ended = ENDED.includes(l.status);
@@ -306,7 +308,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
     {
       id: "eta",
       header: "ETA",
-      meta: { width: "10%", hideBelow: 780, className: "align-top" },
+      meta: { width: "12%", hideBelow: 780, className: "align-top" },
       cell: ({ row: { original: l } }) => {
         const e = etaText(l);
         return (
@@ -345,7 +347,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
                           <button type="button" className="mt-1 flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border-0 bg-primary-soft px-2 py-1 text-xs font-semibold text-primary hover:underline"
                             aria-label={`Fuel receipts for ${l.reference}, ${pw.fuelCount}`}
                             onClick={e => { e.stopPropagation(); setPopup({ kind: "paperwork", load: l }); }}>
-                            <Fuel className="size-3.5" aria-hidden="true" /> Fuel ({pw.fuelCount})
+                            <Fuel className="size-3.5" aria-hidden="true" /> <span className="hidden 2xl:inline">Fuel ({pw.fuelCount})</span><span className="2xl:hidden">{pw.fuelCount}</span>
                           </button>
                         )}
           </>
@@ -424,8 +426,8 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
   return (
     <>
       <PageHeader
-        icon={broker ? Package : Users}
-        title={broker ? "Loads" : "Drivers & loads"}
+        icon={broker || ownPage ? Package : Users}
+        title={broker || ownPage ? "Loads" : "Drivers & loads"}
         description={`${data.inWindow} load${data.inWindow === 1 ? "" : "s"} ${when === "week" ? "this week" : when === "today" ? "today" : "in all"} · ${onRoad} on the road${needDriver ? ` · ${needDriver} need${needDriver === 1 ? "s" : ""} a driver` : ""}`}
         actions={
           <>

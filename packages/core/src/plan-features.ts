@@ -201,6 +201,14 @@ export function isPlanMenu(v: unknown): v is PlanMenu {
   return typeof v === "string" && (PLAN_MENUS as readonly string[]).includes(v);
 }
 
+/**
+ * Loads has its own menu item (owner 2026-12-19, like brokers): the Drivers item then holds Drivers
+ * and Miles only, and the old Drivers → Loads tab opens /loads. Off = loads stay a tab of Drivers.
+ */
+export function loadsOwnMenu(layout: Pick<MenuLayout, "loads">): boolean {
+  return layout.loads !== "off";
+}
+
 /** The menu stored on a plan; plans from before menus keep their old "Loads in the side menu" choice. */
 export function planMenuOf(options: { menu?: unknown; loadsInMenu?: unknown } | null | undefined): PlanMenu {
   if (isPlanMenu(options?.menu)) return options.menu;
@@ -239,8 +247,8 @@ export const MENU_ITEM_NOTE: Readonly<Record<MenuItemKey, string>> = {
   live_map: "Trucks and drivers",
   cameras: "Dash cams on your trucks",
   loads_map: "Every load moving",
-  drivers_loads: "Drivers · Loads tabs",
-  loads: "Broker load list",
+  drivers_loads: "Drivers · Miles (and Loads when Loads is off)",
+  loads: "Its own Loads page",
   invoices: "Invoices to your customers",
   vehicles: "Vehicles · GPS devices · Maintenance",
   trip_history: "Replay any day",
@@ -267,9 +275,9 @@ export const MENU_ITEM_ALWAYS: readonly MenuItemKey[] = ["settings"];
 
 /** The starting layout for each menu style; the matrix changes it per plan. */
 export const DEFAULT_MENU_LAYOUT: Readonly<Record<PlanMenu, MenuLayout>> = {
-  carrier: { live_map: "top", cameras: "top", loads_map: "off", drivers_loads: "top", loads: "off", invoices: "more", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" },
+  carrier: { live_map: "top", cameras: "top", loads_map: "off", drivers_loads: "top", loads: "top", invoices: "more", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" },
   broker: { live_map: "off", cameras: "off", loads_map: "top", drivers_loads: "off", loads: "top", invoices: "more", vehicles: "more", trip_history: "off", alerts: "top", reports: "more", settings: "more" },
-  full: { live_map: "top", cameras: "top", loads_map: "top", drivers_loads: "top", loads: "off", invoices: "more", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" }
+  full: { live_map: "top", cameras: "top", loads_map: "top", drivers_loads: "top", loads: "top", invoices: "more", vehicles: "top", trip_history: "top", alerts: "top", reports: "more", settings: "more" }
 };
 
 function isMenuPlace(v: unknown): v is MenuPlace {

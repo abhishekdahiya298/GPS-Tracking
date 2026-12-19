@@ -128,7 +128,7 @@ export interface DriverStats {
   updatedAt: string | null;
 }
 /** The driver's own load miles (servers since 2026-12-17): map distance, loaded and empty, with the office's changes. */
-export type MilesRange = "week" | "month" | "last_month";
+export type MilesRange = "week" | "last_week" | "month" | "last_month";
 export interface DriverMilesLeg {
   kind: "loaded" | "empty";
   reference: string;
@@ -136,6 +136,9 @@ export interface DriverMilesLeg {
   /** Where the trip starts and ends, "City, ST" (servers since 2026-12-18). */
   from?: string | null;
   to?: string | null;
+  /** Empty drive: the full addresses (servers since 2026-12-19). */
+  fromAddress?: string | null;
+  toAddress?: string | null;
   /** Loaded trip: stops between pickup and delivery. */
   stops?: number;
   meters: number;
@@ -150,6 +153,8 @@ export interface DriverMilesLeg {
 }
 export interface DriverMilesReply {
   range: MilesRange;
+  /** First and last day shown ("YYYY-MM-DD"); missing from older servers. */
+  days?: [string, string];
   from: string;
   to: string;
   unitSystem: "imperial" | "metric";
@@ -203,7 +208,8 @@ export const driver = {
   updateProfile: (patch: ProfilePatch) => driverApi.send<DriverMe>("driver-app/me", { method: "PATCH", body: patch }).then((r) => r.data),
   stats: (range: StatsRange) => driverApi.get<DriverStats>("driver-app/stats", { range }),
   /** Loaded and empty load miles (older servers answer 404: the card stays hidden). */
-  miles: (range: MilesRange) => driverApi.get<DriverMilesReply>("driver-app/miles", { range }),
+  /** A period button, or exact days (the ‹ › arrows). */
+  miles: (range: MilesRange, days?: [string, string]) => driverApi.get<DriverMilesReply>("driver-app/miles", days ? { range, from: days[0], to: days[1] } : { range }),
   receiptUrl: async (loadId: string, docId: string) => {
     const path = `driver-app/loads/${encodeURIComponent(loadId)}/paperwork/receipts/${encodeURIComponent(docId)}`;
     const { ticket } = await driverApi.post<{ ticket: string }>(path);

@@ -1,5 +1,5 @@
 import { lockedPageFor } from "@/lib/plan-gate";
-import { contextHasPermission } from "@rio-gps/core";
+import { contextHasPermission, loadsOwnMenu } from "@rio-gps/core";
 import { redirect } from "next/navigation";
 import { LoadAllowanceNotice } from "@/components/app/load-allowance-notice";
 import { listLoadsPage, parseLoadListQuery } from "@/lib/load-list";
@@ -18,8 +18,9 @@ export default async function LoadsPage({ searchParams }: { searchParams: Promis
   if (!contextHasPermission(ctx, "loads.read")) redirect("/dashboard");
   const sp = await searchParams;
   const query = parseLoadListQuery(sp);
-  // Carriers have no Loads menu: their loads live under Drivers & loads (Drivers | Loads, A09L).
-  if (contextHasPermission(ctx, "vehicles.read") && (await organizationPlanAccess(ctx.organizationId))?.loadsInMenu === false) {
+  // A plan without a Loads menu item keeps loads under Drivers & loads (Drivers | Loads, A09L).
+  const plan = await organizationPlanAccess(ctx.organizationId);
+  if (contextHasPermission(ctx, "vehicles.read") && plan && !loadsOwnMenu(plan.menuLayout)) {
     // Keep the filter, period, sort and search of the link that led here (dashboard tiles, old bookmarks).
     const keep = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" && v && ["chip", "when", "sort", "q"].includes(k) ? [[k, v]] : [])));
     redirect(keep.size ? `/drivers/loads?${keep}` : "/drivers/loads");
@@ -29,7 +30,9 @@ export default async function LoadsPage({ searchParams }: { searchParams: Promis
   // Same list as Drivers -> Loads (A09L), for any carrier's drivers: chips, week, progress, ETA, docs, popups.
   return (
     <DriverLoadsView
-      broker={{ orgName: rc.orgName }}
+      // Broker plans: any carrier's drivers. Carrier and full plans: their own drivers, on their own Loads page.
+      broker={plan?.menu === "broker" || !contextHasPermission(ctx, "vehicles.read") ? { orgName: rc.orgName } : undefined}
+      ownPage
       data={data}
       query={query}
       canManageEmails={contextHasPermission(ctx, "organization.manage")}

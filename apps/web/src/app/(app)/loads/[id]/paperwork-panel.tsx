@@ -2,7 +2,7 @@
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { packetDocuments, PACKET_PART_META, type PacketPart } from "@rio-gps/core/packet";
-import { Bell, Camera, Check, Download, Eye, FileText, Mail, Send, TriangleAlert, Upload } from "lucide-react";
+import { Bell, Camera, Check, Download, Eye, FileText, Fuel, Mail, Send, TriangleAlert, Upload } from "lucide-react";
 import type { DeleteReason } from "@rio-gps/core/document-trash";
 import { FileMenu, RecentlyDeleted, TrashDialog, undoToast, useTrash } from "@/components/app/document-trash";
 import { useCan } from "@/components/app/permissions-context";
@@ -89,6 +89,8 @@ export function PaperworkPanel({
   const canDelete = useCan("documents.delete") && canWrite;
   const trash = useTrash(canDelete ? `/api/loads/${loadId}/documents/trash` : null);
   const [trashing, setTrashing] = useState<{ doc: LoadDocumentDto; label: string } | null>(null);
+  // Many fuel receipts (a long haul): the newest six, then "Show all".
+  const [allFuel, setAllFuel] = useState(false);
   const restore = useCallback(async (id: string) => {
     setPw(await api<LoadPaperworkDto>(`/api/loads/${loadId}/documents/${id}/restore`, { method: "POST" }));
     trash.reload();
@@ -201,15 +203,62 @@ export function PaperworkPanel({
             </p>
           ) : pw?.fuelReceipts && (
             <section className="grid gap-2 rounded-xl border border-border bg-muted/40 p-3">
-              <strong className="text-sm">Fuel receipts ({pw.fuelReceipts.length}) · Carrier only</strong>
-              <span className="text-xs text-muted-foreground">Separate from the shipment packet.</span>
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <strong className="text-sm">Fuel receipts ({pw.fuelReceipts.length}) · Carrier only</strong>
+                <span className="text-xs text-muted-foreground">Separate from the shipment packet. Newest first.</span>
+              </div>
               {!pw.fuelReceipts.length && <span className="text-sm">No fuel receipts yet.</span>}
-              {pw.fuelReceipts.map((d, i) => (
-                <div key={d.id} className="flex flex-wrap items-center gap-3 text-sm">
-                  <a className="flex-1 text-primary underline" href={docUrl(d)} target="_blank" rel="noreferrer">Receipt {i + 1} · {t.dateTime(d.at)}</a>
-                  <FileMenu title={`Receipt ${i + 1}`} viewHref={docUrl(d)} downloadHref={docUrl(d, true)} onTrash={canDelete ? () => setTrashing({ doc: d, label: "Fuel receipt" }) : undefined} />
-                </div>
-              ))}
+              {(() => {
+                const newest = [...pw.fuelReceipts].sort((a, b) => b.at.localeCompare(a.at));
+                const shown = allFuel ? newest : newest.slice(0, 6);
+                // By day, so a week of receipts reads like the trip.
+                const days: { day: string; docs: typeof shown }[] = [];
+                for (const d of shown) {
+                  const day = t.date(d.at);
+                  const last = days[days.length - 1];
+                  if (last && last.day === day) last.docs.push(d);
+                  else days.push({ day, docs: [d] });
+                }
+                return (
+                  <>
+                    {days.map((g) => (
+                      <div key={g.day} className="grid gap-1.5">
+                        {days.length > 1 || newest.length > 6 ? <span className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{g.day}</span> : null}
+                        <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0 sm:grid-cols-4 2xl:grid-cols-6">
+                          {g.docs.map((d) => {
+                            const n = newest.length - newest.indexOf(d);
+                            return (
+                              <li key={d.id} className="group relative min-w-0 overflow-hidden rounded-lg border border-border bg-background">
+                                <a href={docUrl(d)} target="_blank" rel="noreferrer" className="block" aria-label={`Open fuel receipt ${n}`}>
+                                  {d.contentType.startsWith("image/") && d.contentType !== "image/heic" ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={docUrl(d)} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
+                                  ) : (
+                                    <span className="grid aspect-[4/3] place-items-center bg-muted/50 text-xs font-semibold text-muted-foreground">
+                                      <Fuel className="size-5" aria-hidden="true" />
+                                    </span>
+                                  )}
+                                </a>
+                                <span className="absolute right-1 top-1">
+                                  <FileMenu title={`Fuel receipt ${n}`} viewHref={docUrl(d)} downloadHref={docUrl(d, true)} onTrash={canDelete ? () => setTrashing({ doc: d, label: "Fuel receipt" }) : undefined} triggerClassName="size-7 bg-background/90 shadow-card hover:bg-background" />
+                                </span>
+                                <span className="block truncate px-1.5 py-1 text-2xs tabular-nums text-muted-foreground">
+                                  #{n} · {t.time(d.at)}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ))}
+                    {newest.length > 6 && (
+                      <Button type="button" size="sm" variant="ghost" className="w-fit" onClick={() => setAllFuel((v) => !v)}>
+                        {allFuel ? "Show the newest 6" : `Show all ${newest.length} receipts`}
+                      </Button>
+                    )}
+                  </>
+                );
+              })()}
             </section>
           )}
           {pw && pw.items.length === 0 && <p className="m-0 text-sm text-muted-foreground">No paperwork is asked for this load. Change the list in Settings → Load paperwork.</p>}

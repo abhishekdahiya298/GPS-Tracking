@@ -186,3 +186,39 @@ export async function serviceRecordFile(organizationId: string, vehicleId: strin
     }
   });
 }
+
+/**
+ * The team edits a record's details (any record, also one a driver added); `file` replaces or adds
+ * the invoice or receipt. A replaced file stays in the store (nothing is lost by an edit).
+ */
+export async function updateServiceRecord(organizationId: string, vehicleId: string, recordId: string, input: ServiceRecordInput, file: { data: Buffer; fileName: string | null } | null, userId: string, meta: { ipAddress: string | null; userAgent: string | null }): Promise<void> {
+  const rec = await findRecord(organizationId, vehicleId, recordId);
+  const costCents = parseServiceCost(input.cost);
+  if (Number.isNaN(costCents)) throw new ValidationError("Enter the cost as an amount, like 1240.50");
+  let stored: { fileKey: string; contentType: string; bytes: number; fileName: string | null } | null = null;
+  if (file) {
+    const contentType = sniffType(file.data);
+    if (!contentType || !DOCUMENT_TYPES.includes(contentType)) throw new ValidationError("Choose a PDF or a photo (JPG, PNG, WebP or HEIC).");
+    stored = { fileKey: await putDocument(organizationId, vehicleId, contentType, file.data), contentType, bytes: file.data.length, fileName: file.fileName?.slice(0, 120) ?? null };
+  }
+  const [row] = await getDb()
+    .update(r)
+    .set({
+      kind: input.kind,
+      title: input.title,
+      servicedOn: input.servicedOn,
+      costCents,
+      currency: input.currency,
+      vendor: input.vendor || null,
+      odometerKm: input.odometerKm ? Number(input.odometerKm) : null,
+      note: input.note || null,
+      ...(stored ?? {})
+    })
+    .where(and(eq(r.id, rec.id), isNull(r.deletedAt)))
+    .returning({ id: r.id });
+  if (!row) {
+    if (stored) await deleteDocument(stored.fileKey).catch(() => undefined);
+    throw new NotFoundError("Record unavailable");
+  }
+  await writeAudit({ action: "vehicle.service_record_updated", actorUserId: userId, organizationId, targetType: "vehicle", targetId: vehicleId, metadata: { recordId, kind: input.kind, fileReplaced: !!stored }, ...meta });
+}

@@ -143,6 +143,18 @@ describe("GET /api/driver-app/miles", () => {
   it("needs a sign-in", async () => {
     expect((await myMilesGET(get("/api/driver-app/miles", {}))).status).toBe(401);
   });
+  it("takes Last week and any days up to 93 (the app's ‹ › arrows); bad days fall back to this week", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-17T12:00:00Z") });
+    const ask = async (qs: string) => (await (await myMilesGET(get(`/api/driver-app/miles?${qs}`, { authorization: `Bearer ${TOKEN}` }))).json()) as { range: string; days: [string, string] };
+    try {
+      expect((await ask("range=last_week")).days).toEqual(["2026-12-07", "2026-12-13"]);
+      expect((await ask("range=week&from=2026-12-01&to=2026-12-16")).days).toEqual(["2026-12-01", "2026-12-16"]);
+      // Backwards, too long, in the future or not a day: this week.
+      for (const bad of ["from=2026-12-16&to=2026-12-01", "from=2026-01-01&to=2026-12-16", "from=2026-12-01&to=2027-01-31", "from=x&to=y"]) expect((await ask(`range=week&${bad}`)).days).toEqual(["2026-12-14", "2026-12-17"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 const post = (path: string, body: unknown, cookie: string) => new Request(`${BASE}${path}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, cookie, "x-forwarded-for": `192.0.2.${ip++}` }, body: JSON.stringify(body) });

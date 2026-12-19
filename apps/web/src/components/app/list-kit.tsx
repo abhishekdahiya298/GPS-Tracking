@@ -40,14 +40,14 @@ export function FilterTiles<T extends string>({ value, options, onChange, label,
               background: on ? `linear-gradient(135deg, ${o.color}, color-mix(in srgb, ${o.color} 72%, #000))` : `linear-gradient(135deg, var(--color-background) 40%, color-mix(in srgb, ${o.color} 13%, var(--color-background)))`
             }}
             className={cn(
-              "group inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl border pl-1.5 pr-3 text-left shadow-card transition-all duration-150 hover:-translate-y-px",
+              "group inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border pl-1 pr-2.5 text-left xl:h-11 xl:gap-2 xl:pl-1.5 xl:pr-3 shadow-card transition-all duration-150 hover:-translate-y-px",
               on ? "text-white" : "text-foreground"
             )}
           >
-            <span className="grid size-8 place-items-center rounded-lg" style={{ background: on ? "rgb(255 255 255 / 0.2)" : `color-mix(in srgb, ${o.color} 16%, transparent)`, color: on ? "#fff" : o.color }}>
+            <span className="grid size-7 place-items-center rounded-lg xl:size-8" style={{ background: on ? "rgb(255 255 255 / 0.2)" : `color-mix(in srgb, ${o.color} 16%, transparent)`, color: on ? "#fff" : o.color }}>
               <Icon className="size-4" aria-hidden="true" />
             </span>
-            <span className="text-base font-semibold tabular-nums">{o.count}</span>
+            <span className="text-sm font-semibold tabular-nums xl:text-base">{o.count}</span>
             <span className={cn("whitespace-nowrap text-ui font-medium", on ? "text-white/90" : "text-muted-foreground")}>{o.label}</span>
           </button>
         );

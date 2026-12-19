@@ -4,7 +4,10 @@ import { documentReadContext, issueDocumentTicket, requireTenantContextWithSessi
 import { deleteReasonOf, wantsTrash } from "@/lib/document-trash";
 import { errorResponse } from "@/lib/errors";
 import { requireCarrierVehicle } from "@/lib/vehicle-documents";
-import { removeServiceRecord, serviceRecordFile } from "@/lib/vehicle-service";
+import { requestMeta } from "@/lib/request-meta";
+import { readOptionalUpload } from "@/lib/upload";
+import { parseOrThrow } from "@/lib/vehicles";
+import { listServiceRecords, removeServiceRecord, ServiceRecordInput, serviceRecordFile, updateServiceRecord } from "@/lib/vehicle-service";
 
 type Params = { params: Promise<{ id: string; recordId: string }> };
 
@@ -49,5 +52,21 @@ export async function DELETE(request: Request, { params }: Params) {
     return Response.json({ ok: true });
   } catch (error) {
     return errorResponse(error, { route: "vehicle_service.remove" });
+  }
+}
+
+/** PATCH (form or JSON): edit a record's details; a file adds or replaces the invoice or receipt. */
+export async function PATCH(request: Request, { params }: Params) {
+  try {
+    assertSameOrigin(request);
+    const ctx = await requireTenantContext(request);
+    requirePermission(ctx, "vehicles.update");
+    const { id, recordId } = await params;
+    await requireCarrierVehicle(ctx.organizationId, id);
+    const { fields, data, fileName } = await readOptionalUpload(request);
+    await updateServiceRecord(ctx.organizationId, id, recordId, parseOrThrow(ServiceRecordInput, fields), data ? { data, fileName } : null, ctx.userId, requestMeta(request));
+    return Response.json(await listServiceRecords(ctx.organizationId, id), { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return errorResponse(error, { route: "vehicle_service.update" });
   }
 }

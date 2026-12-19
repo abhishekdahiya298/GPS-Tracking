@@ -196,6 +196,19 @@ export async function updateLoadsForDevicePosition(device: { id: string; organiz
       .from(l)
       .innerJoin(a, and(eq(a.vehicleId, l.vehicleId), eq(a.deviceId, device.id), eq(a.organizationId, device.organizationId), isNull(a.unassignedAt)))
       .where(and(eq(l.organizationId, device.organizationId), eq(l.trackingMode, "vehicle"), inArray(l.status, ["tracking", "at_pickup", "in_transit", "at_delivery"])));
+    // Tracker first for phone loads too (owner 2026-12-19): a load sent to a driver's phone that the
+    // driver accepted, while that driver drives a truck with this tracker, also moves with the
+    // tracker. The phone keeps moving it as well (only newer positions count), so it stays the backup.
+    const d = schema.drivers;
+    const g = schema.gpsDevices;
+    const phoneLoads = await db
+      .selectDistinct({ id: l.id })
+      .from(l)
+      .innerJoin(d, and(eq(d.organizationId, l.organizationId), eq(d.status, "active"), or(eq(d.phone, l.driverPhone), eq(d.phone, l.coDriverPhone))))
+      .innerJoin(a, and(eq(a.vehicleId, d.vehicleId), eq(a.deviceId, device.id), eq(a.organizationId, device.organizationId), isNull(a.unassignedAt)))
+      .innerJoin(g, and(eq(g.id, a.deviceId), eq(g.kind, "tracker")))
+      .where(and(eq(l.organizationId, device.organizationId), eq(l.trackingMode, "phone"), isNull(l.sharingStoppedAt), inArray(l.status, ["tracking", "at_pickup", "in_transit", "at_delivery"])));
+    for (const p of phoneLoads) if (!candidates.some((c) => c.id === p.id)) candidates.push(p);
     for (const c of candidates) {
       const result = await db.transaction(async (tx) => {
         const [row] = await tx.select().from(l).where(eq(l.id, c.id)).for("update");

@@ -136,3 +136,25 @@ export async function vehicleDocumentResponse(file: Awaited<ReturnType<typeof fi
     "X-Content-Type-Options": "nosniff"
   } });
 }
+
+/**
+ * Edit a vehicle document's details (type, name, expiry); `data` replaces the file when given.
+ * The old file stays in the store (it isn't deleted when replaced, like the 30-day trash keeps files).
+ */
+export async function updateVehicleDocument(ctx: TenantContext, vehicleId: string, docId: string, input: z.infer<typeof VehicleDocumentInput>, data: Buffer | null, meta: { ipAddress: string | null; userAgent: string | null }) {
+  let file: { contentType: string; fileKey: string } | null = null;
+  if (data) {
+    const contentType = sniffType(data);
+    if (!contentType || !DOCUMENT_TYPES.includes(contentType)) throw new ValidationError("Choose a PDF or a photo (JPG, PNG, WebP or HEIC).");
+    file = { contentType, fileKey: await putDocument(ctx.organizationId, vehicleId, contentType, data) };
+  }
+  const [row] = await getDb().update(documents)
+    .set({ category: input.category, title: input.title, expiresOn: input.expiresOn || null, ...(file ?? {}) })
+    .where(and(documentScope(ctx.organizationId, vehicleId, docId), isNull(documents.deletedAt)))
+    .returning({ id: documents.id });
+  if (!row) {
+    if (file) await deleteDocument(file.fileKey).catch(() => undefined);
+    throw new NotFoundError("Document unavailable");
+  }
+  await writeAudit({ action: "vehicle.document_updated", actorUserId: ctx.userId, organizationId: ctx.organizationId, targetType: "vehicle", targetId: vehicleId, metadata: { documentId: docId, category: input.category, fileReplaced: !!file }, ...meta });
+}

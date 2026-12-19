@@ -154,3 +154,7 @@ Owner: some trucks have no tracker and drivers switch location off, and a driver
 ## 2026-12-17 · Office changes to driver miles are an append-only log; paid periods are frozen
 Owner chose: change one trip's miles and remove a trip (reason required, the driver sees it), admins and fleet managers only, periods can be closed after pay and reopening is recorded. Changes are never edited or deleted (newest per trip wins); a closed period keeps a frozen copy of its trips so later load edits never change what was paid. The driver sees "Office", not a staff name.
 
+## 2026-12-19 · Tracker first for phone loads too
+
+Owner: when the truck has a tracker, the load uses the tracker's location automatically. Loads sent to the driver's phone (and accepted) now also take positions from the tracker on the truck the driver is assigned to; the phone stays the backup. Loads tracked by the truck already had the reverse (phone moves the load while the tracker is silent). Only the company's own drivers and trackers; invited loads wait for the driver to accept.
+
