@@ -73,7 +73,8 @@ export function TruckPaperworkActions({ vehicle, companyName, refreshKey }: { ve
         <Ionicons name="document-text-outline" size={22} color={colors.primary} />
         <View style={styles.flex}>
           <Text style={styles.title}>Truck documents</Text>
-          {summary?.line ? <Text style={styles.small} numberOfLines={1}>{summary.line}</Text> : null}
+          {/* Only the company's documents here; receipts have their own line below. */}
+          {known?.truck ? <Text style={styles.small} numberOfLines={1}>{`${known.truck.documents.length} company document${known.truck.documents.length === 1 ? "" : "s"} · view only`}</Text> : null}
         </View>
         {summary?.pill ? <ToneChip label={summary.pill.label} tone={summary.pill.tone} /> : null}
         <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
