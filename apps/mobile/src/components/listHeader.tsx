@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState, type ReactNode } from "react";
-import { Image, Modal, Pressable, Text, TextInput, View } from "react-native";
+import { Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptic } from "../haptics";
 import { OptionSheet } from "./OptionSheet";
@@ -170,7 +170,10 @@ export function UnderlineTabs<K extends string>({ options, value, onChange, labe
   return (
     <View style={styles.uRow}>
       <View style={styles.uList} accessibilityRole="tablist" accessibilityLabel={label}>
-        <View style={styles.uTabs}>{front.map(tab)}</View>
+        {/* The words never get cut: they scroll sideways in their own lane; More stays put at the right. */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.uTabs} contentContainerStyle={styles.uTabsIn} keyboardShouldPersistTaps="handled">
+          {front.map(tab)}
+        </ScrollView>
         {rest.length ? (
           <Pressable onPress={() => setMore(true)} style={({ pressed }) => [styles.uMoreBtn, pressed && styles.pressed]} hitSlop={6} accessibilityRole="button" accessibilityLabel={`More filters: ${rest.map((o) => o.label).join(", ")}`}>
             <Text style={styles.uMoreText}>More</Text>
@@ -272,12 +275,13 @@ const styles = themed(() => ({
   filtersDotText: { fontSize: 11, fontWeight: "700", color: colors.primaryForeground },
   uRow: { borderBottomWidth: 1, borderBottomColor: colors.border },
   uList: { flexDirection: "row", alignItems: "flex-end", gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm },
-  uTabs: { flex: 1, flexDirection: "row", alignItems: "flex-end", gap: space.lg, minWidth: 0, overflow: "hidden" },
+  uTabs: { flex: 1, minWidth: 0 },
+  uTabsIn: { flexDirection: "row", alignItems: "flex-end", gap: space.lg, paddingRight: space.sm },
   uMoreBtn: { flexDirection: "row", alignItems: "center", gap: 4, height: 32, paddingHorizontal: 10, marginBottom: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   uMoreText: { fontSize: 14, fontWeight: "600", color: colors.foreground },
   uMoreCount: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: colors.muted },
   uMoreCountText: { fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontVariant: ["tabular-nums"] },
-  uTab: { minHeight: 40, justifyContent: "flex-end", gap: 8, flexShrink: 1 },
+  uTab: { minHeight: 40, justifyContent: "flex-end", gap: 8 },
   uTabText: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
   uTabTextOn: { fontWeight: "700" },
   uCount: { fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },

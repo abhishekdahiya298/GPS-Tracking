@@ -136,7 +136,8 @@ function DriverAndLoad() {
 
   // Compact header (owner, 2026-12-19, his reference): navy band with Drivers | Loads, search + Filters, underlined filters.
   const toTabs = <K extends string>(chips: readonly { key: K; label: string; count?: number; meaning?: keyof typeof MEANINGS; tone?: UnderlineTab<K>["tone"] }[]): UnderlineTab<K>[] =>
-    chips.map((c) => ({ key: c.key, label: c.label, count: c.count, tone: c.tone ?? (c.meaning ? MEANINGS[c.meaning].tone : undefined) }));
+    // "All" is enough beside the band's "Loads 60" / "Drivers 6".
+    chips.map((c) => ({ key: c.key, label: c.key === "all" ? "All" : c.label, count: c.count, tone: c.tone ?? (c.meaning ? MEANINGS[c.meaning].tone : undefined) }));
   const filtersSet = (when !== DEFAULT_LOAD_WINDOW ? 1 : 0) + (sort !== "soonest" ? 1 : 0);
   const header = (
     <>
