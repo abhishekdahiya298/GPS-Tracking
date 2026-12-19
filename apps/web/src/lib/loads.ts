@@ -223,6 +223,11 @@ export interface LoadSummaryDto {
   coDriverPhone?: string | null;
   trackingMode: "phone" | "vehicle";
   vehicle: { id: string; name: string } | null;
+  /**
+   * Phone loads whose driver drives a truck with a RIO tracker: that truck's name. The tracker moves
+   * the load too (tracker first, the phone as backup). Left out otherwise.
+   */
+  truckTracker?: string;
   intermediateStops: import("@rio-gps/core/loads").IntermediateStop[];
   stopIndex: number;
   pickup: LoadStopDto;
@@ -309,6 +314,8 @@ const stopDto = (r: LoadRow, k: "pickup" | "delivery"): LoadStopDto => ({
 export interface LoadPhoneSignal {
   appState: PhoneAppState;
   position: { latitude: number; longitude: number; accuracyM: number | null; speedKph: number | null; at: Date } | null;
+  /** Tracker first: the driver drives a truck with a RIO tracker (its name and newest position). */
+  truck?: { name: string; position: { latitude: number; longitude: number; accuracyM: number | null; speedKph: number | null; at: Date } | null } | null;
 }
 
 export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string | null = null, phone: LoadPhoneSignal | null = null, later = false): LoadSummaryDto {
@@ -355,6 +362,7 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
     coDriverPhone: r.coDriverPhone ?? null,
     trackingMode: r.trackingMode,
     vehicle: r.vehicleId ? { id: r.vehicleId, name: vehicleName ?? "Vehicle" } : null,
+    ...(r.trackingMode === "phone" && phone?.truck ? { truckTracker: phone.truck.name } : {}),
     intermediateStops: r.intermediateStops,
     stopIndex: r.stopIndex,
     pickup: stopDto(r, "pickup"),
@@ -418,7 +426,7 @@ export async function loadPhoneSignals(organizationId: string, rows: LoadRow[], 
   const c = schema.currentLocations;
   const [found, settings] = await Promise.all([
     getDb()
-      .select({ phone: d.phone, signedIn: s.signedIn, permission: s.permission, locationEnabled: s.locationEnabled, lastReportAt: s.lastReportAt, lat: c.latitude, lon: c.longitude, speedKph: c.speedKph, at: c.recordedAt })
+      .select({ phone: d.phone, vehicleId: d.vehicleId, signedIn: s.signedIn, permission: s.permission, locationEnabled: s.locationEnabled, lastReportAt: s.lastReportAt, lat: c.latitude, lon: c.longitude, speedKph: c.speedKph, at: c.recordedAt })
       .from(d)
       .leftJoin(s, eq(s.driverId, d.id))
       .leftJoin(c, and(eq(c.deviceId, d.phoneDeviceId), eq(c.organizationId, d.organizationId)))
@@ -426,10 +434,25 @@ export async function loadPhoneSignals(organizationId: string, rows: LoadRow[], 
       .orderBy(desc(s.lastReportAt)),
     getPlatformSettings()
   ]);
+  // The trucks these drivers drive, with a RIO tracker on them now, and where each tracker is.
+  const truckIds = [...new Set(found.map((f) => f.vehicleId).filter((x): x is string => Boolean(x)))];
+  const a = schema.deviceAssignments;
+  const g = schema.gpsDevices;
+  const trucks = truckIds.length
+    ? await getDb()
+        .select({ vehicleId: a.vehicleId, name: schema.vehicles.name, lat: c.latitude, lon: c.longitude, speedKph: c.speedKph, at: c.recordedAt })
+        .from(a)
+        .innerJoin(g, and(eq(g.id, a.deviceId), eq(g.kind, "tracker")))
+        .innerJoin(schema.vehicles, eq(schema.vehicles.id, a.vehicleId))
+        .leftJoin(c, eq(c.deviceId, a.deviceId))
+        .where(and(eq(a.organizationId, organizationId), inArray(a.vehicleId, truckIds), isNull(a.unassignedAt)))
+    : [];
+  const truckOf = new Map(trucks.map((t) => [t.vehicleId, { name: t.name, position: t.at && t.lat !== null && t.lon !== null ? { latitude: t.lat, longitude: t.lon, accuracyM: null, speedKph: t.speedKph, at: t.at } : null }]));
   const byPhone = new Map<string, LoadPhoneSignal>();
   for (const f of found) {
     if (!f.phone || byPhone.has(f.phone)) continue;
     byPhone.set(f.phone, {
+      truck: f.vehicleId ? truckOf.get(f.vehicleId) ?? null : null,
       appState: phoneAppState(f.signedIn === null ? null : { signedIn: f.signedIn, permission: f.permission, locationEnabled: f.locationEnabled, lastReportAt: f.lastReportAt }, now.getTime(), settings.driverStaleMinutes * 60_000),
       position: f.at && f.lat !== null && f.lon !== null ? { latitude: f.lat, longitude: f.lon, accuracyM: null, speedKph: f.speedKph, at: f.at } : null
     });

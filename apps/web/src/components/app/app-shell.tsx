@@ -159,7 +159,8 @@ export function AppShell({
         Skip to content
       </a>
 
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col lg:flex" aria-label="Main navigation">
+      {/* Narrower on small and medium laptops (1024–1535 px) so pages keep their room; full width from 1536 px. */}
+      <aside className="sticky top-0 hidden h-dvh w-52 shrink-0 flex-col lg:flex xl:w-56 2xl:w-64" aria-label="Main navigation">
         <SidebarContent nav={nav} pathname={pathname} orgName={orgName} user={user} home={home} theme={theme} planName={planName} />
       </aside>
 
@@ -214,7 +215,7 @@ export function AppShell({
           <NavProgress />
         </Suspense>
         <main id="main" className={cn("min-w-0 flex-1", fullBleed && "relative h-[calc(100dvh-3.5rem)] overflow-hidden")}>
-          <UnitsProvider system={unitSystem}>{fullBleed ? children : <div className="mx-auto w-full max-w-[1680px] px-4 py-5 sm:px-6 sm:py-6">{children}</div>}</UnitsProvider>
+          <UnitsProvider system={unitSystem}>{fullBleed ? children : <div className="mx-auto w-full max-w-[1680px] px-4 py-5 sm:px-6 sm:py-6 lg:px-5 lg:py-5 2xl:px-6 2xl:py-6">{children}</div>}</UnitsProvider>
         </main>
       </div>
     </div>

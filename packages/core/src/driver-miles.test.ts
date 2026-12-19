@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyMileChanges, driverMiles, roadPairKey, legLocked, milesRangeInZone, milesValue, statementTotals, typedDistanceMeters, type MileChange, type MilesLoad } from "./driver-miles";
+import { applyMileChanges, driverMiles, roadPairKey, legLocked, milesRangeInZone, milesValue, statementTotals, typedDistanceMeters, type MileChange, type MilesLoad, legsByDay, milesSplit } from "./driver-miles";
 
 // Points on one meridian: 1° of latitude ≈ 111.2 km straight, × 1.3 on the road estimate.
 const at = (lat: number) => ({ latitude: lat, longitude: -90 });
@@ -175,5 +175,26 @@ describe("cityOf", () => {
     expect(cityOf("Cedar Lane, Florence Township, NJ 08518, United States")).toBe("Florence Township, NJ");
     expect(cityOf("309 CEDAR LANE FLORENCE NJ 08518")).toBe("309 CEDAR LANE FLORENCE NJ 08518");
     expect(cityOf(null)).toBeNull();
+  });
+});
+
+describe("milesSplit and legsByDay (My miles design, 2026-12-19)", () => {
+  it("splits into whole percents that add up to 100", () => {
+    expect(milesSplit(1326, 2143)).toEqual({ loadedPct: 38, emptyPct: 62 });
+    expect(milesSplit(687, 0)).toEqual({ loadedPct: 100, emptyPct: 0 });
+    expect(milesSplit(0, 0)).toEqual({ loadedPct: 0, emptyPct: 0 });
+    expect(milesSplit(1, 2)).toEqual({ loadedPct: 33, emptyPct: 67 });
+  });
+  it("groups by day, newest day first, trips in driving order inside a day", () => {
+    const legs = [
+      { at: "2026-12-11T15:00:00Z", id: "b" },
+      { at: "2026-12-10T09:00:00Z", id: "a" },
+      { at: "2026-12-11T09:00:00Z", id: "c" }
+    ];
+    const g = legsByDay(legs, (iso) => iso.slice(0, 10));
+    expect(g.map((x) => [x.day, x.legs.map((l) => l.id)])).toEqual([
+      ["2026-12-11", ["c", "b"]],
+      ["2026-12-10", ["a"]]
+    ]);
   });
 });

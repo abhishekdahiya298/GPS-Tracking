@@ -1,6 +1,6 @@
 import "./setup-env";
 import { closeDb, getDb, schema } from "@rio-gps/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createUserWithMembership } from "@/lib/admin-users";
 import { getAuth } from "@/lib/auth";
@@ -226,6 +226,34 @@ describe("a silent tracker: the driver's phone moves the truck load", () => {
     expect(row!.lastLat).toBeCloseTo(PICKUP.latitude, 4);
     await db.update(schema.loads).set({ status: "cancelled", endedAt: new Date() }).where(eq(schema.loads.id, json.id));
     expect(await updateTruckLoadsFromDriverPhone(phone, [orgA], atPickup(0))).toBe(0);
+  });
+});
+
+describe("tracker first for phone loads (owner 2026-12-19)", () => {
+  it("an accepted phone load moves with the tracker of the truck its driver drives, and says so", async () => {
+    const db = getDb();
+    const [drv] = await db.insert(schema.drivers).values({ organizationId: orgA, name: "Gurpreet", phone: "+14165550177", vehicleId: vehA }).returning();
+    const { json } = await create({ reference: "P-300", driverName: "Gurpreet", driverPhone: "4165550177", pickup: PICKUP, delivery: DELIVERY });
+    const invited = await create({ reference: "P-301", driverName: "Gurpreet", driverPhone: "4165550177", pickup: PICKUP, delivery: DELIVERY });
+    // Only the accepted one (P-300) follows the truck; P-301 still waits for the driver.
+    await db.update(schema.loads).set({ status: "tracking", acceptedAt: new Date(Date.now() - 5 * 60_000), lastPositionAt: null }).where(eq(schema.loads.id, json.id));
+    fixTime = Date.now() - 60_000;
+    await drive(IMEI, north(PICKUP, 100), 0);
+    const [row] = await db.select().from(schema.loads).where(eq(schema.loads.id, json.id));
+    expect(row!.status).toBe("at_pickup");
+    expect((await db.select().from(schema.loads).where(eq(schema.loads.id, invited.json.id)))[0]!.status).toBe("invited");
+    const d = (await (await loadGET(req("GET", `/api/loads/${json.id}`, "dispatch"), p(json.id))).json()) as { trackingMode: string; truckTracker?: string; stale: boolean; lastPosition: unknown };
+    expect(d).toMatchObject({ trackingMode: "phone", truckTracker: "Truck 12", stale: false });
+    expect(d.lastPosition).not.toBeNull();
+    // The driver moves to the spare truck (no tracker): the tracker no longer moves it.
+    await db.update(schema.drivers).set({ vehicleId: vehNoTracker }).where(eq(schema.drivers.id, drv!.id));
+    const before = (await db.select().from(schema.loads).where(eq(schema.loads.id, json.id)))[0]!.lastPositionAt;
+    await drive(IMEI, north(PICKUP, 5_000));
+    expect((await db.select().from(schema.loads).where(eq(schema.loads.id, json.id)))[0]!.lastPositionAt).toEqual(before);
+    const d2 = (await (await loadGET(req("GET", `/api/loads/${json.id}`, "dispatch"), p(json.id))).json()) as { truckTracker?: string };
+    expect(d2.truckTracker).toBeUndefined();
+    await db.update(schema.loads).set({ status: "cancelled", endedAt: new Date() }).where(inArray(schema.loads.id, [json.id, invited.json.id]));
+    await db.delete(schema.drivers).where(eq(schema.drivers.id, drv!.id));
   });
 });
 

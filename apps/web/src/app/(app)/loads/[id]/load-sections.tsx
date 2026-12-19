@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import { ink } from "@/lib/ink";
-import { initials, lastSeenBy, loadNextStop, loadStopRows, type LoadStopRow } from "@/lib/load-detail-model";
+import { byTracker, initials, lastSeenBy, loadNextStop, loadStopRows, type LoadStopRow } from "@/lib/load-detail-model";
 import { isLoadLate, loadEventText, shortPlace } from "@/lib/load-meta";
 import type { LoadDetailDto } from "@/lib/loads";
 import { townText } from "@/lib/town-text";
@@ -168,7 +168,7 @@ export function LoadSummaryStrip({ load }: { load: LoadDetailDto }) {
           ) : (
             <>
               <span className="flex min-w-0 items-center gap-1">
-                {load.trackingMode === "vehicle" ? <Cpu className="size-3 shrink-0" aria-hidden="true" /> : <Smartphone className="size-3 shrink-0" aria-hidden="true" />}
+                {byTracker(load) ? <Cpu className="size-3 shrink-0" aria-hidden="true" /> : <Smartphone className="size-3 shrink-0" aria-hidden="true" />}
                 <span className="min-w-0">by {lastSeenBy(load)}</span>
               </span>
               {load.near && load.lastPosition && (
@@ -323,7 +323,7 @@ export function LoadDriverCard({ load, onChangeDriver, className }: { load: Load
         <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3">
           <Fact label="Tracked by">
             <span className="flex min-w-0 items-center gap-1.5">
-              {load.trackingMode === "vehicle" ? <Cpu className="size-3.5 shrink-0 text-primary" aria-hidden="true" /> : <Smartphone className="size-3.5 shrink-0 text-primary" aria-hidden="true" />}
+              {byTracker(load) ? <Cpu className="size-3.5 shrink-0 text-primary" aria-hidden="true" /> : <Smartphone className="size-3.5 shrink-0 text-primary" aria-hidden="true" />}
               <span className="min-w-0">{lastSeenBy(load)}</span>
             </span>
           </Fact>

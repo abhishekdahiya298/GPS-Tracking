@@ -304,3 +304,27 @@ export function cityOf(address: string | null | undefined): string | null {
   // No state code: the last part is the city ("…, Toronto").
   return /\d/.test(last) && parts.length >= 2 ? parts[parts.length - 2]! : last;
 }
+
+/**
+ * Loaded vs empty as whole percents that add up to 100 (the split bar on the website and in the
+ * apps). Nothing driven: both 0.
+ */
+export function milesSplit(loaded: number, empty: number): { loadedPct: number; emptyPct: number } {
+  const l = Math.max(0, loaded);
+  const e = Math.max(0, empty);
+  if (l + e <= 0) return { loadedPct: 0, emptyPct: 0 };
+  const emptyPct = Math.round((e / (l + e)) * 100);
+  return { loadedPct: 100 - emptyPct, emptyPct };
+}
+
+/** A driver's trips by day, newest day first, the day's trips in driving order (My miles timeline). */
+export function legsByDay<T extends { at: string }>(legs: readonly T[], dayOf: (iso: string) => string): { day: string; legs: T[] }[] {
+  const out: { day: string; legs: T[] }[] = [];
+  for (const leg of [...legs].sort((a, b) => a.at.localeCompare(b.at))) {
+    const day = dayOf(leg.at);
+    const last = out[out.length - 1];
+    if (last && last.day === day) last.legs.push(leg);
+    else out.push({ day, legs: [leg] });
+  }
+  return out.reverse();
+}

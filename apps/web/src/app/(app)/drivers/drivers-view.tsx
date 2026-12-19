@@ -126,6 +126,12 @@ const initials = (n: string) =>
 const hue = (n: string) => AVATAR[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length]!;
 
 
+/** "Nov 24" this year, "Nov 24, 2025" for another year: short enough for one line. */
+function sinceDay(day: string): string {
+  const year = String(new Date().getFullYear());
+  return day.endsWith(`, ${year}`) ? day.slice(0, -(year.length + 2)) : day;
+}
+
 /**
  * The driver's picture (set by the driver in the app; GET /api/drivers/{id}/photo with the
  * signed-in cookie, versioned so the browser keeps it until it changes), else their initials.
@@ -218,7 +224,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "name",
         header: "Driver",
-        meta: { sortKey: "name", width: "17%" } satisfies ColumnMeta,
+        meta: { sortKey: "name", width: "16%" } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => (
           <div className={cn("flex min-w-0 items-center gap-3", d.status === "inactive" && "opacity-60")}>
             <span className="relative shrink-0">
@@ -255,7 +261,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "vehicle",
         header: "Vehicle now",
-        meta: { sortKey: "vehicle", width: "15%", hideBelow: 520 } satisfies ColumnMeta,
+        meta: { sortKey: "vehicle", width: "17%", hideBelow: 520 } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) =>
           d.vehicle ? (
             <Link href={`/vehicles/${d.vehicle.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-2.5 text-foreground no-underline hover:underline" title={VEHICLE_TYPE_LABEL[asVehicleType(d.vehicle.type)]}>
@@ -267,7 +273,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                   {d.vehicle.name}
                 </span>
                 <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                  <span className="leading-4">{d.assignedAt ? `since ${time.date(d.assignedAt)}` : "Assigned"}</span>
+                  <span className="leading-4">{d.assignedAt ? `since ${sinceDay(time.date(d.assignedAt))}` : "Assigned"}</span>
                 </span>
               </span>
             </Link>
@@ -289,7 +295,8 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "now",
         header: "Now · where",
-        meta: { width: "22%" } satisfies ColumnMeta,
+        // Takes the room left over, so the full location fits on small laptops.
+        meta: {} satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => {
           if (d.status === "inactive") return <span className="text-xs text-muted-foreground">Off</span>;
           if (d.link.state !== "active") return <span className="text-xs text-muted-foreground">{d.link.state === "pending" ? "Not sharing until they accept" : "Not sharing with you"}</span>;

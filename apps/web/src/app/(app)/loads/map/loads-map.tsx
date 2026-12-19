@@ -33,6 +33,7 @@ import { progress, ProgressLine, ShareLinkDialog, StopsTimeline } from "../load-
 import { NewLoadDialog } from "../new-load-dialog";
 import { keepSelection, loadCardText, loadRouteDrawing, matchesFilter, routeFitPadding, type LoadsMapFilter } from "./loads-map-model";
 import { createMap } from "@/lib/map-create";
+import { byTracker } from "@/lib/load-detail-model";
 
 const REFRESH_MS = 20_000;
 const CLUSTER_MAX_ZOOM = 7;
@@ -689,7 +690,7 @@ function FollowChip({ r }: { r: Row }) {
         <Clock className="size-3" aria-hidden="true" /> {waitingForFirstLocation(l) ? LOAD_SIGNAL_WORDS.first_location : "Not started"}
       </span>
     );
-  return l.trackingMode === "vehicle" ? (
+  return byTracker(l) ? (
     <span className="inline-flex h-5 items-center gap-1 rounded-full bg-success-soft px-1.5 text-2xs font-semibold text-success">
       <Cpu className="size-3" aria-hidden="true" /> Tracker
     </span>

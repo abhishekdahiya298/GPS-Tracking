@@ -21,6 +21,7 @@ import { driverLoadHistory, licencePill, whereLine } from "@/loads/carrierModel"
 import { usePolled } from "@/loads/useLoads";
 import { useAddress } from "@/map/useAddress";
 import { colors, radius, space, themed, type } from "@/theme";
+import { MilesSplit } from "@/components/MilesSplit";
 
 /** A driver (O4 with F6): status pill, truck chip, where now, Call and Map, their load, licence and documents. */
 export default function DriverDetail() {
@@ -127,20 +128,10 @@ export default function DriverDetail() {
           <>
             <SectionLabel text="Miles · last 30 days" />
             <Card style={styles.card}>
-              <View style={styles.milesRow} accessibilityLabel={`${units.fmtDist(miles.data.loadedM / 1000, 0)} loaded, ${units.fmtDist(miles.data.emptyM / 1000, 0)} empty`}>
-                <View style={styles.milesCell}>
-                  <Text style={[styles.milesValue, { color: colors.success }]}>{units.fmtDist(miles.data.loadedM / 1000, 0)}</Text>
-                  <Text style={type.small}>Loaded</Text>
-                </View>
-                <View style={styles.milesCell}>
-                  <Text style={[styles.milesValue, { color: colors.warning }]}>{units.fmtDist(miles.data.emptyM / 1000, 0)}</Text>
-                  <Text style={type.small}>Empty · {miles.data.emptyPct}%</Text>
-                </View>
-                <View style={styles.milesCell}>
-                  <Text style={styles.milesValue}>{miles.data.loads}</Text>
-                  <Text style={type.small}>{miles.data.loads === 1 ? "Load" : "Loads"}</Text>
-                </View>
-              </View>
+              <MilesSplit loaded={Math.round(units.dist(miles.data.loadedM / 1000))} empty={Math.round(units.dist(miles.data.emptyM / 1000))} unit={units.distance} />
+              <Text style={type.small}>
+                {miles.data.loads} {miles.data.loads === 1 ? "load" : "loads"} · {units.fmtDist(miles.data.totalM / 1000, 0)} in all
+              </Text>
               <Text style={type.small}>Map distance. Empty miles run from one delivery to the next pickup.</Text>
             </Card>
           </>
@@ -189,9 +180,6 @@ const styles = themed(() => ({
   wrap: { flex: 1, backgroundColor: colors.canvas },
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
   card: { gap: space.sm + 2 },
-  milesRow: { flexDirection: "row", gap: space.sm },
-  milesCell: { flex: 1, gap: 2 },
-  milesValue: { fontSize: 20, fontWeight: "800", color: colors.foreground },
   history: { gap: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
   pair: { flexDirection: "row", gap: space.sm, flexWrap: "wrap" },

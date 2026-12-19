@@ -103,8 +103,15 @@ export function loadNextStop(load: LoadStopsInput): (LoadStopRow & { at: boolean
 }
 
 /** What the load's position comes from, in the words of the Loads list: "Truck 101 tracker" or "Driver's phone". */
-export function lastSeenBy(load: { trackingMode: "phone" | "vehicle"; vehicle: { name: string } | null }): string {
-  return load.trackingMode === "vehicle" ? `${load.vehicle?.name ?? "Truck"} tracker` : "Driver's phone";
+export function lastSeenBy(load: { trackingMode: "phone" | "vehicle"; vehicle: { name: string } | null; truckTracker?: string }): string {
+  if (load.trackingMode === "vehicle") return `${load.vehicle?.name ?? "Truck"} tracker`;
+  // Tracker first: a phone load whose driver drives a truck with a tracker.
+  return load.truckTracker ? `${load.truckTracker} tracker · phone as backup` : "Driver's phone";
+}
+
+/** The load's location comes from a truck tracker (its own truck, or the driver's truck for a phone load). */
+export function byTracker(load: { trackingMode: "phone" | "vehicle"; truckTracker?: string }): boolean {
+  return load.trackingMode === "vehicle" || Boolean(load.truckTracker);
 }
 
 /** "HS" for "Harjit Singh": the letters in a driver's avatar. */

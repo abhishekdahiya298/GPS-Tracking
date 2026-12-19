@@ -97,6 +97,18 @@ describe("loadSignal (driver card and load card agree)", () => {
   const at = (min: number) => ({ at: new Date(now.getTime() - min * 60_000) });
   const base = { status: "tracking" as const, trackingMode: "phone" as const, sharingStopped: false, startedAt: new Date(now.getTime() - 120 * 60_000) };
 
+  it("tracker first: the driver's truck tracker keeps a phone load live while the phone is quiet (owner 2026-12-19)", () => {
+    const quiet = { appState: "location_off" as const, position: at(90) };
+    // Truck reporting: not location off, and the truck's newer position is the load's.
+    expect(loadSignal({ ...base, lastPosition: at(60), phone: { ...quiet, truck: { position: at(2) } } }, now)).toEqual({ stale: false, position: at(2) });
+    // Truck silent too: the phone rule decides (location off).
+    expect(loadSignal({ ...base, lastPosition: at(60), phone: { ...quiet, truck: { position: at(200) } } }, now).stale).toBe(true);
+    // A truck position from before the load started doesn't count.
+    expect(loadSignal({ ...base, startedAt: new Date(now.getTime() - 1 * 60_000), lastPosition: null, phone: { appState: "location_off", position: null, truck: { position: at(10) } } }, now)).toEqual({ stale: true, position: null });
+    // No truck: unchanged.
+    expect(loadSignal({ ...base, lastPosition: at(60), phone: { ...quiet, truck: null } }, now).stale).toBe(true);
+  });
+
   it("a phone sending fresh positions is not location off, and its position counts (PO-4464)", () => {
     const r = loadSignal({ ...base, lastPosition: at(47), phone: { appState: "sharing", position: at(1) } }, now);
     expect(r.stale).toBe(false);

@@ -2,6 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { legsByDay } from "@rio-gps/core/driver-miles";
+import { MilesSplit } from "@/components/MilesSplit";
 import { driver, type DriverMilesLeg, type DriverMilesReply, type MilesRange } from "@/driver/api";
 import { driverStyles as ds } from "@/driver/parts";
 import { colors, space, themed } from "@/theme";
@@ -77,11 +79,10 @@ export default function MyMiles() {
             <Text style={styles.heroValue}>
               {total.toLocaleString()} {unit}
             </Text>
-            <View style={styles.facts}>
-              <Fact value={`${t.loaded.toLocaleString()} ${unit}`} label="Loaded" />
-              <Fact value={`${t.empty.toLocaleString()} ${unit}`} label="Empty" />
-              <Fact value={String(t.loads)} label={t.loads === 1 ? "Load" : "Loads"} />
-            </View>
+            <Text style={styles.heroSub}>
+              {t.loads} {t.loads === 1 ? "load" : "loads"}
+            </Text>
+            <MilesSplit loaded={t.loaded} empty={t.empty} unit={unit} onDark />
           </View>
 
           {data.closed ? (
@@ -102,19 +103,76 @@ export default function MyMiles() {
             </View>
           ) : null}
 
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Trips</Text>
-            {data.miles.legs.length === 0 ? <Text style={styles.sub}>No loads in this period yet.</Text> : null}
-            {data.miles.legs.map((l, i) => (
-              <Leg key={`${l.reference}-${l.kind}-${i}`} l={l} unit={unit} v={v} />
-            ))}
-          </View>
+          {data.miles.legs.length === 0 ? (
+            <View style={styles.card}>
+              <Text style={styles.sub}>No loads in this period yet.</Text>
+            </View>
+          ) : null}
+          {/* By day, newest first; inside a day in driving order: a load, then the empty drive to the next pickup. */}
+          {legsByDay(data.miles.legs, (iso) => new Date(iso).toDateString()).map((g) => (
+            <View key={g.day} style={styles.day}>
+              <Text style={styles.dayTitle} accessibilityRole="header">
+                {new Date(g.legs[0]!.at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
+              </Text>
+              {g.legs.map((l, i) => (l.kind === "loaded" ? <Leg key={`${l.reference}-l-${i}`} l={l} unit={unit} v={v} /> : <EmptyLeg key={`${l.reference}-e-${i}`} l={l} unit={unit} v={v} />))}
+            </View>
+          ))}
           <Text style={styles.fine}>
             Loaded miles are each load from pickup to delivery through every stop. Empty miles are from one delivery to your next pickup. Map distance, not GPS{data.miles.estimated ? "; “about” is an estimate" : ""}.
           </Text>
         </>
       ) : null}
     </ScrollView>
+  );
+}
+
+/** An empty drive between loads: a dashed amber step, lighter than a load card. */
+function EmptyLeg({ l, unit, v }: { l: DriverMilesLeg; unit: string; v: (m: number) => string }) {
+  const map = l.mapMeters ?? l.meters;
+  return (
+    <View style={styles.emptyLeg} accessibilityLabel={`Empty drive to ${l.reference}, ${l.removed ? 0 : v(l.meters)} ${unit}${l.change ? `. Office: ${l.change.reason}` : ""}`}>
+      <View style={styles.dash} />
+      <View style={styles.emptyBody}>
+        <View style={styles.legRow}>
+          <Ionicons name="return-down-forward" size={16} color={colors.warning} />
+          <View style={styles.flex}>
+            <Text style={[styles.emptyTitle, l.removed && styles.struck]} numberOfLines={2}>
+              Empty to {l.reference}
+            </Text>
+            {l.from || l.to ? (
+              <Text style={styles.legPlace} numberOfLines={2}>
+                {l.from ?? "—"} → {l.to ?? "—"}
+              </Text>
+            ) : null}
+          </View>
+          <View style={styles.right}>
+            <Text style={[styles.emptyValue, l.change && { color: colors.warning }]}>
+              {l.removed ? "0" : v(l.meters)} {unit}
+            </Text>
+            {l.change || l.estimated ? (
+              <Text style={[styles.legMap, l.change && styles.struck]}>
+                {l.estimated ? "about " : "map "}
+                {v(map)}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        {l.change ? <Why l={l} /> : null}
+      </View>
+    </View>
+  );
+}
+
+function Why({ l }: { l: DriverMilesLeg }) {
+  if (!l.change) return null;
+  return (
+    <View style={styles.why}>
+      <Ionicons name="information-circle" size={15} color={colors.warning} />
+      <Text style={styles.whyText}>
+        <Text style={styles.bold}>{l.change.action === "remove" ? "Removed by the office" : "Changed by the office"}</Text>
+        {` · ${new Date(l.change.at).toLocaleDateString([], { month: "short", day: "numeric" })}\n${l.change.reason}`}
+      </Text>
+    </View>
   );
 }
 
@@ -137,10 +195,7 @@ function Leg({ l, unit, v }: { l: DriverMilesLeg; unit: string; v: (m: number) =
               {loaded && (l.stops ?? 0) > 0 ? ` · ${l.stops} ${l.stops === 1 ? "stop" : "stops"} between` : ""}
             </Text>
           ) : null}
-          <Text style={styles.legSub}>
-            {new Date(l.at).toLocaleDateString([], { month: "short", day: "numeric" })}
-            {l.locked ? " · Closed" : ""}
-          </Text>
+          {l.locked ? <Text style={styles.legSub}>Closed</Text> : null}
         </View>
         <View style={styles.right}>
           <Text style={[styles.legValue, l.change && { color: colors.warning }]}>
@@ -154,26 +209,7 @@ function Leg({ l, unit, v }: { l: DriverMilesLeg; unit: string; v: (m: number) =
           ) : null}
         </View>
       </View>
-      {l.change ? (
-        <View style={styles.why}>
-          <Ionicons name="information-circle" size={15} color={colors.warning} />
-          <Text style={styles.whyText}>
-            <Text style={styles.bold}>{l.change.action === "remove" ? "Removed by the office" : "Changed by the office"}</Text>
-            {` · ${new Date(l.change.at).toLocaleDateString([], { month: "short", day: "numeric" })}\n${l.change.reason}`}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function Fact({ value, label }: { value: string; label: string }) {
-  return (
-    <View style={styles.fact}>
-      <Text style={styles.factValue} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Text>
-      <Text style={styles.factLabel}>{label}</Text>
+      {l.change ? <Why l={l} /> : null}
     </View>
   );
 }
@@ -187,17 +223,21 @@ const styles = themed(() => ({
   hero: { gap: space.sm, padding: 16, borderRadius: 20, backgroundColor: "#13286b" },
   heroLabel: { fontSize: 12, fontWeight: "700", letterSpacing: 0.6, color: "rgba(255,255,255,0.75)" },
   heroValue: { fontSize: 38, fontWeight: "800", color: "#ffffff", letterSpacing: -0.8 },
-  facts: { flexDirection: "row", gap: space.sm },
-  fact: { flex: 1, padding: 10, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.1)" },
-  factValue: { fontSize: 15, fontWeight: "700", color: "#ffffff" },
-  factLabel: { fontSize: 11.5, color: "rgba(255,255,255,0.75)" },
   note: { flexDirection: "row", gap: 8, alignItems: "flex-start", padding: 12, borderRadius: 14, borderWidth: 1 },
   noteGood: { backgroundColor: colors.successSoft, borderColor: colors.border },
   noteWarn: { backgroundColor: colors.warningSoft, borderColor: colors.border },
   noteText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: colors.foreground },
   card: { gap: 2, padding: 14, borderRadius: 16, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
   cardTitle: { fontSize: 15, fontWeight: "700", color: colors.foreground, marginBottom: 4 },
-  leg: { gap: 6, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border },
+  leg: { gap: 6, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, borderLeftWidth: 4, borderLeftColor: colors.success, backgroundColor: colors.background },
+  day: { gap: 6 },
+  dayTitle: { fontSize: 13, fontWeight: "700", letterSpacing: 0.3, color: colors.mutedForeground, marginTop: 4 },
+  emptyLeg: { flexDirection: "row", gap: 10, paddingLeft: 10 },
+  dash: { width: 0, borderLeftWidth: 2, borderStyle: "dashed", borderColor: colors.warning, marginVertical: 2 },
+  emptyBody: { flex: 1, gap: 6, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.warningSoft },
+  emptyTitle: { fontSize: 13.5, fontWeight: "600", color: colors.foreground },
+  emptyValue: { fontSize: 14, fontWeight: "800", color: colors.warning, fontVariant: ["tabular-nums"] },
+  heroSub: { fontSize: 13, color: "rgba(255,255,255,0.8)", marginTop: -4 },
   legRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   kind: { width: 62, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
   kindText: { fontSize: 11, fontWeight: "800" },
