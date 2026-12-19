@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyMileChanges, driverMiles, roadPairKey, legLocked, milesRangeInZone, milesValue, statementTotals, typedDistanceMeters, type MileChange, type MilesLoad, legsByDay, milesSplit } from "./driver-miles";
+import { applyMileChanges, driverMiles, roadPairKey, legLocked, milesRangeInZone, milesValue, statementTotals, typedDistanceMeters, type MileChange, type MilesLoad, legsByDay, milesPresetDays, milesPresetOf, milesSplit, shiftMilesPeriod } from "./driver-miles";
 
 // Points on one meridian: 1° of latitude ≈ 111.2 km straight, × 1.3 on the road estimate.
 const at = (lat: number) => ({ latitude: lat, longitude: -90 });
@@ -196,5 +196,28 @@ describe("milesSplit and legsByDay (My miles design, 2026-12-19)", () => {
       ["2026-12-11", ["c", "b"]],
       ["2026-12-10", ["a"]]
     ]);
+  });
+});
+
+describe("miles periods (owner 2026-12-19: week and calendar filters)", () => {
+  const today = "2026-12-19"; // a Saturday
+  it("presets", () => {
+    expect(milesPresetDays("week", today)).toEqual(["2026-12-14", "2026-12-19"]);
+    expect(milesPresetDays("last_week", today)).toEqual(["2026-12-07", "2026-12-13"]);
+    expect(milesPresetDays("month", today)).toEqual(["2026-12-01", "2026-12-19"]);
+    expect(milesPresetDays("last_month", today)).toEqual(["2026-11-01", "2026-11-30"]);
+    expect(milesPresetDays("30d", today)).toEqual(["2026-11-20", "2026-12-19"]);
+    expect(milesPresetOf(["2026-12-07", "2026-12-13"], today)).toBe("last_week");
+    expect(milesPresetOf(["2026-12-02", "2026-12-13"], today)).toBeNull();
+  });
+  it("‹ › steps by week, by month, or by the range's length, never past today", () => {
+    expect(shiftMilesPeriod(["2026-12-14", "2026-12-19"], -1, today)).toEqual(["2026-12-07", "2026-12-13"]);
+    expect(shiftMilesPeriod(["2026-12-07", "2026-12-13"], 1, today)).toEqual(["2026-12-14", "2026-12-19"]);
+    expect(shiftMilesPeriod(["2026-12-14", "2026-12-19"], 1, today)).toBeNull();
+    expect(shiftMilesPeriod(["2026-12-01", "2026-12-19"], -1, today)).toEqual(["2026-11-01", "2026-11-30"]);
+    expect(shiftMilesPeriod(["2026-01-01", "2026-01-31"], -1, today)).toEqual(["2025-12-01", "2025-12-31"]);
+    expect(shiftMilesPeriod(["2026-11-01", "2026-11-30"], 1, today)).toEqual(["2026-12-01", "2026-12-19"]);
+    expect(shiftMilesPeriod(["2026-02-01", "2026-02-28"], -1, today)).toEqual(["2026-01-01", "2026-01-31"]);
+    expect(shiftMilesPeriod(["2026-12-03", "2026-12-05"], -1, today)).toEqual(["2026-11-30", "2026-12-02"]);
   });
 });

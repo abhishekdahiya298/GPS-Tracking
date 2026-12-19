@@ -18,6 +18,14 @@ import type { ServiceRecordDto } from "@/lib/vehicle-service";
 
 type List = { records: ServiceRecordDto[]; totals: Record<string, number> };
 
+/** "$1,240.50" for one month (per currency when there are two), or "" with no amounts. */
+function monthTotal(records: ServiceRecordDto[], month: string): string {
+  const by: Record<string, number> = {};
+  for (const r of records) if (r.servicedOn.startsWith(month) && r.costCents != null) by[r.currency] = (by[r.currency] ?? 0) + r.costCents;
+  const cur = Object.keys(by).sort();
+  return cur.map((c) => `${formatServiceCost(by[c]!)}${cur.length > 1 ? ` ${c}` : ""}`).join(" · ");
+}
+
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" });
 
 /**
@@ -129,7 +137,16 @@ export function VehicleServicePanel({ vehicleId, canWrite, inDialog = false }: {
       <CardContent className="grid gap-4">
         {list?.records.length ? (
           <DocumentList>
-            {list.records.map((r) => (
+            {list.records.map((r, idx) => [
+              // Month headings with that month's total, so a long history reads at a glance.
+              ...(idx === 0 || list.records[idx - 1]!.servicedOn.slice(0, 7) !== r.servicedOn.slice(0, 7)
+                ? [
+                    <li key={`m-${r.servicedOn.slice(0, 7)}`} className="flex items-baseline justify-between gap-2 px-1 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      <span>{new Date(`${r.servicedOn.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "long", year: "numeric" })}</span>
+                      <span className="tabular-nums normal-case">{monthTotal(list.records, r.servicedOn.slice(0, 7))}</span>
+                    </li>
+                  ]
+                : []),
               <DocumentRow
                 key={r.id}
                 title={`${r.title}${r.costCents != null ? ` · ${formatServiceCost(r.costCents)}${currencies.length > 1 ? ` ${r.currency}` : ""}` : ""}`}
@@ -141,7 +158,7 @@ export function VehicleServicePanel({ vehicleId, canWrite, inDialog = false }: {
                 onEdit={canWrite ? () => startEdit(r) : undefined}
                 onRemove={canDelete ? (reason) => remove(r, reason) : undefined}
               />
-            ))}
+            ])}
           </DocumentList>
         ) : (
           <p className="m-0 rounded-lg border border-dashed border-border px-3 py-3 text-center text-sm text-muted-foreground">{list ? "No service or repairs recorded yet." : error ? "Records could not be loaded." : "Loading records…"}</p>

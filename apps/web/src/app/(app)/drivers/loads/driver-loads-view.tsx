@@ -66,7 +66,7 @@ const CHIPS: { k: Chip; label: string; icon: LucideIcon; color: string }[] = [
 const STATUS_PILL: Record<string, string> = LOAD_STATUS_PILL;
 
 
-export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice, broker }: { data: LoadListPage; query: LoadListQuery; canWrite: boolean; canManageEmails?: boolean; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string } }) {
+export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice, broker, ownPage = false }: { data: LoadListPage; query: LoadListQuery; canWrite: boolean; canManageEmails?: boolean; notice?: ReactNode; /** Loads page of a broker plan (any carrier's drivers). */ broker?: { orgName: string }; /** On the Loads menu item (/loads), not a tab of Drivers. */ ownPage?: boolean }) {
   const router = useRouter();
   const t = useTime();
   const u = useUnits();
@@ -347,7 +347,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
                           <button type="button" className="mt-1 flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border-0 bg-primary-soft px-2 py-1 text-xs font-semibold text-primary hover:underline"
                             aria-label={`Fuel receipts for ${l.reference}, ${pw.fuelCount}`}
                             onClick={e => { e.stopPropagation(); setPopup({ kind: "paperwork", load: l }); }}>
-                            <Fuel className="size-3.5" aria-hidden="true" /> <span className="hidden 2xl:inline">Fuel</span> ({pw.fuelCount})
+                            <Fuel className="size-3.5" aria-hidden="true" /> <span className="hidden 2xl:inline">Fuel ({pw.fuelCount})</span><span className="2xl:hidden">{pw.fuelCount}</span>
                           </button>
                         )}
           </>
@@ -426,8 +426,8 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
   return (
     <>
       <PageHeader
-        icon={broker ? Package : Users}
-        title={broker ? "Loads" : "Drivers & loads"}
+        icon={broker || ownPage ? Package : Users}
+        title={broker || ownPage ? "Loads" : "Drivers & loads"}
         description={`${data.inWindow} load${data.inWindow === 1 ? "" : "s"} ${when === "week" ? "this week" : when === "today" ? "today" : "in all"} · ${onRoad} on the road${needDriver ? ` · ${needDriver} need${needDriver === 1 ? "s" : ""} a driver` : ""}`}
         actions={
           <>

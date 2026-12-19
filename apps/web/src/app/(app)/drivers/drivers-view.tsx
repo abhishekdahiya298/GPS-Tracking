@@ -224,7 +224,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "name",
         header: "Driver",
-        meta: { sortKey: "name", width: "16%" } satisfies ColumnMeta,
+        meta: { sortKey: "name", width: "18%" } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => (
           <div className={cn("flex min-w-0 items-center gap-3", d.status === "inactive" && "opacity-60")}>
             <span className="relative shrink-0">
@@ -261,7 +261,7 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
       {
         id: "vehicle",
         header: "Vehicle now",
-        meta: { sortKey: "vehicle", width: "17%", hideBelow: 520 } satisfies ColumnMeta,
+        meta: { sortKey: "vehicle", width: "15%", hideBelow: 520 } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) =>
           d.vehicle ? (
             <Link href={`/vehicles/${d.vehicle.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-2.5 text-foreground no-underline hover:underline" title={VEHICLE_TYPE_LABEL[asVehicleType(d.vehicle.type)]}>

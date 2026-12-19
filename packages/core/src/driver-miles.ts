@@ -328,3 +328,52 @@ export function legsByDay<T extends { at: string }>(legs: readonly T[], dayOf: (
   }
   return out.reverse();
 }
+
+/** The period buttons on every Miles page (website and app). */
+export const MILES_PRESETS = ["week", "last_week", "month", "last_month", "30d"] as const;
+export type MilesPreset = (typeof MILES_PRESETS)[number];
+export const MILES_PRESET_LABEL: Readonly<Record<MilesPreset, string>> = { week: "This week", last_week: "Last week", month: "This month", last_month: "Last month", "30d": "Last 30 days" };
+
+const lastOfMonth = (day: string) => addDays(`${addDays(`${day.slice(0, 8)}28`, 4).slice(0, 8)}01`, -1);
+const mondayOf = (day: string) => addDays(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7));
+
+/** First and last day ("YYYY-MM-DD", both counted) of a preset; weeks run Monday to Sunday, never past today. */
+export function milesPresetDays(p: MilesPreset, today: string): [string, string] {
+  const first = `${today.slice(0, 8)}01`;
+  if (p === "week") return [mondayOf(today), today];
+  if (p === "last_week") {
+    const mon = addDays(mondayOf(today), -7);
+    return [mon, addDays(mon, 6)];
+  }
+  if (p === "month") return [first, today];
+  if (p === "30d") return [addDays(today, -29), today];
+  const lastPrev = addDays(first, -1);
+  return [`${lastPrev.slice(0, 8)}01`, lastPrev];
+}
+
+/** The preset these days are, if any (so the right button lights up). */
+export function milesPresetOf(days: readonly [string, string], today: string, presets: readonly MilesPreset[] = MILES_PRESETS): MilesPreset | null {
+  return presets.find((p) => milesPresetDays(p, today).join() === days.join()) ?? null;
+}
+
+/**
+ * The period before (-1) or after (+1) these days, for the ‹ › arrows: a whole calendar month
+ * moves by months, a Monday-to-Sunday week by weeks, anything else by its own length. Never past
+ * today (null when there is nothing after).
+ */
+export function shiftMilesPeriod(days: readonly [string, string], dir: -1 | 1, today: string): [string, string] | null {
+  const [from, to] = days;
+  let next: [string, string];
+  if (from.endsWith("-01") && (to === lastOfMonth(from) || (to === today && from.slice(0, 7) === today.slice(0, 7)))) {
+    const start = dir < 0 ? `${addDays(from, -1).slice(0, 8)}01` : addDays(lastOfMonth(from), 1);
+    next = [start, lastOfMonth(start)];
+  } else if (from === mondayOf(from) && (to === addDays(from, 6) || to === today)) {
+    const start = addDays(from, dir * 7);
+    next = [start, addDays(start, 6)];
+  } else {
+    const len = Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1;
+    next = [addDays(from, dir * len), addDays(to, dir * len)];
+  }
+  if (next[0] > today) return null;
+  return [next[0], next[1] > today ? today : next[1]];
+}

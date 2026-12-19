@@ -1,4 +1,6 @@
-import { milesRangeInZone, statementTotals, type MilesRangeKind } from "@rio-gps/core";
+import { statementTotals } from "@rio-gps/core";
+import { milesPresetDays, type MilesPreset } from "@rio-gps/core/driver-miles";
+import { addDays, dateFormatter, startOfLocalDay } from "@rio-gps/core/timezones";
 import { getDb, schema } from "@rio-gps/db";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -9,10 +11,14 @@ import { NO_STORE } from "../_shared";
 
 export const dynamic = "force-dynamic";
 
-const RANGES: readonly MilesRangeKind[] = ["week", "month", "last_month"];
+const RANGES: readonly MilesPreset[] = ["week", "last_week", "month", "last_month"];
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Longest custom period (‹ › and future date picks): about a quarter. */
+const MAX_DAYS = 93;
 
 /**
- * GET ?range=week|month|last_month (driver app, Bearer): the signed-in driver's own loaded and
+ * GET ?range=week|last_week|month|last_month, or ?from=YYYY-MM-DD&to=YYYY-MM-DD (both days counted,
+ * at most 93 days; the app's ‹ › arrows) (driver app, Bearer): the signed-in driver's own loaded and
  * empty miles in the company of this sign-in, in the company's calendar. Every trip comes with the
  * office's change and reason when there is one ("Office", never a staff name), and closed periods.
  * Never another driver's. `miles` keeps its earlier shape (older apps read only that).
@@ -20,10 +26,17 @@ const RANGES: readonly MilesRangeKind[] = ["week", "month", "last_month"];
 export async function GET(request: Request) {
   try {
     const auth = await authenticateDriver(request);
-    const p = new URL(request.url).searchParams.get("range") ?? "week";
-    const range = (RANGES as readonly string[]).includes(p) ? (p as MilesRangeKind) : "week";
+    const sp = new URL(request.url).searchParams;
+    const p = sp.get("range") ?? "week";
+    const range = (RANGES as readonly string[]).includes(p) ? (p as MilesPreset) : "week";
     const [org] = await getDb().select({ timeZone: schema.organizations.timeZone }).from(schema.organizations).where(eq(schema.organizations.id, auth.organizationId));
-    const s = await driverStatement(auth.organizationId, auth.driverId, milesRangeInZone(range, new Date(), org?.timeZone ?? "America/Toronto"));
+    const tz = org?.timeZone ?? "America/Toronto";
+    const today = dateFormatter(tz).dayKey(Date.now());
+    let days = milesPresetDays(range, today);
+    const f = sp.get("from");
+    const t = sp.get("to");
+    if (f && t && DAY.test(f) && DAY.test(t) && f <= t && t <= addDays(today, 1) && Date.parse(t) - Date.parse(f) <= (MAX_DAYS - 1) * 86_400_000) days = [f, t];
+    const s = await driverStatement(auth.organizationId, auth.driverId, { from: startOfLocalDay(days[0], tz).toISOString(), to: startOfLocalDay(addDays(days[1], 1), tz).toISOString() });
     const m = s.miles;
     const legs = m.legs.map((l) => ({
       kind: l.kind,
@@ -31,6 +44,8 @@ export async function GET(request: Request) {
       fromReference: l.fromReference,
       from: l.from ?? null,
       to: l.to ?? null,
+      // Empty drives: the full addresses (where the last delivery was, where the next pickup is).
+      ...(l.kind === "empty" ? { fromAddress: l.fromAddress ?? null, toAddress: l.toAddress ?? null } : {}),
       stops: l.stops ?? 0,
       meters: l.meters,
       mapMeters: l.mapMeters,
@@ -44,6 +59,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         range,
+        days,
         from: s.from,
         to: s.to,
         unitSystem: s.unitSystem,

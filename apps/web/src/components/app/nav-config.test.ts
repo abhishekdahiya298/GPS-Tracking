@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_FEATURE_RULES } from "@rio-gps/core";
+import { DEFAULT_FEATURE_RULES, DEFAULT_MENU_LAYOUT } from "@rio-gps/core";
 import { buildNav, isActive, isViewingAsCustomer, PLATFORM_NAV, settingsTabs, tabGroup } from "./nav-config";
 
 const labels = (ctx: Parameters<typeof buildNav>[0]) => buildNav(ctx).flatMap((s) => s.items.map((i) => i.label));
@@ -8,7 +8,7 @@ const base = { userId: "u", organizationId: "o", isSuperAdmin: false };
 describe("navigation respects RBAC", () => {
   it("VIEWER sees read-only areas but not Customers", () => {
     const l = labels({ ...base, role: "VIEWER" });
-    expect(l).toEqual(expect.arrayContaining(["Dashboard", "Live map", "Drivers & loads", "Vehicles", "Alerts & zones", "Trip history", "Reports", "Settings"]));
+    expect(l).toEqual(expect.arrayContaining(["Dashboard", "Live map", "Drivers", "Loads", "Vehicles", "Alerts & zones", "Trip history", "Reports", "Settings"]));
     // GPS devices and Maintenance are tabs inside Vehicles now.
     expect(l).not.toContain("Maintenance");
     expect(l).not.toContain("Customers");
@@ -45,12 +45,17 @@ describe("navigation respects RBAC", () => {
     const menu = (m: "full" | "carrier" | "broker") => buildNav(admin, undefined, { menu: m });
     const top = (m: "full" | "carrier" | "broker") => menu(m).filter((s) => s.kind !== "more").flatMap((s) => s.items.map((i) => i.label));
     const more = (m: "full" | "carrier" | "broker") => menu(m).find((s) => s.kind === "more")?.items.map((i) => i.label) ?? [];
-    expect(top("carrier")).toEqual(["Dashboard", "Live map", "Cameras", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
+    // Loads has its own item for carriers too (owner 2026-12-19); Drivers holds Drivers · Miles.
+    expect(top("carrier")).toEqual(["Dashboard", "Live map", "Cameras", "Drivers", "Loads", "Vehicles", "Trip history", "Alerts & zones"]);
     // No Live loads map for carriers.
     expect(more("carrier")).toEqual(["Invoices", "Reports", "Settings"]);
     expect(top("broker")).toEqual(["Dashboard", "Live loads map", "Loads", "Alerts & zones"]);
     expect(more("broker")).toEqual(["Invoices", "Vehicles", "Reports", "Settings"]);
-    expect(top("full")).toEqual(["Dashboard", "Live map", "Cameras", "Live loads map", "Drivers & loads", "Vehicles", "Trip history", "Alerts & zones"]);
+    expect(top("full")).toEqual(["Dashboard", "Live map", "Cameras", "Live loads map", "Drivers", "Loads", "Vehicles", "Trip history", "Alerts & zones"]);
+    // A plan that keeps Loads off the menu keeps the old "Drivers & loads" item (Loads is its tab).
+    const keep = buildNav(admin, undefined, { menu: "carrier", layout: { ...DEFAULT_MENU_LAYOUT.carrier, loads: "off" } });
+    expect(keep[0]!.items.map((i) => i.label)).toContain("Drivers & loads");
+    expect(keep[0]!.items.map((i) => i.label)).not.toContain("Loads");
     // One straight list (A46): no "Fleet" heading any more.
     expect(menu("full").find((s) => s.title === "Fleet")).toBeUndefined();
     // Cameras follows the plan: open when the plan includes it (top plan), locked when the plan locks it.

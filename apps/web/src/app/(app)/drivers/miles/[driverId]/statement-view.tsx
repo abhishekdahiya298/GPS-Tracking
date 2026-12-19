@@ -5,13 +5,12 @@
  * a reason the driver sees in the app), and close a paid period. Every change is kept in History.
  */
 import { milesValue } from "@rio-gps/core";
-import { addDays, dateFormatter } from "@rio-gps/core/timezones";
+import { dateFormatter } from "@rio-gps/core/timezones";
 import { ArrowLeft, ArrowRight, FileDown, FileSpreadsheet, History, Lock, LockOpen, MapPin, MoreHorizontal, Pencil, RotateCcw, Route, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { DateRangeButton } from "@/components/app/date-range-calendar";
-import { SegmentedFilter } from "@/components/app/filter-bar";
+import { MilesPeriodBar } from "@/components/app/miles-period";
 import { usePlan } from "@/components/app/plan/plan-ui";
 import { ProgressBar } from "@/components/app/progress-bar";
 import { useTime } from "@/components/app/time-context";
@@ -28,19 +27,6 @@ import { cn } from "@/lib/cn";
 import type { DriverStatement } from "@/lib/driver-miles-changes";
 
 type Leg = DriverStatement["miles"]["legs"][number];
-type Preset = "month" | "last_month" | "week" | "custom";
-
-function presetDays(p: Exclude<Preset, "custom">, today: string): [string, string] {
-  const first = `${today.slice(0, 8)}01`;
-  if (p === "month") return [first, today];
-  if (p === "week") {
-    const wd = new Date(`${today}T12:00:00Z`).getUTCDay();
-    return [addDays(today, -((wd + 6) % 7)), today];
-  }
-  const lastPrev = addDays(first, -1);
-  return [`${lastPrev.slice(0, 8)}01`, lastPrev];
-}
-
 export function StatementView({ initial: s, days, canManage }: { initial: DriverStatement; days: [string, string]; canManage: boolean }) {
   const router = useRouter();
   const time = useTime();
@@ -49,7 +35,6 @@ export function StatementView({ initial: s, days, canManage }: { initial: Driver
   const { plan, requestUpgrade } = usePlan();
   const exportLocked = !!plan?.lockedFeatures.includes("csv_export");
   const [pending, startTransition] = useTransition();
-  const [preset, setPreset] = useState<Preset>(() => (["month", "last_month", "week"] as const).find((p) => presetDays(p, today).join() === days.join()) ?? "custom");
   const [dialog, setDialog] = useState<{ kind: "set" | "remove" | "restore"; leg: Leg } | { kind: "close" } | { kind: "reopen"; periodId: string } | null>(null);
   useEffect(() => (pending ? busyStart() : undefined), [pending]);
 
@@ -64,6 +49,8 @@ export function StatementView({ initial: s, days, canManage }: { initial: Driver
   const qs = new URLSearchParams({ from: s.from, to: s.to }).toString();
   const download = (format: "csv" | "pdf") => (exportLocked ? requestUpgrade([]) : window.location.assign(`/api/drivers/${s.driver.id}/miles?${qs}&format=${format}`));
   const dayText = (iso: string) => time.date(iso);
+  const dayKey = (iso: string) => dateFormatter(tz).dayKey(Date.parse(iso));
+  const weekdayText = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", year: "numeric" });
 
   return (
     <div className="grid gap-4">
@@ -94,24 +81,7 @@ export function StatementView({ initial: s, days, canManage }: { initial: Driver
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedFilter<Preset>
-          label="Period"
-          value={preset}
-          onChange={(p) => {
-            setPreset(p);
-            if (p !== "custom") go(presetDays(p, today));
-          }}
-          options={[
-            { value: "week", label: "This week" },
-            { value: "month", label: "This month" },
-            { value: "last_month", label: "Last month" },
-            { value: "custom", label: "Pick dates" }
-          ]}
-        />
-        {preset === "custom" && <DateRangeButton fromDay={days[0]} toDay={days[1]} today={today} maxDays={366} onChange={(f, t) => go([f, t])} />}
-        <span className="text-sm text-muted-foreground">
-          {dayText(s.from)} – {dayText(new Date(Date.parse(s.to) - 1).toISOString())}
-        </span>
+        <MilesPeriodBar days={days} today={today} onChange={go} text={`${dayText(s.from)} – ${dayText(new Date(Date.parse(s.to) - 1).toISOString())}`} />
       </div>
 
       {closed && (
@@ -156,8 +126,23 @@ export function StatementView({ initial: s, days, canManage }: { initial: Driver
           <p className="m-0 px-4 py-8 text-center text-sm text-muted-foreground">No loads in this period.</p>
         ) : (
           <ol className={cn("m-0 list-none p-0 transition-opacity", pending && "opacity-50")}>
-            {s.miles.legs.map((l, i) => (
-              <li key={`${l.loadId}-${l.kind}-${i}`} className="grid grid-cols-[auto_1fr_auto] items-start gap-x-3 gap-y-1 border-t border-border px-4 py-3 first:border-t-0">
+            {s.miles.legs.map((l, i) => [
+              // A day heading when the day changes (trips stay in driving order).
+              ...(i === 0 || dayKey(s.miles.legs[i - 1]!.at) !== dayKey(l.at)
+                ? [
+                    <li key={`day-${l.at}`} className="border-t border-border bg-muted/50 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground first:border-t-0">
+                      {weekdayText(l.at)}
+                    </li>
+                  ]
+                : []),
+              <li
+                key={`${l.loadId}-${l.kind}-${i}`}
+                className={cn(
+                  "grid grid-cols-[auto_1fr_auto] items-start gap-x-3 gap-y-1 border-t border-border px-4 py-3",
+                  // The empty drive between two loads: a dashed amber step, indented under the load before it.
+                  l.kind === "empty" && "ml-6 border-l-2 border-l-warning/70 bg-warning-soft/30 py-2.5 [border-left-style:dashed]"
+                )}
+              >
                 <span className={cn("mt-0.5 inline-flex h-6 w-[68px] items-center justify-center rounded-full text-2xs font-bold", l.kind === "loaded" ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
                   {l.kind === "loaded" ? "Loaded" : "Empty"}
                 </span>
@@ -165,7 +150,23 @@ export function StatementView({ initial: s, days, canManage }: { initial: Driver
                   <span className={cn("text-sm", l.kind === "loaded" && "font-semibold", l.removed && "text-muted-foreground line-through")}>
                     {l.kind === "loaded" ? `Load ${l.reference}` : `${l.fromReference} delivery → ${l.reference} pickup`}
                   </span>
-                  {(l.from || l.to) && (
+                  {l.kind === "empty" && (l.fromAddress || l.toAddress) ? (
+                    // Empty miles are what gets questioned: both full addresses, not just the towns.
+                    <span className="grid gap-0.5 text-xs text-foreground/80">
+                      <span className="flex min-w-0 items-start gap-1.5">
+                        <MapPin className="mt-px size-3.5 shrink-0 text-warning" aria-hidden="true" />
+                        <span className="[overflow-wrap:anywhere]">
+                          <b className="font-semibold">From</b> {l.fromAddress ?? l.from ?? "—"}
+                        </span>
+                      </span>
+                      <span className="flex min-w-0 items-start gap-1.5">
+                        <ArrowRight className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span className="[overflow-wrap:anywhere]">
+                          <b className="font-semibold">To</b> {l.toAddress ?? l.to ?? "—"}
+                        </span>
+                      </span>
+                    </span>
+                  ) : (l.from || l.to) && (
                     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-foreground/80" title={[l.fromAddress, l.toAddress].filter(Boolean).join("  →  ")}>
                       <MapPin className={cn("size-3.5 shrink-0", l.kind === "loaded" ? "text-success" : "text-warning")} aria-hidden="true" />
                       <span className="truncate">{l.from ?? "—"}</span>
@@ -231,7 +232,7 @@ export function StatementView({ initial: s, days, canManage }: { initial: Driver
                   )}
                 </span>
               </li>
-            ))}
+            ])}
           </ol>
         )}
         <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/30 px-4 py-3 text-sm">

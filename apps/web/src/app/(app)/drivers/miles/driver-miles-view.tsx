@@ -9,8 +9,7 @@ import { addDays, dateFormatter, startOfLocalDay } from "@rio-gps/core/timezones
 import { ChevronRight, FileDown, FileSpreadsheet, Lock, Pencil, Route } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DateRangeButton } from "@/components/app/date-range-calendar";
-import { SegmentedFilter } from "@/components/app/filter-bar";
+import { MilesPeriodBar } from "@/components/app/miles-period";
 import { PageHeader } from "@/components/app/page-header";
 import { usePlan } from "@/components/app/plan/plan-ui";
 import { ProgressBar } from "@/components/app/progress-bar";
@@ -23,23 +22,12 @@ import { busyStart } from "@/lib/busy";
 import { cn } from "@/lib/cn";
 import type { DriverMilesReport, DriverMilesRow } from "@/lib/driver-miles";
 
-type Preset = "month" | "last_month" | "30d" | "custom";
-
-function presetDays(p: Exclude<Preset, "custom">, today: string): [string, string] {
-  if (p === "month") return [`${today.slice(0, 8)}01`, today];
-  if (p === "30d") return [addDays(today, -29), today];
-  const firstThis = `${today.slice(0, 8)}01`;
-  const lastPrev = addDays(firstThis, -1);
-  return [`${lastPrev.slice(0, 8)}01`, lastPrev];
-}
-
 export function DriverMilesView({ initial, initialDays }: { initial: DriverMilesReport; initialDays: [string, string] }) {
   const time = useTime();
   const tz = time.timeZone;
   const today = dateFormatter(tz).dayKey(Date.now());
   const { plan, requestUpgrade } = usePlan();
   const exportLocked = !!plan?.lockedFeatures.includes("csv_export");
-  const [preset, setPreset] = useState<Preset>(() => (["month", "last_month", "30d"] as const).find((p) => presetDays(p, today).join() === initialDays.join()) ?? "custom");
   const [[fromDay, toDay], setDays] = useState<[string, string]>(initialDays);
   const [report, setReport] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -109,30 +97,7 @@ export function DriverMilesView({ initial, initialDays }: { initial: DriverMiles
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedFilter<Preset>
-          label="Period"
-          value={preset}
-          onChange={(p) => {
-            setPreset(p);
-            if (p !== "custom") setDays(presetDays(p, today));
-          }}
-          options={[
-            { value: "month", label: "This month" },
-            { value: "last_month", label: "Last month" },
-            { value: "30d", label: "Last 30 days" },
-            { value: "custom", label: "Pick dates" }
-          ]}
-        />
-        {preset === "custom" && (
-          <DateRangeButton
-            fromDay={fromDay}
-            toDay={toDay}
-            today={today}
-            maxDays={366}
-            onChange={(f, to) => setDays([f, to])}
-          />
-        )}
-        <span className="text-sm text-muted-foreground">{periodText}</span>
+        <MilesPeriodBar days={[fromDay, toDay]} today={today} onChange={setDays} presets={["week", "last_week", "month", "last_month", "30d"]} text={periodText} />
       </div>
 
       {error && <Alert tone="warning">{error}</Alert>}
