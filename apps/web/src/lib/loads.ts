@@ -388,27 +388,40 @@ export function toLoadSummary(r: LoadRow, now = new Date(), vehicleName: string 
 
 const ENDED: LoadStatus[] = ["delivered", "cancelled", "declined"];
 
-export async function listLoads(organizationId: string, opts: { filter?: (typeof LOAD_LIST_FILTERS)[number]; q?: string; /** Finished loads must have ended from this time on (older rows: pickup time, else when made); active loads always count. */ endedSince?: Date; /** "include": also the archived loads; "only": just those (default: left out). */ archived?: "include" | "only"; limit?: number } = {}, now = new Date()): Promise<LoadSummaryDto[]> {
+export async function listLoads(organizationId: string, opts: { filter?: (typeof LOAD_LIST_FILTERS)[number]; q?: string; /** Finished loads must have ended from this time on (older rows: pickup time, else when made); active loads always count. */ endedSince?: Date; /** "include": also the archived loads; "only": just those (default: left out). */ archived?: "include" | "only"; limit?: number; /** Skip this many (pages in the app: newest first). */ offset?: number } = {}, now = new Date()): Promise<LoadSummaryDto[]> {
+  const rows = await getDb()
+    .select({ l: schema.loads, vehicleName: schema.vehicles.name })
+    .from(schema.loads)
+    .leftJoin(schema.vehicles, and(eq(schema.vehicles.id, schema.loads.vehicleId), eq(schema.vehicles.organizationId, schema.loads.organizationId)))
+    .where(loadListWhere(organizationId, opts))
+    .orderBy(desc(schema.loads.createdAt), desc(schema.loads.id))
+    .limit(opts.limit ?? 300)
+    .offset(Math.max(0, opts.offset ?? 0));
+  return summarizeLoads(organizationId, rows.map((r) => ({ row: r.l, vehicleName: r.vehicleName })), now);
+}
+
+/** How many loads a list asks for in all (the app pages through them as it scrolls). */
+export async function countLoads(organizationId: string, opts: Omit<Parameters<typeof listLoads>[1], "limit" | "offset"> = {}): Promise<number> {
+  const [c] = await getDb()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.loads)
+    .leftJoin(schema.vehicles, and(eq(schema.vehicles.id, schema.loads.vehicleId), eq(schema.vehicles.organizationId, schema.loads.organizationId)))
+    .where(loadListWhere(organizationId, opts ?? {}));
+  return Number(c?.n ?? 0);
+}
+
+function loadListWhere(organizationId: string, opts: { filter?: (typeof LOAD_LIST_FILTERS)[number]; q?: string; endedSince?: Date; archived?: "include" | "only" }) {
   const l = schema.loads;
   const q = opts.q?.trim().slice(0, 80);
   const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
-  const rows = await getDb()
-    .select({ l, vehicleName: schema.vehicles.name })
-    .from(l)
-    .leftJoin(schema.vehicles, and(eq(schema.vehicles.id, l.vehicleId), eq(schema.vehicles.organizationId, l.organizationId)))
-    .where(
-      and(
+  return and(
         eq(l.organizationId, organizationId),
         // Archived loads left the everyday lists; only the Loads page (its "Archived" chip) asks for them.
         opts.archived === "include" ? undefined : opts.archived === "only" ? isNotNull(l.archivedAt) : isNull(l.archivedAt),
         opts.filter === "ended" ? inArray(l.status, ENDED) : opts.filter === "all" ? undefined : notInArray(l.status, ENDED),
         opts.endedSince ? or(notInArray(l.status, ENDED), sql`coalesce(${l.endedAt}, ${l.pickupAppointmentAt}, ${l.createdAt}) >= ${opts.endedSince.toISOString()}::timestamptz`) : undefined,
         like ? or(ilike(l.reference, like), ilike(l.driverName, like), ilike(l.carrierName, like), ilike(l.customerName, like), sql`exists (select 1 from jsonb_array_elements(${l.intermediateStops}) x where x->>'address' ilike ${like} or x->>'name' ilike ${like})`, ilike(l.pickupAddress, like), ilike(l.deliveryAddress, like), ilike(l.driverPhone, like), ilike(schema.vehicles.name, like)) : undefined
-      )
-    )
-    .orderBy(desc(l.createdAt))
-    .limit(opts.limit ?? 300);
-  return summarizeLoads(organizationId, rows.map((r) => ({ row: r.l, vehicleName: r.vehicleName })), now);
+  );
 }
 
 /**

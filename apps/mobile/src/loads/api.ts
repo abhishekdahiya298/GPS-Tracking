@@ -139,6 +139,12 @@ export const loadsApi = {
       rememberLoads(r.loads);
       return r.loads;
     }),
+  /** One page of loads, newest first, and how many there are in all (servers since 2026-12-20; older ones send every load). */
+  page: (filter: "active" | "ended" | "all", limit: number, offset: number) =>
+    api.get<{ loads: LoadSummary[]; total?: number }>("loads", { filter, limit, offset }).then((r) => {
+      rememberLoads(r.loads);
+      return { loads: r.loads, total: r.total ?? offset + r.loads.length, paged: r.total !== undefined };
+    }),
   /** The archived loads (servers since 3.1; older servers ignore the flag, so only loads marked archived are kept). */
   archived: () => api.get<{ loads: LoadSummary[] }>("loads", { archived: 1 }).then((r) => r.loads.filter((l) => !!l.archivedAt)),
   get: (id: string) =>
@@ -181,6 +187,9 @@ export const loadsApi = {
   },
   /** The driver's newest loads (current, delivered, cancelled), for the load history on their page. Empty when the plan or role has no loads. */
   driverLoads: (driverId: string) => api.get<{ loads?: LoadSummary[] }>(`drivers/${driverId}/record`).then((r) => r.loads ?? []),
+  /** A driver's loads, newest first, with how many they have in all (servers since 2026-12-19 send the total). */
+  driverLoadPage: (driverId: string, limit = 30) =>
+    api.get<{ loads?: LoadSummary[]; loadsTotal?: number }>(`drivers/${driverId}/record`, { loads: String(limit) }).then((r) => ({ loads: r.loads ?? [], total: r.loadsTotal ?? r.loads?.length ?? 0 })),
   /**
    * One driver's miles statement for a period (servers since 2026-12-18), in the shape the miles screen
    * uses. Days are this phone's calendar days; the statement's legs carry the office's changes.

@@ -59,7 +59,8 @@ export function TruckPaperworkActions({ vehicle, companyName, refreshKey }: { ve
   }, [refreshKey, read]);
 
   const openDocuments = () => router.push("/driver/truck-documents");
-  const add = () => router.push({ pathname: "/driver/truck-service", params: { id: vehicle.id, name: vehicle.name } });
+  // Two separate places (owner, 2026-12-20): the company's documents (view only) and the driver's receipts and invoices.
+  const openReceipts = () => router.push({ pathname: "/driver/truck-invoices", params: { id: vehicle.id, name: vehicle.name } });
 
   // Known, and this truck has no paperwork to show: nothing here.
   if (known && !known.truck) return null;
@@ -68,11 +69,12 @@ export function TruckPaperworkActions({ vehicle, companyName, refreshKey }: { ve
   return (
     <View>
       <View style={styles.rule} />
-      <Pressable onPress={openDocuments} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={summary ? `Truck documents. ${summary.spoken}` : "Truck documents"} accessibilityHint="Opens the truck's documents and receipts">
+      <Pressable onPress={openDocuments} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={summary ? `Truck documents. ${summary.spoken}` : "Truck documents"} accessibilityHint="Registration, insurance and permits from your company. View only">
         <Ionicons name="document-text-outline" size={22} color={colors.primary} />
         <View style={styles.flex}>
           <Text style={styles.title}>Truck documents</Text>
-          {summary?.line ? <Text style={styles.small} numberOfLines={1}>{summary.line}</Text> : null}
+          {/* Only the company's documents here; receipts have their own line below. */}
+          {known?.truck ? <Text style={styles.small} numberOfLines={1}>{`${known.truck.documents.length} company document${known.truck.documents.length === 1 ? "" : "s"} · view only`}</Text> : null}
         </View>
         {summary?.pill ? <ToneChip label={summary.pill.label} tone={summary.pill.tone} /> : null}
         <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
@@ -80,11 +82,11 @@ export function TruckPaperworkActions({ vehicle, companyName, refreshKey }: { ve
       {known?.truck ? (
         <>
           <View style={styles.rule} />
-          <Pressable onPress={add} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Add a receipt or invoice for ${vehicle.name}`} accessibilityHint={`Repairs, tires, tolls and more. Goes to ${goesTo} only`}>
+          <Pressable onPress={openReceipts} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Receipts and invoices for ${vehicle.name}`} accessibilityHint={`See what you added and add more. Goes to ${goesTo} only`}>
             <Ionicons name="receipt-outline" size={22} color={colors.primary} />
             <View style={styles.flex}>
-              <Text style={styles.title}>Add receipt or invoice</Text>
-              <Text style={styles.small} numberOfLines={1}>{`Goes to ${goesTo} only`}</Text>
+              <Text style={styles.title}>Receipts & invoices</Text>
+              <Text style={styles.small} numberOfLines={1}>{known.records ? `${known.records.length} added · goes to ${goesTo} only` : `Goes to ${goesTo} only`}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
           </Pressable>

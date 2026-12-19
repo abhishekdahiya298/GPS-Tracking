@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAddFuel, driverDocActions, fuelTarget, timeParts, fuelLoad, paperworkOpen, stopEnds, stageChangedText, stageChoices, stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, stillSharingDelaySeconds, type DriverLoad } from "./model";
+import { canAddFuel, driverDocActions, fuelTarget, timeParts, fuelLoad, paperworkOpen, stopEnds, stageChangedText, stageChoices, stopDeadlineAt, stopExpectsText, driveMarkers, loadTruckName, milesLeft, arrivalLine, minutesPastAppointment, myPosition, passwordMeter, regionFor, shortCompany, todayLoads, uniqueLoads, cityOf, deliveredWords, doneByDay, etaWords, fromLine, loadPill, progressText, routeTitle, stopClock, stopOfText, upNextLine, canFinish, driverStop, ago, currentLoad, inviteToken, paceSettings, trackingPace, mergeQueue, permissionFrom, toPoints, failReason, refreshesToday, vehicleLine, sharingStartAction, stillSharingDelaySeconds, filterDone, type DriverLoad } from "./model";
 
 const loc = (t: number, lat = 43.7, speed: number | null = 20) => ({ timestamp: t, coords: { latitude: lat, longitude: -79.7, speed, heading: 90, altitude: 120, accuracy: 8 } });
 
@@ -547,5 +547,18 @@ describe("timeline times on Today", () => {
     expect(timeParts("10:30 AM CST")).toEqual({ day: null, clock: "10:30 AM", zone: "CST" });
     expect(timeParts("Open 8 AM – 4 PM EST")).toEqual({ day: null, clock: "Open 8 AM – 4 PM EST", zone: null });
     expect(timeParts(null)).toBeNull();
+  });
+});
+
+describe("filterDone (Done tab, 2026-12-20)", () => {
+  const NOW = Date.parse("2026-12-20T12:00:00Z");
+  const l = (id: string, daysAgo: number, ref = id) => ({ id, reference: ref, status: "delivered", deliveredAt: new Date(NOW - daysAgo * 86_400_000).toISOString(), pickup: { name: "Toronto Plant", address: "1 Yonge St, Toronto, ON" }, delivery: { name: "Erie Market", address: "Erie, PA" } }) as unknown as DriverLoad;
+  it("keeps delivered loads in the window, once each, and searches number and places", () => {
+    const all = [l("a", 2), l("b", 12), l("c", 60), l("a", 2), { ...l("d", 1), status: "in_transit" } as DriverLoad];
+    expect(filterDone(all, "week", "", NOW).map((x) => x.id)).toEqual(["a"]);
+    expect(filterDone(all, "month", "", NOW).map((x) => x.id)).toEqual(["a", "b"]);
+    expect(filterDone(all, "all", "", NOW).map((x) => x.id)).toEqual(["a", "b", "c"]);
+    expect(filterDone(all, "all", "erie", NOW)).toHaveLength(3);
+    expect(filterDone([l("x", 1, "PO-77")], "all", "po-77", NOW)).toHaveLength(1);
   });
 });

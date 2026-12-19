@@ -69,7 +69,7 @@ export const InfoChip = memo(function InfoChip({ label, meaning, icon, picture, 
  * A filter chip with a count. Plain chips are white; a chip with a status wears its colour
  * (12% fill, 40% line). Selected: navy fill, white label. Every chip starts with its icon.
  */
-export const FilterChip = memo(function FilterChip({ label, count, meaning, icon, tone, selected, onPress, raised }: { label: string; count?: number; meaning?: Meaning; icon?: ChipIcon | null; tone?: ChipTone; selected: boolean; onPress: () => void; /** A soft shadow, for chips floating over the map. */ raised?: boolean }) {
+export const FilterChip = memo(function FilterChip({ label, count, meaning, icon, tone, selected, onPress, raised, compact }: { label: string; count?: number; meaning?: Meaning; icon?: ChipIcon | null; tone?: ChipTone; selected: boolean; onPress: () => void; /** A soft shadow, for chips floating over the map. */ raised?: boolean; /** Smaller (32 high), for the list headers (owner, 2026-12-20). */ compact?: boolean }) {
   const glyph = iconOf(meaning, icon);
   const t = tone ?? (meaning ? MEANINGS[meaning].tone : "quiet");
   const status = t !== "quiet" && !selected ? ink(TONES[t].color) : null;
@@ -82,14 +82,14 @@ export const FilterChip = memo(function FilterChip({ label, count, meaning, icon
         if (!selected) haptic.tap();
         onPress();
       }}
-      style={styles.filterHit}
+      style={[styles.filterHit, compact && styles.filterHitSm]}
       accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
     >
       {({ pressed }) => (
-        <View style={[styles.filter, raised && styles.raised, { backgroundColor: raised && status ? colors.background : fill, borderColor: line }, pressed && styles.pressed]}>
-          {glyph ? <ChipGlyph icon={glyph} size={16} color={fg} /> : null}
+        <View style={[styles.filter, compact && styles.filterSm, raised && styles.raised, { backgroundColor: raised && status ? colors.background : fill, borderColor: line }, pressed && styles.pressed]}>
+          {glyph ? <ChipGlyph icon={glyph} size={compact ? 14 : 16} color={fg} /> : null}
           <Text style={[styles.filterText, { color: fg, fontWeight: status ? "700" : "600" }]} numberOfLines={1}>{label}</Text>
           {count !== undefined ? (
             <View style={[styles.bubble, { backgroundColor: selected ? "rgba(255,255,255,0.22)" : status ? colors.background : colors.canvas }]}>
@@ -192,6 +192,8 @@ const styles = themed(() => ({
   infoText: { fontSize: 12, lineHeight: 16, fontWeight: "600", color: colors.foreground, flexShrink: 1 },
   filterHit: { height: 44, justifyContent: "center", flexShrink: 0 },
   filter: { flexDirection: "row", alignItems: "center", gap: space.sm, height: 38, paddingLeft: space.md, paddingRight: space.sm, borderRadius: radius.lg, borderWidth: 1 },
+  filterHitSm: { height: 40 },
+  filterSm: { height: 32, gap: 6, paddingLeft: 10, paddingRight: 6, borderRadius: 16 },
   filterText: { fontSize: 13, lineHeight: 18 },
   filterRow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg },
   pressed: { opacity: 0.75 },

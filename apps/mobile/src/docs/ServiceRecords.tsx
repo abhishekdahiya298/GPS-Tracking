@@ -17,7 +17,7 @@ import { fileMenuOptions, trashConfirm } from "./model";
 import { serviceApi, type ServiceSide } from "./serviceApi";
 import { costLabel, serviceSub, totalsLabel, type ServiceList, type ServiceRecord } from "./serviceModel";
 
-export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, refreshKey }: { side: ServiceSide; vehicleId: string; /** Show "Add a repair or service". */ canAdd: boolean; /** The company's team: remove any record. */ canRemoveAny: boolean; onAdd: () => void; /** Changes when the list should be read again (coming back from the add screen). */ refreshKey?: number }) {
+export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, refreshKey, bare = false, onCount }: { side: ServiceSide; vehicleId: string; /** Show "Add a repair or service". */ canAdd: boolean; /** The company's team: remove any record. */ canRemoveAny: boolean; onAdd: () => void; /** Changes when the list should be read again (coming back from the add screen). */ refreshKey?: number; /** Inside a tab that already names the list: no heading or intro line. */ bare?: boolean; /** Told how many records there are once they load. */ onCount?: (n: number) => void }) {
   const [data, setData] = useState<ServiceList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -35,6 +35,9 @@ export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, r
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
+  useEffect(() => {
+    if (data) onCount?.(data.records.length);
+  }, [data, onCount]);
 
   async function open(r: ServiceRecord) {
     setBusy(r.id);
@@ -74,8 +77,12 @@ export function ServiceRecords({ side, vehicleId, canAdd, canRemoveAny, onAdd, r
   const both = data ? Object.keys(data.totals).length > 1 : false;
   return (
     <View style={styles.wrap}>
-      <SectionLabel text={VEHICLE_RECEIPTS_TITLE} />
-      <Text style={type.caption}>{side === "driver" ? "Added by you or your company. Your company sees everything you add here." : "Added by your team or by the truck's driver from the road. Both see them."}</Text>
+      {bare ? null : (
+        <>
+          <SectionLabel text={VEHICLE_RECEIPTS_TITLE} />
+          <Text style={type.caption}>{side === "driver" ? "Added by you or your company. Your company sees everything you add here." : "Added by your team or by the truck's driver from the road. Both see them."}</Text>
+        </>
+      )}
       {error ? <Text style={type.small}>{error}</Text> : null}
       {!data && !error ? <ActivityIndicator color={colors.primary} /> : null}
       {data && data.records.length === 0 ? <Text style={type.small}>{side === "driver" ? "Nothing here yet. Add a receipt, invoice or repair for this truck and your company sees it." : "Nothing here yet. Add repairs and services with what they cost; drivers can add them from the road too."}</Text> : null}

@@ -15,6 +15,8 @@ import { POST as changePOST } from "@/app/api/drivers/[id]/miles/changes/route";
 import { POST as closePOST } from "@/app/api/drivers/[id]/miles/periods/route";
 import { POST as reopenPOST } from "@/app/api/drivers/[id]/miles/periods/[pid]/reopen/route";
 import { DELETE as driverDELETE } from "@/app/api/drivers/[id]/route";
+import { GET as recordGET } from "@/app/api/drivers/[id]/record/route";
+import { GET as loadsGET } from "@/app/api/loads/route";
 
 /** Driver miles: the owner's report (Reports → Driver miles) and the driver's own miles in the app. */
 const BASE = "http://localhost:3000";
@@ -296,5 +298,38 @@ describe("road miles and places on the statement (owner 2026-12-18)", () => {
       vi.unstubAllGlobals();
       delete process.env.RIO_GEOAPIFY_KEY;
     }
+  });
+});
+
+describe("a driver's whole load history for the phone (owner 2026-12-19)", () => {
+  it("?loads=N returns up to N loads and the total; default 30; other company 404", async () => {
+    const all = (await (await recordGET(get(`/api/drivers/${driverA}/record`, { cookie: cookieA }), p1(driverA))).json()) as { loads: { reference: string }[]; loadsTotal: number };
+    expect(all.loadsTotal).toBeGreaterThan(2);
+    expect(all.loads.length).toBe(Math.min(all.loadsTotal, 30));
+    const two = (await (await recordGET(get(`/api/drivers/${driverA}/record?loads=2`, { cookie: cookieA }), p1(driverA))).json()) as { loads: unknown[]; loadsTotal: number };
+    expect(two.loads).toHaveLength(2);
+    expect(two.loadsTotal).toBe(all.loadsTotal);
+    const bad = (await (await recordGET(get(`/api/drivers/${driverA}/record?loads=abc`, { cookie: cookieA }), p1(driverA))).json()) as { loads: unknown[] };
+    expect(bad.loads.length).toBe(all.loads.length);
+    expect((await recordGET(get(`/api/drivers/${driverA}/record?loads=500`, { cookie: cookieB }), p1(driverA))).status).toBe(404);
+  });
+});
+
+describe("loads list in pages for the app (2026-12-20)", () => {
+  it("?limit and ?offset page newest first with the total; another company sees only its own", async () => {
+    type Page = { loads: { id: string }[]; total: number; offset: number };
+    const p1 = (await (await loadsGET(get(`/api/loads?filter=all&limit=2`, { cookie: cookieA }))).json()) as Page;
+    expect(p1.loads).toHaveLength(2);
+    expect(p1.total).toBeGreaterThan(2);
+    const p2 = (await (await loadsGET(get(`/api/loads?filter=all&limit=2&offset=2`, { cookie: cookieA }))).json()) as Page;
+    expect(p2.offset).toBe(2);
+    expect(p2.loads.map((l) => l.id).some((id) => p1.loads.some((x) => x.id === id))).toBe(false);
+    const whole = (await (await loadsGET(get(`/api/loads?filter=all`, { cookie: cookieA }))).json()) as { loads: unknown[]; total?: number };
+    expect(whole.total).toBeUndefined();
+    expect(whole.loads.length).toBe(p1.total);
+    const other = (await (await loadsGET(get(`/api/loads?filter=all&limit=50`, { cookie: cookieB }))).json()) as Page;
+    expect(other.total).toBe(other.loads.length);
+    expect(other.loads.some((l) => p1.loads.some((x) => x.id === l.id))).toBe(false);
+    expect((await loadsGET(get(`/api/loads?filter=all&limit=2`, { cookie: cookieFree }))).status).toBe(403);
   });
 });

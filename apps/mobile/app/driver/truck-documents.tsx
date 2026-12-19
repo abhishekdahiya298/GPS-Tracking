@@ -1,32 +1,26 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useFocusEffect, useRouter } from "expo-router";
-import { VEHICLE_COMPANY_DOCS_TITLE } from "@rio-gps/core/vehicle-service";
+import { Stack, useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { Card, SectionLabel } from "@/components/kit";
-import { Button } from "@/components/ui";
+import { Card } from "@/components/kit";
 import { API_BASE_URL } from "@/config";
 import { attentionPill, expiryPill, sortByUrgency, sortTruckPaperwork, VEHICLE_DOC_LABEL, vehicleDocIcon, type TruckPaperwork } from "@/docs/model";
-import { ServiceRecords } from "@/docs/ServiceRecords";
 import { driverApi } from "@/driver/api";
 import { driverStyles as ds } from "@/driver/parts";
 import { ToneChip } from "@/loads/parts";
 import { colors, space, themed, type } from "@/theme";
 
 /**
- * Driver app: the paperwork of the truck the driver drives. Add a receipt or invoice first (what a
- * driver does most), then the company's documents, one clear row each (what it is, whether it is
- * valid, tap to open), then the receipts, invoices and repairs on file.
+ * Driver app: the company's documents for the truck the driver drives (registration, insurance,
+ * permits…). View only. The driver's own receipts and invoices have their own screen,
+ * truck-invoices (owner, 2026-12-20: separate, never mixed).
  */
 export default function TruckDocumentsScreen() {
   const [assignments, setAssignments] = useState<TruckPaperwork[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const router = useRouter();
-  // Read the service records again each time the screen comes back (after adding one).
-  const [seen, setSeen] = useState(0);
 
   const refresh = useCallback(async (isCurrent: () => boolean = () => true) => {
     setLoading(true);
@@ -46,7 +40,6 @@ export default function TruckDocumentsScreen() {
 
   useFocusEffect(useCallback(() => {
     let current = true;
-    setSeen((n) => n + 1);
     void refresh(() => current);
     return () => { current = false; };
   }, [refresh]));
@@ -64,11 +57,10 @@ export default function TruckDocumentsScreen() {
       setOpening(null);
     }
   }
-  const add = (vehicle: TruckPaperwork) => router.push({ pathname: "/driver/truck-service", params: { id: vehicle.id, name: vehicle.name } });
 
   return (
     <ScrollView style={ds.screen} contentContainerStyle={[ds.body, styles.body]}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => (setSeen((n) => n + 1), void refresh())} tintColor={colors.primary} colors={[colors.primary]} />}>
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void refresh()} tintColor={colors.primary} colors={[colors.primary]} />}>
       <Stack.Screen options={{ title: "Truck documents" }} />
       {error ? <Text accessibilityRole="alert" style={ds.sub}>{error}</Text> : null}
       {!loading && assignments?.length === 0 ? <Text style={ds.sub}>You don’t have a truck assignment with vehicle paperwork yet.</Text> : null}
@@ -81,47 +73,50 @@ export default function TruckDocumentsScreen() {
               <Text style={styles.name} accessibilityRole="header">{vehicle.name}</Text>
               <Text style={ds.sub}>{vehicle.company}</Text>
             </View>
-            <Button title="Add receipt or invoice" icon="receipt-outline" onPress={() => add(vehicle)} />
-
-            <View style={styles.heading}>
-              <SectionLabel text={docs.length ? `${VEHICLE_COMPANY_DOCS_TITLE} · ${docs.length}` : VEHICLE_COMPANY_DOCS_TITLE} />
-              {due ? <ToneChip label={due.label} tone={due.tone} /> : null}
-            </View>
-            {docs.length === 0 ? (
-              <Text style={ds.sub}>Your company has not added documents for this truck yet.</Text>
-            ) : (
-              <Card style={styles.card}>
-                {docs.map((doc, i) => {
-                  const pill = expiryPill(doc.expiresOn);
-                  const kind = VEHICLE_DOC_LABEL[doc.category] ?? doc.category;
-                  return (
-                    <Pressable key={doc.id} disabled={!!opening} onPress={() => void open(vehicle.id, doc.id)}
-                      style={({ pressed }) => [styles.row, i > 0 && styles.line, pressed && styles.pressed]}
-                      accessibilityRole="button" accessibilityLabel={`${doc.title}, ${kind}, ${pill.label}`} accessibilityHint="Opens the document">
-                      <View style={styles.well}>
-                        <Ionicons name={vehicleDocIcon(doc.category)} size={20} color={colors.primary} />
-                      </View>
-                      <View style={styles.flex}>
-                        <Text style={type.rowTitle} numberOfLines={2}>{doc.title}</Text>
-                        <View style={styles.meta}>
-                          {kind.toLowerCase() === doc.title.trim().toLowerCase() ? null : <Text style={type.small}>{kind}</Text>}
-                          <ToneChip label={pill.label} tone={pill.tone} />
-                        </View>
-                      </View>
-                      {opening === doc.id ? <ActivityIndicator color={colors.primary} /> : (
-                        <View style={styles.view}>
-                          <Text style={styles.viewText}>View</Text>
-                          <Ionicons name="chevron-forward" size={16} color={colors.primary} />
-                        </View>
-                      )}
-                    </Pressable>
-                  );
-                })}
-              </Card>
+            {(
+              <>
+                <View style={styles.heading}>
+                  <View style={styles.viewOnly}>
+                    <Ionicons name="eye-outline" size={14} color={colors.mutedForeground} />
+                    <Text style={type.caption}>Added by your company · view only</Text>
+                  </View>
+                  {due ? <ToneChip label={due.label} tone={due.tone} /> : null}
+                </View>
+                {docs.length === 0 ? (
+                  <Text style={ds.sub}>Your company has not added documents for this truck yet.</Text>
+                ) : (
+                  <Card style={styles.card}>
+                    {docs.map((doc, i) => {
+                      const pill = expiryPill(doc.expiresOn);
+                      const kind = VEHICLE_DOC_LABEL[doc.category] ?? doc.category;
+                      return (
+                        <Pressable key={doc.id} disabled={!!opening} onPress={() => void open(vehicle.id, doc.id)}
+                          style={({ pressed }) => [styles.row, i > 0 && styles.line, pressed && styles.pressed]}
+                          accessibilityRole="button" accessibilityLabel={`${doc.title}, ${kind}, ${pill.label}`} accessibilityHint="Opens the document">
+                          <View style={styles.well}>
+                            <Ionicons name={vehicleDocIcon(doc.category)} size={20} color={colors.primary} />
+                          </View>
+                          <View style={styles.flex}>
+                            <Text style={type.rowTitle} numberOfLines={2}>{doc.title}</Text>
+                            <View style={styles.meta}>
+                              {kind.toLowerCase() === doc.title.trim().toLowerCase() ? null : <Text style={type.small}>{kind}</Text>}
+                              <ToneChip label={pill.label} tone={pill.tone} />
+                            </View>
+                          </View>
+                          {opening === doc.id ? <ActivityIndicator color={colors.primary} /> : (
+                            <View style={styles.view}>
+                              <Text style={styles.viewText}>View</Text>
+                              <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+                            </View>
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                  </Card>
+                )}
+                <Text style={type.caption}>To change one of these, ask your company. They update registration, insurance and permits.</Text>
+              </>
             )}
-            <Text style={type.caption}>Registration, insurance and permits are added by your company. Tap one to open it.</Text>
-
-            <ServiceRecords side="driver" vehicleId={vehicle.id} canAdd canRemoveAny={false} refreshKey={seen} onAdd={() => add(vehicle)} />
           </View>
         );
       })}
@@ -142,5 +137,6 @@ const styles = themed(() => ({
   flex: { flex: 1, minWidth: 0, gap: 4 },
   meta: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.sm },
   view: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44 },
-  viewText: { fontSize: 14, fontWeight: "700", color: colors.primary }
+  viewText: { fontSize: 14, fontWeight: "700", color: colors.primary },
+  viewOnly: { flexDirection: "row", alignItems: "center", gap: 4 }
 }));

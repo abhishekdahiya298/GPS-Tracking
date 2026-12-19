@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverLoadHistory, carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine, loadTag, driverWorkLine } from "./carrierModel";
+import { driverLoadHistory, carrierLoadPill, changeDriverLine, changeDriverPlan, currentLoad, isLoadDriver, driverChips, pendingRequest, filterCarrierLoads, filterDrivers, inWhen, licencePill, loadChips, loadLine, sortCarrierLoads, whenStart, whereLine, loadTag, driverWorkLine, loadRowSide, loadsByMonth } from "./carrierModel";
 import type { DriverItem, LoadSummary } from "./model";
 
 const NOW = Date.parse("2026-12-10T17:00:00Z"); // Thu Dec 10, 12:00 PM in Toronto
@@ -293,5 +293,34 @@ describe("driverWorkLine (Drivers list, 2026-12-17)", () => {
     expect(driverWorkLine(driver({ load: load({ status: "in_transit" }) }), NOW)).toEqual({ text: expect.stringMatching(/^On L-2062 · .+ → .+/), tone: "brand" });
     expect(driverWorkLine(driver({ link: { state: "pending", at: iso(2 * 3_600_000) } }), NOW).text).toMatch(/^Invite sent/);
     expect(driverWorkLine(driver(), NOW)).toEqual({ text: "Free for a load", tone: "quiet" });
+  });
+});
+
+describe("loadRowSide (compact list, 2026-12-19)", () => {
+  it("says the one thing that matters now", () => {
+    const eta = { target: "delivery" as const, at: "2026-12-10T21:05:00Z", distanceM: 1000, lateByMinutes: -10, late: false };
+    expect(loadRowSide(load({ eta }), NOW)).toEqual({ text: expect.stringMatching(/^ETA 4:05 PM/), tone: "quiet" });
+    expect(loadRowSide(load({ eta: { ...eta, late: true, lateByMinutes: 20 } }), NOW).tone).toBe("bad");
+    expect(loadRowSide(load({ stale: true, trackingMode: "phone" }), NOW)).toEqual({ text: "Location off", tone: "bad" });
+    expect(loadRowSide(load({ stale: true, trackingMode: "vehicle" }), NOW)).toEqual({ text: "No signal", tone: "bad" });
+    expect(loadRowSide(load({ status: "delivered", endedAt: "2026-12-10T15:30:00Z", delivered: { late: true, lateByMinutes: 90 } }), NOW)).toEqual({ text: "Delivered Dec 10", tone: "bad" });
+    expect(loadRowSide(load({ status: "cancelled" }), NOW).text).toBe("Cancelled");
+    expect(loadRowSide(load({ status: "invited" }), NOW).text).toBe("Not started");
+    // Another day: only the date, no weekday or time (the row is narrow).
+    expect(loadRowSide(load({ status: "invited", pickup: { ...stop("x"), appointmentAt: "2026-12-12T10:58:00Z" } }), NOW).text).toMatch(/^Pickup (Dec 12|Tomorrow|Sat)$/);
+  });
+});
+
+describe("loadsByMonth (a driver's whole history)", () => {
+  it("groups newest first by the pickup month and searches number and towns", () => {
+    const a = load({ id: "a", reference: "PO-1", pickup: { ...stop("Brampton, ON"), appointmentAt: "2026-12-03T14:00:00Z" } });
+    const b = load({ id: "b", reference: "PO-2", pickup: { ...stop("Ottawa, ON"), appointmentAt: "2026-11-20T14:00:00Z" } });
+    const c = load({ id: "c", reference: "PO-3", pickup: { ...stop("Erie, PA"), appointmentAt: "2026-12-10T14:00:00Z" } });
+    const months = loadsByMonth([a, b, c]);
+    expect(months.map((m) => m.title)).toEqual(["December 2026", "November 2026"]);
+    expect(months[0]!.data.map((l) => l.id)).toEqual(["c", "a"]);
+    expect(loadsByMonth([a, b, c], "ottawa").map((m) => m.data.map((l) => l.id))).toEqual([["b"]]);
+    expect(loadsByMonth([a, b, c], "po-3")[0]!.data[0]!.id).toBe("c");
+    expect(loadsByMonth([], "x")).toEqual([]);
   });
 });

@@ -195,6 +195,9 @@ export const driver = {
   setPassword: (password: string, email?: string | null) => driverApi.post<{ hasPassword: true; email: string | null }>("driver-app/password", { password, email: email || undefined }),
   me: () => driverApi.get<DriverMe>("driver-app/me"),
   loads: () => driverApi.get<{ loads: DriverLoad[] }>("driver-app/loads").then((r) => r.loads),
+  /** Every delivered load, newest first, a page at a time (servers since 2026-12-20; older ones send the last 7 days once). */
+  doneLoads: (limit: number, offset: number) =>
+    driverApi.get<{ loads: DriverLoad[]; more?: boolean }>(`driver-app/loads?done=1&limit=${limit}&offset=${offset}`).then((r) => ({ loads: r.loads.filter((l) => l.status === "delivered"), more: r.more === true })),
   report: (body: { points: ReportPoint[]; battery?: { pct: number; charging?: boolean }; permission?: Permission; locationEnabled?: boolean }) =>
     driverApi.post<{ stored: number }>("driver-app/report", { ...body, appVersion: device().appVersion, platform: device().platform }),
   requests: () => driverApi.get<{ requests: DriverRequest[]; companies: DriverCompany[]; loads?: LoadRequest[] }>("driver-app/requests"),

@@ -11,8 +11,8 @@ export const PAPERWORK_OPEN_DAYS = 1;
  * each with its required paperwork count ("Docs 1/2"). GET /driver-app/loads and every load action
  * answer with this same list, so the app can replace its list with the answer.
  */
-export async function driverLoadList(auth: DriverAuth): Promise<(DriverLoadDto & { docs?: { done: number; total: number } })[]> {
-  const loads = await driverLoads(auth, { doneDays: DRIVER_DONE_DAYS });
+export async function driverLoadList(auth: DriverAuth, donePage?: { limit: number; offset: number }): Promise<(DriverLoadDto & { docs?: { done: number; total: number } })[]> {
+  const loads = await driverLoads(auth, donePage ? { donePage } : { doneDays: DRIVER_DONE_DAYS });
   const docs = await driverDocCounts(loads);
   return loads.map((l) => ({ ...l, docs: docs.get(l.id) }));
 }

@@ -1,11 +1,14 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { Banner, Chip, EmptyState, ListSkeleton, ScreenHeader, SearchBox, Segmented } from "@/components/kit";
+import { FlatList, Platform, RefreshControl, Text, View } from "react-native";
+import { Banner, EmptyState, ListSkeleton } from "@/components/kit";
+import { BandTabs, BrandBand, FilterSheet, SearchFilterRow, UnderlineTabs } from "@/components/listHeader";
+import { vehicleMeaning } from "@/components/chipMeaning";
+import { AlertsBell } from "@/loads/AlertsBell";
 import { FadeInUp, LoadingBar } from "@/components/motion";
 import { Button } from "@/components/ui";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
-import { FILTERS, STATE_META, countByFilter, isTracker, selectDevices, untrackedVehicles, type FleetDevice, type FleetFilter, type UntrackedVehicle, type VehicleLite } from "@/fleet/model";
+import { FILTERS, countByFilter, isTracker, selectDevices, untrackedVehicles, type FleetDevice, type FleetFilter, type UntrackedVehicle, type VehicleLite } from "@/fleet/model";
 import { api } from "@/api";
 import { usePolled } from "@/loads/useLoads";
 import { VehiclePicture } from "@/components/kit";
@@ -14,9 +17,15 @@ import { ROW_HEIGHT, VehicleRow } from "@/fleet/VehicleRow";
 import { Locked } from "@/loads/Locked";
 import { useRole } from "@/loads/RoleProvider";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, isDark, radius, space, themed, type } from "@/theme";
+import { colors, radius, space, themed, type } from "@/theme";
 
 type Kind = "all" | "truck" | "trailer" | "asset";
+const KIND_OPTIONS: { value: Kind; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "truck", label: "Vehicles" },
+  { value: "trailer", label: "Trailers" },
+  { value: "asset", label: "Assets" }
+];
 /** Anything with an engine (truck, semi, van, pickup, car, bus) is a vehicle; trailers on their own; equipment and other are assets. */
 const kindOf = (type: string | null | undefined): Exclude<Kind, "all"> => (type === "trailer" ? "trailer" : type === "equipment" || type === "excavator" || type === "tractor" || type === "other" || !type ? "asset" : "truck");
 
@@ -44,6 +53,7 @@ export default function VehiclesScreen() {
 
   // Trucks / trailers / other assets, from each vehicle's type on the website.
   const [kind, setKind] = useState<Kind>("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // Vehicles = GPS trackers (the website's rule): a driver's phone is on the Drivers list, not here.
   // A tracker not fitted to any vehicle is not a vehicle (the website hides it too, owner 2026-12-17).
   const ofKind = useMemo(() => devices.filter((d) => isTracker(d) && !!d.vehicle && (kind === "all" || kindOf(d.vehicle?.type) === kind)), [devices, kind]);
@@ -75,31 +85,41 @@ export default function VehiclesScreen() {
   );
 
   const header = (
-    <ScreenHeader org={orgName} title="Vehicles" badge={loading ? undefined : String(trackers + everyUntracked)}>
-      <ViewTiles view={view} onChange={setView} camerasLocked={camerasLocked} live={trackers} />
+    <>
+      {/* Compact header (owner, 2026-12-19): the list gets the screen. Kind of vehicle is under Filters. */}
+      <BrandBand org={orgName} right={<AlertsBell onBand />}>
+        <BandTabs
+          label="Trackers or cameras"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "gps", label: "Vehicles", count: loading ? undefined : trackers + everyUntracked },
+            { value: "cameras", label: "Cameras" }
+          ]}
+        />
+      </BrandBand>
       {view === "cameras" ? null : (
-        <>
-          <SearchBox value={search} onChangeText={setSearch} placeholder="Search name or plate" label="Search vehicles" />
-          <Segmented
-            label="Kind of vehicle"
-            value={kind}
-            onChange={setKind}
+        <View style={styles.underBand}>
+          <SearchFilterRow value={search} onChangeText={setSearch} placeholder="Search name or plate" label="Search vehicles" onFilters={() => setFiltersOpen(true)} active={kind === "all" ? 0 : 1} />
+          <UnderlineTabs
+            label="Show vehicles"
+            max={4}
+            value={filter}
+            onChange={setFilter}
             options={[
-              { value: "all", label: "All" },
-              { value: "truck", label: "Vehicles" },
-              { value: "trailer", label: "Trailers" },
-              { value: "asset", label: "Assets" }
+              ...FILTERS.map((f) => ({ key: f.key as FleetFilter | "untracked", label: f.label, count: loading ? undefined : f.key === "all" ? counts.all + untrackedOfKind : counts[f.key], meaning: f.key === "all" ? undefined : vehicleMeaning(f.key) })),
+              ...(untracked.length > 0 || filter === "untracked" ? [{ key: "untracked" as const, label: "No tracker", count: untracked.length }] : [])
             ]}
           />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
-            {FILTERS.map((f) => (
-              <Chip key={f.key} label={f.label} count={loading ? undefined : f.key === "all" ? counts.all + untrackedOfKind : counts[f.key]} selected={f.key === filter} dot={f.key === "all" ? undefined : STATE_META[f.key].color} glyph={f.key} onPress={() => setFilter(f.key)} />
-            ))}
-            {untracked.length > 0 || filter === "untracked" ? <Chip label="No tracker" count={untracked.length} selected={filter === "untracked"} onPress={() => setFilter("untracked")} /> : null}
-          </ScrollView>
-        </>
+        </View>
       )}
-    </ScreenHeader>
+      <FilterSheet
+        visible={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        onReset={kind === "all" ? undefined : () => setKind("all")}
+        sections={[{ title: "Kind of vehicle", options: KIND_OPTIONS, value: kind, onPick: (v) => setKind(v as Kind) }]}
+      />
+    </>
   );
 
   if (view === "cameras") {
@@ -217,6 +237,7 @@ const nt = themed(() => ({
 }));
 
 const styles = themed(() => ({
+  underBand: { backgroundColor: colors.background },
   wrap: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
   loading: { paddingTop: space.xs },
@@ -227,56 +248,3 @@ const styles = themed(() => ({
   chips: { paddingHorizontal: space.lg, gap: 6 }
 }));
 
-/** GPS trackers | Cameras (U6): two big tiles. Cameras wears a lock and "Upgrade to unlock" when the plan doesn't include it. */
-function ViewTiles({ view, onChange, camerasLocked, live }: { view: "gps" | "cameras"; onChange: (v: "gps" | "cameras") => void; camerasLocked: boolean; live: number }) {
-  const tile = (key: "gps" | "cameras", icon: keyof typeof Ionicons.glyphMap, title: string, sub: string) => {
-    const on = view === key;
-    const locked = key === "cameras" && camerasLocked;
-    return (
-      <Pressable
-        key={key}
-        onPress={() => onChange(key)}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: on }}
-        accessibilityLabel={`${title}. ${sub}`}
-        style={[tiles.tile, on ? tiles.on : locked ? tiles.locked : tiles.off]}
-      >
-        <View style={[tiles.icon, { backgroundColor: on ? "rgba(255,255,255,0.18)" : locked ? "#fef3c7" : colors.muted }]}>
-          <Ionicons name={icon} size={18} color={on ? "#ffffff" : locked ? "#92400e" : colors.primary} />
-          {locked ? (
-            <View style={tiles.lock}>
-              <Ionicons name="lock-closed" size={9} color="#ffffff" />
-            </View>
-          ) : null}
-        </View>
-        <View style={tiles.flex}>
-          <Text style={[tiles.title, { color: on ? "#ffffff" : locked ? "#78350f" : colors.foreground }]} numberOfLines={1}>
-            {title}
-          </Text>
-          <Text style={[tiles.sub, { color: on ? "rgba(255,255,255,0.85)" : locked ? "#b45309" : colors.mutedForeground }]} numberOfLines={1}>
-            {sub}
-          </Text>
-        </View>
-      </Pressable>
-    );
-  };
-  return (
-    <View style={tiles.row} accessibilityRole="tablist">
-      {tile("gps", "radio-outline", "GPS trackers", `${live} vehicle${live === 1 ? "" : "s"}`)}
-      {tile("cameras", "videocam-outline", "Cameras", camerasLocked ? "Upgrade to unlock" : "Dash cams")}
-    </View>
-  );
-}
-
-const tiles = themed(() => ({
-  row: { flexDirection: "row", gap: 8 },
-  flex: { flex: 1, minWidth: 0 },
-  tile: { flex: 1, height: 56, borderRadius: 16, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, borderWidth: 1.5 },
-  on: { backgroundColor: colors.primary, borderColor: colors.primary },
-  off: { backgroundColor: colors.background, borderColor: colors.border },
-  locked: { backgroundColor: isDark ? colors.background : "#fffbeb", borderColor: "#f3d38a" },
-  icon: { width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  lock: { position: "absolute", right: -4, bottom: -4, width: 18, height: 18, borderRadius: 9, backgroundColor: "#92400e", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: isDark ? colors.background : "#fffbeb" },
-  title: { fontSize: 14.5, fontWeight: "800" },
-  sub: { fontSize: 11.5, fontWeight: "700" }
-}));

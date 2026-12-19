@@ -1,5 +1,17 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## App: compact lists like the owner's reference, all of a driver's loads, simpler truck paperwork · 2026-12-20 (PR feat/app-compact; app build + small web change, no migration)
+
+- Owner (19 Dec): headers took half the phone; loads looked messy; driver history cut at 20; truck documents mixed documents and invoices. He sent a reference picture.
+- Driver + Load and Vehicles: navy band (logo, company, bell) with the screen's tabs and counts (Drivers | Loads, Vehicles | Cameras) and "+ New load"; one row of search + Filters (When and Sort for loads, Kind for vehicles); underlined filter words with counts (the rest under More). `src/components/listHeader.tsx`.
+- Loads are two-line rows (`src/loads/LoadListRow.tsx`): route + status chip, then load # · driver and one fact (`loadRowSide`: ETA, No signal, Location off, Delivered Dec 11…). Details on the load's page; its map now opens with "Show on map".
+- Office driver page: the newest 5 loads as rows and "View all N loads" → `driver-detail/loads/[id]` (by month, search). Web: `GET /api/drivers/{id}/record?loads=N` (max 500) and `loadsTotal`; another company's driver id now answers 404 (it returned an empty record).
+- Driver app: "My miles" button beside the Loads title. Truck documents in two tabs: Documents (company's, view only) and Invoices & receipts (one Add button).
+- Owner review (20 Dec, 00:50): loads back to cards like the driver cards (status edge and soft wash, avatar, route, status + one fact, load # · truck · driver, where it is now); cards on the page background; "More" is a small button with how many filters it hides (no sideways scroll). Lists load in pages: `GET /api/loads?filter=ended&limit=30&offset=N` returns `total` (open loads still all at once); a driver's history asks 30 more as you scroll.
+- Driver app (20 Dec): truck card has two separate entries: "Truck documents" (company's, view only) and "Receipts & invoices" (`app/driver/truck-invoices.tsx`: the list, Add at the bottom). Done tab shows every delivered load (`GET /api/driver-app/loads?done=1&limit&offset`, `more`), with search and 7 days / 30 days / All. Load cards in the driver app have the status wash. My reports: load miles and "Your loads" first, "See all my loads" opens Done.
+- Owner review (20 Dec, 01:25): no initials circle on load cards; status button top-right (driver app: tap to change status, `src/driver/StageButton.tsx`); filters are small icon chips like the Map page (`FilterChip compact`) with a fixed "More"; locations wrap to two lines instead of "…"; the driver's Done filters stay fixed while the list scrolls.
+- Local test data: `apps/web/local-more-loads.mjs` (git-excluded): Harjit's driver login and 45 past loads (T-5000…).
+
 ## Compact lists, columns sized to their content, Miles on each driver · 2026-12-19 (PR feat/compact-lists; web + app build for the app parts, no migration)
 
 - Owner: rows, chips and headers were too tall on laptops (Loads ~190 px a row on a 1470 px screen). Below 1536 px wide: page header, filter tiles, table toolbar and side menu are smaller; tables start in Compact (people can still pick Comfortable).
