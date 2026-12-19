@@ -306,6 +306,8 @@ describe("loadRowSide (compact list, 2026-12-19)", () => {
     expect(loadRowSide(load({ status: "delivered", endedAt: "2026-12-10T15:30:00Z", delivered: { late: true, lateByMinutes: 90 } }), NOW)).toEqual({ text: "Delivered Dec 10", tone: "bad" });
     expect(loadRowSide(load({ status: "cancelled" }), NOW).text).toBe("Cancelled");
     expect(loadRowSide(load({ status: "invited" }), NOW).text).toBe("Not started");
+    // Another day: only the date, no weekday or time (the row is narrow).
+    expect(loadRowSide(load({ status: "invited", pickup: { ...stop("x"), appointmentAt: "2026-12-12T10:58:00Z" } }), NOW).text).toMatch(/^Pickup (Dec 12|Tomorrow|Sat)$/);
   });
 });
 

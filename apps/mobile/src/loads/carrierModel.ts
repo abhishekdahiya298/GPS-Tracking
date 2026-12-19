@@ -351,6 +351,14 @@ export function driverWorkLine(d: Pick<DriverItem, "load" | "request" | "link">,
  * that answers "what about it now?" next to the status chip. "ETA 1:35 PM", "No signal",
  * "Location off", "Delivered Dec 11", "Pickup 6:58 AM", "Due 11:58 AM". Red when it is bad news.
  */
+/** "5:58 AM EST" today, else just the day: "Sat, Dec 12 · 5:58 AM EST" → "Dec 12" (the row has little room). */
+function shortStopTime(stop: Parameters<typeof stopTime>[0], at: string, now: number): string {
+  const t = stopTime(stop, at, "12h", true, now);
+  if (!t.includes("·")) return t.replace(/^Today\s*/, "");
+  const day = t.split("·")[0]!.trim();
+  return day.replace(/^[A-Za-z]{3},\s*/, "");
+}
+
 export function loadRowSide(l: LoadSummary, now = Date.now()): { text: string; tone: "bad" | "quiet" } {
   if (l.status === "delivered") {
     const v = deliveredVerdict(l);
@@ -358,11 +366,11 @@ export function loadRowSide(l: LoadSummary, now = Date.now()): { text: string; t
     return { text: `Delivered ${day}`, tone: v?.late ? "bad" : "quiet" };
   }
   if (l.status === "cancelled" || l.status === "declined") return { text: l.status === "cancelled" ? "Cancelled" : "Declined", tone: "quiet" };
-  if (l.status === "invited") return { text: l.pickup.appointmentAt ? `Pickup ${stopTime(l.pickup, l.pickup.appointmentAt, "12h", true, now)}` : "Not started", tone: "quiet" };
+  if (l.status === "invited") return { text: l.pickup.appointmentAt ? `Pickup ${shortStopTime(l.pickup, l.pickup.appointmentAt, now)}` : "Not started", tone: "quiet" };
   if (l.stale || l.sharingStopped) return { text: l.trackingMode === "vehicle" || l.truckTracker ? "No signal" : "Location off", tone: "bad" };
-  if (l.eta) return { text: `ETA ${stopTime(etaStop(l), l.eta.at, "12h", true, now)}`, tone: l.eta.late ? "bad" : "quiet" };
+  if (l.eta) return { text: `ETA ${shortStopTime(etaStop(l), l.eta.at, now)}`, tone: l.eta.late ? "bad" : "quiet" };
   if (missedText(l, now)) return { text: "Missed appt", tone: "bad" };
-  return l.delivery.appointmentAt ? { text: `Due ${stopTime(l.delivery, l.delivery.appointmentAt, "12h", true, now)}`, tone: "quiet" } : { text: "", tone: "quiet" };
+  return l.delivery.appointmentAt ? { text: `Due ${shortStopTime(l.delivery, l.delivery.appointmentAt, now)}`, tone: "quiet" } : { text: "", tone: "quiet" };
 }
 
 /**
