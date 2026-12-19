@@ -1,5 +1,10 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Driver app: My reports in the company's units, Done shows loads only · 2026-12-19 (PR fix/driver-reports-miles; web + app build, no migration)
+
+- My reports followed the phone's area code for own driver accounts (a 416 number → km) while My miles used the company's units (miles): `/api/driver-app/stats` now uses the sign-in company's units, like My miles.
+- Loads → Done shows only the delivered loads again (the "This week" miles card is gone; My miles is in Me / Today).
+
 ## Vehicles page: Documents / Invoices tabs, year-first expiry calendar, tidier table for small laptops · 2026-12-19 (PR open on feat/vehicle-docs-invoices; web only, no migration)
 
 - **Paperwork button in the vehicle table** opens one dialog with two tabs, like a load keeps fuel receipts apart: **Documents** (registration, insurance, permits; the driver sees them) and **Invoices** (repair and service invoices and receipts with cost, the existing `vehicle_service_records`). The vehicle page's paperwork tab is unchanged.
