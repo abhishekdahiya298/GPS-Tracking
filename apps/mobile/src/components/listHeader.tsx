@@ -4,8 +4,9 @@ import { Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "reac
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptic } from "../haptics";
 import { OptionSheet } from "./OptionSheet";
-import { TONES, type ChipTone } from "./chipMeaning";
-import { colors, ink, isDark, space, themed, type } from "../theme";
+import { type ChipTone, type Meaning } from "./chipMeaning";
+import { FilterChip } from "./chips";
+import { colors, isDark, space, themed, type } from "../theme";
 
 /*
  * Compact list headers (owner, 2026-12-19, from his reference picture): the list gets the screen.
@@ -125,8 +126,8 @@ export interface UnderlineTab<K extends string> {
   label: string;
   count?: number;
   tone?: ChipTone;
-  /** A colour of its own (vehicle statuses use their legend colours). */
-  color?: string;
+  /** Its icon and colour, the same as the Map page's chips (In transit, At delivery, Moving…). */
+  meaning?: Meaning;
 }
 
 /**
@@ -141,32 +142,11 @@ export function UnderlineTabs<K extends string>({ options, value, onChange, labe
   const chosen = shown.find((o) => o.key === value);
   if (chosen && !front.includes(chosen)) front = [...front.slice(0, max - 1), chosen];
   const rest = shown.filter((o) => !front.includes(o));
-  const tab = (o: UnderlineTab<K>) => {
-    const on = o.key === value;
-    const own = !!o.color || (!!o.tone && o.tone !== "brand" && o.tone !== "quiet");
-    const c = ink(o.color ?? TONES[o.tone ?? "brand"].color);
-    const fg = own ? c : on ? colors.primary : colors.foreground;
-    return (
-      <Pressable
-        key={o.key}
-        onPress={() => {
-          if (on) return;
-          haptic.tap();
-          onChange(o.key);
-        }}
-        style={styles.uTab}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: on }}
-        accessibilityLabel={o.count === undefined ? o.label : `${o.label}, ${o.count}`}
-      >
-        <Text style={[styles.uTabText, { color: fg }, on && styles.uTabTextOn]} numberOfLines={1}>
-          {o.label}
-          {o.count !== undefined ? <Text style={styles.uCount}>{`  ${o.count}`}</Text> : null}
-        </Text>
-        <View style={[styles.uBar, on && { backgroundColor: own ? c : colors.primary }]} />
-      </Pressable>
-    );
-  };
+  // Small chips with icons, like the Map page (owner, 2026-12-20).
+  const tab = (o: UnderlineTab<K>) => (
+    <FilterChip key={o.key} compact label={o.label} count={o.count} meaning={o.meaning} tone={o.meaning ? undefined : o.tone} selected={o.key === value} onPress={() => onChange(o.key)} />
+  );
+
   return (
     <View style={styles.uRow}>
       <View style={styles.uList} accessibilityRole="tablist" accessibilityLabel={label}>
@@ -273,11 +253,11 @@ const styles = themed(() => ({
   filtersText: { fontSize: 15, fontWeight: "600", color: colors.foreground },
   filtersDot: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary },
   filtersDotText: { fontSize: 11, fontWeight: "700", color: colors.primaryForeground },
-  uRow: { borderBottomWidth: 1, borderBottomColor: colors.border },
-  uList: { flexDirection: "row", alignItems: "flex-end", gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm },
+  uRow: {},
+  uList: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg, paddingTop: 2, paddingBottom: space.xs },
   uTabs: { flex: 1, minWidth: 0 },
-  uTabsIn: { flexDirection: "row", alignItems: "flex-end", gap: space.lg, paddingRight: space.sm },
-  uMoreBtn: { flexDirection: "row", alignItems: "center", gap: 4, height: 32, paddingHorizontal: 10, marginBottom: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  uTabsIn: { flexDirection: "row", alignItems: "center", gap: 6, paddingRight: space.sm },
+  uMoreBtn: { flexDirection: "row", alignItems: "center", gap: 4, height: 32, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   uMoreText: { fontSize: 14, fontWeight: "600", color: colors.foreground },
   uMoreCount: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: colors.muted },
   uMoreCountText: { fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontVariant: ["tabular-nums"] },

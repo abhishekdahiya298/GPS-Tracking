@@ -68,6 +68,51 @@ export default function Loads() {
   return (
     <View style={ds.screen}>
       <DriverHeader company={state.me.company.name} />
+      {/* Fixed while the list scrolls (owner, 2026-12-20): title, Open | Done and Done's filters. */}
+      <View style={styles.top}>
+        {/* My miles next to the loads they come from (owner, 2026-12-19), not only under Account. */}
+          <View style={styles.titleRow}>
+            <Text style={[ds.h1, styles.flex]} accessibilityRole="header">
+              Loads
+            </Text>
+            <Pressable
+              onPress={() => router.push("/driver/miles")}
+              style={({ pressed }) => [styles.milesBtn, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="My miles"
+              accessibilityHint="Your loaded and empty miles by week or month"
+            >
+              <Ionicons name="speedometer-outline" size={18} color={colors.primary} />
+              <Text style={styles.milesText}>My miles</Text>
+              <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+            </Pressable>
+          </View>
+          <CountSegmented
+            label="Show loads"
+            value={tab}
+            onChange={setTab}
+            options={[
+              // No numbers until the list has come: "Open 0" while loading reads as "no loads".
+              { value: "open", label: "Open", count: data.loads ? open.length : undefined, tone: "brand", meaning: "open" },
+              { value: "done", label: "Done", count: tab === "done" && !past.more ? doneCount : undefined, tone: "good", meaning: "done" }
+            ]}
+          />
+          {tab === "done" ? (
+            <>
+            <View style={styles.search}>
+                <Ionicons name="search" size={18} color={colors.mutedForeground} />
+                <TextInput value={doneSearch} onChangeText={setDoneSearch} placeholder="Load #, city or company" placeholderTextColor={colors.mutedForeground} style={styles.searchInput} accessibilityLabel="Search your finished loads" returnKeyType="search" clearButtonMode="while-editing" autoCorrect={false} />
+              </View>
+              <View style={styles.whenRow} accessibilityRole="radiogroup" accessibilityLabel="When">
+                {DONE_WHEN.map((w) => (
+                  <Pressable key={w.value} onPress={() => setDoneWhen(w.value)} style={[styles.whenPill, doneWhen === w.value && styles.whenOn]} accessibilityRole="radio" accessibilityState={{ selected: doneWhen === w.value }}>
+                    <Text style={[styles.whenText, doneWhen === w.value && styles.whenTextOn]}>{w.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : null}
+      </View>
       <ScrollView
         contentContainerStyle={ds.body}
         onScroll={onScroll}
@@ -83,33 +128,6 @@ export default function Loads() {
           />
         }
       >
-        {/* My miles next to the loads they come from (owner, 2026-12-19), not only under Account. */}
-        <View style={styles.titleRow}>
-          <Text style={[ds.h1, styles.flex]} accessibilityRole="header">
-            Loads
-          </Text>
-          <Pressable
-            onPress={() => router.push("/driver/miles")}
-            style={({ pressed }) => [styles.milesBtn, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel="My miles"
-            accessibilityHint="Your loaded and empty miles by week or month"
-          >
-            <Ionicons name="speedometer-outline" size={18} color={colors.primary} />
-            <Text style={styles.milesText}>My miles</Text>
-            <Ionicons name="chevron-forward" size={14} color={colors.primary} />
-          </Pressable>
-        </View>
-        <CountSegmented
-          label="Show loads"
-          value={tab}
-          onChange={setTab}
-          options={[
-            // No numbers until the list has come: "Open 0" while loading reads as "no loads".
-            { value: "open", label: "Open", count: data.loads ? open.length : undefined, tone: "brand", meaning: "open" },
-            { value: "done", label: "Done", count: tab === "done" && !past.more ? doneCount : undefined, tone: "good", meaning: "done" }
-          ]}
-        />
         {data.loadsError && !data.loads ? (
           <View style={styles.errorBox} accessibilityLiveRegion="polite">
             <Text style={styles.note}>Can&apos;t load your loads right now. Check your connection.</Text>
@@ -142,17 +160,6 @@ export default function Loads() {
           </>
         ) : (
           <>
-            <View style={styles.search}>
-              <Ionicons name="search" size={18} color={colors.mutedForeground} />
-              <TextInput value={doneSearch} onChangeText={setDoneSearch} placeholder="Load #, city or company" placeholderTextColor={colors.mutedForeground} style={styles.searchInput} accessibilityLabel="Search your finished loads" returnKeyType="search" clearButtonMode="while-editing" autoCorrect={false} />
-            </View>
-            <View style={styles.whenRow} accessibilityRole="radiogroup" accessibilityLabel="When">
-              {DONE_WHEN.map((w) => (
-                <Pressable key={w.value} onPress={() => setDoneWhen(w.value)} style={[styles.whenPill, doneWhen === w.value && styles.whenOn]} accessibilityRole="radio" accessibilityState={{ selected: doneWhen === w.value }}>
-                  <Text style={[styles.whenText, doneWhen === w.value && styles.whenTextOn]}>{w.label}</Text>
-                </Pressable>
-              ))}
-            </View>
             {groups.map((g) => (
               <View key={g.title} style={styles.group}>
                 <Text style={ds.h2} accessibilityRole="header">{g.title}</Text>
@@ -186,6 +193,7 @@ export default function Loads() {
 const DONE_PAGE = 30;
 
 const styles = themed(() => ({
+  top: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm, gap: space.md },
   search: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, borderRadius: 10, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
   searchInput: { flex: 1, fontSize: 16, color: colors.foreground, paddingVertical: 8 },
   whenRow: { flexDirection: "row", gap: space.sm },

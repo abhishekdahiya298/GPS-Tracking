@@ -20,6 +20,7 @@ import { PressableScale } from "@/components/motion";
 import { ACTIONS, type ActionKey } from "@/components/actions";
 import { colors, elevation, ink, isDark, radius, space, themed } from "@/theme";
 import { navigateTo } from "./DriverData";
+import { StageButton } from "./StageButton";
 import { arrivalLine, cityOf, fuelTarget, leftText, timeParts, type FuelTarget, type FuelTruck, deliveredWords, driverStop, loadMiles, loadPill, loadTruckName, paperworkOpen, placeName, progressInput, routeTitle, shortCompany, stopEnds, stopOfText, upNextLine, type DriverLoad } from "./model";
 
 const openLoad = (l: DriverLoad) => router.push({ pathname: "/driver/load", params: { id: l.id } });
@@ -98,8 +99,7 @@ export const NowLoadCard = memo(function NowLoadCard({ load: l, dispatchPhone, t
           <Text style={styles.nowRef} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{l.reference}</Text>
           {company ? <Text style={styles.nowFrom} numberOfLines={1}>{company}</Text> : null}
         </View>
-        <Pill l={l} current />
-        <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
+        <StageButton load={l} current />
       </PressableScale>
       <View style={styles.nowRule} />
 
@@ -224,12 +224,13 @@ export const OpenLoadCard = memo(function OpenLoadCard({ load: l, current, myVeh
     <View style={[styles.listCard, washOf(tone)]}>
       <StatusEdge tone={tone} />
       <Pressable onPress={() => openLoad(l)} style={({ pressed }) => [styles.gap4, pressed && styles.pressed]} accessibilityRole="button" accessibilityHint="Opens the load">
-        <View style={styles.titleRow}>
-          <Text style={styles.refSmall}>{l.reference}</Text>
-          <Pill l={l} current={current} />
+        {/* Status in the top-right corner; tap it to change the status (owner, 2026-12-20). */}
+        <View style={styles.cardHead}>
+          <Text style={[styles.refSmall, styles.flex]} numberOfLines={1}>{l.reference}</Text>
+          <StageButton load={l} current={current} />
         </View>
         <StopsPair pickup={ends.pickup} delivery={ends.delivery} extra={l.intermediateStops?.length} />
-        <Text style={styles.small} numberOfLines={1}>
+        <Text style={styles.small}>
           {[`From ${shortCompany(who)}${l.from?.broker ? " (broker)" : ""}`, !outside && !l.byPhone ? loadTruckName(l, myVehicle) : null].filter(Boolean).join(" · ")}
         </Text>
         <LoadProgress load={progressInput(l)} system={l.units ?? "imperial"} text={null} />
@@ -322,6 +323,7 @@ const styles = themed(() => ({
   listCard: { position: "relative", gap: space.sm, paddingVertical: space.sm + 2, paddingHorizontal: space.md, paddingLeft: space.md + 4, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden", ...elevation.sm },
   compact: { position: "relative", flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 60, paddingVertical: space.sm + 2, paddingHorizontal: space.md, paddingLeft: space.md + 4, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden" },
   titleRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.sm },
+  cardHead: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.sm },
   ref: { fontSize: 17, lineHeight: 22, fontWeight: "700", color: colors.foreground },
   refSmall: { fontSize: 15, lineHeight: 20, fontWeight: "700", color: colors.foreground },
   routeRow: { flexDirection: "row", alignItems: "center", gap: space.sm },

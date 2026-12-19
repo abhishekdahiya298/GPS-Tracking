@@ -54,9 +54,10 @@ export const DriverRow = memo(function DriverRow({ d, now, fmtSpeed, onOpen }: {
             {work.text}
           </Text>
         </View>
-        <View style={styles.line}>
-          <Ionicons name="location-outline" size={13} color={colors.mutedForeground} />
-          <Text style={[styles.small, styles.flexText]} numberOfLines={1}>{where?.text ?? "No location yet"}</Text>
+        <View style={styles.lineTop}>
+          <Ionicons name="location-outline" size={13} color={colors.mutedForeground} style={styles.pin} />
+          {/* The whole place, on two lines when it is long (owner, 2026-12-20: never cut with "…"). */}
+          <Text style={[styles.small, styles.flexText]} numberOfLines={2}>{where?.text ?? "No location yet"}</Text>
         </View>
       </View>
       {d.phone ? (
@@ -70,10 +71,12 @@ export const DriverRow = memo(function DriverRow({ d, now, fmtSpeed, onOpen }: {
 });
 
 const styles = themed(() => ({
-  card: { height: DRIVER_ROW_HEIGHT - GAP, marginBottom: GAP, marginHorizontal: space.lg, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: space.md + 2, paddingRight: space.sm, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden", ...elevation.sm },
+  card: { minHeight: DRIVER_ROW_HEIGHT - GAP, paddingVertical: space.sm + 2, marginBottom: GAP, marginHorizontal: space.lg, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: space.md + 2, paddingRight: space.sm, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden", ...elevation.sm },
   edge: { position: "absolute", left: 0, top: 0, bottom: 0, width: 4 },
   flex: { flex: 1, minWidth: 0, gap: 4 },
   line: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
+  lineTop: { flexDirection: "row", alignItems: "flex-start", gap: 6, minWidth: 0 },
+  pin: { marginTop: 2 },
   name: { fontSize: 16, lineHeight: 21, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
   small: { ...type.caption, flexShrink: 1 },
   flexText: { flex: 1 },

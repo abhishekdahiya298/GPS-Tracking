@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FlatList, Platform, RefreshControl, Text, View } from "react-native";
 import { Banner, EmptyState, ListSkeleton } from "@/components/kit";
 import { BandTabs, BrandBand, FilterSheet, SearchFilterRow, UnderlineTabs } from "@/components/listHeader";
+import { vehicleMeaning } from "@/components/chipMeaning";
 import { AlertsBell } from "@/loads/AlertsBell";
 import { FadeInUp, LoadingBar } from "@/components/motion";
 import { Button } from "@/components/ui";
 import { useFleet, useNow } from "@/fleet/FleetProvider";
-import { FILTERS, STATE_META, countByFilter, isTracker, selectDevices, untrackedVehicles, type FleetDevice, type FleetFilter, type UntrackedVehicle, type VehicleLite } from "@/fleet/model";
+import { FILTERS, countByFilter, isTracker, selectDevices, untrackedVehicles, type FleetDevice, type FleetFilter, type UntrackedVehicle, type VehicleLite } from "@/fleet/model";
 import { api } from "@/api";
 import { usePolled } from "@/loads/useLoads";
 import { VehiclePicture } from "@/components/kit";
@@ -106,7 +107,7 @@ export default function VehiclesScreen() {
             value={filter}
             onChange={setFilter}
             options={[
-              ...FILTERS.map((f) => ({ key: f.key as FleetFilter | "untracked", label: f.label, count: loading ? undefined : f.key === "all" ? counts.all + untrackedOfKind : counts[f.key], color: f.key === "all" ? undefined : STATE_META[f.key].color })),
+              ...FILTERS.map((f) => ({ key: f.key as FleetFilter | "untracked", label: f.label, count: loading ? undefined : f.key === "all" ? counts.all + untrackedOfKind : counts[f.key], meaning: f.key === "all" ? undefined : vehicleMeaning(f.key) })),
               ...(untracked.length > 0 || filter === "untracked" ? [{ key: "untracked" as const, label: "No tracker", count: untracked.length }] : [])
             ]}
           />

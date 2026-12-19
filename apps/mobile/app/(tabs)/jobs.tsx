@@ -13,8 +13,8 @@ import { type DriverItem, type LoadSummary } from "@/loads/model";
 import { FilterChipRow } from "@/components/chips";
 import { lazyChip, MEANINGS } from "@/components/chipMeaning";
 import { BandButton, BandTabs, BrandBand, FilterSheet, SearchFilterRow, UnderlineTabs, type UnderlineTab } from "@/components/listHeader";
-import { LOAD_ROW_HEIGHT, LoadListRow } from "@/loads/LoadListRow";
-import { DRIVER_ROW_HEIGHT, DriverRow } from "@/loads/DriverRow";
+import { LoadListRow } from "@/loads/LoadListRow";
+import { DriverRow } from "@/loads/DriverRow";
 import { driverChips, filterCarrierLoads, filterDrivers, inWhen, loadChips, LOAD_SORT_OPTIONS, sortCarrierLoads, WHEN_OPTIONS, type CarrierLoadFilter, type DriverFilter, type LoadSort, type When } from "@/loads/carrierModel";
 import { SortButton } from "@/loads/SortButton";
 import { BrokerLoadCard } from "@/loads/BrokerLoadCard";
@@ -137,7 +137,7 @@ function DriverAndLoad() {
   // Compact header (owner, 2026-12-19, his reference): navy band with Drivers | Loads, search + Filters, underlined filters.
   const toTabs = <K extends string>(chips: readonly { key: K; label: string; count?: number; meaning?: keyof typeof MEANINGS; tone?: UnderlineTab<K>["tone"] }[]): UnderlineTab<K>[] =>
     // "All" is enough beside the band's "Loads 60" / "Drivers 6".
-    chips.map((c) => ({ key: c.key, label: c.key === "all" ? "All" : c.label, count: c.count, tone: c.tone ?? (c.meaning ? MEANINGS[c.meaning].tone : undefined) }));
+    chips.map((c) => ({ key: c.key, label: c.key === "all" ? "All" : c.label, count: c.count, meaning: c.meaning, tone: c.tone ?? (c.meaning ? MEANINGS[c.meaning].tone : undefined) }));
   const filtersSet = (when !== DEFAULT_LOAD_WINDOW ? 1 : 0) + (sort !== "soonest" ? 1 : 0);
   const header = (
     <>
@@ -203,7 +203,6 @@ function DriverAndLoad() {
               data={driverRows}
               keyExtractor={(d) => d.id}
               renderItem={driverRow}
-              getItemLayout={(_, index) => ({ length: DRIVER_ROW_HEIGHT, offset: DRIVER_ROW_HEIGHT * index + space.xs, index })}
               onEndReachedThreshold={0.5}
               onEndReached={() => {
                 if (moreDrivers && driverList.length >= pages * 100) setPages((n) => n + 1);
@@ -222,7 +221,6 @@ function DriverAndLoad() {
               renderItem={loadRow}
               initialNumToRender={8}
               contentContainerStyle={loadRows.length ? styles.driverList : styles.emptyList}
-              getItemLayout={(_, index) => ({ length: LOAD_ROW_HEIGHT, offset: LOAD_ROW_HEIGHT * index + space.sm, index })}
               ListEmptyComponent={empty}
               keyboardDismissMode="on-drag"
               onEndReachedThreshold={0.6}

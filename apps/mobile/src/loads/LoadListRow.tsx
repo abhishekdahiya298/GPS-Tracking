@@ -14,7 +14,7 @@ import { canSetStage } from "./stageModel";
 
 /** Gap under each card; the height a card takes in the list, gap included (no measuring). */
 const GAP = 10;
-export const LOAD_ROW_HEIGHT = 116 + GAP;
+export const LOAD_ROW_HEIGHT = 98 + GAP;
 
 /** The left edge in the card's status colour: the same five as the driver cards. */
 const EDGE: Record<Tone, string> = { good: "#16a34a", brand: "#1d4fb8", warn: "#d97706", bad: "#dc2626", neutral: "#94a3b8" };
@@ -24,9 +24,8 @@ const EDGE: Record<Tone, string> = { good: "#16a34a", brand: "#1d4fb8", warn: "#
  * देखो ना कितना अच्छा है, वैसा ही"): status colour on the edge and a soft wash (no initials
  * circle: owner, 2026-12-20, the load's facts get the width), then four short lines:
  *
- *   Brampton → Buffalo
- *   [Late ▾]  No signal
- *   🚚 PO-4460 · Truck 101 · Harjit Singh
+ *   Brampton → Buffalo                 [Late ▾]
+ *   🚚 PO-4460 · Truck 101 · Harjit    No signal
  *   📍 Burlington, ON · 6 d ago
  *
  * Stops, times, progress and paperwork are on the load's page (tap the card).
@@ -65,23 +64,25 @@ export const LoadListRow = memo(function LoadListRow({ load, now, onOpen, onStat
       <LinearGradient colors={[colors.background, isDark ? colors.background : `${edge}14`]} start={{ x: 0.05, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={[styles.edge, { backgroundColor: edge }]} />
       <View style={styles.flex}>
-        <View style={styles.line}>
-          <Text style={styles.town} numberOfLines={1}>{from}</Text>
-          <Ionicons name="arrow-forward" size={14} color={colors.mutedForeground} />
-          <Text style={styles.town} numberOfLines={1}>{to}</Text>
-          {extra > 0 ? <Text style={styles.extra}>{`+${extra}`}</Text> : null}
-        </View>
-        <View style={styles.line}>
+        {/* Route at the left, the status button in the top-right corner (owner, 2026-12-20). */}
+        <View style={styles.head}>
+          <View style={styles.route}>
+            <Text style={styles.town} numberOfLines={1}>{from}</Text>
+            <Ionicons name="arrow-forward" size={14} color={colors.mutedForeground} />
+            <Text style={styles.town} numberOfLines={1}>{to}</Text>
+            {extra > 0 ? <Text style={styles.extra}>{`+${extra}`}</Text> : null}
+          </View>
           <LoadStatusPill load={load} label={pill.label} meaning={pill.meaning} onStatus={setStatus} />
-          {side.text ? <Text style={[styles.side, side.tone === "bad" && styles.bad]} numberOfLines={1}>{side.text}</Text> : null}
         </View>
         <View style={styles.line}>
           {load.vehicle ? <VehiclePicture type="truck" width={22} height={16} /> : <Ionicons name="cube-outline" size={14} color={colors.mutedForeground} />}
-          <Text style={styles.who} numberOfLines={1}>{who}</Text>
+          <Text style={[styles.who, styles.flexText]} numberOfLines={1}>{who}</Text>
+          {side.text ? <Text style={[styles.side, side.tone === "bad" && styles.bad]} numberOfLines={1}>{side.text}</Text> : null}
         </View>
-        <View style={styles.line}>
-          <Ionicons name="location-outline" size={13} color={colors.mutedForeground} />
-          <Text style={[styles.small, styles.flexText]} numberOfLines={1}>{where}</Text>
+        <View style={styles.lineTop}>
+          <Ionicons name="location-outline" size={13} color={colors.mutedForeground} style={styles.pin} />
+          {/* The whole place, on two lines when it is long (owner, 2026-12-20: never cut with "…"). */}
+          <Text style={[styles.small, styles.flexText]} numberOfLines={2}>{where}</Text>
         </View>
       </View>
       <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
@@ -95,15 +96,19 @@ export function RowLine() {
 }
 
 const styles = themed(() => ({
-  card: { height: LOAD_ROW_HEIGHT - GAP, marginBottom: GAP, marginHorizontal: space.lg, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: space.lg, paddingRight: space.sm, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden", ...elevation.sm },
+  card: { minHeight: LOAD_ROW_HEIGHT - GAP, paddingVertical: space.sm + 2, marginBottom: GAP, marginHorizontal: space.lg, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: space.lg, paddingRight: space.sm, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden", ...elevation.sm },
   edge: { position: "absolute", left: 0, top: 0, bottom: 0, width: 4 },
   flex: { flex: 1, minWidth: 0, gap: 4 },
   line: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
+  lineTop: { flexDirection: "row", alignItems: "flex-start", gap: 6, minWidth: 0 },
+  head: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, minWidth: 0 },
+  route: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 2 },
   town: { fontSize: 17, lineHeight: 22, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
   extra: { fontSize: 12.5, fontWeight: "600", color: colors.mutedForeground },
-  side: { fontSize: 12.5, fontWeight: "700", color: colors.foreground, flexShrink: 1, fontVariant: ["tabular-nums"] },
+  side: { fontSize: 12.5, fontWeight: "700", color: colors.foreground, flexShrink: 0, maxWidth: "45%", fontVariant: ["tabular-nums"] },
   bad: { color: ink(colors.danger) },
   who: { fontSize: 12.5, fontWeight: "600", color: colors.foreground, flexShrink: 1 },
   small: { ...type.caption, flexShrink: 1 },
-  flexText: { flex: 1 }
+  flexText: { flex: 1 },
+  pin: { marginTop: 2 }
 }));
