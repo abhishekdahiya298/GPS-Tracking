@@ -92,7 +92,8 @@ export function TeamView({ data, query, you, canManage }: { data: TeamPage; quer
       {
         id: "name",
         header: "Member",
-        meta: { sortKey: "name", width: "38%" } as ColumnMeta,
+        // Takes the room left (column widths follow the content, 2026-12-19).
+        meta: { sortKey: "name" } as ColumnMeta,
         cell: ({ row }) => {
           const m = row.original;
           return (
@@ -111,7 +112,7 @@ export function TeamView({ data, query, you, canManage }: { data: TeamPage; quer
       {
         id: "role",
         header: "Role",
-        meta: { sortKey: "role", width: "20%" } as ColumnMeta,
+        meta: { sortKey: "role", width: "180px" } as ColumnMeta,
         cell: ({ row }) => (
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <RoleChip role={row.original.role} />
@@ -119,10 +120,11 @@ export function TeamView({ data, query, you, canManage }: { data: TeamPage; quer
           </span>
         )
       },
-      { id: "lastActive", header: "Last active", meta: { sortKey: "lastActive", width: "18%", hideBelow: 640 } as ColumnMeta, cell: ({ row }) => <LastActive iso={row.original.lastSignInAt} /> },
+      { id: "lastActive", header: "Last active", meta: { sortKey: "lastActive", width: "150px", hideBelow: 640 } as ColumnMeta, cell: ({ row }) => <LastActive iso={row.original.lastSignInAt} /> },
       {
         id: "status",
         header: "Status",
+        meta: { width: "130px" } as ColumnMeta,
         cell: ({ row }) => (
           <span className="inline-flex flex-wrap items-center gap-1.5">
             {row.original.lastSignInAt ? <StatusBadge tone="success" label="Active" /> : <StatusBadge tone="warning" label="Invited" />}

@@ -33,7 +33,7 @@ import { DriverFormDialog, type VehicleOption } from "../driver-form-dialog";
 import { DriverAvatar } from "../drivers-view";
 import { licenseDays } from "../licence-dialog";
 
-type Tab = "overview" | "loads" | "paperwork" | "vehicles";
+type Tab = "overview" | "loads" | "miles" | "paperwork" | "vehicles";
 type Range = 30 | 90 | 0;
 const ENDED = ["delivered", "cancelled", "declined"];
 
@@ -63,7 +63,7 @@ export function DriverProfile({
   const t = useTime();
   const clock = useNow();
   const u = useUnits();
-  const [tab, setTab] = useState<Tab>(initialTab === "loads" && can.seeLoads ? "loads" : "overview");
+  const [tab, setTab] = useState<Tab>((initialTab === "loads" || initialTab === "miles") && can.seeLoads ? initialTab : "overview");
   const [range, setRange] = useState<Range>(30);
   const [popup, setPopup] = useState<null | { kind: "assign" | "new" | "edit" } | { kind: "driver" | "share" | "paperwork"; load: LoadSummaryDto }>(null);
   const refresh = () => router.refresh();
@@ -203,7 +203,7 @@ export function DriverProfile({
         {(
           [
             ["overview", "Overview", null],
-            ...(can.seeLoads ? ([["loads", "Loads", record.loads.length]] as const) : []),
+            ...(can.seeLoads ? ([["loads", "Loads", record.loads.length], ["miles", "Miles", null]] as const) : []),
             ["paperwork", "Paperwork", record.documents.length],
             ["vehicles", "Vehicles driven", new Set(record.history.map((h) => h.vehicle.id)).size]
           ] as const
@@ -315,6 +315,28 @@ export function DriverProfile({
         </div>
       )}
       {tab === "loads" && <LoadHistory loads={history} total={history.length} range={range} setRange={setRange} onExport={exportCsv} onPaperwork={(l) => setPopup({ kind: "paperwork", load: l })} />}
+      {tab === "miles" && can.seeLoads && (
+        // This driver's miles (owner, 2026-12-19): 30-day loaded/empty split, then the full statement with any period.
+        <div className="grid gap-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <Stat icon={Truck} tone="teal" value={u.fmtDist((miles?.loadedM ?? loadedMi) / 1000, 0)} label="Loaded" sub={miles ? "30 days" : "30 days, about"} />
+            <Stat icon={Route} tone="amber" value={miles ? u.fmtDist(miles.emptyM / 1000, 0) : "—"} label="Empty" sub={miles ? "30 days" : "Not available"} />
+            <Stat icon={Package} tone="blue" value={String(in30.length)} label="Loads" sub="30 days" />
+            <Stat icon={Clock} tone="green" value={withAppt.length ? `${Math.round((onTime / withAppt.length) * 100)}%` : "—"} label="On time" sub={withAppt.length ? `${onTime} of ${withAppt.length}` : "No appointments"} />
+          </div>
+          <Card className="flex flex-wrap items-center gap-3 p-4">
+            <span className="min-w-0 flex-1 text-sm text-muted-foreground">
+              See every loaded and empty leg day by day, pick any week or month, fix a leg and download it.
+            </span>
+            <Button asChild>
+              <Link href={`/drivers/miles/${d.id}`} className="no-underline">
+                <Route /> Open miles statement
+              </Link>
+            </Button>
+          </Card>
+          <LoadHistory loads={history} total={history.length} range={range} setRange={setRange} onExport={exportCsv} onPaperwork={(l) => setPopup({ kind: "paperwork", load: l })} />
+        </div>
+      )}
       {tab === "paperwork" && (
         <div className="grid gap-4">
           {can.docs && <DriverDocsCard driverId={d.id} driverName={d.name} canWrite={can.update} />}

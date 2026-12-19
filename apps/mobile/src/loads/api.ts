@@ -3,6 +3,8 @@ import { File } from "expo-file-system";
 import { api, ApiError } from "../api";
 import type { PacketPart } from "@rio-gps/core/packet";
 import type { DriverItem, LoadDetail, LoadSummary } from "./model";
+import { milesPresetDays } from "@rio-gps/core/driver-miles";
+import type { DriverMilesReply, MilesRange } from "../driver/api";
 import { rememberLoad, rememberLoads } from "./summaryCache";
 
 /** The company documents a load can carry (the server's OFFICE_DOCUMENT_TYPES). */
@@ -179,6 +181,28 @@ export const loadsApi = {
   },
   /** The driver's newest loads (current, delivered, cancelled), for the load history on their page. Empty when the plan or role has no loads. */
   driverLoads: (driverId: string) => api.get<{ loads?: LoadSummary[] }>(`drivers/${driverId}/record`).then((r) => r.loads ?? []),
+  /**
+   * One driver's miles statement for a period (servers since 2026-12-18), in the shape the miles screen
+   * uses. Days are this phone's calendar days; the statement's legs carry the office's changes.
+   */
+  driverStatement: async (driverId: string, range: MilesRange, days?: [string, string]): Promise<DriverMilesReply> => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const now = new Date();
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const [fromDay, toDay] = days ?? milesPresetDays(range, today);
+    const start = new Date(`${fromDay}T00:00:00`);
+    const end = new Date(`${toDay}T00:00:00`);
+    end.setDate(end.getDate() + 1);
+    const s = await api.get<{
+      from: string;
+      to: string;
+      unitSystem: "imperial" | "metric";
+      miles: DriverMilesReply["miles"];
+      totals: { loaded: number; empty: number; total: number; loads: number };
+      closedPeriod: { closedAt: string; note: string | null } | null;
+    }>(`drivers/${driverId}/miles`, { from: start.toISOString(), to: end.toISOString() });
+    return { range, days: [fromDay, toDay], from: s.from, to: s.to, unitSystem: s.unitSystem, miles: s.miles, totals: s.totals, closed: s.closedPeriod ? { at: s.closedPeriod.closedAt, note: s.closedPeriod.note } : null };
+  },
   /** Loaded and empty miles, last 30 days (map distance; servers since 2026-12-17, older ones 404). */
   driverMiles: (driverId: string) => {
     const to = new Date();

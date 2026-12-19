@@ -124,15 +124,22 @@ export default function DriverDetail() {
           </Card>
         )}
 
-        {miles.data && miles.data.totalM > 0 ? (
+        {/* Miles (owner, 2026-12-19): the 30-day split, and a button to every week or month, day by day. */}
+        {can("loads.read") ? (
           <>
             <SectionLabel text="Miles · last 30 days" />
             <Card style={styles.card}>
-              <MilesSplit loaded={Math.round(units.dist(miles.data.loadedM / 1000))} empty={Math.round(units.dist(miles.data.emptyM / 1000))} unit={units.distance} />
-              <Text style={type.small}>
-                {miles.data.loads} {miles.data.loads === 1 ? "load" : "loads"} · {units.fmtDist(miles.data.totalM / 1000, 0)} in all
-              </Text>
-              <Text style={type.small}>Map distance. Empty miles run from one delivery to the next pickup.</Text>
+              {miles.data && miles.data.totalM > 0 ? (
+                <>
+                  <MilesSplit loaded={Math.round(units.dist(miles.data.loadedM / 1000))} empty={Math.round(units.dist(miles.data.emptyM / 1000))} unit={units.distance} />
+                  <Text style={type.small}>
+                    {miles.data.loads} {miles.data.loads === 1 ? "load" : "loads"} · {units.fmtDist(miles.data.totalM / 1000, 0)} in all
+                  </Text>
+                </>
+              ) : (
+                <Text style={type.small}>No loaded or empty miles in the last 30 days.</Text>
+              )}
+              <Button variant="outline" title="See miles by week or month" icon="speedometer-outline" onPress={() => router.push({ pathname: "/driver-detail/miles/[id]", params: { id: d.id, name: d.name } })} />
             </Card>
           </>
         ) : null}

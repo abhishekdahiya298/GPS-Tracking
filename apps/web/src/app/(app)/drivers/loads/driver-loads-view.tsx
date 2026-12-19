@@ -1,5 +1,6 @@
 "use client";
 import { Segmented } from "@/components/ui/segmented";
+import { cityOf } from "@rio-gps/core/driver-miles";
 import { stopTime, etaStop } from "@rio-gps/core/stop-time";
 import { appointmentWords } from "@rio-gps/core/appointments";
 /**
@@ -143,17 +144,19 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
           <Link href={`/loads/${l.id}`} onClick={(e) => e.stopPropagation()} className="text-sm font-bold text-primary no-underline [overflow-wrap:anywhere] hover:underline">
             {l.reference}
           </Link>
-          <span className="text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{/* Who the load is for (the carrier is in the next column for brokers, and is the company itself for fleets). */}
-            {l.customerName ?? l.delivery.name ?? shortPlace(null, l.delivery.address)}</span>
+          {/* Who the load is for (the carrier is in the next column for brokers, and is the company itself for fleets). */}
+          <span className="truncate text-xs leading-snug text-muted-foreground" title={l.customerName ?? l.delivery.name ?? undefined}>
+            {l.customerName ?? l.delivery.name ?? shortPlace(null, l.delivery.address)}
+          </span>
           {(l.pickupNumber || l.deliveryNumber) && (
             <span className="mt-0.5 grid gap-0.5 text-2xs leading-tight text-muted-foreground">
               {l.pickupNumber && (
-                <span className="[overflow-wrap:anywhere]">
+                <span className="truncate" title={`Pickup # ${l.pickupNumber}`}>
                   Pickup # <b className="font-semibold text-foreground">{l.pickupNumber}</b>
                 </span>
               )}
               {l.deliveryNumber && (
-                <span className="[overflow-wrap:anywhere]">
+                <span className="truncate" title={`Delivery # ${l.deliveryNumber}`}>
                   Delivery # <b className="font-semibold text-foreground">{l.deliveryNumber}</b>
                 </span>
               )}
@@ -225,12 +228,15 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
               {!last && <i className="mt-1 w-px flex-1 bg-border" />}
             </span>
             <span className={cn("min-w-0", !last && "pb-1.5")}>
-              <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
-                <b className="min-w-0 font-semibold [overflow-wrap:anywhere]">{shortPlace(s.name, s.address)}</b>
-                {s.appointmentAt && <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">{stopTime(s, s.appointmentAt, t.timeFormat)}</span>}
+              {/* Two short lines per stop (owner 2026-12-19: rows were too tall on laptops): the place,
+                  then the town and the appointment. The full name and address are in the hover text and
+                  on the load page. */}
+              <b className="block truncate font-semibold" title={[s.name, s.address].filter(Boolean).join(" · ")}>
+                {shortPlace(s.name, s.address)}
+              </b>
+              <span className="block truncate text-2xs tabular-nums text-muted-foreground">
+                {[cityOf(s.address), s.appointmentAt ? stopTime(s, s.appointmentAt, t.timeFormat) : null].filter(Boolean).join(" · ") || "\u00a0"}
               </span>
-              {/* The full address, wrapped: nothing is cut off. */}
-              {s.address && s.address !== shortPlace(s.name, s.address) && <span className="block text-2xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{s.address}</span>}
               {!last && extra > 0 && (
                 <span className="mt-1 inline-flex h-4 items-center rounded-full bg-muted px-1.5 text-3xs font-semibold text-muted-foreground">
                   + {extra} more stop{extra === 1 ? "" : "s"}
@@ -282,10 +288,8 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
               <span className="text-2xs text-muted-foreground">Arrived at delivery</span>
             ) : ended ? null : started ? (
               <span className="grid min-w-0 gap-0.5">
+                {/* "81 of 150 km done" is in the % hover text: the bar and % already say it. */}
                 <NowLine load={l} wrap />
-                <span className="pl-4 text-2xs tabular-nums text-muted-foreground">
-                  {u.fmtDist(p.done / 1000, 0).replace(/\s.*/, "")} of {u.fmtDist(p.total / 1000, 0)} done
-                </span>
                 {/* How fresh this is, and anything that needs attention. */}
                 {l.sharingStopped ? (
                   <span className="ml-4 inline-flex w-fit items-center gap-1 rounded-full bg-warning-soft px-1.5 text-2xs font-semibold text-warning">Driver paused sharing</span>
@@ -308,7 +312,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
     {
       id: "eta",
       header: "ETA",
-      meta: { width: "12%", hideBelow: 780, className: "align-top" },
+      meta: { width: "14%", hideBelow: 780, className: "align-top" },
       cell: ({ row: { original: l } }) => {
         const e = etaText(l);
         return (
@@ -322,7 +326,7 @@ export function DriverLoadsView({ data, query, canWrite, canManageEmails, notice
     {
       id: "docs",
       header: "Docs",
-      meta: { width: "8%", hideBelow: 900, className: "align-top" },
+      meta: { width: "76px", hideBelow: 900, className: "align-top" },
       cell: ({ row: { original: l } }) => {
         const pw = l.paperwork;
         const delivered = l.status === "delivered";
