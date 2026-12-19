@@ -3,7 +3,6 @@ import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Avatar } from "../components/Avatar";
 import { VehiclePicture } from "../components/kit";
 import { PressableScale } from "../components/motion";
 import { useAddress } from "../map/useAddress";
@@ -15,15 +14,15 @@ import { canSetStage } from "./stageModel";
 
 /** Gap under each card; the height a card takes in the list, gap included (no measuring). */
 const GAP = 10;
-export const LOAD_ROW_HEIGHT = 122 + GAP;
+export const LOAD_ROW_HEIGHT = 116 + GAP;
 
 /** The left edge in the card's status colour: the same five as the driver cards. */
 const EDGE: Record<Tone, string> = { good: "#16a34a", brand: "#1d4fb8", warn: "#d97706", bad: "#dc2626", neutral: "#94a3b8" };
 
 /**
  * One load in the lists, the same calm card as a driver (owner, 2026-12-20: "ड्राइवर का कार्ड
- * देखो ना कितना अच्छा है, वैसा ही"): status colour on the edge and a soft wash, the driver's
- * avatar, then four short lines:
+ * देखो ना कितना अच्छा है, वैसा ही"): status colour on the edge and a soft wash (no initials
+ * circle: owner, 2026-12-20, the load's facts get the width), then four short lines:
  *
  *   Brampton → Buffalo
  *   [Late ▾]  No signal
@@ -65,7 +64,6 @@ export const LoadListRow = memo(function LoadListRow({ load, now, onOpen, onStat
     >
       <LinearGradient colors={[colors.background, isDark ? colors.background : `${edge}14`]} start={{ x: 0.05, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={[styles.edge, { backgroundColor: edge }]} />
-      <Avatar name={showDriver ? load.driverName || "?" : load.vehicle?.name || load.reference} size={44} ring={edge} />
       <View style={styles.flex}>
         <View style={styles.line}>
           <Text style={styles.town} numberOfLines={1}>{from}</Text>
@@ -97,11 +95,11 @@ export function RowLine() {
 }
 
 const styles = themed(() => ({
-  card: { height: LOAD_ROW_HEIGHT - GAP, marginBottom: GAP, marginHorizontal: space.lg, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: space.md + 2, paddingRight: space.sm, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden", ...elevation.sm },
+  card: { height: LOAD_ROW_HEIGHT - GAP, marginBottom: GAP, marginHorizontal: space.lg, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: space.lg, paddingRight: space.sm, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden", ...elevation.sm },
   edge: { position: "absolute", left: 0, top: 0, bottom: 0, width: 4 },
   flex: { flex: 1, minWidth: 0, gap: 4 },
   line: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
-  town: { fontSize: 16, lineHeight: 21, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
+  town: { fontSize: 17, lineHeight: 22, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
   extra: { fontSize: 12.5, fontWeight: "600", color: colors.mutedForeground },
   side: { fontSize: 12.5, fontWeight: "700", color: colors.foreground, flexShrink: 1, fontVariant: ["tabular-nums"] },
   bad: { color: ink(colors.danger) },
