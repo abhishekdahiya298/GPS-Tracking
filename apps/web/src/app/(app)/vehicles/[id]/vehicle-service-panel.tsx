@@ -1,7 +1,7 @@
 "use client";
 import { formatServiceCost, SERVICE_KIND_WORDS, SERVICE_KINDS, type ServiceKind } from "@rio-gps/core/vehicle-service";
-import { Plus, Wrench } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { Plus, Save, Wrench } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DateField } from "@/components/app/date-field";
 import type { DeleteReason } from "@rio-gps/core/document-trash";
 import { DocumentList, DocumentRow, Optional } from "@/components/app/document-row";
@@ -35,6 +35,32 @@ export function VehicleServicePanel({ vehicleId, canWrite, inDialog = false }: {
   const blank = { kind: "repair" as ServiceKind, title: "", servicedOn: today, cost: "", currency: "CAD", vendor: "", odometerKm: "", note: "" };
   const [f, setF] = useState(blank);
   const [file, setFile] = useState<File | null>(null);
+  // Editing a record: the same form, filled in; a file adds or replaces the invoice or receipt.
+  const [editing, setEditing] = useState<ServiceRecordDto | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  function startEdit(rec: ServiceRecordDto) {
+    setEditing(rec);
+    setF({
+      kind: (SERVICE_KINDS as readonly string[]).includes(rec.kind) ? (rec.kind as ServiceKind) : "other",
+      title: rec.title,
+      servicedOn: rec.servicedOn,
+      cost: rec.costCents != null ? (rec.costCents / 100).toFixed(2) : "",
+      currency: rec.currency,
+      vendor: rec.vendor ?? "",
+      odometerKm: rec.odometerKm != null ? String(rec.odometerKm) : "",
+      note: rec.note ?? ""
+    });
+    setFile(null);
+    setError("");
+    setOpen(true);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+  }
+  function close() {
+    setOpen(false);
+    setEditing(null);
+    setF(blank);
+    setFile(null);
+  }
 
   useEffect(() => {
     let active = true;
@@ -53,16 +79,15 @@ export function VehicleServicePanel({ vehicleId, canWrite, inDialog = false }: {
     setError("");
     try {
       const form = new FormData();
-      for (const [k, v] of Object.entries(f)) if (String(v).trim()) form.set(k, String(v).trim());
+      // An edit sends every field (an emptied cost or vendor is cleared); a new record only the filled ones.
+      for (const [k, v] of Object.entries(f)) if (editing || String(v).trim()) form.set(k, String(v).trim());
       if (file) form.set("file", file);
-      const response = await fetch(url, { method: "POST", body: form });
+      const response = await fetch(editing ? `${url}/${editing.id}` : url, { method: editing ? "PATCH" : "POST", body: form });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error?.message ?? "Could not save the record.");
       setList(result);
-      setF(blank);
-      setFile(null);
-      setOpen(false);
-      toast.success("Record added");
+      toast.success(editing ? "Record updated" : "Record added");
+      close();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -113,6 +138,7 @@ export function VehicleServicePanel({ vehicleId, canWrite, inDialog = false }: {
                 viewHref={r.hasFile ? `${url}/${r.id}` : undefined}
                 downloadHref={r.hasFile ? `${url}/${r.id}?download=1` : undefined}
                 trash={{ contentType: r.contentType, by: r.addedBy.kind === "driver" ? `Added by ${r.addedBy.name ?? "the driver"} (driver)` : r.addedBy.name ? `Added by ${r.addedBy.name}` : null, at: r.createdAt, thing: "record" }}
+                onEdit={canWrite ? () => startEdit(r) : undefined}
                 onRemove={canDelete ? (reason) => remove(r, reason) : undefined}
               />
             ))}
@@ -129,8 +155,8 @@ export function VehicleServicePanel({ vehicleId, canWrite, inDialog = false }: {
           </div>
         )}
         {canWrite && open && (
-          <form onSubmit={add} noValidate className="grid gap-3 rounded-xl border border-border bg-muted/40 p-3 sm:p-4">
-            <h3 className="m-0 text-sm font-semibold">Add a receipt, invoice or repair</h3>
+          <form ref={formRef} onSubmit={add} noValidate className={editing ? "grid gap-3 rounded-xl border border-primary/50 bg-primary-soft/40 p-3 sm:p-4" : "grid gap-3 rounded-xl border border-border bg-muted/40 p-3 sm:p-4"}>
+            <h3 className="m-0 truncate text-sm font-semibold">{editing ? `Edit · ${editing.title}` : "Add a receipt, invoice or repair"}</h3>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field id={`vs-${vehicleId}-kind`} label="What kind">
                 <Select id={`vs-${vehicleId}-kind`} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as ServiceKind })}>
@@ -150,7 +176,7 @@ export function VehicleServicePanel({ vehicleId, canWrite, inDialog = false }: {
               <Field id={`vs-${vehicleId}-cost`} label={<>Cost<Optional /></>}>
                 <div className="flex gap-2">
                   <Input id={`vs-${vehicleId}-cost`} inputMode="decimal" maxLength={12} value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} placeholder="1240.50" />
-                  <Select aria-label="Currency" className="w-24" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>
+                  <Select aria-label="Currency" className="w-[5.75rem] shrink-0" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>
                     <option>CAD</option>
                     <option>USD</option>
                   </Select>
@@ -165,7 +191,7 @@ export function VehicleServicePanel({ vehicleId, canWrite, inDialog = false }: {
               <Field id={`vs-${vehicleId}-note`} label={<>Note<Optional /></>}>
                 <Input id={`vs-${vehicleId}-note`} maxLength={500} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
               </Field>
-              <Field id={`vs-${vehicleId}-file`} label={<>Invoice or receipt<Optional /></>} className="sm:col-span-2">
+              <Field id={`vs-${vehicleId}-file`} label={<>{editing?.hasFile ? "New invoice or receipt file" : "Invoice or receipt"}<Optional /></>} className="sm:col-span-2">
                 <FileDrop id={`vs-${vehicleId}-file`} value={file} onChange={setFile} accept={DOCUMENT_ACCEPT} disabled={busy} />
               </Field>
             </div>
@@ -175,11 +201,12 @@ export function VehicleServicePanel({ vehicleId, canWrite, inDialog = false }: {
               </p>
             )}
             <div className="flex flex-wrap items-center justify-end gap-3">
-              <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+              {editing?.hasFile && <span className="text-xs text-muted-foreground">{file ? "The new file replaces the old one." : "Leave the file empty to keep the current one."}</span>}
+              <Button type="button" variant="secondary" onClick={close}>
                 Cancel
               </Button>
               <Button type="submit" loading={busy}>
-                <Plus /> Save record
+                {editing ? <><Save /> Save changes</> : <><Plus /> Save record</>}
               </Button>
             </div>
           </form>

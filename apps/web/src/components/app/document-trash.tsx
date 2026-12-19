@@ -1,6 +1,6 @@
 "use client";
 import { DELETE_REASONS, removedByText, trashBody, trashLeftText, trashThing, trashTitle, trashToast, UNDO_MS, type DeleteReason, type TrashThing } from "@rio-gps/core/document-trash";
-import { ChevronDown, Download, Eye, FileText, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
+import { ChevronDown, Download, Eye, FileText, MoreHorizontal, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTime } from "@/components/app/time-context";
 import { Button } from "@/components/ui/button";
@@ -38,8 +38,8 @@ export function FilePreview({ href, contentType, className, label }: { href?: st
 }
 
 /** "⋯" on a file: View, Download, and (for those allowed) Move to trash. */
-export function FileMenu({ title, viewHref, downloadHref, onTrash, className, triggerClassName }: { title: string; viewHref?: string; downloadHref?: string; onTrash?: () => void; className?: string; triggerClassName?: string }) {
-  if (!viewHref && !downloadHref && !onTrash) return null;
+export function FileMenu({ title, viewHref, downloadHref, onEdit, onTrash, className, triggerClassName }: { title: string; viewHref?: string; downloadHref?: string; /** "Edit details" (name, dates, the file). */ onEdit?: () => void; onTrash?: () => void; className?: string; triggerClassName?: string }) {
+  if (!viewHref && !downloadHref && !onEdit && !onTrash) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -62,9 +62,14 @@ export function FileMenu({ title, viewHref, downloadHref, onTrash, className, tr
             </a>
           </DropdownMenuItem>
         )}
+        {onEdit && (
+          <DropdownMenuItem onSelect={onEdit}>
+            <Pencil aria-hidden="true" /> Edit details
+          </DropdownMenuItem>
+        )}
         {onTrash && (
           <>
-            {(viewHref || downloadHref) && <DropdownMenuSeparator />}
+            {(viewHref || downloadHref || onEdit) && <DropdownMenuSeparator />}
             <DropdownMenuItem destructive onSelect={onTrash}>
               <Trash2 aria-hidden="true" /> Move to trash
             </DropdownMenuItem>

@@ -41,6 +41,7 @@ export function DocumentRow({
   downloadHref,
   thumbnail,
   extra,
+  onEdit,
   onRemove,
   trash
 }: {
@@ -56,6 +57,8 @@ export function DocumentRow({
   thumbnail?: string | null;
   /** Controls between the text and the menu (e.g. "In packet" switch). */
   extra?: ReactNode;
+  /** "Edit details" in the ⋯ menu; omit when the person can't edit. */
+  onEdit?: () => void;
   /** Omit when the person can't move files to the trash (documents.delete). Rejects to keep the dialog open. */
   onRemove?: (reason: DeleteReason | null) => Promise<unknown>;
   /** What the confirmation shows about the file. */
@@ -97,7 +100,7 @@ export function DocumentRow({
       </div>
       {extra}
       <span className="ml-auto flex shrink-0 items-center">
-        <FileMenu title={title} viewHref={viewHref} downloadHref={downloadHref} onTrash={onRemove ? () => setConfirming(true) : undefined} />
+        <FileMenu title={title} viewHref={viewHref} downloadHref={downloadHref} onEdit={onEdit} onTrash={onRemove ? () => setConfirming(true) : undefined} />
       </span>
       {onRemove && (
         <TrashDialog

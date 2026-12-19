@@ -2,7 +2,7 @@
 import { vehiclesCsv } from "@/lib/vehicle-csv";
 import { VehicleDocumentsDialog } from "./[id]/vehicle-documents-panel";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleStop, Clock, Gauge, Satellite, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Smartphone, Trash2, Truck, UserPlus, ZapOff } from "lucide-react";
+import { CircleStop, Gauge, Satellite, Download, FileText, MapPin, History, Layers, Navigation, Timer, Unplug, WifiOff, Link2, Link2Off, Map as MapIcon, MoreHorizontal, Pencil, Plus, RefreshCw, Share2, Smartphone, Trash2, Truck, UserPlus, ZapOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -52,6 +52,45 @@ function LocationCell({ lat, lon, moving }: { lat: number; lon: number; moving: 
       <MapPin className="mt-px size-3.5 shrink-0 text-[#2563eb]" aria-hidden="true" />
       <span className="[overflow-wrap:anywhere]">{text}</span>
     </span>
+  );
+}
+
+/** Freshness of a last report: green under 15 min, amber under 2 h, grey older (or never). */
+function freshness(iso: string | null): { color: string; word: string } {
+  const age = iso ? Date.now() - new Date(iso).getTime() : Infinity;
+  if (age <= 15 * 60_000) return { color: "#15803d", word: "Reporting now" };
+  if (age <= 2 * 3_600_000) return { color: "#c2410c", word: "Reported in the last 2 hours" };
+  return { color: "#94a3b8", word: iso ? "Not reported for over 2 hours" : "Never reported" };
+}
+
+function LastSeenCell({ v }: { v: VehicleRow }) {
+  const t = useTime();
+  if (!v.device && v.state !== "phone") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Unplug className="size-3.5 shrink-0" aria-hidden="true" /> No device
+      </span>
+    );
+  }
+  const f = freshness(v.lastSeenAt);
+  const Source = v.device ? Satellite : Smartphone;
+  const source = v.device
+    ? [deviceDisplayName(v.device.name, v.device.model), v.device.imei ? `IMEI ${v.device.imei}` : null].filter(Boolean).join(" · ")
+    : "Driver's phone";
+  return (
+    <div className="grid min-w-0 gap-0.5">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-foreground" title={f.word} suppressHydrationWarning>
+        <span className="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true">
+          {f.color === "#15803d" && <span className="absolute inset-0 rounded-full opacity-40 motion-safe:animate-ping" style={{ background: f.color }} />}
+          <span className="size-2 rounded-full" style={{ background: f.color, boxShadow: `0 0 0 2px color-mix(in srgb, ${f.color} 22%, transparent)` }} suppressHydrationWarning />
+        </span>
+        <RelativeTime iso={v.lastSeenAt} />
+      </span>
+      <span className="inline-flex min-w-0 items-center gap-1 pl-4 text-2xs tabular-nums text-muted-foreground" title={source}>
+        <Source className="size-3 shrink-0" aria-hidden="true" />
+        <span className="truncate">{v.lastSeenAt ? t.dateTime(v.lastSeenAt) : "No report yet"}</span>
+      </span>
+    </div>
   );
 }
 
@@ -245,32 +284,10 @@ export function VehiclesView({ data, query, can, groups, vehiclePaperwork = fals
         id: "lastSeen",
         header: "Last seen",
         meta: { sortKey: "lastSeen", hideable: true, label: "Last seen", width: "150px", hideBelow: 760 } satisfies ColumnMeta,
-        // When it last reported and what reports it. The tracker's IMEI is in the hover text.
-        cell: ({ row: { original: v } }) => (
-          <div className="grid min-w-0 gap-1">
-            <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-foreground">
-              <Clock className="size-3.5 shrink-0 text-status-offline" aria-hidden="true" />
-              {v.device ? <RelativeTime iso={v.lastSeenAt} /> : "—"}
-            </span>
-            {v.device ? (
-              <span
-                className="inline-flex w-fit min-w-0 max-w-full items-center gap-1 text-2xs text-muted-foreground"
-                title={[deviceDisplayName(v.device.name, v.device.model), v.device.imei ? `IMEI ${v.device.imei}` : null].filter(Boolean).join(" · ")}
-              >
-                <Satellite className="size-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">GPS tracker{v.device.imei ? ` ·${"\u00a0"}…${v.device.imei.slice(-4)}` : ""}</span>
-              </span>
-            ) : v.state === "phone" ? (
-              <span className="inline-flex items-center gap-1 text-2xs text-muted-foreground">
-                <Smartphone className="size-3 shrink-0" aria-hidden="true" /> Driver&apos;s phone
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-2xs text-muted-foreground">
-                <Unplug className="size-3 shrink-0" aria-hidden="true" /> No device
-              </span>
-            )}
-          </div>
-        )
+        // When it last reported: a freshness dot (green under 15 min, amber under 2 h, grey older),
+        // "8 d ago", and the exact local time under it. What reports it (tracker / phone) is the
+        // small icon; the tracker's name and IMEI are in the hover text.
+        cell: ({ row: { original: v } }) => <LastSeenCell v={v} />
       },
       {
         id: "actions",

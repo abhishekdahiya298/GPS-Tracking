@@ -21,11 +21,11 @@ import { DELETE as ddDELETE, GET as ddGET } from "@/app/api/drivers/[id]/documen
 import { GET as ddTrashGET } from "@/app/api/drivers/[id]/documents/trash/route";
 import { POST as ddRestorePOST } from "@/app/api/drivers/[id]/documents/[docId]/restore/route";
 import { GET as vdListGET, POST as vdAddPOST } from "@/app/api/vehicles/[id]/documents/route";
-import { DELETE as vdDELETE, GET as vdGET } from "@/app/api/vehicles/[id]/documents/[docId]/route";
+import { DELETE as vdDELETE, GET as vdGET, PATCH as vdPATCH } from "@/app/api/vehicles/[id]/documents/[docId]/route";
 import { GET as vdTrashGET } from "@/app/api/vehicles/[id]/documents/trash/route";
 import { POST as vdRestorePOST } from "@/app/api/vehicles/[id]/documents/[docId]/restore/route";
 import { GET as srListGET, POST as srAddPOST } from "@/app/api/vehicles/[id]/service-records/route";
-import { DELETE as srDELETE } from "@/app/api/vehicles/[id]/service-records/[recordId]/route";
+import { DELETE as srDELETE, GET as srGET, PATCH as srPATCH } from "@/app/api/vehicles/[id]/service-records/[recordId]/route";
 import { GET as srTrashGET } from "@/app/api/vehicles/[id]/service-records/trash/route";
 import { POST as srRestorePOST } from "@/app/api/vehicles/[id]/service-records/[recordId]/restore/route";
 import { driverPhone } from "./driver-app-client";
@@ -261,5 +261,57 @@ describe("vehicle documents and service records trash", () => {
     expect(((await (await srTrashGET(req("GET", "manager"), p(vehicleId))).json()) as Trash).items).toMatchObject([{ id, label: "Brake job", by: "Avery Admin", reason: "duplicate" }]);
     expect((await srRestorePOST(req("POST", "admin"), pr(vehicleId, id))).status).toBe(200);
     expect(((await (await srListGET(req("GET", "admin"), p(vehicleId))).json()) as { records: { id: string; hasFile: boolean }[] }).records).toMatchObject([{ id, hasFile: true }]);
+  });
+});
+
+describe("editing vehicle documents and service records", () => {
+  const patch = (who: Who, fields: Record<string, string>, file?: { data: string; name: string }) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.set(k, v);
+    if (file) fd.set("file", new Blob([file.data]), file.name);
+    return new Request(`${BASE}/x`, { method: "PATCH", headers: { cookie: cookies[who]!, origin: BASE }, body: fd });
+  };
+
+  it("a document's type, name and expiry change; the file stays unless a new one is sent; tenancy and roles hold", async () => {
+    const add = await vdAddPOST(upload("admin", { category: "Insurance", title: "Insurance 2026", expiresOn: "2026-03-01" }), p(vehicleId));
+    expect(add.status).toBe(201);
+    const docId = ((await add.json()) as { documents: { id: string; title: string }[] }).documents.find((d) => d.title === "Insurance 2026")!.id;
+    const edit = { category: "Registration", title: "Registration 2027", expiresOn: "2027-03-01" };
+    expect((await vdPATCH(patch("viewer", edit), pd(vehicleId, docId))).status).toBe(403);
+    expect((await vdPATCH(patch("dispatch", edit), pd(vehicleId, docId))).status).toBe(403);
+    expect((await vdPATCH(patch("other", edit), pd(vehicleId, docId))).status).toBe(404);
+    expect((await vdPATCH(patch("other", edit), pd(otherVehicleId, docId))).status).toBe(404);
+    expect((await vdPATCH(patch("manager", { ...edit, title: "" }), pd(vehicleId, docId))).status).toBe(400);
+    const ok = await vdPATCH(patch("manager", edit), pd(vehicleId, docId));
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { documents: { id: string }[] }).documents.find((d) => d.id === docId)).toMatchObject({ category: "Registration", title: "Registration 2027", expiresOn: "2027-03-01", contentType: "image/png" });
+    // Clearing the expiry, then replacing the file with a PDF.
+    expect((await vdPATCH(patch("admin", { ...edit, expiresOn: "" }, { data: "%PDF-1.4 new", name: "reg.pdf" }), pd(vehicleId, docId))).status).toBe(200);
+    const [row] = await getDb().select().from(schema.vehicleDocuments).where(eq(schema.vehicleDocuments.id, docId));
+    expect(row).toMatchObject({ expiresOn: null, contentType: "application/pdf" });
+    expect((await getDocument(row!.fileKey)).toString()).toBe("%PDF-1.4 new");
+    expect((await vdPATCH(patch("admin", edit, { data: "not a document", name: "x.txt" }), pd(vehicleId, docId))).status).toBe(400);
+    const audit = await getDb().select().from(schema.auditLogs).where(and(eq(schema.auditLogs.action, "vehicle.document_updated"), eq(schema.auditLogs.organizationId, orgA)));
+    expect(audit.length).toBe(2);
+  });
+
+  it("a service record's details change, a receipt can be added later, and an emptied cost is cleared", async () => {
+    const fd = new FormData();
+    fd.set("kind", "repair");
+    fd.set("title", "Tire change");
+    fd.set("servicedOn", "2026-12-01");
+    fd.set("cost", "450");
+    const add = await srAddPOST(new Request(`${BASE}/x`, { method: "POST", headers: { cookie: cookies.admin!, origin: BASE }, body: fd }), p(vehicleId));
+    const id = ((await add.json()) as { records: { id: string; title: string }[] }).records.find((r) => r.title === "Tire change")!.id;
+    const edit = { kind: "invoice", title: "Tire invoice", servicedOn: "2026-12-02", cost: "480.25", currency: "USD", vendor: "401 Tire", odometerKm: "412300", note: "" };
+    expect((await srPATCH(patch("dispatch", edit), pr(vehicleId, id))).status).toBe(403);
+    expect((await srPATCH(patch("other", edit), pr(otherVehicleId, id))).status).toBe(404);
+    expect((await srPATCH(patch("admin", { ...edit, cost: "abc" }), pr(vehicleId, id))).status).toBe(400);
+    const ok = await srPATCH(patch("manager", edit, { data: "%PDF-1.4 tire", name: "tire.pdf" }), pr(vehicleId, id));
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { records: { id: string }[] }).records.find((r) => r.id === id)).toMatchObject({ kind: "invoice", title: "Tire invoice", servicedOn: "2026-12-02", costCents: 48025, currency: "USD", vendor: "401 Tire", odometerKm: 412300, hasFile: true });
+    expect(await (await srGET(req("GET", "admin"), pr(vehicleId, id))).text()).toBe("%PDF-1.4 tire");
+    const cleared = await srPATCH(patch("admin", { ...edit, cost: "", vendor: "" }), pr(vehicleId, id));
+    expect(((await cleared.json()) as { records: { id: string }[] }).records.find((r) => r.id === id)).toMatchObject({ costCents: null, vendor: null, hasFile: true });
   });
 });
