@@ -1,76 +1,111 @@
 import { Ionicons } from "@expo/vector-icons";
+import { NO_PLACE_TEXT } from "@rio-gps/core/place-text";
+import { LinearGradient } from "expo-linear-gradient";
 import { memo } from "react";
-import { Pressable, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { Avatar } from "../components/Avatar";
+import { VehiclePicture } from "../components/kit";
+import { PressableScale } from "../components/motion";
+import { useAddress } from "../map/useAddress";
+import { colors, elevation, ink, isDark, radius, space, themed, type } from "../theme";
 import { carrierLoadPill, loadRowSide } from "./carrierModel";
-import { stopTown, type LoadSummary } from "./model";
-import { canSetStage } from "./stageModel";
+import { agoText, loadCardTint, stopTown, type LoadSummary, type Tone } from "./model";
 import { LoadStatusPill } from "./StagePill";
-import { colors, ink, space, themed } from "../theme";
+import { canSetStage } from "./stageModel";
+
+/** Gap under each card; the height a card takes in the list, gap included (no measuring). */
+const GAP = 10;
+export const LOAD_ROW_HEIGHT = 122 + GAP;
+
+/** The left edge in the card's status colour: the same five as the driver cards. */
+const EDGE: Record<Tone, string> = { good: "#16a34a", brand: "#1d4fb8", warn: "#d97706", bad: "#dc2626", neutral: "#94a3b8" };
 
 /**
- * One load in the compact lists (owner, 2026-12-19, from his reference): two lines, no card.
+ * One load in the lists, the same calm card as a driver (owner, 2026-12-20: "ड्राइवर का कार्ड
+ * देखो ना कितना अच्छा है, वैसा ही"): status colour on the edge and a soft wash, the driver's
+ * avatar, then four short lines:
  *
- *   Brampton → Buffalo                  [Late]
- *   PO-4460 · Harjit Singh          No signal
+ *   Brampton → Buffalo
+ *   [Late ▾]  No signal
+ *   🚚 PO-4460 · Truck 101 · Harjit Singh
+ *   📍 Burlington, ON · 6 d ago
  *
- * Stops, times, progress, where it is and paperwork are on the load's page (tap the row).
- * The status chip still opens the stage sheet for people who can change loads.
+ * Stops, times, progress and paperwork are on the load's page (tap the card).
  */
-export const LOAD_ROW_HEIGHT = 72;
-
-export const LoadListRow = memo(function LoadListRow({ load, now, onOpen, onStatus, showDriver = true }: { load: LoadSummary; now: number; onOpen: (id: string) => void; onStatus?: (load: LoadSummary) => void; /** Off on a driver's own page (every row is theirs): the truck shows instead. */ showDriver?: boolean }) {
+export const LoadListRow = memo(function LoadListRow({ load, now, onOpen, onStatus, showDriver = true }: { load: LoadSummary; now: number; onOpen: (id: string) => void; onStatus?: (load: LoadSummary) => void; /** Off on a driver's own page (every card is theirs). */ showDriver?: boolean }) {
   const pill = carrierLoadPill(load, now);
   const side = loadRowSide(load, now);
+  const tone: Tone = loadCardTint(load, now, pill.meaning === "needs_driver");
+  const edge = EDGE[tone] ?? EDGE.neutral;
   const from = stopTown(load.pickup);
   const to = stopTown(load.delivery);
   const extra = load.intermediateStops?.length ?? 0;
-  const who = showDriver ? load.driverName || "No driver yet" : load.vehicle?.name ?? null;
+  const pos = load.lastPosition;
+  const live = !!pos && load.status !== "delivered" && load.status !== "cancelled" && load.status !== "declined" && load.status !== "invited";
+  const addr = useAddress(live ? pos?.latitude : undefined, live ? pos?.longitude : undefined, (pos?.speedKph ?? 0) > 8);
+  const where =
+    load.status === "delivered"
+      ? `Delivered at ${load.delivery.name || to}`
+      : load.status === "cancelled" || load.status === "declined"
+        ? side.text
+        : live && pos
+          ? `${load.stale ? "Last seen " : ""}${addr?.label ?? NO_PLACE_TEXT} · ${agoText(pos.at, now)}`
+          : `Pickup at ${load.pickup.name || from}`;
+  const who = [load.reference, load.vehicle?.name, showDriver ? load.driverName || "No driver yet" : null].filter(Boolean).join(" · ");
   const setStatus = onStatus && canSetStage(load, true, pill.meaning === "needs_driver") ? onStatus : undefined;
   return (
-    <Pressable
+    <PressableScale
       onPress={() => onOpen(load.id)}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={styles.card}
+      scaleTo={0.985}
       accessibilityRole="button"
-      accessibilityLabel={`Load ${load.reference}, ${from} to ${to}, ${pill.label}${side.text ? `, ${side.text}` : ""}`}
+      accessibilityLabel={`Load ${load.reference}, ${from} to ${to}, ${pill.label}${side.text ? `, ${side.text}` : ""}. ${where}`}
       accessibilityActions={setStatus ? [{ name: "activate" }, { name: "status", label: "Change status" }] : undefined}
       onAccessibilityAction={setStatus ? (e) => (e.nativeEvent.actionName === "status" ? setStatus(load) : onOpen(load.id)) : undefined}
     >
-      <View style={styles.line}>
-        <View style={styles.route}>
+      <LinearGradient colors={[colors.background, isDark ? colors.background : `${edge}14`]} start={{ x: 0.05, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={[styles.edge, { backgroundColor: edge }]} />
+      <Avatar name={showDriver ? load.driverName || "?" : load.vehicle?.name || load.reference} size={44} ring={edge} />
+      <View style={styles.flex}>
+        <View style={styles.line}>
           <Text style={styles.town} numberOfLines={1}>{from}</Text>
-          <Ionicons name="arrow-forward" size={16} color={colors.mutedForeground} />
-          <Text style={[styles.town, styles.shrink]} numberOfLines={1}>{to}</Text>
+          <Ionicons name="arrow-forward" size={14} color={colors.mutedForeground} />
+          <Text style={styles.town} numberOfLines={1}>{to}</Text>
           {extra > 0 ? <Text style={styles.extra}>{`+${extra}`}</Text> : null}
         </View>
-        <LoadStatusPill load={load} label={pill.label} meaning={pill.meaning} onStatus={setStatus} />
+        <View style={styles.line}>
+          <LoadStatusPill load={load} label={pill.label} meaning={pill.meaning} onStatus={setStatus} />
+          {side.text ? <Text style={[styles.side, side.tone === "bad" && styles.bad]} numberOfLines={1}>{side.text}</Text> : null}
+        </View>
+        <View style={styles.line}>
+          {load.vehicle ? <VehiclePicture type="truck" width={22} height={16} /> : <Ionicons name="cube-outline" size={14} color={colors.mutedForeground} />}
+          <Text style={styles.who} numberOfLines={1}>{who}</Text>
+        </View>
+        <View style={styles.line}>
+          <Ionicons name="location-outline" size={13} color={colors.mutedForeground} />
+          <Text style={[styles.small, styles.flexText]} numberOfLines={1}>{where}</Text>
+        </View>
       </View>
-      <View style={styles.line}>
-        <Text style={styles.sub} numberOfLines={1}>
-          <Text style={styles.ref}>{load.reference}</Text>
-          {who ? ` · ${who}` : ""}
-        </Text>
-        {side.text ? <Text style={[styles.side, side.tone === "bad" && styles.bad]} numberOfLines={1}>{side.text}</Text> : null}
-      </View>
-    </Pressable>
+      <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
+    </PressableScale>
   );
 });
 
-/** The thin line between rows, starting at the text (iOS list style). */
+/** Kept for lists that still separate rows; cards carry their own gap. */
 export function RowLine() {
-  return <View style={styles.sep} />;
+  return null;
 }
 
 const styles = themed(() => ({
-  row: { minHeight: LOAD_ROW_HEIGHT, paddingHorizontal: 16, paddingVertical: space.sm + 2, justifyContent: "center", gap: 4, backgroundColor: colors.background },
-  pressed: { backgroundColor: colors.muted },
-  line: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  route: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 },
-  town: { fontSize: 17, lineHeight: 22, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
-  shrink: { flexShrink: 1 },
-  extra: { fontSize: 13, fontWeight: "600", color: colors.mutedForeground },
-  sub: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 19, color: colors.mutedForeground },
-  ref: { fontWeight: "600", color: colors.foreground, fontVariant: ["tabular-nums"] },
-  side: { fontSize: 14, lineHeight: 19, fontWeight: "600", color: colors.foreground, fontVariant: ["tabular-nums"] },
+  card: { height: LOAD_ROW_HEIGHT - GAP, marginBottom: GAP, marginHorizontal: space.lg, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: space.md + 2, paddingRight: space.sm, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: "hidden", ...elevation.sm },
+  edge: { position: "absolute", left: 0, top: 0, bottom: 0, width: 4 },
+  flex: { flex: 1, minWidth: 0, gap: 4 },
+  line: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
+  town: { fontSize: 16, lineHeight: 21, fontWeight: "700", color: colors.foreground, flexShrink: 1 },
+  extra: { fontSize: 12.5, fontWeight: "600", color: colors.mutedForeground },
+  side: { fontSize: 12.5, fontWeight: "700", color: colors.foreground, flexShrink: 1, fontVariant: ["tabular-nums"] },
   bad: { color: ink(colors.danger) },
-  sep: { height: 1, marginLeft: 16, backgroundColor: colors.border }
+  who: { fontSize: 12.5, fontWeight: "600", color: colors.foreground, flexShrink: 1 },
+  small: { ...type.caption, flexShrink: 1 },
+  flexText: { flex: 1 }
 }));

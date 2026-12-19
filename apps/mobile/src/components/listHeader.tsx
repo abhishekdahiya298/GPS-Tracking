@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState, type ReactNode } from "react";
-import { Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Image, Modal, Pressable, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptic } from "../haptics";
 import { OptionSheet } from "./OptionSheet";
@@ -169,18 +169,18 @@ export function UnderlineTabs<K extends string>({ options, value, onChange, labe
   };
   return (
     <View style={styles.uRow}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.uList} accessibilityRole="tablist" accessibilityLabel={label} keyboardShouldPersistTaps="handled">
-        {front.map(tab)}
+      <View style={styles.uList} accessibilityRole="tablist" accessibilityLabel={label}>
+        <View style={styles.uTabs}>{front.map(tab)}</View>
         {rest.length ? (
-          <Pressable onPress={() => setMore(true)} style={styles.uTab} accessibilityRole="button" accessibilityLabel={`More filters, ${rest.length}`}>
-            <View style={styles.uMore}>
-              <Text style={[styles.uTabText, styles.muted]}>More</Text>
-              <Ionicons name="chevron-down" size={14} color={colors.mutedForeground} />
+          <Pressable onPress={() => setMore(true)} style={({ pressed }) => [styles.uMoreBtn, pressed && styles.pressed]} hitSlop={6} accessibilityRole="button" accessibilityLabel={`More filters: ${rest.map((o) => o.label).join(", ")}`}>
+            <Text style={styles.uMoreText}>More</Text>
+            <View style={styles.uMoreCount}>
+              <Text style={styles.uMoreCountText}>{rest.length}</Text>
             </View>
-            <View style={styles.uBar} />
+            <Ionicons name="chevron-down" size={14} color={colors.foreground} />
           </Pressable>
         ) : null}
-      </ScrollView>
+      </View>
       <OptionSheet
         visible={more}
         title={label}
@@ -271,13 +271,17 @@ const styles = themed(() => ({
   filtersDot: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary },
   filtersDotText: { fontSize: 11, fontWeight: "700", color: colors.primaryForeground },
   uRow: { borderBottomWidth: 1, borderBottomColor: colors.border },
-  uList: { paddingHorizontal: space.lg, gap: space.xl, paddingTop: space.sm },
-  uTab: { minHeight: 40, justifyContent: "flex-end", gap: 8 },
+  uList: { flexDirection: "row", alignItems: "flex-end", gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm },
+  uTabs: { flex: 1, flexDirection: "row", alignItems: "flex-end", gap: space.lg, minWidth: 0, overflow: "hidden" },
+  uMoreBtn: { flexDirection: "row", alignItems: "center", gap: 4, height: 32, paddingHorizontal: 10, marginBottom: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  uMoreText: { fontSize: 14, fontWeight: "600", color: colors.foreground },
+  uMoreCount: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: colors.muted },
+  uMoreCountText: { fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontVariant: ["tabular-nums"] },
+  uTab: { minHeight: 40, justifyContent: "flex-end", gap: 8, flexShrink: 1 },
   uTabText: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
   uTabTextOn: { fontWeight: "700" },
   uCount: { fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },
   uBar: { height: 3, borderRadius: 2, backgroundColor: "transparent" },
-  uMore: { flexDirection: "row", alignItems: "center", gap: 2 },
   muted: { color: colors.mutedForeground },
   flex: { flex: 1 },
   scrim: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)" },

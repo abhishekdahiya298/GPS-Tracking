@@ -139,6 +139,12 @@ export const loadsApi = {
       rememberLoads(r.loads);
       return r.loads;
     }),
+  /** One page of loads, newest first, and how many there are in all (servers since 2026-12-20; older ones send every load). */
+  page: (filter: "active" | "ended" | "all", limit: number, offset: number) =>
+    api.get<{ loads: LoadSummary[]; total?: number }>("loads", { filter, limit, offset }).then((r) => {
+      rememberLoads(r.loads);
+      return { loads: r.loads, total: r.total ?? offset + r.loads.length, paged: r.total !== undefined };
+    }),
   /** The archived loads (servers since 3.1; older servers ignore the flag, so only loads marked archived are kept). */
   archived: () => api.get<{ loads: LoadSummary[] }>("loads", { archived: 1 }).then((r) => r.loads.filter((l) => !!l.archivedAt)),
   get: (id: string) =>

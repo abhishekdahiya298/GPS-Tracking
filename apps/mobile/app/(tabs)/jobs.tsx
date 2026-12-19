@@ -1,7 +1,7 @@
 import { TrialNotice } from "@/loads/TrialNotice";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, RefreshControl, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, Text, View } from "react-native";
 import { Banner, EmptyState, ListSkeleton, ScreenHeader, SearchBox } from "@/components/kit";
 import { FadeInUp, LoadingBar, PressableScale } from "@/components/motion";
 import { Button } from "@/components/ui";
@@ -13,7 +13,7 @@ import { type DriverItem, type LoadSummary } from "@/loads/model";
 import { FilterChipRow } from "@/components/chips";
 import { lazyChip, MEANINGS } from "@/components/chipMeaning";
 import { BandButton, BandTabs, BrandBand, FilterSheet, SearchFilterRow, UnderlineTabs, type UnderlineTab } from "@/components/listHeader";
-import { LoadListRow, RowLine } from "@/loads/LoadListRow";
+import { LOAD_ROW_HEIGHT, LoadListRow } from "@/loads/LoadListRow";
 import { DRIVER_ROW_HEIGHT, DriverRow } from "@/loads/DriverRow";
 import { driverChips, filterCarrierLoads, filterDrivers, inWhen, loadChips, LOAD_SORT_OPTIONS, sortCarrierLoads, WHEN_OPTIONS, type CarrierLoadFilter, type DriverFilter, type LoadSort, type When } from "@/loads/carrierModel";
 import { SortButton } from "@/loads/SortButton";
@@ -28,6 +28,8 @@ import { usePolled } from "@/loads/useLoads";
 import { colors, radius, space, themed, type } from "@/theme";
 
 type Side = "drivers" | "loads";
+/** Finished loads per page on the Loads list. */
+const ENDED_PAGE = 30;
 
 /**
  * Carriers: "Driver + Load" (F3 Drivers, F2 Loads): Drivers | Loads with counts, search (Loads: with When),
@@ -87,11 +89,35 @@ function DriverAndLoad() {
   const drivers = usePolled(() => loadsApi.driverPages(pages), [pages]);
   const driverList = useMemo(() => drivers.data?.items ?? [], [drivers.data]);
   const moreDrivers = !!drivers.data && driverList.length < drivers.data.total;
-  const loads = usePolled(() => loadsApi.list("all"));
+  // Open loads all at once (a handful); finished ones 30 at a time as the list scrolls (owner, 2026-12-20).
+  const loads = usePolled(() => loadsApi.list("active"));
+  const [ended, setEnded] = useState<{ loads: LoadSummary[]; total: number; done: boolean }>({ loads: [], total: 0, done: false });
+  const [endedBusy, setEndedBusy] = useState(false);
+  const moreEnded = useCallback(async (reset = false) => {
+    if (endedBusy) return;
+    setEndedBusy(true);
+    try {
+      const offset = reset ? 0 : ended.loads.length;
+      const page = await loadsApi.page("ended", ENDED_PAGE, offset);
+      setEnded((prev) => {
+        const base = reset ? [] : prev.loads;
+        const seen = new Set(base.map((l) => l.id));
+        const next = [...base, ...page.loads.filter((l) => !seen.has(l.id))];
+        return { loads: next, total: page.total, done: !page.paged || page.loads.length < ENDED_PAGE || next.length >= page.total };
+      });
+    } catch {
+      // The open loads still show; the next scroll or pull tries again.
+    } finally {
+      setEndedBusy(false);
+    }
+  }, [endedBusy, ended.loads.length]);
+  useEffect(() => {
+    void moreEnded(true);
+  }, []);
   // Archived loads are read only when their chip is open (they are off every other list).
   const archived = usePolled(() => (loadFilter === "archived" ? loadsApi.archived() : Promise.resolve([] as LoadSummary[])), [loadFilter === "archived"]);
   const current = side === "drivers" ? drivers : loads;
-  const loadsInWindow = useMemo(() => [...(loads.data ?? []).filter((l) => inWhen(l, when, now, timeZone)), ...(archived.data ?? [])], [loads.data, archived.data, when, now, timeZone]);
+  const loadsInWindow = useMemo(() => [...[...(loads.data ?? []), ...ended.loads].filter((l) => inWhen(l, when, now, timeZone)), ...(archived.data ?? [])], [loads.data, ended.loads, archived.data, when, now, timeZone]);
   // No counts until each list has loaded: "All" with no number, never "All 0" (bug 18).
   const dChips = useMemo(() => driverChips(drivers.data ? driverList : null, now), [drivers.data, driverList, now]);
   // Archived is read only when opened: no number until then, so the chip stays reachable.
@@ -104,7 +130,7 @@ function DriverAndLoad() {
 
   async function onPull() {
     setPulling(true);
-    await Promise.all([drivers.refresh(), loads.refresh(), archived.refresh()]);
+    await Promise.all([drivers.refresh(), loads.refresh(), archived.refresh(), moreEnded(true)]);
     setPulling(false);
   }
 
@@ -121,7 +147,8 @@ function DriverAndLoad() {
           onChange={setSide}
           options={[
             { value: "drivers", label: "Drivers", count: drivers.data?.total },
-            { value: "loads", label: "Loads", count: lChips[0]!.count }
+            // Every load, also the finished ones not scrolled to yet.
+            { value: "loads", label: "Loads", count: loads.data ? loads.data.length + ended.total : undefined }
           ]}
           right={side === "loads" && can("loads.write") ? <BandButton title="New load" onPress={() => router.push("/load/new")} /> : undefined}
         />
@@ -193,10 +220,15 @@ function DriverAndLoad() {
               keyExtractor={(l) => l.id}
               renderItem={loadRow}
               initialNumToRender={8}
-              contentContainerStyle={loadRows.length ? styles.rowList : styles.emptyList}
-              ItemSeparatorComponent={RowLine}
+              contentContainerStyle={loadRows.length ? styles.driverList : styles.emptyList}
+              getItemLayout={(_, index) => ({ length: LOAD_ROW_HEIGHT, offset: LOAD_ROW_HEIGHT * index + space.sm, index })}
               ListEmptyComponent={empty}
               keyboardDismissMode="on-drag"
+              onEndReachedThreshold={0.6}
+              onEndReached={() => {
+                if (!ended.done) void moreEnded();
+              }}
+              ListFooterComponent={!ended.done && loadRows.length > 0 ? <ActivityIndicator style={styles.more} color={colors.primary} /> : null}
               refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}
             />
           )}
@@ -303,8 +335,8 @@ const styles = themed(() => ({
   wrap: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
   list: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xl },
-  rowList: { paddingBottom: space.xl, backgroundColor: colors.background },
-  underBand: { backgroundColor: colors.background },
+  more: { paddingVertical: space.lg },
+  underBand: { backgroundColor: colors.background, marginBottom: space.sm },
   // Driver rows carry their own side margin and gap (same as Vehicles).
   driverList: { paddingTop: space.xs, paddingBottom: space.lg },
   emptyList: { flexGrow: 1 },

@@ -7,6 +7,7 @@
 - Loads are two-line rows (`src/loads/LoadListRow.tsx`): route + status chip, then load # · driver and one fact (`loadRowSide`: ETA, No signal, Location off, Delivered Dec 11…). Details on the load's page; its map now opens with "Show on map".
 - Office driver page: the newest 5 loads as rows and "View all N loads" → `driver-detail/loads/[id]` (by month, search). Web: `GET /api/drivers/{id}/record?loads=N` (max 500) and `loadsTotal`; another company's driver id now answers 404 (it returned an empty record).
 - Driver app: "My miles" button beside the Loads title. Truck documents in two tabs: Documents (company's, view only) and Invoices & receipts (one Add button).
+- Owner review (20 Dec, 00:50): loads back to cards like the driver cards (status edge and soft wash, avatar, route, status + one fact, load # · truck · driver, where it is now); cards on the page background; "More" is a small button with how many filters it hides (no sideways scroll). Lists load in pages: `GET /api/loads?filter=ended&limit=30&offset=N` returns `total` (open loads still all at once); a driver's history asks 30 more as you scroll.
 - Local test data: `apps/web/local-more-loads.mjs` (git-excluded): Harjit's driver login and 45 past loads (T-5000…).
 
 ## Compact lists, columns sized to their content, Miles on each driver · 2026-12-19 (PR feat/compact-lists; web + app build for the app parts, no migration)

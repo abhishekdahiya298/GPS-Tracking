@@ -14,7 +14,7 @@ import { driverState, licenceChip, licenceDays, type LoadSummary } from "@/loads
 import { LoadStageSheet } from "@/loads/StagePill";
 import { ActionButton } from "@/components/ActionButton";
 import { toneColors } from "@/loads/parts";
-import { LoadListRow, RowLine } from "@/loads/LoadListRow";
+import { LoadListRow } from "@/loads/LoadListRow";
 import { InfoChip, StatusPill } from "@/components/chips";
 import { driverMeaning } from "@/components/chipMeaning";
 import { CarrierLoadCard, locate, WhereNow } from "@/loads/CarrierCards";
@@ -152,11 +152,8 @@ export default function DriverDetail() {
             {/* The newest five as short rows, then every load on its own screen (owner, 2026-12-19). */}
             <SectionLabel text={`Load history (${pastTotal})`} />
             <View style={styles.historyList}>
-              {past.slice(0, 5).map((l, i) => (
-                <View key={l.id}>
-                  {i > 0 ? <RowLine /> : null}
-                  <LoadListRow load={l} now={now} showDriver={false} onOpen={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} onStatus={setStatus} />
-                </View>
+              {past.slice(0, 5).map((l) => (
+                <LoadListRow key={l.id} load={l} now={now} showDriver={false} onOpen={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} onStatus={setStatus} />
               ))}
             </View>
             {pastTotal > 5 ? (
@@ -197,7 +194,8 @@ const styles = themed(() => ({
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
   card: { gap: space.sm + 2 },
   history: { gap: space.sm },
-  historyList: { borderRadius: radius.xl, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  // The cards keep their own side margins: undo the page's padding so they line up with the lists.
+  historyList: { marginHorizontal: -space.lg },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
   pair: { flexDirection: "row", gap: space.sm, flexWrap: "wrap" },
   flex: { flex: 1, minWidth: 0 },
