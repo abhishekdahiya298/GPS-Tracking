@@ -37,13 +37,13 @@ export function Breadcrumbs({ items, onDark }: { items: Crumb[]; onDark?: boolea
  */
 export function PageHeader({ title, description, actions, breadcrumbs, className, icon: Icon }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; breadcrumbs?: Crumb[]; className?: string; icon?: LucideIcon }) {
   const ownIcon = Icon ? (
-    <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white shadow-card">
-      <Icon className="size-5" />
+    <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white shadow-card 2xl:size-11">
+      <Icon className="size-[18px] 2xl:size-5" />
     </span>
   ) : null;
   return (
     <>
-    <div className={cn("page-band mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", className)}>
+    <div className={cn("page-band mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between 2xl:mb-4", className)}>
       <div className="flex min-w-0 items-center gap-3">
         {/* Inside a tab group (Vehicles, Alerts & zones, Reports, Settings) the group's icon and title lead. */}
         <GroupIcon fallback={ownIcon} />
@@ -53,7 +53,7 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
               <Breadcrumbs items={breadcrumbs} />
             </div>
           )}
-          <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-navy dark:text-foreground">
+          <h1 className="m-0 text-xl font-bold leading-7 tracking-tight text-navy dark:text-foreground 2xl:text-2xl 2xl:leading-8">
             <GroupTitle title={title} />
           </h1>
           {description && (

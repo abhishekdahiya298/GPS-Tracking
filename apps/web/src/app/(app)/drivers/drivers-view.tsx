@@ -1,4 +1,5 @@
 "use client";
+import { cityOf } from "@rio-gps/core/driver-miles";
 import { csvFile, DRIVER_APP_WORD, DRIVER_RECORD_WORD, statusWord } from "@rio-gps/core/csv";
 import { ink } from "@/lib/ink";
 import { DRIVER_STATUS_COLOR, DRIVER_STATUS_LABEL, driverLastSeen, driverStatus, noSignalReason, sinceText, type DriverStatusKey } from "@rio-gps/core/driver-status";
@@ -331,12 +332,13 @@ export function DriversView({ data, query, can, vehicles, joinCode = null, openI
                 {/* The status is the control: people who can change loads set the stage right here. */}
                 <LoadStatusPill load={d.load} canWrite={can.loads} />
               </span>
-              <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground" title={`${d.load.pickup.address} → ${d.load.delivery.address}`}>
+              {/* Town to town on one line; the full names and addresses are in the hover text. */}
+              <span className="flex min-w-0 items-center gap-x-1 text-xs text-muted-foreground" title={`${[d.load.pickup.name, d.load.pickup.address].filter(Boolean).join(", ")}  →  ${[d.load.delivery.name, d.load.delivery.address].filter(Boolean).join(", ")}`}>
                 <i className="size-2 shrink-0 rounded-full bg-stop-pickup" aria-hidden="true" />
-                <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(d.load.pickup.name, d.load.pickup.address)}</span>
+                <span className="min-w-0 truncate">{cityOf(d.load.pickup.address) ?? shortPlace(d.load.pickup.name, d.load.pickup.address)}</span>
                 <ArrowRight className="size-3 shrink-0" aria-label="to" />
                 <i className="size-2 shrink-0 rounded-full bg-stop-delivery" aria-hidden="true" />
-                <span className="min-w-0 [overflow-wrap:anywhere]">{shortPlace(d.load.delivery.name, d.load.delivery.address)}</span>
+                <span className="min-w-0 truncate">{cityOf(d.load.delivery.address) ?? shortPlace(d.load.delivery.name, d.load.delivery.address)}</span>
               </span>
             </div>
           ) : d.request ? (

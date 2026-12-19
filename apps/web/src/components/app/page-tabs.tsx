@@ -71,8 +71,8 @@ export function GroupIcon({ fallback }: { fallback?: ReactNode }) {
   if (!group || group.tabs.length < 2 || !activeTab(group, pathname)) return <>{fallback}</>;
   const Icon = ICON[group.icon];
   return (
-    <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white shadow-card">
-      <Icon className="size-5" />
+    <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#1d4fb8,#0a2463)] text-white shadow-card 2xl:size-11">
+      <Icon className="size-[18px] 2xl:size-5" />
     </span>
   );
 }
@@ -89,7 +89,7 @@ export function PageTabsBar() {
   const on = activeTab(group, pathname);
   if (!on) return null;
   return (
-    <nav aria-label={`${group.title} sections`} className="mb-4 flex">
+    <nav aria-label={`${group.title} sections`} className="mb-3 flex 2xl:mb-4">
       {/* One segmented bar: every tab has its icon; the open one is a raised card with the brand colour. */}
       <div className="inline-flex max-w-full flex-wrap gap-1 rounded-2xl bg-card p-1 shadow-[0_1px_2px_rgba(15,23,42,.05),inset_0_0_0_1px_var(--color-border)]">
         {group.tabs.map((t) => {

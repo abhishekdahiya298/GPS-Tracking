@@ -71,7 +71,7 @@ export function DevicesView({ data, query, can, supportEmail = "support@riogps.c
       {
         id: "device",
         header: "Device",
-        meta: { sortKey: "name", width: "30%" } satisfies ColumnMeta,
+        meta: { sortKey: "name", width: "34%" } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) => (
           <IconCell
             icon={Cpu}
@@ -81,11 +81,12 @@ export function DevicesView({ data, query, can, supportEmail = "support@riogps.c
           />
         )
       },
-      { id: "status", header: "Status", meta: { sortKey: "state", width: "16%" } satisfies ColumnMeta, cell: ({ row }) => <StatusChip status={row.original.state} label={STATE[row.original.state].label} /> },
+      { id: "status", header: "Status", meta: { sortKey: "state", width: "168px" } satisfies ColumnMeta, cell: ({ row }) => <StatusChip status={row.original.state} label={STATE[row.original.state].label} /> },
       {
         id: "vehicle",
         header: "Vehicle · driver",
-        meta: { sortKey: "vehicle", width: "30%", hideBelow: 560 } satisfies ColumnMeta,
+        // Takes the room left: vehicle and driver names fit (column widths follow the content, 2026-12-19).
+        meta: { sortKey: "vehicle", hideBelow: 560 } satisfies ColumnMeta,
         cell: ({ row: { original: d } }) =>
           d.vehicle ? (
             <Link href={`/map?focus=${d.id}`} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-3 text-foreground no-underline hover:underline">
@@ -124,7 +125,7 @@ export function DevicesView({ data, query, can, supportEmail = "support@riogps.c
       {
         id: "lastSeen",
         header: "Last seen",
-        meta: { sortKey: "lastSeen", hideable: true, label: "Last seen", hideBelow: 700 } satisfies ColumnMeta,
+        meta: { sortKey: "lastSeen", hideable: true, label: "Last seen", width: "140px", hideBelow: 700 } satisfies ColumnMeta,
         cell: ({ row }) => (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
             <Clock className="size-3.5" aria-hidden="true" />

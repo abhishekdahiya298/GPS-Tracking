@@ -224,7 +224,7 @@ export function AppShell({
 }
 
 function Brand({ large }: { large?: boolean }) {
-  return <BrandMark className={large ? "h-[58px]" : "h-9"} />;
+  return <BrandMark className={large ? "h-12 2xl:h-[58px]" : "h-9"} />;
 }
 
 /** Bottom decoration per style: the logo's stripes, a soft wave, or a night road with light trails. */
@@ -354,7 +354,7 @@ function NavRow({ item, pathname, theme, grouped = false, sub = false }: { item:
       className={cn(
         "group relative flex items-center gap-3 rounded-lg px-2 text-[14px] no-underline transition-all duration-150",
         t.focus,
-        grouped ? "h-9 border border-transparent" : cn("h-10", t.lone),
+        grouped ? "h-8 border border-transparent 2xl:h-9" : cn("h-9 2xl:h-10", t.lone),
         sub && !active && t.subRow,
         active ? t.active : t.idle
       )}
@@ -415,7 +415,7 @@ function MoreMenu({ items, pathname, theme }: { items: NavSection["items"]; path
         aria-expanded={open}
         aria-controls="nav-more"
         onClick={toggle}
-        className={cn("group relative flex h-10 w-full cursor-pointer items-center gap-3 rounded-lg bg-transparent px-2 text-left font-[inherit] text-[14px]", t.focus, t.lone, t.idle, open && t.subRow)}
+        className={cn("group relative flex h-9 w-full cursor-pointer items-center gap-3 rounded-lg bg-transparent px-2 text-left font-[inherit] text-[14px] 2xl:h-10", t.focus, t.lone, t.idle, open && t.subRow)}
       >
         <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", t.tileIdle)}>
           <MoreHorizontal className="size-4" aria-hidden="true" />

@@ -75,10 +75,12 @@ export function useDensity(key: string, fallback: TableDensity = "comfortable") 
   useEffect(() => {
     try {
       const v = window.localStorage.getItem(storageKey);
-      if (v === "compact" || v === "comfortable") setDensity(v);
+      if (v === "compact" || v === "comfortable") return setDensity(v);
     } catch {
-      /* storage blocked: keep the default */
+      /* storage blocked: fall through to the screen size */
     }
+    // No choice yet: compact on laptops under 1536 px (owner 2026-12-19: rows too tall there).
+    if (window.innerWidth < 1536) setDensity("compact");
   }, [storageKey]);
   const update = (d: TableDensity) => {
     setDensity(d);

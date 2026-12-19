@@ -1,5 +1,14 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## Compact lists, columns sized to their content, Miles on each driver · 2026-12-19 (PR feat/compact-lists; web + app build for the app parts, no migration)
+
+- Owner: rows, chips and headers were too tall on laptops (Loads ~190 px a row on a 1470 px screen). Below 1536 px wide: page header, filter tiles, table toolbar and side menu are smaller; tables start in Compact (people can still pick Comfortable).
+- Loads: each stop is two lines (place, then town · time), pickup/delivery numbers one line each with the full text on hover, "x of y done" left to the progress bar. Drivers: the load's route is town → town on one line.
+- Columns sized to what they hold (2026-12-19): Devices (Status, Last seen), Team (Role, Last active, Status), Loads (ETA wider, Docs narrow). Checked at 1280/1366/1470 px with no sideways scroll.
+- Driver page (web): new **Miles** tab (30-day loaded / empty / loads / on time, "Open miles statement", the load history); `?tab=miles` opens it.
+- Owner app: driver screen's Miles card has **See miles by week or month** → new screen `driver-detail/miles/[id]` (same periods, arrows and day list as the driver's My miles, from `GET /api/drivers/{id}/miles`). The view is shared: `src/driver/MilesView.tsx`.
+- Open: needs an app build for the app part; check on the simulator with an office account.
+
 ## Driver app: My reports in the company's units, Done shows loads only · 2026-12-19 (PR fix/driver-reports-miles; web + app build, no migration)
 
 - My reports followed the phone's area code for own driver accounts (a 416 number → km) while My miles used the company's units (miles): `/api/driver-app/stats` now uses the sign-in company's units, like My miles.

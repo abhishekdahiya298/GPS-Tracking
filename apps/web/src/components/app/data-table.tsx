@@ -162,7 +162,7 @@ export function DataTable<T>({
   return (
     <div aria-busy={loading || undefined}>
       {(toolbar || hideable.length > 0 || selection) && (
-        <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex flex-col gap-2 border-b border-border px-4 py-2 sm:flex-row sm:flex-wrap sm:items-center 2xl:py-3">
           {toolbar}
           <div className="hidden items-center gap-2 sm:ml-auto md:flex">
             {selection && (
