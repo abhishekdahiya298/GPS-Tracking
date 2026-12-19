@@ -10,11 +10,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { AlertsBell } from "@/loads/AlertsBell";
 import { loadsApi } from "@/loads/api";
 import { type DriverItem, type LoadSummary } from "@/loads/model";
-import { CountSegmented, FilterChipRow } from "@/components/chips";
-import { lazyChip } from "@/components/chipMeaning";
-import { CarrierLoadCard, SearchWithWhen } from "@/loads/CarrierCards";
+import { FilterChipRow } from "@/components/chips";
+import { lazyChip, MEANINGS } from "@/components/chipMeaning";
+import { BandButton, BandTabs, BrandBand, FilterSheet, SearchFilterRow, UnderlineTabs, type UnderlineTab } from "@/components/listHeader";
+import { LoadListRow, RowLine } from "@/loads/LoadListRow";
 import { DRIVER_ROW_HEIGHT, DriverRow } from "@/loads/DriverRow";
-import { driverChips, filterCarrierLoads, filterDrivers, inWhen, loadChips, sortCarrierLoads, type CarrierLoadFilter, type DriverFilter, type LoadSort, type When } from "@/loads/carrierModel";
+import { driverChips, filterCarrierLoads, filterDrivers, inWhen, loadChips, LOAD_SORT_OPTIONS, sortCarrierLoads, WHEN_OPTIONS, type CarrierLoadFilter, type DriverFilter, type LoadSort, type When } from "@/loads/carrierModel";
 import { SortButton } from "@/loads/SortButton";
 import { BrokerLoadCard } from "@/loads/BrokerLoadCard";
 import { DEFAULT_LOAD_WINDOW } from "@rio-gps/core/load-list";
@@ -76,6 +77,7 @@ function DriverAndLoad() {
   /** The load whose status pill was tapped (its stage sheet is open). */
   const [stageFor, setStageFor] = useState<LoadSummary | null>(null);
   const [sort, setSort] = useState<LoadSort>("soonest");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => {
     if (params.side === "loads" || params.side === "drivers") setSide(params.side);
   }, [params.side]);
@@ -106,36 +108,42 @@ function DriverAndLoad() {
     setPulling(false);
   }
 
+  // Compact header (owner, 2026-12-19, his reference): navy band with Drivers | Loads, search + Filters, underlined filters.
+  const toTabs = <K extends string>(chips: readonly { key: K; label: string; count?: number; meaning?: keyof typeof MEANINGS; tone?: UnderlineTab<K>["tone"] }[]): UnderlineTab<K>[] =>
+    chips.map((c) => ({ key: c.key, label: c.label, count: c.count, tone: c.tone ?? (c.meaning ? MEANINGS[c.meaning].tone : undefined) }));
+  const filtersSet = (when !== DEFAULT_LOAD_WINDOW ? 1 : 0) + (sort !== "soonest" ? 1 : 0);
   const header = (
-    <ScreenHeader org={orgName} title="Driver + Load" brandRight={<AlertsBell />} right={side === "loads" && can("loads.write") ? <NewButton onPress={() => router.push("/load/new")} /> : undefined}>
-      <CountSegmented
-        label="Drivers or loads"
-        value={side}
-        onChange={setSide}
-        options={[
-          { value: "drivers", label: "Drivers", count: drivers.data?.total, meaning: "drivers", tone: "brand" },
-          { value: "loads", label: "Loads", count: lChips[0]!.count, meaning: "open", tone: "brand" }
-        ]}
-      />
-      {side === "drivers" ? (
-        <SearchBox value={driverSearch} onChangeText={setDriverSearch} placeholder="Search name, phone or truck" label="Search drivers" />
-      ) : (
-        <SearchWithWhen value={loadSearch} onChangeText={setLoadSearch} placeholder="Search loads" when={when} onWhen={setWhen} />
-      )}
-      <View style={styles.chipRow}>
+    <>
+      <BrandBand org={orgName} right={<AlertsBell onBand />}>
+        <BandTabs
+          label="Drivers or loads"
+          value={side}
+          onChange={setSide}
+          options={[
+            { value: "drivers", label: "Drivers", count: drivers.data?.total },
+            { value: "loads", label: "Loads", count: lChips[0]!.count }
+          ]}
+          right={side === "loads" && can("loads.write") ? <BandButton title="New load" onPress={() => router.push("/load/new")} /> : undefined}
+        />
+      </BrandBand>
+      <View style={styles.underBand}>
         {side === "drivers" ? (
-          <FilterChipRow label="Show drivers" options={dChips} value={driverFilter} onChange={setDriverFilter} />
+          <SearchFilterRow value={driverSearch} onChangeText={setDriverSearch} placeholder="Search name, phone or truck" label="Search drivers" />
         ) : (
-          <FilterChipRow label="Show loads" options={lChips} value={loadFilter} onChange={setLoadFilter} />
+          <SearchFilterRow value={loadSearch} onChangeText={setLoadSearch} placeholder="Search loads" label="Search loads" onFilters={() => setFiltersOpen(true)} active={filtersSet} />
+        )}
+        {side === "drivers" ? (
+          <UnderlineTabs label="Show drivers" options={toTabs(dChips)} value={driverFilter} onChange={setDriverFilter} />
+        ) : (
+          <UnderlineTabs label="Show loads" options={toTabs(lChips)} value={loadFilter} onChange={setLoadFilter} />
         )}
       </View>
-      {side === "loads" ? <SortButton value={sort} onChange={setSort} /> : null}
-    </ScreenHeader>
+    </>
   );
 
   // Calm rows like Vehicles (owner, 2026-12-17); the load's details are on the Loads tab and the driver's page.
   const driverRow = ({ item }: { item: DriverItem }) => <DriverRow d={item} now={now} fmtSpeed={fmtSpeed} onOpen={openDriver} />;
-  const loadRow = ({ item }: { item: LoadSummary }) => <CarrierLoadCard load={item} now={now} system={units.system} onOpen={openLoad} onStatus={can("loads.write") ? setStageFor : undefined} />;
+  const loadRow = ({ item }: { item: LoadSummary }) => <LoadListRow load={item} now={now} onOpen={openLoad} onStatus={can("loads.write") ? setStageFor : undefined} />;
 
   const filtered = side === "drivers" ? driverList.length > 0 : loadsInWindow.length > 0;
   const empty = filtered ? (
@@ -185,8 +193,8 @@ function DriverAndLoad() {
               keyExtractor={(l) => l.id}
               renderItem={loadRow}
               initialNumToRender={8}
-              contentContainerStyle={loadRows.length ? styles.list : styles.emptyList}
-              ItemSeparatorComponent={Gap}
+              contentContainerStyle={loadRows.length ? styles.rowList : styles.emptyList}
+              ItemSeparatorComponent={RowLine}
               ListEmptyComponent={empty}
               keyboardDismissMode="on-drag"
               refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}
@@ -195,6 +203,15 @@ function DriverAndLoad() {
         </FadeInUp>
       )}
       {/* The sheet serves both sides: a load's card, and the load on a driver's card. */}
+      <FilterSheet
+        visible={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        onReset={filtersSet ? () => (setWhen(DEFAULT_LOAD_WINDOW), setSort("soonest")) : undefined}
+        sections={[
+          { title: "When", options: WHEN_OPTIONS, value: when, onPick: (v) => setWhen(v as When) },
+          { title: "Sort", options: LOAD_SORT_OPTIONS, value: sort, onPick: (v) => setSort(v as LoadSort) }
+        ]}
+      />
       <LoadStageSheet load={stageFor} onClose={() => setStageFor(null)} onChanged={() => void Promise.all([loads.refresh(), drivers.refresh()])} />
     </View>
   );
@@ -286,6 +303,8 @@ const styles = themed(() => ({
   wrap: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
   list: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xl },
+  rowList: { paddingBottom: space.xl, backgroundColor: colors.background },
+  underBand: { backgroundColor: colors.background },
   // Driver rows carry their own side margin and gap (same as Vehicles).
   driverList: { paddingTop: space.xs, paddingBottom: space.lg },
   emptyList: { flexGrow: 1 },

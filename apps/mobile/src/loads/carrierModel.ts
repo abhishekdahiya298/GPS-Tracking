@@ -345,3 +345,42 @@ export function driverWorkLine(d: Pick<DriverItem, "load" | "request" | "link">,
   if (d.link.state === "pending") return { text: d.link.at ? `Invite sent ${agoText(d.link.at, now)}` : "Invite sent", tone: "warn" };
   return { text: "Free for a load", tone: "quiet" };
 }
+
+/**
+ * The small line at the right of a load row in the compact list (owner, 2026-12-19): one short fact
+ * that answers "what about it now?" next to the status chip. "ETA 1:35 PM", "No signal",
+ * "Location off", "Delivered Dec 11", "Pickup 6:58 AM", "Due 11:58 AM". Red when it is bad news.
+ */
+export function loadRowSide(l: LoadSummary, now = Date.now()): { text: string; tone: "bad" | "quiet" } {
+  if (l.status === "delivered") {
+    const v = deliveredVerdict(l);
+    const day = new Date(deliveredAt(l)).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    return { text: `Delivered ${day}`, tone: v?.late ? "bad" : "quiet" };
+  }
+  if (l.status === "cancelled" || l.status === "declined") return { text: l.status === "cancelled" ? "Cancelled" : "Declined", tone: "quiet" };
+  if (l.status === "invited") return { text: l.pickup.appointmentAt ? `Pickup ${stopTime(l.pickup, l.pickup.appointmentAt, "12h", true, now)}` : "Not started", tone: "quiet" };
+  if (l.stale || l.sharingStopped) return { text: l.trackingMode === "vehicle" || l.truckTracker ? "No signal" : "Location off", tone: "bad" };
+  if (l.eta) return { text: `ETA ${stopTime(etaStop(l), l.eta.at, "12h", true, now)}`, tone: l.eta.late ? "bad" : "quiet" };
+  if (missedText(l, now)) return { text: "Missed appt", tone: "bad" };
+  return l.delivery.appointmentAt ? { text: `Due ${stopTime(l.delivery, l.delivery.appointmentAt, "12h", true, now)}`, tone: "quiet" } : { text: "", tone: "quiet" };
+}
+
+/**
+ * A driver's loads by month for the "All loads" screen, newest first: "December 2026" …
+ * The search matches the load number, customer, either town or the driver (any part, any case).
+ * A load sits in the month of its pickup appointment (else when it was made).
+ */
+export function loadsByMonth(loads: readonly LoadSummary[], search = ""): { title: string; data: LoadSummary[] }[] {
+  const q = search.trim().toLowerCase();
+  const hit = (l: LoadSummary) =>
+    !q || [l.reference, l.customerName, l.driverName, stopTown(l.pickup), stopTown(l.delivery), l.pickup.address, l.delivery.address].some((v) => typeof v === "string" && v.toLowerCase().includes(q));
+  const when = (l: LoadSummary) => Date.parse(l.pickup.appointmentAt ?? l.createdAt);
+  const out: { title: string; data: LoadSummary[] }[] = [];
+  for (const l of [...loads].filter(hit).sort((a, b) => when(b) - when(a))) {
+    const title = new Date(when(l)).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    const last = out[out.length - 1];
+    if (last && last.title === title) last.data.push(l);
+    else out.push({ title, data: [l] });
+  }
+  return out;
+}

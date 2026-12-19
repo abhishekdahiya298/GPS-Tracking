@@ -13,7 +13,8 @@ import { DocumentsEntry } from "@/docs/parts";
 import { driverState, licenceChip, licenceDays, type LoadSummary } from "@/loads/model";
 import { LoadStageSheet } from "@/loads/StagePill";
 import { ActionButton } from "@/components/ActionButton";
-import { LoadCard, toneColors } from "@/loads/parts";
+import { toneColors } from "@/loads/parts";
+import { LoadListRow, RowLine } from "@/loads/LoadListRow";
 import { InfoChip, StatusPill } from "@/components/chips";
 import { driverMeaning } from "@/components/chipMeaning";
 import { CarrierLoadCard, locate, WhereNow } from "@/loads/CarrierCards";
@@ -32,7 +33,7 @@ export default function DriverDetail() {
   const { units } = useFleet();
   const one = usePolled(() => loadsApi.driver(id), [id]);
   const docs = usePolled(() => loadsApi.driverDocs(id), [id]);
-  const history = usePolled(() => (can("loads.read") ? loadsApi.driverLoads(id) : Promise.resolve([])), [id]);
+  const history = usePolled(() => (can("loads.read") ? loadsApi.driverLoadPage(id, 30) : Promise.resolve({ loads: [], total: 0 })), [id]);
   const miles = usePolled(() => (can("loads.read") ? loadsApi.driverMiles(id).catch(() => null) : Promise.resolve(null)), [id]);
   const [pulling, setPulling] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -41,7 +42,8 @@ export default function DriverDetail() {
   const setStatus = can("loads.write") ? setStageFor : undefined;
   const d = one.data ?? null;
   const addr = useAddress(d?.where?.latitude, d?.where?.longitude);
-  const past = driverLoadHistory(history.data, d?.load?.id ?? d?.request?.id);
+  const past = driverLoadHistory(history.data?.loads, d?.load?.id ?? d?.request?.id);
+  const pastTotal = Math.max(past.length, (history.data?.total ?? 0) - (d?.load || d?.request ? 1 : 0));
 
   if (!d) {
     return (
@@ -147,12 +149,19 @@ export default function DriverDetail() {
         {/* Every other load this driver had: delivered, cancelled, the next one. Tap one for its stops, timeline and paperwork. */}
         {past.length > 0 ? (
           <>
-            <SectionLabel text={`Load history (${past.length})`} />
-            <View style={styles.history}>
-              {past.map((l) => (
-                <LoadCard key={l.id} load={l} broker={false} now={now} onPress={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} onStatus={setStatus} />
+            {/* The newest five as short rows, then every load on its own screen (owner, 2026-12-19). */}
+            <SectionLabel text={`Load history (${pastTotal})`} />
+            <View style={styles.historyList}>
+              {past.slice(0, 5).map((l, i) => (
+                <View key={l.id}>
+                  {i > 0 ? <RowLine /> : null}
+                  <LoadListRow load={l} now={now} showDriver={false} onOpen={(lid) => router.push({ pathname: "/load/[id]", params: { id: lid } })} onStatus={setStatus} />
+                </View>
               ))}
             </View>
+            {pastTotal > 5 ? (
+              <Button variant="outline" title={`View all ${pastTotal} loads`} icon="list-outline" onPress={() => router.push({ pathname: "/driver-detail/loads/[id]", params: { id: d.id, name: d.name } })} />
+            ) : null}
           </>
         ) : null}
 
@@ -188,6 +197,7 @@ const styles = themed(() => ({
   content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl },
   card: { gap: space.sm + 2 },
   history: { gap: space.sm },
+  historyList: { borderRadius: radius.xl, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
   pair: { flexDirection: "row", gap: space.sm, flexWrap: "wrap" },
   flex: { flex: 1, minWidth: 0 },

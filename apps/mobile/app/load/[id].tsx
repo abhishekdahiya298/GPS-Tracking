@@ -75,6 +75,7 @@ export default function LoadScreen() {
   const { opening, open } = useOpenDocument("loads", id);
   // Email packet (F4P, F4Q): a sheet to choose what to send and to whom.
   const [packetOpen, setPacketOpen] = useState(false);
+  const [showMap, setShowMap] = useState(false);
   // Change driver (carriers): another driver or truck for a load that hasn't ended.
   const [changeOpen, setChangeOpen] = useState(false);
   // Change status: the status pill at the top and the "Change status" button open the same sheet as the list cards.
@@ -259,15 +260,6 @@ export default function LoadScreen() {
       />
       <ScrollView ref={scroll} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} colors={[colors.primary]} />}>
         {load.error ? <Banner text={load.data ? `Showing the last update. ${load.error}` : `Showing what the list had. ${load.error}`} /> : null}
-        <View style={styles.map}>
-          {LoadMap ? (
-            <Suspense fallback={<Loading text="Loading map…" />}>
-              <LoadMap load={l} markerColor={tone.fg} />
-            </Suspense>
-          ) : (
-            <Placeholder icon="map-outline" title="Route map" note="The map needs the installed RIO GPS app." />
-          )}
-        </View>
 
         {broker ? (
           <BrokerSummary load={l} address={addr?.label ?? null} now={now} onStatus={canStage ? () => setStageOpen(true) : undefined} />
@@ -362,6 +354,19 @@ export default function LoadScreen() {
           </Card>
         )}
 
+        <Button variant="outline" title={showMap ? "Hide map" : "Show on map"} icon={showMap ? "chevron-up" : "map-outline"} onPress={() => setShowMap((v) => !v)} />
+        {/* The map waits for a tap (owner, 2026-12-19): the load's facts come first, the map when wanted. */}
+        {showMap ? (
+          <View style={styles.map}>
+            {LoadMap ? (
+              <Suspense fallback={<Loading text="Loading map…" />}>
+                <LoadMap load={l} markerColor={tone.fg} />
+              </Suspense>
+            ) : (
+              <Placeholder icon="map-outline" title="Route map" note="The map needs the installed RIO GPS app." />
+            )}
+          </View>
+        ) : null}
         <SectionLabel text="Stops" />
         <Card style={styles.card}>
           <StopLine letter={l.intermediateStops?.length ? "1" : "A"} kind="pickup" title={stopName(l.pickup)} address={l.pickup.address} when={stopTimes(l.events.filter(e => !e.stopIndex), "pickup", stopZone(l.pickup)) ?? stopExpects("Pickup", l.pickup, timeZone)} chip={stopChip("pickup")} />

@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { CountSegmented } from "@/components/chips";
@@ -19,6 +20,7 @@ export default function Loads() {
   const data = useDriverData();
   const [tab, setTab] = useState<"open" | "done">("open");
   const [refreshing, setRefreshing] = useState(false);
+  const router = useRouter();
   if (state.status !== "signedIn") return null;
   const all = uniqueLoads(data.loads ?? []);
   const open = all.filter((l) => l.status !== "delivered");
@@ -43,9 +45,23 @@ export default function Loads() {
           />
         }
       >
-        <Text style={ds.h1} accessibilityRole="header">
-          Loads
-        </Text>
+        {/* My miles next to the loads they come from (owner, 2026-12-19), not only under Account. */}
+        <View style={styles.titleRow}>
+          <Text style={[ds.h1, styles.flex]} accessibilityRole="header">
+            Loads
+          </Text>
+          <Pressable
+            onPress={() => router.push("/driver/miles")}
+            style={({ pressed }) => [styles.milesBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="My miles"
+            accessibilityHint="Your loaded and empty miles by week or month"
+          >
+            <Ionicons name="speedometer-outline" size={18} color={colors.primary} />
+            <Text style={styles.milesText}>My miles</Text>
+            <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+          </Pressable>
+        </View>
         <CountSegmented
           label="Show loads"
           value={tab}
@@ -111,6 +127,11 @@ export default function Loads() {
 }
 
 const styles = themed(() => ({
+  titleRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  flex: { flex: 1 },
+  milesBtn: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: space.md, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  milesText: { fontSize: 14, fontWeight: "700", color: colors.primary },
+  pressed: { opacity: 0.7 },
   note: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.danger },
   errorBox: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: space.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   retry: { minHeight: 44, minWidth: 44, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },

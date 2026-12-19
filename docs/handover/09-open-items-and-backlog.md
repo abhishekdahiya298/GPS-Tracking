@@ -1,5 +1,14 @@
 # 09. Open items and backlog (as of 2026-12-17)
 
+## App: compact lists like the owner's reference, all of a driver's loads, simpler truck paperwork · 2026-12-20 (PR feat/app-compact; app build + small web change, no migration)
+
+- Owner (19 Dec): headers took half the phone; loads looked messy; driver history cut at 20; truck documents mixed documents and invoices. He sent a reference picture.
+- Driver + Load and Vehicles: navy band (logo, company, bell) with the screen's tabs and counts (Drivers | Loads, Vehicles | Cameras) and "+ New load"; one row of search + Filters (When and Sort for loads, Kind for vehicles); underlined filter words with counts (the rest under More). `src/components/listHeader.tsx`.
+- Loads are two-line rows (`src/loads/LoadListRow.tsx`): route + status chip, then load # · driver and one fact (`loadRowSide`: ETA, No signal, Location off, Delivered Dec 11…). Details on the load's page; its map now opens with "Show on map".
+- Office driver page: the newest 5 loads as rows and "View all N loads" → `driver-detail/loads/[id]` (by month, search). Web: `GET /api/drivers/{id}/record?loads=N` (max 500) and `loadsTotal`; another company's driver id now answers 404 (it returned an empty record).
+- Driver app: "My miles" button beside the Loads title. Truck documents in two tabs: Documents (company's, view only) and Invoices & receipts (one Add button).
+- Local test data: `apps/web/local-more-loads.mjs` (git-excluded): Harjit's driver login and 45 past loads (T-5000…).
+
 ## Compact lists, columns sized to their content, Miles on each driver · 2026-12-19 (PR feat/compact-lists; web + app build for the app parts, no migration)
 
 - Owner: rows, chips and headers were too tall on laptops (Loads ~190 px a row on a 1470 px screen). Below 1536 px wide: page header, filter tiles, table toolbar and side menu are smaller; tables start in Compact (people can still pick Comfortable).

@@ -539,6 +539,8 @@ export interface DriverRecord {
   week: { distanceM: number; drivingS: number; trips: number; speeding: number };
   /** The driver's latest loads with this company (A42), newest first. */
   loads: LoadSummaryDto[];
+  /** How many loads the driver has with this company in all (the list above may be the newest few). */
+  loadsTotal: number;
   /** The newest paperwork the driver sent (A42). */
   documents: Awaited<ReturnType<typeof driverDocuments>>;
 }
@@ -575,6 +577,11 @@ export async function driverRecord(organizationId: string, driverId: string, now
         .orderBy(sql`${schema.loads.createdAt} desc`)
         .limit(opts.loads ?? 12)
     : [];
-  const [loads, documents] = await Promise.all([summarizeLoads(organizationId, loadRows.map((x) => ({ row: x.l, vehicleName: x.vehicleName })), now), driverDocuments(organizationId, driverId, opts.documents ?? 12)]);
-  return { history, loads, documents, week: { distanceM: Number(st?.distance_m ?? 0), drivingS: Number(st?.driving_s ?? 0), trips: Number(st?.trips ?? 0), speeding: Number(speeding[0]?.n ?? 0) } };
+  const countLoads = async () => {
+    if (!mine || (opts.loads ?? 12) <= 0) return 0;
+    const [c] = await getDb().select({ n: sql<number>`count(*)::int` }).from(schema.loads).where(and(eq(schema.loads.organizationId, organizationId), mine));
+    return Number(c?.n ?? 0);
+  };
+  const [loads, documents, loadsTotal] = await Promise.all([summarizeLoads(organizationId, loadRows.map((x) => ({ row: x.l, vehicleName: x.vehicleName })), now), driverDocuments(organizationId, driverId, opts.documents ?? 12), countLoads()]);
+  return { history, loads, loadsTotal, documents, week: { distanceM: Number(st?.distance_m ?? 0), drivingS: Number(st?.driving_s ?? 0), trips: Number(st?.trips ?? 0), speeding: Number(speeding[0]?.n ?? 0) } };
 }
